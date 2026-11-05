@@ -15,11 +15,14 @@ Branch from `main` and name the branch `type/short-description`:
 
 - Keep each PR to one purpose. If a PR passes roughly 300 changed lines, consider splitting it.
 - Link the issue with `Closes #123`.
-- Do not force-push to `main`. Force-pushing your own branch is fine until someone has reviewed it.
+- `main` only accepts changes through a pull request with green CI. Force-pushes and branch deletion
+  are blocked. Force-pushing your own branch is fine until someone has reviewed it.
+- Merges are squashed, so write the PR title as you would a commit message.
 
 ## Review
 
-- Another team member reviews each PR, ideally the same day.
+- Another team member reviews each PR, ideally the same day. This is a team agreement: GitHub doesn't
+  require an approval, so that nobody is stuck during the event.
 - During the event, aim for 30 minutes. If nobody is free, merge on green CI and ask for a review
   afterwards.
 - Never skip review for changes touching evidence handling, review decisions, personal data or

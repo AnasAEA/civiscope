@@ -20,7 +20,8 @@ These apply to every feature, demo and pitch. See [evidence principles](docs/res
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), Node.js 22 (includes
-corepack), and Docker with the compose plugin. Works on macOS, Linux and WSL.
+corepack), and Docker with the compose plugin. Docker must be running for `make dev` and `make smoke`.
+Written for macOS, Linux and WSL. So far it has been run on macOS (Apple Silicon) and on Ubuntu in CI.
 
 ```bash
 git clone https://github.com/AnasAEA/civiscope.git

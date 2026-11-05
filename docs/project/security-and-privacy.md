@@ -41,6 +41,8 @@ including its Git history and issues.
 - Postgres and both development servers listen on `127.0.0.1` only.
 - The API keeps database credentials out of responses, startup errors and logs.
 - CI runs with read-only repository permissions and needs no secrets.
+- Dependabot alerts and security updates are on. GitHub secret scanning isn't available for this
+  private repository, so the safety check above is the only automated guard against committed secrets.
 
 If a secret is committed, treat it as compromised: revoke it first, then tell the team. Removing it
 from history is not enough.
