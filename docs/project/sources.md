@@ -31,7 +31,7 @@ permanent link.
 
 | ID | Source | Date | Location |
 |---|---|---|---|
-| S7 | Application, `Civiscope_Dossier_Candidature_v2.pdf` (2 pages, French) | Oct 11, 2026 | `private/application/` and the Drive folder `01 — Application & References` |
+| S7 | Application, `Civiscope_Dossier_Candidature_v2.pdf` (2 pages, French) | Oct 11, 2026 | `private/application/`, and intended for the Drive folder `01 — Application & References` |
 | S8 | Project brief written by Anas | Nov 5, 2026 | Team statements listed in [hackathon information](hackathon.md) |
 
 ## Official resources most relevant to Challenge 4

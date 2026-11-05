@@ -27,7 +27,8 @@ assume paid services or GPUs.
 - **Newest major versions.** TypeScript 7, ESLint 10 and pnpm 12 were available. We chose established
   lines, as these are not needed yet. ESLint 9 is marked unsupported upstream, but
   `eslint-config-next`'s React plugin only declares support up to ESLint 9. It is a development-only
-  tool, so we accept this and will move when the plugin does.
+  tool, so we accept this and will move when the plugin does. A `pnpm` override also pins a transitive
+  lint dependency, `minimatch`, to a patched version. Remove it once upstream catches up.
 - **Full stack in Compose.** Rejected for now because it adds Dockerfiles to maintain and slows reload.
 - **Graph database.** Rejected for now because there are no requirements showing PostgreSQL won't do.
 
