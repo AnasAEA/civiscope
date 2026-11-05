@@ -1,0 +1,32 @@
+name: Feature or task
+description: A piece of product or technical work.
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste credentials, personal data, or real reports about identifiable people.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who is this for, and what can they not do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The smallest version that solves the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will we know it is done?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence-privacy
+    attributes:
+      label: Evidence and privacy impact
+      description: Does this touch provenance, review decisions, personal data or real-world content?

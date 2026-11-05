@@ -1,0 +1,53 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Restricted documents belong in ../private, never in Git
+*.pdf
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+*.csv
+*.sqlite
+*.sqlite3
+*.db
+*.pem
+*.key
+*.p12
+
+# Only synthetic data is tracked. Anything else under data/ stays local.
+data/*
+!data/synthetic/
+!data/synthetic/**
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Node and Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+
+# Operating system and editor
+.DS_Store
+Icon?
+*.swp
+.idea/
