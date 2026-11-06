@@ -1,3 +1,13 @@
-# Only confirmed GitHub accounts are listed. Add teammates and narrow these
-# paths once their handles and responsibilities are confirmed.
-* @AnasAEA
+# The last matching pattern wins. Only GitHub accounts confirmed by their owners are listed.
+# Code owners are asked to review automatically. Their approval is not required to merge.
+# Frontend and NLP stay with the default owner until Salah Eddine's handle is confirmed.
+*                    @AnasAEA
+
+# Backend, database, deployment
+/apps/api/           @AbdelKader-lin
+/compose.yaml        @AbdelKader-lin
+/.github/workflows/  @AbdelKader-lin
+
+# Modeling, test scenarios, evaluation
+/data/synthetic/     @iliaselmarzouki2006-gif
+/docs/evaluation/    @iliaselmarzouki2006-gif @AnasAEA
