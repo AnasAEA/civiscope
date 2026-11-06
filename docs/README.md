@@ -1,19 +1,25 @@
 # Documentation
 
-Start with the reconstructed report below. It proposes substantial automatic collection and investigation while preserving the accepted application and evidence principles. Earlier scope proposals remain marked as historical; detailed implementation choices still need team review.
+Start with the short MVP and current architecture for implementation work. The reconstructed report
+explains the research behind the automated investigation direction. Current planning documents take
+precedence over explicitly historical research chapters; detailed contracts and team approval remain
+pending in ADR 0002 and the backlog. No planned product capability is implemented yet.
 
 | Topic | Document |
 |---|---|
+| One-page acceptance contract | [MVP](project/mvp.md) |
+| Current and planned components | [Architecture](architecture/README.md) |
+| Run, evidence and authority contracts | [Investigation workflow](architecture/investigation-workflow.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |
-| Initial project framing and Challenge 4 context | [project/overview.md](project/overview.md) |
+| Current product overview and Challenge 4 gaps | [project/overview.md](project/overview.md) |
 | Event facts, logistics and open unknowns | [project/hackathon.md](project/hackathon.md) |
 | Team and proposed responsibilities | [project/team.md](project/team.md) |
 | Internal roadmap | [project/roadmap.md](project/roadmap.md) |
 | Where each fact comes from | [project/sources.md](project/sources.md) |
 | Security and privacy rules | [project/security-and-privacy.md](project/security-and-privacy.md) |
-| Draft development stack | [architecture/README.md](architecture/README.md) |
+| Architecture and stack status | [architecture/README.md](architecture/README.md) |
 | Decision records | [decisions/README.md](decisions/README.md) |
 | Evidence, uncertainty and threats | [research/evidence-principles.md](research/evidence-principles.md) |
 | Evaluation approach | [evaluation/README.md](evaluation/README.md) |

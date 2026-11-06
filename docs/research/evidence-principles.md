@@ -10,7 +10,7 @@ The system must never let one pass for another.
 | Kind | What it is | Must carry |
 |---|---|---|
 | **Observation** | Something seen and recorded: an excerpt, a URL, a publication date, a link that really exists | Who or what collected it, when, how, and the inspectable original or its trace |
-| **Machine inference** | Something a method suggests: a cluster, a similarity, a possible link, a coordination indicator | Method and version, inputs, confidence, known limits |
+| **Machine inference** | Something a method suggests: a cluster, a similarity, a possible link, a coordination indicator | Method and version, inputs, score type if present, known limits |
 | **Human conclusion** | A reviewer's judgment on a hypothesis: retained, corrected or inconclusive | Reasons, supporting evidence, the role of whoever decided, full revision history |
 
 An inference never becomes an observation or a conclusion by being repeated, ranked or displayed
@@ -35,6 +35,17 @@ prominently. A confidence score is not a verdict.
 - Coordination is only one part of the picture. VIGINUM's card in the mentor kit lists four criteria
   for foreign interference: harm to fundamental national interests, intentionality, coordination and a
   foreign link. Civiscope should not imply the others from evidence of coordination.
+
+## Automatic work and human endorsement
+
+Acquisition, extraction, related-material retrieval, typed relationship suggestions and a structured
+brief may run and appear automatically inside an authorized workspace. A reviewer need not approve
+every ordinary acquisition or analysis step. Those machine outputs remain separate from endorsed
+human assessments. A model cannot expand source policy, grant roles or endorse an assessment.
+
+A new run creates a machine version; it never silently rewrites an endorsed assessment. Corrected
+interpretations stay corrected within their artifact/method scope. Similarity is neither agreement
+nor a causal transmission link. Collection failures and coverage limits remain visible.
 
 ## Human responsibility
 

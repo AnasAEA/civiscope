@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Civiscope (development)",
-  description: "Development build of Civiscope, a citizen vigilance project.",
+  description: "Development foundation for Civiscope, an automated investigation and citizen vigilance project.",
   robots: { index: false, follow: false },
 };
 

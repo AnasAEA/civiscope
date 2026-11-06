@@ -1,21 +1,34 @@
 # Civiscope
 
-Evidence-centered citizen vigilance and collaborative investigation platform, built for
-Challenge 4 of the [Adopt AI 2026 Disinformation and Democratic Sovereignty Hackathon](https://hackathons-artefactadoptai.agorize.com/en/challenges/hackathon-desinformation-souverainete-democratique1)
+Automated, evidence-linked investigation extended by citizen observations, built for Challenge 4 of
+[Adopt AI 2026](https://hackathons-artefactadoptai.agorize.com/en/challenges/hackathon-desinformation-souverainete-democratique1)
 (Grand Palais, Paris, December 2-4, 2026).
 
-> **Status: development skeleton.** The product scope and application architecture are not
-> final. Nothing here reports, classifies or investigates anything yet. The repository is
-> private and has no license until the team decides how to publish it.
+**Working vision:** one observation starts bounded automatic collection, related-material analysis
+and an evolving investigation. Citizens supply missing traces and context; reviewers correct findings
+and endorse consequential assessments. The website is the contribution and investigation workspace;
+a background engine does the gathering and linking.
+
+> **Implemented today: development skeleton only.** Health/readiness API, stack-status page,
+> PostgreSQL and CI work. No product schema, collector, worker, retrieval/model, investigation UI or
+> review workflow exists yet. The repository is private and has no license until the team decides
+> how to publish it.
+
+Start with the [MVP contract](docs/project/mvp.md), [current architecture and target components](docs/architecture/README.md)
+and [dependency-ordered roadmap](docs/project/roadmap.md). The
+[reconstructed report](docs/project/civiscope-project-and-implementation-report.md) explains the
+research and tradeoffs. [ADR 0002](docs/decisions/0002-automated-investigation-direction.md) records
+the planning direction; detailed contracts and team acceptance remain pending.
 
 ## Ground rules
 
-These apply to every feature, demo and pitch. See [evidence principles](docs/research/evidence-principles.md).
+See [evidence principles](docs/research/evidence-principles.md).
 
-- Report volume can raise review priority. It never establishes truth.
-- Content similarity and timing are not proof of coordination.
-- LLM output is not evidence.
-- Automated results are never conclusions. A human reviewer decides, and can revise.
+- Report volume does not establish truth or strengthen an assessment.
+- Content similarity and timing do not prove coordination or attribution.
+- Observations, machine findings and human assessments remain visibly separate; model prose is not evidence.
+- Collection and analysis can run automatically. Human endorsement is a separate permission.
+- Evidence, methods, gaps and corrections remain inspectable. No automated censorship or unreviewed public accusations.
 
 ## Quick start
 

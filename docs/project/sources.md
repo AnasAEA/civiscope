@@ -1,8 +1,9 @@
 # Source register
 
 Where project facts come from. Official sources are organizer material. Internal sources are team
-decisions and statements. If they conflict, the official source wins until the organizers say
-otherwise. All entries were checked on 2026-11-05.
+decisions and statements. Record conflicts explicitly, including conflicts between official documents; do not silently
+choose one. The S1-S8 register was first checked on 2026-11-05. Later research/access qualifications
+are linked below and do not backdate verification.
 
 ## Official
 
@@ -36,7 +37,10 @@ permanent link.
 
 ## Official resources most relevant to Challenge 4
 
-All listed on S6. None of them has been reviewed yet.
+All listed on S6. This is the original discovery list; later partial/full inspections and access
+limits are recorded per source in the [initial audit register](../research/2026-11-civiscope-audit/sources.md)
+and [second-pass register](../research/2026-11-civiscope-audit/sources-second-pass.md). A listing is not
+permission to collect or redistribute material.
 
 - CNIL LINC, IP Notebook 7, [*Civic tech, data and Demos*](https://www.cnil.fr/sites/default/files/atoms/files/cnil_cahier_ip7-web.pdf): participation, democracy and personal data.
 - CNIL LINC, [*Civic tech: a critical exploration*](https://www.cnil.fr/sites/default/files/atoms/files/20191108_vv_linc_livrable_vf_web.pdf).
@@ -46,3 +50,14 @@ All listed on S6. None of them has been reviewed yet.
 - [J'alerte l'Arcep annual review](https://www.data.gouv.fr/datasets/bilan-annuel-de-jalerte-larcep): a public example of a citizen reporting system.
 - [DITP report](https://www.modernisation.gouv.fr/publications/lutter-efficacement-contre-les-manipulations-de-linformation) on countering information manipulation.
 - [*The French and Fake News* dataset](https://www.data.gouv.fr/datasets/les-francais-et-les-fausses-informations): context on public attitudes.
+
+## Current product research
+
+| ID | Source | Date / status | Location |
+|---|---|---|---|
+| S9 | Second-pass automation audit and primary-source register | Nov 6, 2026; recommendations, access checks and limitations | [Audit](../research/2026-11-civiscope-audit/14-second-pass-automation-audit.md), [sources](../research/2026-11-civiscope-audit/sources-second-pass.md) |
+| S10 | Reconstructed project and implementation report, edition 2 | Nov 6, 2026; proposed technical scope | [Report](civiscope-project-and-implementation-report.md) |
+
+The project owner's subsequent instruction makes this automated investigation vision the current
+repository planning basis. Detailed team approval, model/source contracts and deployment decisions
+remain to be recorded; see [ADR 0002](../decisions/0002-automated-investigation-direction.md).

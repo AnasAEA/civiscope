@@ -17,3 +17,4 @@ Two paragraphs are often enough. Open a PR so that the team can comment.
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-provisional-development-stack.md) | Provisional development stack | Proposed |
+| [0002](0002-automated-investigation-direction.md) | Automated investigation extended by citizen observations | Proposed; working planning direction requested by project owner |

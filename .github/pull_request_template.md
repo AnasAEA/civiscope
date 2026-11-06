@@ -11,5 +11,5 @@
 - [ ] `make test` and `make lint` pass
 - [ ] No credentials, personal data, CVs, mentor contact details or real social-media data
 - [ ] Any new sample data is synthetic and labelled as synthetic
-- [ ] Observations, machine inferences and human conclusions stay clearly separate (if relevant)
+- [ ] Observations, machine findings and human assessments stay separate; automatic work cannot grant endorsement or source permissions (if relevant)
 - [ ] Architectural decisions are recorded in `docs/decisions/` (if relevant)

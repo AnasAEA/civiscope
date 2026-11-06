@@ -7,6 +7,15 @@ priorities and questions are our suggestions, for the team to review.
 The onboarding deck asks teams to define specific questions first, then reach out by email as a team.
 Mentors are volunteers, so each request should be short and specific.
 
+## Current design questions
+
+The automated investigation direction changes the immediate priorities: Clément for defensible
+relationships and discovery scope; Elsie for citizens' incremental evidence and usable dossiers;
+Romain/Chloé before real-data collection. See [report section 21](../project/civiscope-project-and-implementation-report.md#21-three-mentor-conversations-that-change-the-design)
+for focused questions, answer-dependent product changes and latest useful dates. Alexandre remains
+valuable for contributor feedback; Eric for model grounding/robustness. These are recommendations;
+no outreach is authorized or sent by repository maintenance.
+
 ## Suggested order
 
 | Priority | Mentor | Organisation | Decision they could help with |
@@ -14,9 +23,9 @@ Mentors are volunteers, so each request should be short and specific.
 | Confirm first | Estebann Alegre | See note below | What support is available as our assigned mentor |
 | 1 | Clément Hammel-Cazenave | Agoratlas | What is the one use case and demo to build? |
 | 1 | Elsie Russier | VIGINUM | What should contributors do, and how does the network relate to institutions? |
-| 1 | Alexandre Li | Arcep | How should reporting, feedback and governance work? |
-| 2, before any real data | Romain Pialat | CNIL (LINC) | Which data and safeguards are technically acceptable? |
-| 2, before any real data | Chloé Rousset | CNIL | What is the legal basis, and what redress is needed? |
+| 2 | Alexandre Li | Arcep | How should reporting, feedback and governance work? |
+| 1, before any real data | Romain Pialat | CNIL (LINC) | Which data and safeguards are technically acceptable? |
+| 1, before any real data | Chloé Rousset | CNIL | What is the legal basis, and what redress is needed? |
 | 3, once the MVP is defined | Eric Blaudez | Thales | How do we keep AI output traceable and robust? |
 
 ## Estebann Alegre
@@ -135,7 +144,8 @@ A generic template in French, to adapt for each mentor. Keep one or two question
 >
 > Nous sommes quatre étudiants de l'Ensimag, sélectionnés pour le Challenge 4 du hackathon
 > Désinformation et Souveraineté démocratique. Civiscope vise à relier des observations citoyennes dans
-> des dossiers vérifiables, avec des conclusions humaines justifiées et révisables. Le volume de
+> des dossiers vérifiables grâce à une collecte et une analyse automatiques, avec des conclusions
+> humaines justifiées et révisables. Le volume de
 > signalements n'y établit jamais la vérité.
 >
 > Nous devons trancher une question à laquelle votre expérience pourrait nous aider : [décision à prendre].
