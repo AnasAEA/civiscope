@@ -1,5 +1,7 @@
 # Proposed technical architecture
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 **Status: design for review. No schema, endpoint, permission or product behavior in this document has been implemented by this assignment.** Preserve baseline `d71ac4b`; see [README](README.md) for observed functionality.
 
 ## Keep the existing stack

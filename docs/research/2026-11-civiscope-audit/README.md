@@ -1,8 +1,10 @@
 # Civiscope: product, research and architecture audit
 
-**Recommendation:** build a local vigilance-cell workflow with controlled cross-cell review and revisable evidence handoffs. Treat retrieval as assistance and long-term sustainability as an untested operating hypothesis.
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
 
-Start with [the independent executive assessment](01-executive-assessment.md), then review [the competing directions](05-product-alternatives.md) and [the concrete MVP](06-recommended-mvp.md). All architecture below is **proposed**. This package authorizes no product implementation, changes no application behavior and does not supersede an ADR.
+**Current recommendation:** build a bounded automated investigation engine, extended by citizen observations, source monitoring and targeted evidence requests. Start with the [reconstructed standalone report](../../project/civiscope-project-and-implementation-report.md), [second-pass audit](14-second-pass-automation-audit.md) and [second-pass register](sources-second-pass.md). The first-pass chapters below remain historical research; their local-cell scope recommendation is superseded.
+
+For the first-pass reasoning, read [the historical executive assessment](01-executive-assessment.md), then review [the competing directions](05-product-alternatives.md) and [the concrete MVP](06-recommended-mvp.md). All architecture below is **proposed**. This package authorizes no product implementation, changes no application behavior and does not supersede an ADR.
 
 Research reference: **5 November 2026**. Inspection/access: **6 November 2026**. Baseline: `d71ac4b` on `main`. Branch: `research/challenge4-product-architecture-audit`. Dates, criteria and platform conditions should be rechecked before submission. The event starts December 2: 27 calendar days from the reference date, 26 from inspection.
 

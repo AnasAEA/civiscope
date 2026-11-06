@@ -1,5 +1,7 @@
 # Mentorship, workstation demonstration and pitch
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 No mentor or organizer was contacted. Questions and outreach below are drafts for the team, not sent messages. The official kit asks teams to define needs and approach volunteer mentors with focused questions; availability is not guaranteed. [O1 p. 12; O2 p. 2](sources.md)
 
 ## Three highest-value conversations

@@ -1,9 +1,13 @@
 # Documentation
 
+Start with the reconstructed report below. It proposes substantial automatic collection and investigation while preserving the accepted application and evidence principles. Earlier scope proposals remain marked as historical; detailed implementation choices still need team review.
+
 | Topic | Document |
 |---|---|
-| Detailed project explanation and proposed implementation | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
-| What Civiscope is, and how it maps to Challenge 4 | [project/overview.md](project/overview.md) |
+| Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
+| Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
+| Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |
+| Initial project framing and Challenge 4 context | [project/overview.md](project/overview.md) |
 | Event facts, logistics and open unknowns | [project/hackathon.md](project/hackathon.md) |
 | Team and proposed responsibilities | [project/team.md](project/team.md) |
 | Internal roadmap | [project/roadmap.md](project/roadmap.md) |

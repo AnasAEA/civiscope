@@ -1,5 +1,7 @@
 # Recommended MVP: a case handled by two local cells
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 **Product promise:** help a small existing group turn an observation into a checkable, revisable answer, without letting report volume or one reviewer determine the outcome. This is a proposed prototype, not a launched public service.
 
 ## Scope and personas

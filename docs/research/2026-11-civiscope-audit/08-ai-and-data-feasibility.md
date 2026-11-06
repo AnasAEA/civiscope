@@ -1,5 +1,7 @@
 # Retrieval, model and data feasibility
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 **Recommendation:** ship exact duplicate presentation and lexical candidate retrieval first. Evaluate one small multilingual encoder against those baselines; retain it only if it improves the chosen task without harming controls. No model is needed to decide review authority, preserve provenance or return a correction.
 
 ## Where computation can help

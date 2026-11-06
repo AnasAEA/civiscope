@@ -1,5 +1,7 @@
 # Security, governance, privacy and institutional feasibility
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 The MVP is a synthetic, access-restricted demonstration. This reduces exposure; it does not establish that the same design is safe or lawful for a real citizen network. Governance controls below are proposed, not implemented or validated.
 
 ## Assets, authority and adversaries

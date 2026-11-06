@@ -1,5 +1,7 @@
 # Three competing product directions
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 All three are viable prototypes if tightly scoped. Scores below are reasoned judgments under current constraints, not empirical measurements or predictions of jury scores. No operator/partner has validated these assumptions.
 
 ## A. Citizen-to-reviewer investigation service

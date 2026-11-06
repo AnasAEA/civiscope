@@ -1,5 +1,7 @@
 # Challenge 4 alignment and requirement audit
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 ## Confirmed organizer requirements
 
 The authoritative detailed challenge description is the onboarding deck, **p. 27**, titled **“Building a sustainable citizen-led monitoring network.”** It asks for year-round citizen vigilance, resistance to political infiltration and support that extends government services nationwide. Its examples include coordinated watchdogs, local-unit kits and shared OSINT infrastructure. The public challenge page confirms the challenge title, but contains less detail. [O1, O4](sources.md)

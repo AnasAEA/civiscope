@@ -1,5 +1,7 @@
 # Problem and users
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 ## What the evidence supports
 
 **Observation.** Citizen tips can reveal material worth examining. The 2019 Indian election tipline study found overlap with content in public messaging groups and other platforms. That is evidence for tipline usefulness in that setting, not for a representative French monitoring network. [E13](sources.md)

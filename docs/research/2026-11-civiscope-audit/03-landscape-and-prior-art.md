@@ -1,5 +1,7 @@
 # Landscape and prior art
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 **Finding:** Civiscope's proposed intake → grouping → collaborative review loop is established product territory. The harder open problem is operating a trustworthy, sustained local network at acceptable human cost. No source reviewed establishes an uncontested feature gap that requires a new platform.
 
 Classification: **D** direct competitor; **S** partial substitute; **G** governance/participation reference; **B** building block; **I** institutional workflow reference. Several entries serve more than one role.

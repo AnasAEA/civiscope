@@ -1,5 +1,7 @@
 # Executive assessment
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 **Pursue Civiscope, with a narrower purpose: a working kit for two local vigilance cells, built around accountable review and contributor feedback. Do not pursue a general campaign detector.** This is a recommendation for team review, not an accepted product decision.
 
 The submitted proposal has sound evidence principles and a feasible development foundation. Its weakest assumption is that collecting and connecting observations will create a durable citizen network. It provides neither an operating organization nor evidence of demand. Challenge 4 explicitly concerns year-round participation, infiltration resistance and nationwide usefulness; a graph would leave those questions unanswered. [O1 p. 27; I1; I2](sources.md)

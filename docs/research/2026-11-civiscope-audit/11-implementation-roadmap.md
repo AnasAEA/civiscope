@@ -1,5 +1,7 @@
 # Implementation blueprint and capacity plan
 
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
 This is a proposed plan **after team approval**. No product code, issue state, milestone or existing ADR is changed by this research package. Current backlog issue bodies were inspected; changes below are ready for team review. [I2–I3](sources.md)
 
 ## Capacity, ownership and realism
