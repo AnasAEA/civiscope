@@ -2,6 +2,7 @@
 
 | Topic | Document |
 |---|---|
+| Detailed project explanation and proposed implementation | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | What Civiscope is, and how it maps to Challenge 4 | [project/overview.md](project/overview.md) |
 | Event facts, logistics and open unknowns | [project/hackathon.md](project/hackathon.md) |
 | Team and proposed responsibilities | [project/team.md](project/team.md) |
