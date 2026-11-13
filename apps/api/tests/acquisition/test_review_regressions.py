@@ -30,9 +30,9 @@ def test_nested_anchors_do_not_break_extraction() -> None:
     document = extract_html(body, base_url=f"{A}/news/p")
     assert document.text == "in out in"
     assert all(
-        document.text[l.start : l.end] == l.anchor_text
-        for l in document.links
-        if l.start is not None
+        document.text[link.start : link.end] == link.anchor_text
+        for link in document.links
+        if link.start is not None
     )
     routes = default_routes()
     routes[f"{A}/news/council-statement"] = page("Council", body.decode())
