@@ -1,0 +1,104 @@
+"""Acquisition result to machine version, with the stub and with stand-in retrieval providers."""
+
+import asyncio
+from collections.abc import Sequence
+from uuid import uuid4
+
+from civiscope_api.acquisition import collect, fixture_boundary
+from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
+from civiscope_api.contracts import (
+    ArtifactVersion,
+    InferredRelationship,
+    MachineInvestigationVersion,
+    MethodRef,
+    RelationshipType,
+    ScoreSemantics,
+)
+from civiscope_api.investigation import NoRetrieval, default_retrieval_provider, investigate
+from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION
+from civiscope_api.investigation.retrieval import NO_RETRIEVAL_LIMITATION
+
+
+def request():
+    return acquisition_request(str(uuid4()), str(uuid4()), load_corpus().seed_urls[0])
+
+
+def run():
+    return asyncio.run(collect_corpus(request(), "test"))
+
+
+class FirstPassages:
+    """Test double, not a retriever: relates the first passages of the first two documents."""
+
+    method = MethodRef(name="test-double-first-passages", version="0")
+
+    def related(self, artifacts: Sequence[ArtifactVersion]) -> list[InferredRelationship]:
+        first, second = artifacts[0], artifacts[1]
+        pa, pb = first.passages[0], second.passages[0]
+        return [
+            InferredRelationship(
+                source_version_id=first.version_id,
+                target_version_id=second.version_id,
+                relationship_type=RelationshipType.TOPICAL_SIMILARITY,
+                supporting_spans=(first.span(pa.start, pa.end), second.span(pb.start, pb.end)),
+                method=self.method,
+                score=0.5,
+                score_semantics=ScoreSemantics.TOKEN_OVERLAP,
+                limitations=("Test double.",),
+            )
+        ]
+
+
+class Broken:
+    method = MethodRef(name="test-double-broken", version="0")
+
+    def related(self, artifacts):
+        raise RuntimeError("sensitive provider detail")
+
+
+def test_stub_provider_yields_a_version_with_observed_findings_only():
+    assert isinstance(default_retrieval_provider(), NoRetrieval)
+    acquisition = run()
+    version = investigate(acquisition, default_retrieval_provider())
+    assert version.generated_by == "machine"
+    assert version.run_id == acquisition.run_id
+    assert version.investigation_id == acquisition.request.investigation_id
+    assert [a.version_id for a in version.artifacts] == [
+        a.version_id for a in acquisition.artifacts
+    ]
+    assert version.relationships == acquisition.relationships
+    assert {r.basis for r in version.relationships} == {"observed"}
+    assert NO_RETRIEVAL_LIMITATION in version.analysis_limitations
+    assert NoRetrieval.method in version.methods
+    assert len(version.chronology) == 4
+    assert MachineInvestigationVersion.model_validate_json(version.model_dump_json()) == version
+
+
+def test_a_real_provider_only_has_to_satisfy_the_protocol():
+    acquisition = run()
+    version = investigate(acquisition, FirstPassages())
+    inferred = [r for r in version.relationships if r.basis == "machine_inferred"]
+    assert len(inferred) == 1 and inferred[0].method == FirstPassages.method
+    assert len(version.relationships) == len(acquisition.relationships) + 1
+    assert NO_RETRIEVAL_LIMITATION not in version.analysis_limitations
+    assert version.machine_version_id != investigate(acquisition, NoRetrieval()).machine_version_id
+
+
+def test_a_failing_provider_keeps_the_acquisition_and_says_so():
+    acquisition = run()
+    version = investigate(acquisition, Broken())
+    assert version.relationships == acquisition.relationships
+    assert RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
+    assert "sensitive" not in version.model_dump_json()
+
+
+def test_a_run_that_collected_nothing_has_no_machine_version():
+    blocked = asyncio.run(
+        collect(
+            request(),
+            sources={},
+            boundary=fixture_boundary({"checkpoint.example": "127.0.0.1:9"}, environment="test"),
+        )
+    )
+    assert blocked.status == "blocked" and not blocked.artifacts
+    assert investigate(blocked, NoRetrieval()) is None
