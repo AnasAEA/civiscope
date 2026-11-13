@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from civiscope_api.contracts import InvestigationRunResult
+from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
 
 JobStatus = Literal["queued", "running", "succeeded", "partial", "blocked", "failed"]
 
@@ -55,6 +55,7 @@ class ReceiptResponse(BaseModel):
     status: JobStatus
     failure_reason: str | None = None
     machine_version: MachineSummary | None = None
+    investigation: MachineInvestigationVersion | None = None
 
 
 def stored_pages(result: InvestigationRunResult) -> list[StoredPage]:

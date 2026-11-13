@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Sequence
 from uuid import uuid4
 
+from civiscope_api import checkpoint_store, worker
 from civiscope_api.acquisition import collect, fixture_boundary
 from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
 from civiscope_api.contracts import (
@@ -17,6 +18,7 @@ from civiscope_api.contracts import (
 from civiscope_api.investigation import NoRetrieval, default_retrieval_provider, investigate
 from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION
 from civiscope_api.investigation.retrieval import NO_RETRIEVAL_LIMITATION
+from civiscope_api.settings import Settings
 
 
 def request():
@@ -102,3 +104,22 @@ def test_a_run_that_collected_nothing_has_no_machine_version():
     )
     assert blocked.status == "blocked" and not blocked.artifacts
     assert investigate(blocked, NoRetrieval()) is None
+
+
+def test_worker_runs_the_pipeline_after_acquisition_and_stores_both(monkeypatch):
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://local:placeholder@127.0.0.1:1/local",
+        checkpoint_enabled=True,
+        checkpoint_environment="test",
+    )
+    job = {"request": request().model_dump(mode="json")}
+    finished = []
+    monkeypatch.setattr(checkpoint_store, "claim", lambda *_: job)
+    monkeypatch.setattr(checkpoint_store, "finish", lambda *args: finished.append(args))
+    assert asyncio.run(worker.run_once(settings)) is True
+    assert asyncio.run(worker.run_once(settings, FirstPassages())) is True
+    (_, _, result, stub_version), (_, _, _, provided_version) = finished
+    assert stub_version.run_id == result.run_id
+    assert {r.basis for r in stub_version.relationships} == {"observed"}
+    assert "machine_inferred" in {r.basis for r in provided_version.relationships}

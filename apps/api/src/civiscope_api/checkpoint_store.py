@@ -9,7 +9,11 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from civiscope_api.checkpoint_corpus import acquisition_request
-from civiscope_api.contracts import InvestigationRunResult, ReportSubmission
+from civiscope_api.contracts import (
+    InvestigationRunResult,
+    MachineInvestigationVersion,
+    ReportSubmission,
+)
 from civiscope_api.receipts import (
     ReceiptResponse,
     ReportAccepted,
@@ -97,7 +101,7 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
 def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResponse | None:
     with connection(settings) as conn:
         row = conn.execute(
-            """SELECT c.token_digest, j.status, j.failure_reason, j.result
+            """SELECT c.token_digest, j.status, j.failure_reason, j.result, j.investigation
                FROM receipts c JOIN investigation_jobs j ON j.id = c.job_id WHERE c.id = %s""",
             (receipt_id,),
         ).fetchone()
@@ -110,6 +114,9 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
         status=row["status"],
         failure_reason=row["failure_reason"],
         machine_version=machine_summary(result) if result and result.artifacts else None,
+        investigation=MachineInvestigationVersion.model_validate(row["investigation"])
+        if row["investigation"]
+        else None,
     )
 
 
@@ -135,9 +142,16 @@ def claim(settings: Settings) -> dict | None:
         ).fetchone()
 
 
-def finish(settings: Settings, job: dict, result: InvestigationRunResult) -> bool:
+def finish(
+    settings: Settings,
+    job: dict,
+    result: InvestigationRunResult,
+    investigation: MachineInvestigationVersion | None = None,
+) -> bool:
     if result.request.model_dump(mode="json") != job["request"]:
         raise ValueError("collector returned a result for a different request")
+    if investigation is not None and investigation.run_id != result.run_id:
+        raise ValueError("machine investigation version belongs to a different run")
     with connection(settings) as conn:
         current = conn.execute(
             """SELECT id FROM investigation_jobs WHERE id = %s AND status = 'running'
@@ -177,11 +191,14 @@ def finish(settings: Settings, job: dict, result: InvestigationRunResult) -> boo
             )
         status = "succeeded" if result.status.value == "complete" else result.status.value
         conn.execute(
-            """UPDATE investigation_jobs SET status = %s, result = %s, finished_at = now(),
-               failure_reason = %s, lease_until = NULL, lease_token = NULL WHERE id = %s""",
+            """UPDATE investigation_jobs SET status = %s, result = %s, machine_version_id = %s,
+               investigation = %s, finished_at = now(), failure_reason = %s,
+               lease_until = NULL, lease_token = NULL WHERE id = %s""",
             (
                 status,
                 Jsonb(result.model_dump(mode="json")),
+                investigation.machine_version_id if investigation else None,
+                Jsonb(investigation.model_dump(mode="json")) if investigation else None,
                 result.stop_reason.value if status in ("failed", "blocked") else None,
                 job["id"],
             ),

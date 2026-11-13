@@ -9,6 +9,11 @@ import psycopg
 from civiscope_api import checkpoint_store
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest
+from civiscope_api.investigation import (
+    RetrievalProvider,
+    default_retrieval_provider,
+    investigate,
+)
 from civiscope_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -22,7 +27,7 @@ def require_checkpoint(settings: Settings) -> None:
         raise ValueError("checkpoint requires explicit development/test configuration")
 
 
-async def run_once(settings: Settings) -> bool:
+async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
     require_checkpoint(settings)
     job = checkpoint_store.claim(settings)
     if job is None:
@@ -32,7 +37,9 @@ async def run_once(settings: Settings) -> bool:
         # Deadline is below the 30-second lease; no database lock spans collection.
         async with asyncio.timeout(15):
             result = await collect_corpus(request, settings.checkpoint_environment)
-        checkpoint_store.finish(settings, job, result)
+        # Pure computation on what was collected; no network and no model call.
+        investigation = investigate(result, retrieval or default_retrieval_provider())
+        checkpoint_store.finish(settings, job, result, investigation)
     except Exception as error:
         # Never expose request data, source contents, credentials or exception messages.
         logger.warning("Checkpoint execution failed: %s", type(error).__name__)

@@ -17,7 +17,13 @@ from test_checkpoint import submission
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_corpus import collect_corpus
-from civiscope_api.contracts import AcquisitionRequest, ArtifactVersion, InvestigationRunResult
+from civiscope_api.contracts import (
+    AcquisitionRequest,
+    ArtifactVersion,
+    InvestigationRunResult,
+    MachineInvestigationVersion,
+)
+from civiscope_api.investigation import NoRetrieval, investigate
 from civiscope_api.main import create_app
 from civiscope_api.settings import Settings, get_settings
 
@@ -102,6 +108,14 @@ def test_post_worker_receipt_real_stack(database):
     assert pages[payload["submitted_url"]]["discovered_from_url"] is None
     assert {page["discovery_method"] for page in pages.values()} == {"seed", "hyperlink", "feed"}
     assert receipt["machine_version"]["coverage_limitations"]
+    # The machine investigation version assembled after acquisition is stored on the run.
+    investigation = MachineInvestigationVersion.model_validate(receipt["investigation"])
+    assert investigation.generated_by == "machine"
+    assert investigation.run_id == machine["version_id"]
+    assert [ref.version_id for ref in investigation.artifacts] == machine["artifact_version_ids"]
+    assert {r.basis for r in investigation.relationships} == {"observed"}
+    assert investigation.methods and investigation.analysis_limitations
+    assert not {"verdict", "assessment", "endorsement"} & set(receipt["investigation"])
     assert "synthetic-session" not in response.text
     assert "Synthetic observation" not in response.text
     assert accepted["private_token"] not in response.text
@@ -115,6 +129,16 @@ def test_post_worker_receipt_real_stack(database):
         assert conn.execute("SELECT count(*) AS n FROM reports").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM investigation_jobs").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM receipts").fetchone()["n"] == 2
+        versions = conn.execute(
+            "SELECT report_id, machine_version_id, investigation FROM investigation_jobs"
+        ).fetchall()
+        # Each report is its own investigation, so the same evidence gives two version IDs.
+        assert len({row["machine_version_id"] for row in versions}) == 2
+        assert investigation.machine_version_id in {row["machine_version_id"] for row in versions}
+        for row in versions:
+            stored = MachineInvestigationVersion.model_validate(row["investigation"])
+            assert stored.machine_version_id == row["machine_version_id"]
+            assert stored.investigation_id == str(row["report_id"])
         # A rerun over unchanged pages adds no artifact version, only its own provenance rows.
         artifacts = conn.execute("SELECT artifact FROM artifact_versions").fetchall()
         assert len(artifacts) == 4
@@ -152,15 +176,19 @@ def test_leases_fence_stale_workers_and_recover_crashes(database):
     assert checkpoint_store.claim(database) is None
     request = AcquisitionRequest.model_validate(stale["request"])
     result = asyncio.run(collect_corpus(request, "test"))
+    version = investigate(result, NoRetrieval())
     with checkpoint_store.connection(database) as conn:
         conn.execute("UPDATE investigation_jobs SET lease_until = now() - interval '1 second'")
     recovered = checkpoint_store.claim(database)
     assert recovered["attempts"] == 2
     assert recovered["lease_token"] != stale["lease_token"]
-    assert checkpoint_store.finish(database, stale, result) is False
+    assert checkpoint_store.finish(database, stale, result, version) is False
     checkpoint_store.retry_or_fail(database, stale)
-    assert checkpoint_store.finish(database, recovered, result) is True
-    assert checkpoint_store.finish(database, recovered, result) is False
+    with checkpoint_store.connection(database) as conn:
+        row = conn.execute("SELECT machine_version_id, investigation FROM investigation_jobs")
+        assert row.fetchone() == {"machine_version_id": None, "investigation": None}
+    assert checkpoint_store.finish(database, recovered, result, version) is True
+    assert checkpoint_store.finish(database, recovered, result, version) is False
     # The fenced stale worker stored nothing; the recovered run stored each page exactly once.
     with checkpoint_store.connection(database) as conn:
         assert conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"] == 4
@@ -190,6 +218,7 @@ def test_execution_failures_are_bounded_and_private(database, monkeypatch):
     assert receipt["status"] == "failed"
     assert receipt["failure_reason"] == "collector_execution_error"
     assert receipt["machine_version"] is None
+    assert receipt["investigation"] is None
 
 
 def test_final_expired_lease_becomes_failed(database):
