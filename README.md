@@ -10,8 +10,8 @@ and endorse consequential assessments. The website is the contribution and inves
 a background engine does the gathering and linking.
 
 > **Implemented on this branch: local fixture checkpoint.** Reports persist in PostgreSQL, a durable
-> worker collects one synthetic fixture through the bounded collector, and a private receipt returns
-> the stored machine summary. Health/readiness and the existing stack-status page also work.
+> worker explores a small synthetic linked corpus through the bounded collector's link and feed
+> discovery, and a private receipt returns the stored machine summary. Health/readiness and the existing stack-status page also work.
 > Retrieval, model calls, investigation UI and review workflows remain future work. The repository
 > is private and has no license until the team decides how to publish it.
 

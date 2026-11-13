@@ -12,7 +12,7 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Run, evidence and authority contracts | [Investigation workflow](architecture/investigation-workflow.md) |
 | Typed contracts teammates can import (draft) | [Integration contracts](architecture/integration-contracts.md) |
 | Collector behaviour, security boundary and limits | [Bounded source acquisition](architecture/acquisition.md) |
-| Local intake, durable fixture worker and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
+| Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |
