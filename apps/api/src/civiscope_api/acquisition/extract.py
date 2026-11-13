@@ -6,7 +6,7 @@ while the text is built, so every link anchor and passage maps to an exact span.
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 from lxml import etree, html
@@ -17,6 +17,7 @@ from civiscope_api.contracts import DeclaredDate, MethodRef
 EXTRACTION_METHOD = MethodRef(name="civiscope-html-text", version="1")
 MAX_TEXT_CHARS = 400_000
 MAX_LINKS = 500
+MAX_OPEN_ANCHORS = 8
 
 _DROP_TAGS = (
     "script style noscript template iframe object embed svg canvas form button select textarea "
@@ -72,14 +73,16 @@ def parse_declared_date(raw: str, source_field: str) -> DeclaredDate | None:
         return None
     parsed: datetime | None = None
     try:
-        parsed = datetime.fromisoformat(raw)
-    except ValueError:
         try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError:
             parsed = parsedate_to_datetime(raw)
-        except (TypeError, ValueError):
-            parsed = None
-    if parsed is not None and (parsed.tzinfo is None or "T" not in raw and ":" not in raw):
-        parsed = None  # a date without a time zone or time is not an instant
+        if parsed.tzinfo is None or "T" not in raw and ":" not in raw:
+            parsed = None  # a date without a time zone or time is not an instant
+        else:
+            parsed = parsed.astimezone(UTC)  # may overflow at the edges of the calendar
+    except (TypeError, ValueError, OverflowError):
+        parsed = None
     return DeclaredDate(raw=raw[:200], parsed=parsed, source_field=source_field)
 
 
@@ -155,17 +158,28 @@ def extract_html(
 
     root, page_level = _content_root(document)
     builder = _TextBuilder()
-    links: list[ExtractedLink] = []
-    _walk(root, builder, links, base, page_level)
+    marked: list[tuple[str, list[int | None]]] = []
+    _walk(root, builder, marked, base, page_level)
     builder.end_paragraph()
     text = builder.text()
+    links = []
+    for target, (start, end) in marked:
+        anchored = start is not None and end is not None
+        links.append(
+            ExtractedLink(
+                url=target,
+                anchor_text=text[start:end][:300] if anchored else "",
+                start=start if anchored else None,
+                end=end if anchored else None,
+            )
+        )
 
     return ExtractedDocument(
         title=_title(document, root),
         language=(document.get("lang") or "").strip()[:35] or None,
         text=text,
         passages=tuple(builder.passages),
-        links=tuple(links[:MAX_LINKS]),
+        links=tuple(links),
         feed_urls=_feed_urls(document, base),
         declared_published_at=_declared_date(document, root),
     )
@@ -187,7 +201,7 @@ def _content_root(document: html.HtmlElement) -> tuple[html.HtmlElement, bool]:
 def _walk(
     element: html.HtmlElement,
     builder: _TextBuilder,
-    links: list[ExtractedLink],
+    links: list[tuple[str, list[int | None]]],
     base: str,
     page_level: bool,
 ) -> None:
@@ -200,17 +214,9 @@ def _walk(
         if leaving:
             if id(node) in anchors:
                 marks, target = anchors.pop(id(node))
-                builder.open_anchors.remove(marks)
-                anchored = marks[0] is not None and marks[1] is not None
-                text = builder.text()[marks[0] : marks[1]] if anchored else ""
-                links.append(
-                    ExtractedLink(
-                        url=target,
-                        anchor_text=text[:300],
-                        start=marks[0] if anchored else None,
-                        end=marks[1] if anchored else None,
-                    )
-                )
+                # By identity: two anchors can hold equal marks.
+                builder.open_anchors[:] = [m for m in builder.open_anchors if m is not marks]
+                links.append((target, marks))
             if tag in _BLOCK:
                 builder.end_paragraph()
             if node.tail and node is not element:
@@ -224,7 +230,8 @@ def _walk(
             builder.end_paragraph()
         if tag == "a":
             target = normalize_url(node.get("href", ""), base=base)
-            if target is not None:
+            room = len(links) + len(anchors) < MAX_LINKS
+            if target is not None and room and len(builder.open_anchors) < MAX_OPEN_ANCHORS:
                 marks: list[int | None] = [None, None]
                 builder.open_anchors.append(marks)
                 anchors[id(node)] = (marks, target)

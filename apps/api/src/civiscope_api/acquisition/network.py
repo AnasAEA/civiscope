@@ -12,6 +12,7 @@ host name is therefore never validated against one DNS answer and connected usin
 
 import asyncio
 import ipaddress
+import re
 import socket
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ LookupFn = Callable[[str, int], Awaitable[list[str]]]
 _NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 FIXTURE_HOST_SUFFIXES = (".example", ".test")
 FIXTURE_ENVIRONMENTS = ("development", "test")
+_FIXTURE_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
 
 class BlockedDestinationError(Exception):
@@ -185,11 +187,12 @@ def fixture_boundary(hosts: Mapping[str, str], *, environment: str) -> NetworkBo
     targets: dict[str, tuple[IPAddress, int]] = {}
     for name, target in hosts.items():
         host = name.lower()
-        if not host.endswith(FIXTURE_HOST_SUFFIXES) or parse_ip_literal(host) is not None:
+        if not (_FIXTURE_NAME.fullmatch(host) and host.endswith(FIXTURE_HOST_SUFFIXES)):
             raise FixtureUnavailableError(f"fixture host must use a reserved name: {name}")
         literal, _, port = target.rpartition(":")
         address = parse_ip_literal(literal)
-        if address is None or not address.is_loopback or not port.isdigit():
+        valid_port = port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535
+        if address is None or not address.is_loopback or not valid_port:
             raise FixtureUnavailableError(f"fixture target must be a loopback address: {name}")
         targets[host] = (address, int(port))
     if not targets:

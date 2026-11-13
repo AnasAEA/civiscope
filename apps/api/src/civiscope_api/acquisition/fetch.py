@@ -74,22 +74,42 @@ class _UnsupportedEncodingError(Exception):
     pass
 
 
-def _decoder(encoding: str) -> Callable[[bytes, int], tuple[bytes, bool]] | None:
-    """Return an incremental decoder with a hard output bound, or None for identity."""
+class _Inflater:
+    """Incremental gzip/zlib decoding with a hard output bound.
+
+    Every member of a multi-member gzip body is decoded, as browsers do, so content cannot hide
+    behind the first member. A body that ends mid-stream is an error, not a short document.
+    """
+
+    def __init__(self) -> None:
+        # wbits 47 auto-detects gzip and zlib framing.
+        self._stream = zlib.decompressobj(wbits=47)
+
+    def feed(self, chunk: bytes, room: int) -> bytes:
+        output = bytearray()
+        data = chunk
+        while data:
+            if self._stream.eof:
+                self._stream = zlib.decompressobj(wbits=47)
+            output += self._stream.decompress(data, room - len(output) + 1)
+            if len(output) > room or self._stream.unconsumed_tail:
+                raise _TooLargeError
+            data = self._stream.unused_data if self._stream.eof else b""
+        return bytes(output)
+
+    def finish(self) -> None:
+        if not self._stream.eof:
+            raise zlib.error("compressed body ended before the end of the stream")
+
+
+def _decoder(encoding: str) -> _Inflater | None:
+    """Return a bounded decoder, or None for an identity body."""
     encoding = encoding.strip().lower()
     if encoding in ("", "identity"):
         return None
     if encoding not in ("gzip", "x-gzip", "deflate"):
         raise _UnsupportedEncodingError(encoding)
-    # wbits 47 auto-detects gzip and zlib framing.
-    inflater = zlib.decompressobj(wbits=47)
-
-    def decode(chunk: bytes, room: int) -> tuple[bytes, bool]:
-        """Inflate at most ``room`` + 1 bytes; the flag says whether more output was pending."""
-        output = inflater.decompress(chunk, room + 1)
-        return output, bool(inflater.unconsumed_tail) or len(output) > room
-
-    return decode
+    return _Inflater()
 
 
 @dataclass
@@ -135,17 +155,29 @@ class Fetcher:
         accept: frozenset[str] = HTML_TYPES,
         deadline: float | None = None,
         internal_path: str | None = None,
+        hop_allowed: Callable[[str], Awaitable[bool]] | None = None,
+        gated: bool = True,
     ) -> FetchOutcome:
-        """Fetch ``url`` or explain why not. Never raises for an expected failure.
+        """Fetch ``url`` or explain why not. Never raises for a failure of the remote side.
 
         ``internal_path`` lets the collector fetch one fixed well-known path (robots.txt) on an
         origin the policy already allows, even when that path is outside the policy's prefixes.
+        ``hop_allowed`` is asked about every redirect target (the robots.txt check); the caller
+        checks the first URL itself. ``gated=False`` skips the concurrency gate for a request made
+        on behalf of one that already holds it.
         """
+        if not gated:
+            return await self._get(url, accept, deadline, internal_path, hop_allowed)
         async with self._gate:
-            return await self._get(url, accept, deadline, internal_path)
+            return await self._get(url, accept, deadline, internal_path, hop_allowed)
 
     async def _get(
-        self, url: str, accept: frozenset[str], deadline: float | None, internal_path: str | None
+        self,
+        url: str,
+        accept: frozenset[str],
+        deadline: float | None,
+        internal_path: str | None,
+        hop_allowed: Callable[[str], Awaitable[bool]] | None,
     ) -> FetchOutcome:
         chain: list[str] = []
         requests_made = 0
@@ -174,12 +206,15 @@ class Fetcher:
                 return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is ambiguous and was refused")
             if parse_ip_literal(host) is not None:
                 return stop(FetchStatus.BLOCKED_DESTINATION, f"{hop} uses an IP-literal host")
-            if self._host_requests[host] >= self.policy.max_requests_per_host:
+            if chain and hop_allowed is not None and not await hop_allowed(current):
+                return stop(
+                    FetchStatus.BLOCKED_BY_ROBOTS, "redirect target is disallowed by robots.txt"
+                )
+            turn = await self._wait_turn(host, deadline)
+            if turn == "quota":
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
-
-            if not await self._wait_turn(host, deadline):
+            if turn == "deadline":
                 return stop(FetchStatus.TIMEOUT, "time budget exhausted before the request")
-            self._host_requests[host] += 1
             requests_made += 1
             outcome = await self._request(current, accept, deadline)
             if isinstance(outcome, str):  # a redirect location
@@ -211,8 +246,12 @@ class Fetcher:
             for rule in self.policy.allowed_origins
         )
 
-    async def _wait_turn(self, host: str, deadline: float | None) -> bool:
-        """Space out requests to one host. False when the deadline arrives first."""
+    async def _wait_turn(self, host: str, deadline: float | None) -> str:
+        """Space out requests to one host and count them: "ok", "quota" or "deadline".
+
+        The quota is checked and taken under the host lock, so concurrent requests cannot both
+        pass the check before either is counted.
+        """
         lock = self._host_locks.setdefault(host, asyncio.Lock())
         async with lock:
             last = self._host_last.get(host)
@@ -220,12 +259,15 @@ class Fetcher:
                 wait = self.policy.min_request_interval_seconds - (self.monotonic() - last)
                 if wait > 0:
                     if deadline is not None and self.monotonic() + wait >= deadline:
-                        return False
+                        return "deadline"
                     await self.sleep(wait)
             if deadline is not None and self.monotonic() >= deadline:
-                return False
+                return "deadline"
+            if self._host_requests[host] >= self.policy.max_requests_per_host:
+                return "quota"
+            self._host_requests[host] += 1
             self._host_last[host] = self.monotonic()
-            return True
+            return "ok"
 
     async def _request(
         self, url: str, accept: frozenset[str], deadline: float | None
@@ -308,9 +350,9 @@ class Fetcher:
                     FetchStatus.BLOCKED_DESTINATION,
                     "destination is outside the network boundary; nothing was sent",
                 )
-            if isinstance(error, aiohttp.ClientError | OSError):
-                return failed(FetchStatus.NETWORK_ERROR, type(error).__name__, retryable=True)
-            raise
+            retryable = isinstance(error, aiohttp.ClientError | OSError)
+            # Anything else from the transport is still a failure of this fetch, not of the run.
+            return failed(FetchStatus.NETWORK_ERROR, type(error).__name__, retryable=retryable)
 
     async def _read_body(
         self, response: aiohttp.ClientResponse, encoding: str
@@ -329,12 +371,11 @@ class Fetcher:
             if decode is None:
                 output += chunk
             else:
-                piece, more = decode(chunk, limit - len(output))
-                output += piece
-                if more:
-                    raise _TooLargeError
+                output += decode.feed(chunk, limit - len(output))
             if len(output) > limit:
                 raise _TooLargeError
+        if decode is not None:
+            decode.finish()
         return bytes(output), received
 
 
