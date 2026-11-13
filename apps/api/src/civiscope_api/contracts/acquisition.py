@@ -41,6 +41,12 @@ class OriginRule(ContractModel):
     )
     path_prefixes: tuple[PathPrefix, ...] = Field(default=("/",), min_length=1)
 
+    @model_validator(mode="after")
+    def _named_host(self) -> Self:
+        if not any(character.isalpha() for character in self.host.rsplit(".", 1)[-1]):
+            raise ValueError("host must be a name, not an IP address")
+        return self
+
     def permits(self, url: str) -> bool:
         parts = urlsplit(url)
         try:
@@ -118,10 +124,13 @@ class AcquisitionBudget(ContractModel):
     """Finite limits for one run. Every network request counts against exactly one counter."""
 
     max_page_fetches: int = Field(
-        default=20, ge=1, le=50, description="Document fetch attempts, seed and retries included."
+        default=20,
+        ge=1,
+        le=50,
+        description="Document fetch attempts that reach the network, seed and retries included.",
     )
     max_discovery_requests: int = Field(
-        default=5, ge=0, le=20, description="Feed, index and robots.txt requests."
+        default=5, ge=0, le=20, description="Feed and index requests."
     )
     max_elapsed_seconds: float = Field(default=120.0, gt=0, le=600)
     max_response_bytes: int = Field(

@@ -9,6 +9,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
     "uvicorn>=0.32",
+    "aiohttp>=3.12",
+    "lxml>=5.3",
 ]
 
 [dependency-groups]

@@ -131,7 +131,7 @@ An inferred relationship, as retrieval or analysis would return it:
   fingerprint returns the existing receipt; same key and a different fingerprint is a conflict.
 - **Pre-check.** `policy.permits(url)` is a pure function you can call before queueing, to answer
   "outside the source boundary" without a fetch. It is a scope check, not the network guard.
-- **Worker call.** Build an `AcquisitionRequest` and await the collector. It returns one
+- **Worker call.** Build an `AcquisitionRequest` and await `collect` (see [acquisition](acquisition.md)). It returns one
   `InvestigationRunResult` and does not raise for expected failures. The collector opens no database
   connection and has no queue; leases, retries of whole runs and transactions are yours.
 - **Run status mapping.** `complete` → your `succeeded`; `partial`, `blocked`, `failed` map by name.
@@ -174,7 +174,7 @@ An inferred relationship, as retrieval or analysis would return it:
 
 | Change | When | Compatibility |
 |---|---|---|
-| Collector entry point `collect(request) -> InvestigationRunResult` | Next PR (#14) | Uses these types unchanged |
+| Collector entry point `collect(request, sources=..., boundary=...) -> InvestigationRunResult`, see [acquisition](acquisition.md) | Collector PR (#14) | Adds `robots_requests` and `http_requests` to budget use, a `relevance_filter` limitation code, and refuses IP addresses as policy hosts |
 | `AnalysisResult`, `MachineInvestigationVersion`, `RetrievalProvider` protocol | Orchestration PR (#17 groundwork) | Additive |
 | Scenario clock for fixture replay | After Ilias's manifest format | Additive field on provenance |
 | Correction, evidence request and assessment contracts | With #18 | New module; no change to these |
