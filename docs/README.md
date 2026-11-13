@@ -10,6 +10,7 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | One-page acceptance contract | [MVP](project/mvp.md) |
 | Current and planned components | [Architecture](architecture/README.md) |
 | Run, evidence and authority contracts | [Investigation workflow](architecture/investigation-workflow.md) |
+| Typed contracts teammates can import (draft) | [Integration contracts](architecture/integration-contracts.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |

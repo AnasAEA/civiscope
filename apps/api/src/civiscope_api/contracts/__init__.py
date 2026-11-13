@@ -1,0 +1,103 @@
+"""Typed contracts shared by the API, the worker, retrieval, evaluation and the collector.
+
+Draft for team review (issue #4). Import from this package, not from its submodules.
+"""
+
+from civiscope_api.contracts.acquisition import (
+    AcquisitionBudget,
+    AcquisitionRequest,
+    AcquisitionResult,
+    ConnectorKind,
+    DiscoveryEndpoint,
+    DiscoveryEndpointKind,
+    DiscoveryMethod,
+    ExtractionStatus,
+    FailureDetail,
+    FailureStage,
+    FetchStatus,
+    OriginRule,
+    OutgoingLink,
+    ResponseMetadata,
+    SourcePolicy,
+    SourcePolicyRef,
+    TextSpan,
+)
+from civiscope_api.contracts.artifacts import (
+    ArtifactVersion,
+    EvidenceSpan,
+    Passage,
+    ProvenanceRef,
+    artifact_id_for,
+    artifact_version_id_for,
+)
+from civiscope_api.contracts.common import (
+    CONTRACT_VERSION,
+    DeclaredDate,
+    MethodRef,
+    sha256_digest,
+    text_digest,
+)
+from civiscope_api.contracts.relationships import (
+    InferredRelationship,
+    ObservedRelationship,
+    RelationshipCandidate,
+    RelationshipType,
+    ScoreSemantics,
+)
+from civiscope_api.contracts.reports import ContributorContext, ReportSubmission
+from civiscope_api.contracts.runs import (
+    BudgetConsumption,
+    CoverageLimitation,
+    CoverageLimitationCode,
+    DiscoveryEvent,
+    FrontierDecision,
+    InvestigationRunResult,
+    RunStatus,
+    StopReason,
+)
+
+__all__ = [
+    "CONTRACT_VERSION",
+    "AcquisitionBudget",
+    "AcquisitionRequest",
+    "AcquisitionResult",
+    "ArtifactVersion",
+    "BudgetConsumption",
+    "ConnectorKind",
+    "ContributorContext",
+    "CoverageLimitation",
+    "CoverageLimitationCode",
+    "DeclaredDate",
+    "DiscoveryEndpoint",
+    "DiscoveryEndpointKind",
+    "DiscoveryEvent",
+    "DiscoveryMethod",
+    "EvidenceSpan",
+    "ExtractionStatus",
+    "FailureDetail",
+    "FailureStage",
+    "FetchStatus",
+    "FrontierDecision",
+    "InferredRelationship",
+    "InvestigationRunResult",
+    "MethodRef",
+    "ObservedRelationship",
+    "OriginRule",
+    "OutgoingLink",
+    "Passage",
+    "ProvenanceRef",
+    "RelationshipCandidate",
+    "RelationshipType",
+    "ReportSubmission",
+    "ResponseMetadata",
+    "RunStatus",
+    "ScoreSemantics",
+    "SourcePolicy",
+    "SourcePolicyRef",
+    "StopReason",
+    "TextSpan",
+    "artifact_id_for",
+    "artifact_version_id_for",
+    "sha256_digest",
+    "text_digest",
+]
