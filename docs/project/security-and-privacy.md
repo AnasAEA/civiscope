@@ -26,6 +26,26 @@ can publish it.
 - No automatic censorship and no unreviewed public accusations.
 - Review files for sensitive content before uploading them to GitHub or Drive.
 
+## Planned automatic collection boundary
+
+No collector exists yet. Before one is enabled, implement reviewed source origins/paths, purpose and
+reuse conditions; independent URL/DNS/address/redirect validation; public-network egress controls;
+and finite request, time, bytes and model-input budgets. Record failures and source-policy versions.
+An input URL, page instruction or model proposal cannot authorize access to a new source or to the
+local network. Loopback binding of the API does not prevent server-side request forgery.
+
+Use an isolated developer-only fixture connector for authored offline pages. It must be unavailable
+to public requests and disabled for hosted deployment. Never add a client-controlled exception for
+private addresses. Treat fetched text as untrusted data; no HTML execution, shell, account credentials
+or publication permissions are available to analysis models.
+
+Collection may concern people who never contributed. A real pilot therefore needs a named operator,
+source/rights review, lawful processing analysis, notice and purpose-specific retention before it
+starts. Deletion planning includes excerpts, embeddings, derived relationships, controlled exports
+and backup expiry. Immutable investigation history does not authorize retaining personal data forever.
+See the [workflow contract](../architecture/investigation-workflow.md) and
+[research qualifications](../research/2026-11-civiscope-audit/sources-second-pass.md).
+
 ## Before anything leaves the team
 
 The rules require a technical repository to be submitted to a shared Drive, and say that team results

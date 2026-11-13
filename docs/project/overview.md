@@ -1,79 +1,82 @@
 # Project overview
 
-**Status:** proposal accepted for the hackathon. Target users, MVP and architecture are still open.
-Nothing below is a final product decision unless it is listed under non-negotiable principles.
+**Working direction, updated November 6, 2026:** automated, evidence-linked investigation extended
+by citizen observations. The accepted application is our starting point; the project owner's
+clarification puts substantial automatic collection and analysis at the centre. Detailed contracts,
+models, operating partners and delivery estimates still need team review. See
+[ADR 0002](../decisions/0002-automated-investigation-direction.md).
 
-## What Civiscope is
+## What Civiscope provides
 
-Civiscope aims to turn scattered citizen observations into structured, evidence-backed
-investigations of information manipulation. Contributors report what they see. Reviewers consolidate
-evidence into shared case files and write justified, revisable conclusions. Contributors see the
-outcome, which gives them a reason to keep participating.
+A citizen submits one publication or an approved source feed brings in a new item. Civiscope would
+collect additional permitted material, compare passages, record explicit links, build a partial
+chronology and assemble a source-linked investigation. It would update that investigation as new
+material arrives. Citizens add missing traces and context; reviewers correct connections and endorse
+consequential assessments. Machine findings become useful before human endorsement.
 
-The main challenge is building a durable, trustworthy network of contributors and reviewers.
-Detection and graph analysis are supporting tools, not the purpose.
+**Observe -> collect -> connect -> inspect -> contribute missing evidence -> update -> review.**
 
-## The problem
+The website is the contribution and investigation workspace. A background worker performs bounded
+acquisition and analysis. The [MVP contract](mvp.md) defines the first complete journey; the
+[architecture](../architecture/README.md) separates the present skeleton from the planned engine.
 
-A post and its local reposts are usually observed separately, so nobody sees the whole pattern. A
-wave of reports can also be an attack in itself, aimed at discrediting a source, so report volume
-cannot decide anything. (Source: application, S7.)
+## Concrete example
 
-## Proposed flow (from the application)
+In the fictional demo, a citizen supplies one article claiming local libraries will close. The
+collector independently finds related fixture pages and their source document through a feed/index
+and permitted links. Retrieval surfaces copied and paraphrased passages, including a denial. The
+workspace shows why each item is connected, what dates are known, and what remains uncertain.
+A citizen supplies a missing source; the engine produces an updated version. A reviewer can correct
+a false interpretation and endorse a bounded assessment. Similarity never establishes coordination.
 
-**Report** (citizen observation, URL, context) → **Link** (groupings, reposts, coordination
-indicators) → **Document** (evidence consolidated by reviewers) → **Verify** (justified, revisable
-human conclusion) → results go back to contributors and into shared memory.
+A preassembled dossier inserted into the database does not demonstrate this acquisition mechanism.
+Fictional replay and live external collection must be labelled separately.
 
-## Intended users (provisional)
+## Intended users and responsibilities
 
-Personas are to be decided in the backlog.
-
-| Candidate user | Possible role |
-|---|---|
-| Citizen contributors | Report observations and context. They do not vote on truth |
-| Trained reviewers | Consolidate evidence and write conclusions |
-| Local journalists, fact-checkers, educators | Candidate partners, named in the official Challenge 4 examples |
-| Local councils, prefectures, public services | Candidate partners, named in the official Challenge 4 examples |
+| User | Useful action | Boundary |
+|---|---|---|
+| Citizen contributor | Start a case, add a local trace, answer a specific evidence request, follow an update | No accusation or truth vote required; no authority gained through volume |
+| Investigator | Inspect automatically assembled material, follow chronology/links and resolve gaps | Source coverage is partial; findings are not endorsements |
+| Reviewer | Correct relationships, assess a frozen evidence version and record uncertainty | Cannot silently replace evidence/history or bypass release permissions |
+| Steward | Maintain source policy, invitations, safe task publication and complaints | Real governance and operator demand remain unvalidated |
+| Potential recipient | Examine a redacted, versioned dossier | No institution has agreed to accept or integrate it |
 
 ## Relationship to Challenge 4
 
-Our assigned challenge is **Challenge 4, Building a sustainable citizen-led monitoring network**. It
-asks how to build a sustainable, year-round network of vigilant citizens that resists political
-infiltration and supports government services nationwide (S1, slide 27). The application also names
-Challenge 1 (detecting and characterising threats) as a supporting challenge.
-
-Official examples of expected projects are: a platform coordinating citizen watchdogs with safeguards
-against infiltration, a transparency label for digital media, a turnkey local anti-disinformation kit
-for councils and prefectures, and open OSINT-sharing infrastructure for local journalists,
-fact-checkers and educators. Civiscope is closest to the first.
+Challenge 4 asks for a sustainable citizen network, resistance to political infiltration and usefulness
+across France. The original application also names detection/characterization as a supporting angle.
+See [official event information](hackathon.md) and [source register](sources.md).
 
 ### Alignment gaps to resolve
 
-This table compares the official wording with the application. It is an internal reading, not an
-organizer's assessment.
-
-| Challenge 4 asks for | What the application covers | What is missing |
+| Requirement | Planned mechanism | Still unvalidated |
 |---|---|---|
-| A sustainable, year-round network | Feedback to contributors and a shared memory | Recruitment, retention, governance, and activity outside crisis periods |
-| Resistance to political infiltration | Deduplication, rate limits, review of suspicious surges | Who may become a reviewer, and how to detect or limit capture of the review process itself |
-| Support for government services nationwide | Possible use of organizer or VIGINUM resources in the demo | Any defined handoff to public services, and a local-to-national structure |
-| A network, first of all | A strong analysis pipeline: deduplication, clustering, propagation graph | The balance of the prototype may need to move from analysis toward coordinating people |
+| Durable participation | Followed investigations, useful updates and focused evidence requests | Recruitment, returning contributors and long-term operating capacity |
+| Anti-infiltration | Roles, source-policy controls, correction history and separate endorsement authority | Reviewer appointments, independent oversight and insider collusion |
+| Useful local-to-national evidence | Understandable dossiers with citations, limits and versions | Recipient demand, partnerships and any institutional handoff |
+| Citizens add value to automation | A contribution supplies evidence outside the monitored collection | Incremental evidence benefit and task comprehension |
 
-## Non-negotiable principles
+## Evidence principles
 
-These come from the application and hold regardless of the final scope.
+Observations, machine inferences and human assessments remain separate. Collection and analytical
+findings can appear automatically; an endorsed assessment requires an accountable human role.
+Reports and similar wording do not establish truth, intent or coordination. No automated censorship
+or unreviewed public accusation. See the [evidence principles](../research/evidence-principles.md).
 
-1. A report's popularity is not evidence of truth. Volume may raise review priority, nothing more.
-2. Content similarity and timing are not proof of coordination.
-3. LLM output is not evidence.
-4. Automated classifications are never presented as conclusions. A human reviewer decides, gives
-   reasons, and can revise the decision.
-5. Observations, machine inferences and human conclusions stay visibly separate.
-6. Every conclusion rests on inspectable evidence with explicit uncertainty.
-7. No automatic censorship and no unreviewed public accusations.
+## Scope boundary
 
-## Out of scope for now
+The working MVP includes bounded independent acquisition, lexical and multilingual retrieval,
+inspectable relationships, a structured brief, a citizen evidence request, updates and corrections.
+A model-selected next action is a conditional experiment, not a prerequisite for automation.
 
-Autonomous detection agents, model training, complex authentication, production cloud deployment,
-and collection of real social-media data without source and usage review.
+Unrestricted crawling, private-group collection, actor attribution, automatic truth scores, custom
+training, public accusation feeds, federation and multi-agent orchestration are excluded from the
+first version. Existing FastAPI, Next.js and PostgreSQL infrastructure stays in place.
+
+## What exists
+
+Only the stack foundation exists: health/readiness API, status page, PostgreSQL, development tooling,
+CI and documentation. None of the collection, investigation, model or review workflow is implemented.
+The [report](civiscope-project-and-implementation-report.md) supplies detailed recommendations;
+GitHub issues and the [roadmap](roadmap.md) track remaining work.

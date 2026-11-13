@@ -1,0 +1,19 @@
+# Executive assessment
+
+> **Edition note, 6 November:** the first-pass local-cell product recommendation is superseded by the [second-pass automation audit](14-second-pass-automation-audit.md) and [reconstructed report](../../project/civiscope-project-and-implementation-report.md). This chapter is retained as first-pass research; its scope choices are not current team decisions.
+
+**Pursue Civiscope, with a narrower purpose: a working kit for two local vigilance cells, built around accountable review and contributor feedback. Do not pursue a general campaign detector.** This is a recommendation for team review, not an accepted product decision.
+
+The submitted proposal has sound evidence principles and a feasible development foundation. Its weakest assumption is that collecting and connecting observations will create a durable citizen network. It provides neither an operating organization nor evidence of demand. Challenge 4 explicitly concerns year-round participation, infiltration resistance and nationwide usefulness; a graph would leave those questions unanswered. [O1 p. 27; I1; I2](sources.md)
+
+The primary user should provisionally be the coordinator of an existing association, media-literacy group or local newsroom partnership. Citizens contribute small observations; trained reviewers assess evidence; a recipient receives a bounded case file. Starting with an organized group gives recruitment, supervision and follow-up an accountable owner. Whether any such group wants this remains unvalidated.
+
+Intake, semantic grouping and collaborative verification are established capabilities: Meedan Check is a close competitor; Ushahidi, Uwazi and existing forms/spreadsheets are credible substitutes. Differentiation must therefore come from an unusually complete, accessible local operating loop: scoped citizen tasks, reviewer authority that cannot be earned through report volume, a second-cell check before releasing a dossier, and corrections that reach the original contributors. This combination is a product hypothesis, not demonstrated novelty. [E1–E4, E21](sources.md)
+
+Build one synthetic scenario: a citizen reports a changed municipal-service notice; a reviewer inspects the submitted excerpt and dated source; retrieval suggests related material; a second cell checks the proposed assessment; a flood of duplicates cannot strengthen it; an attempted unilateral release fails; new evidence prompts a visible revision and updated feedback. Output a readable, versioned handoff, with uncertainties and contributor identities excluded. Demonstrate the review controls in the API, not only in policy text.
+
+Retain FastAPI, Next.js, PostgreSQL, existing CI and local development tooling. Add a small relational workflow and explicit server-side permissions. Use exact matching and lexical retrieval first; evaluate one small multilingual encoder only after the complete workflow works. Exclude live cross-platform scraping, attribution, truth scores, public accusation feeds, custom training, agent orchestration and elaborate propagation graphs.
+
+The most serious risks are reviewer capacity, a coordinator controlling both recruitment and review, an unvalidated recipient workflow, and personal data that reveals political opinions. Two signatures cannot prove independence; hashes cannot prove authenticity; a synthetic demo cannot establish retention or democratic resilience.
+
+Proceed under a **152-hour planning envelope across four students**, including integration and contingency. Confirm actual availability. Freeze scope by November 13, demonstrate a basic working slice earlier, and make November 20 the deadline for the complete loop. Stop expanding if no plausible coordinator/recipient can describe a useful recurring task. Keep a form-plus-spreadsheet comparison as the adoption test. If that simpler workflow performs equally well, prefer adapting existing tools after the event.

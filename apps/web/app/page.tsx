@@ -13,7 +13,7 @@ const GROUND_RULES = [
   "Report volume can raise review priority. It never establishes truth.",
   "Content similarity and timing are not proof of coordination.",
   "LLM output is not evidence. Every claim traces back to an inspectable source.",
-  "Automated results are never conclusions. A human reviewer decides, and can revise.",
+  "Machine findings can appear automatically. Endorsed assessments require human review.",
 ];
 
 function StatusRow({ id, label, check }: { id: string; label: string; check: Check }) {
@@ -43,8 +43,9 @@ export default async function HomePage() {
       <h1>From scattered citizen observations to evidence-backed investigations.</h1>
       <p className="lead">
         Civiscope is our project for Challenge 4 of the Adopt AI 2026 Disinformation and Democratic
-        Sovereignty Hackathon. The product scope is not final. This page only confirms that the
-        development stack works, and it collects no data.
+        Sovereignty Hackathon. Our working direction is automatic collection and analysis extended by
+        citizen observations. The investigation engine is not implemented yet. This page only checks
+        the development stack and collects no reports or source material.
       </p>
 
       <section aria-labelledby="status-heading">

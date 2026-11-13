@@ -30,3 +30,14 @@ body:
     attributes:
       label: Evidence and privacy impact
       description: Does this touch provenance, review decisions, personal data or real-world content?
+
+  - type: textarea
+    id: workflow-boundary
+    attributes:
+      label: Workflow and automation boundary
+      description: Which step does this enable? State the trigger, automatic output, failure path and any human permission needed.
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and evaluation
+      description: Link prerequisite issues and the observable acceptance check; distinguish a planned feature from implemented behavior.

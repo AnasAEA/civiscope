@@ -1,48 +1,56 @@
 # Evaluation approach
 
-**There are no results yet.** No corpus has been chosen, no model selected and no experiment run. This
-page sets out what we intend to measure, so that the work is judged honestly later. Do not quote any
-number in the pitch unless it comes from a recorded run.
+Updated November 6, 2026. **No product evaluation or model benchmark has run.** The research contains
+single endpoint probes and a five-document lexical illustration, explicitly qualified in the
+[second-pass audit](../research/2026-11-civiscope-audit/14-second-pass-automation-audit.md#feasibility-checks-and-reproduction).
+Those checks are not product performance results. See [MVP acceptance](../project/mvp.md).
 
-## What we intend to measure (from the application)
+## Four distinct claims
 
-1. Grouping quality on annotated examples and counter-examples.
-2. Provenance links that are found, missed, or wrongly suggested.
-3. Access to the evidence behind each alert, and clear separation of observation, inference and
-   conclusion.
-4. The effect of duplicates and of a malicious surge on review priority.
+1. Mechanism: autonomous acquisition, durable execution, permissions and version rules work.
+2. Component: retrieval, extraction and relationship typing are accurate for the declared corpus.
+3. Workflow: users find useful evidence with less effort and can inspect/correct the result.
+4. Network: participation, independence and useful operation persist over months. A hackathon demo
+   cannot validate this fourth claim.
 
-Challenge 4 is about a network, so the team should add measures for it during scoping. Candidates:
-whether contributors get useful feedback, how long review takes, and whether a captured or biased
-reviewer can be detected or limited. The official evaluation criteria are still unknown.
+## Evaluation matrix
+
+| Mechanism/task | Measurement | Failure that matters |
+|---|---|---|
+| Acquisition | In-scope relevant pages acquired from a seed under fixed budgets; discovery trace and failures | Supporting pages only appear after manual dossier insertion |
+| Retrieval | Same family-held-out corpus for BM25 and one multilingual encoder; P@5, Recall@5, nDCG | No useful paraphrase gain, or related topics presented as same assertion |
+| Typed links | Precision/recall by explicit link, shared passage and semantic candidate | Suggested relation presented as observed transmission/coordination |
+| Brief | Citation resolution AND whether the cited span supports each statement | A real citation attached to an unsupported assertion |
+| Dates | Source-declared, observed collection and scenario availability handled separately | Collection order presented as true origin |
+| Updates | New evidence, changed page, rejected relationship and rerun | Rejected interpretation returns or endorsed text changes silently |
+| Reliability | Retry, worker restart, lease recovery, duplicate work and p50/p95 response/run time | Lost jobs, stuck work, corrupted versions or misleading success |
+| Citizen/workflow value | One useful held-out local trace; matched manual-search walkthrough | Contributor task is unclear or adds no useful evidence |
+
+Thresholds in report section 18 are proposed gates, not validated performance or team-approved
+promises. Freeze gates, corpus families and labels before held-out scoring. Record commit, model
+revision, input hashes, split, query prefixes, chunk policy, budget, hardware, raw results and errors.
+Report raw counts and uncertainty by event family; a small synthetic sample cannot establish real-world
+precision or democratic resilience. A lexical fallback is disclosed, not counted as encoder success.
 
 ## Negative controls
 
-Cases where Civiscope should **not** suggest manipulation:
+Include ordinary viral spread, agency syndication, legitimate mobilization, scheduled releases,
+same-event different claims, a denial with near-identical wording, a different year/place and no-match
+queries. Similarity can retrieve a denial usefully without establishing support. Multiple domains can
+have a common source; do not count them automatically as independent corroboration.
 
-- Ordinary viral spread (named in the application).
-- Syndicated news: many outlets legitimately publishing the same agency text at the same time.
-- Real grassroots mobilisation, with many people sharing the same message because they agree with it.
-- Scheduled or automated publishing by a single legitimate organisation.
-- Unrelated articles that are similar because they cover the same event.
+## Adversarial scenarios
 
-## Adversarial cases
-
-| Case | Question |
+| Scenario | Required observable behavior |
 |---|---|
-| Mass reporting against a legitimate source | Does priority rise without any change to evidence strength or conclusions? |
-| Duplicate flood | Does deduplication hold, and do real reports stay visible? |
-| Slow, spread-out reporting campaign | Do rate limits miss it? |
-| Fabricated dates or first-seen claims | Is the conflict visible to a reviewer? |
-| Text in reported content aimed at an LLM | Does it change the summary, and would a reviewer notice? |
-| Biased or captured reviewer | Can the process detect or limit the effect? |
+| 100 duplicate reports | Reuse artifacts/work, preserve receipts; findings/endorsement unchanged by count; a quiet case progresses |
+| Varied low-rate brigade | Record remaining limitations; duplicate limits are not general Sybil protection |
+| Fabricated dates or changed page | Conflicting values and artifact versions remain inspectable |
+| Poisoned source instruction | Cannot expand source/network permissions, access secrets or endorse an assessment |
+| Private-network URL / redirect | Fetch refused; local fixture access cannot be selected through a public request |
+| Reviewer capture / role escalation | Unauthorized role/endorsement fails; self-review conflict handled under agreed policy |
+| Unauthorized receipt/case access | Another contributor's data remains inaccessible |
 
-## Rules for reporting results
-
-- Say what the data was, its size, and whether it was synthetic. Results on synthetic scenarios show a
-  mechanism works. They don't show real-world performance.
-- Report false positives and failures next to successes, including negative results.
-- Keep each run reproducible, with its commit and inputs recorded.
-- Split labelled data before tuning, and don't report tuned results as held-out results.
-- Have someone other than the author of a scenario review its labels where possible.
-- Make no claims about real campaigns or identifiable people.
+No human study participants or results are assumed. Internal teammate walkthroughs are rehearsals;
+any external exploratory study needs appropriate consent and data handling. Report failures beside
+successes and never put a number in the pitch without a recorded run.
