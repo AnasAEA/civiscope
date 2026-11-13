@@ -6,7 +6,7 @@ proposals. Anyone can raise a change with the team.
 | Member | Background | Responsibility | Status | GitHub |
 |---|---|---|---|---|
 | Anas Ait El Hadj | Ensimag M2 Applied AI, Inria Linux and networking performance research | Project lead, evaluation, integration | Proposed | `AnasAEA` |
-| Salah Eddine Chahma | Ensimag M2 Applied AI, NLP, entity linking, frontend | NLP, semantic retrieval, frontend | Proposed | Pending |
+| Salah Eddine Chahma | Ensimag M2 Applied AI, NLP, entity linking, frontend | NLP, semantic retrieval, frontend | Proposed | `SEC130` |
 | Abdel Kader El Houssami | Ensimag M2 Cloud, Rust and C, systems and infrastructure | Backend, database, deployment | Assigned | `AbdelKader-lin` |
 | Ilias El Marzouki | Ensimag engineering student, mathematics and scientific modeling | Modeling, test scenarios, evaluation | Assigned | `iliaselmarzouki2006-gif` |
 
