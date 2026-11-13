@@ -62,6 +62,13 @@ private, mapped-IPv6 and legacy numeric destinations, DNS answers that point ins
 answer on a second connection, redirects to prohibited targets, decompression bombs and stalled
 responses are refused, and the server standing in for the internal service records zero requests.
 
+An independent review on November 13 tried to break these guarantees. It found no way to reach a
+non-public address, leave the source policy or misuse the fixture connector. It did find that page
+content could crash a run (nested anchors, extreme dates), stall it (quadratic link and
+shared-passage handling), slip past `robots.txt` through a redirect, overshoot the per-host quota
+under concurrency, and hide text in a second gzip member. Each is fixed and has a regression test
+in `test_review_regressions.py`.
+
 Limits of that evidence:
 
 - Tests cover the cases we thought of on macOS and (in CI) Linux. They are not a security audit, and
@@ -69,6 +76,11 @@ Limits of that evidence:
 - The public path against real DNS and TLS is exercised only by the separate live experiment.
 - There is no network-level egress restriction yet. The workflow contract asks for one as defence in
   depth; that is a deployment task.
+- A page attempt can make up to six requests (five redirect hops). Hops count against the per-host
+  quota and `http_requests`, not against `max_page_fetches`.
+- Extraction runs on the event loop. It is linear in page size, but a 10 MB page still blocks other
+  work for its duration.
+- A `robots.txt` served with a type other than `text/plain` is treated as publishing no rules.
 - Internationalised host names are refused rather than supported.
 - Extraction is a simple main-content heuristic. It keeps exact spans but can include boilerplate on
   pages without `<article>` or `<main>`.
