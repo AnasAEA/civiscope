@@ -35,6 +35,10 @@ connection, so a worker can call it and persist the result.
 A source adapter implements `discover(context) -> list[Candidate]`. It can only reach the network
 through `context.fetch`, which applies the policy, `robots.txt`, the boundary and the discovery budget.
 
+An experimental adapter, `PlannedSource`, adds up to two searches of one approved JSON index chosen
+by a restricted planner. It is not part of the first vertical slice; see the
+[live-source experiment](../research/2026-11-13-live-source-experiment.md).
+
 ## Security boundary
 
 | Control | Where it is enforced |
