@@ -16,7 +16,7 @@ from psycopg import sql
 from test_checkpoint import submission
 
 from civiscope_api import checkpoint_store, worker
-from civiscope_api.checkpoint_fixture import collect_fixture
+from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, ArtifactVersion, InvestigationRunResult
 from civiscope_api.main import create_app
 from civiscope_api.settings import Settings, get_settings
@@ -130,7 +130,7 @@ def test_leases_fence_stale_workers_and_recover_crashes(database):
     assert stale["attempts"] == 1
     assert checkpoint_store.claim(database) is None
     request = AcquisitionRequest.model_validate(stale["request"])
-    result = asyncio.run(collect_fixture(request, "test"))
+    result = asyncio.run(collect_corpus(request, "test"))
     with checkpoint_store.connection(database) as conn:
         conn.execute("UPDATE investigation_jobs SET lease_until = now() - interval '1 second'")
     recovered = checkpoint_store.claim(database)
@@ -154,7 +154,7 @@ def test_execution_failures_are_bounded_and_private(database, monkeypatch):
     async def broken(*_):
         raise RuntimeError("sensitive source details")
 
-    monkeypatch.setattr(worker, "collect_fixture", broken)
+    monkeypatch.setattr(worker, "collect_corpus", broken)
     for _ in range(3):
         assert asyncio.run(worker.run_once(database)) is True
         with checkpoint_store.connection(database) as conn:

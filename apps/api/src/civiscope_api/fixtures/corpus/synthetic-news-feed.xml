@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Synthetic Town A news</title>
+    <link>http://checkpoint.example/news/</link>
+    <description>Invented development fixture. Town A and every item are fictional.</description>
+    <item>
+      <title>Synthetic Town A water notice</title>
+      <link>http://checkpoint.example/news/water-notice</link>
+      <pubDate>Thu, 12 Nov 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Synthetic Town A residents dispute the water notice</title>
+      <link>http://checkpoint.example/news/water-supply-denial</link>
+      <description>A fictional residents association disputes the water service sampling.</description>
+      <pubDate>Fri, 13 Nov 2026 07:15:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Synthetic market day programme</title>
+      <link>http://checkpoint.example/news/market-day-programme</link>
+      <description>Bakery stall and brass band on Saturday.</description>
+      <pubDate>Wed, 11 Nov 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Synthetic Town A water notice discussed on a rumour board</title>
+      <link>http://rumour-board.example/threads/town-a-water</link>
+      <pubDate>Thu, 12 Nov 2026 20:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

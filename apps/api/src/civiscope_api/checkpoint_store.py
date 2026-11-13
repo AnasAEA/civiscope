@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from civiscope_api.checkpoint_fixture import acquisition_request
+from civiscope_api.checkpoint_corpus import acquisition_request
 from civiscope_api.contracts import InvestigationRunResult, ReportSubmission
 from civiscope_api.receipts import (
     ReceiptResponse,
@@ -71,7 +71,11 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
                 (
                     job_id,
                     report_id,
-                    Jsonb(acquisition_request(str(job_id), str(report_id)).model_dump(mode="json")),
+                    Jsonb(
+                        acquisition_request(
+                            str(job_id), str(report_id), report.submitted_url
+                        ).model_dump(mode="json")
+                    ),
                 ),
             )
             conn.execute(

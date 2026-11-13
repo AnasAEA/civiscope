@@ -7,7 +7,7 @@ import logging
 import psycopg
 
 from civiscope_api import checkpoint_store
-from civiscope_api.checkpoint_fixture import collect_fixture
+from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest
 from civiscope_api.settings import Settings, get_settings
 
@@ -31,7 +31,7 @@ async def run_once(settings: Settings) -> bool:
         request = AcquisitionRequest.model_validate(job["request"])
         # Deadline is below the 30-second lease; no database lock spans collection.
         async with asyncio.timeout(15):
-            result = await collect_fixture(request, settings.checkpoint_environment)
+            result = await collect_corpus(request, settings.checkpoint_environment)
         checkpoint_store.finish(settings, job, result)
     except Exception as error:
         # Never expose request data, source contents, credentials or exception messages.
