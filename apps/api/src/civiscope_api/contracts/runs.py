@@ -1,0 +1,161 @@
+"""The result of one bounded acquisition run."""
+
+from enum import StrEnum
+from typing import Annotated, Self
+
+from pydantic import Field, StringConstraints, model_validator
+
+from civiscope_api.contracts.acquisition import (
+    AcquisitionRequest,
+    AcquisitionResult,
+    ConnectorKind,
+    DiscoveryMethod,
+)
+from civiscope_api.contracts.artifacts import ArtifactVersion
+from civiscope_api.contracts.common import (
+    CONTRACT_VERSION,
+    ContractModel,
+    HttpUrlStr,
+    ShortText,
+    UtcDatetime,
+)
+from civiscope_api.contracts.relationships import RelationshipCandidate
+
+
+class RunStatus(StrEnum):
+    """How the scheduled work ended. None of these is a statement about truth or sufficiency."""
+
+    COMPLETE = "complete"
+    """The frontier was exhausted inside the declared scope with no failed attempt."""
+    PARTIAL = "partial"
+    """Useful material was collected, but a budget ran out or some attempts failed."""
+    BLOCKED = "blocked"
+    """Policy forbade the work before any content was collected."""
+    FAILED = "failed"
+    """Nothing could be collected."""
+
+
+class StopReason(StrEnum):
+    FRONTIER_EXHAUSTED = "frontier_exhausted"
+    PAGE_BUDGET_EXHAUSTED = "page_budget_exhausted"
+    TIME_BUDGET_EXHAUSTED = "time_budget_exhausted"
+    SEED_NOT_PERMITTED = "seed_not_permitted"
+    UNKNOWN_SOURCE_POLICY = "unknown_source_policy"
+    SEED_UNAVAILABLE = "seed_unavailable"
+    CANCELLED = "cancelled"
+
+
+class FrontierDecision(StrEnum):
+    """What the run decided about a URL it came across."""
+
+    ENQUEUED = "enqueued"
+    SKIPPED_OUT_OF_POLICY = "skipped_out_of_policy"
+    SKIPPED_DEPTH = "skipped_depth"
+    SKIPPED_ALREADY_SEEN = "skipped_already_seen"
+    SKIPPED_LOW_RELEVANCE = "skipped_low_relevance"
+    SKIPPED_BUDGET = "skipped_budget"
+    SKIPPED_HOST_QUOTA = "skipped_host_quota"
+
+
+class DiscoveryEvent(ContractModel):
+    """One entry of the discovery trace: a URL the run learned about and what it did with it."""
+
+    sequence: int = Field(ge=0)
+    url: HttpUrlStr
+    method: DiscoveryMethod
+    parent_url: HttpUrlStr | None = None
+    depth: int = Field(ge=0)
+    decision: FrontierDecision
+    relevance_score: float | None = Field(
+        default=None, description="Deterministic ranking score. A ranking aid, not a finding."
+    )
+    hint: Annotated[str, StringConstraints(max_length=300)] = Field(
+        default="", description="Anchor text or feed title that came with the URL."
+    )
+
+
+class BudgetConsumption(ContractModel):
+    page_fetch_attempts: int = Field(ge=0)
+    discovery_requests: int = Field(ge=0)
+    retries: int = Field(ge=0)
+    bytes_received: int = Field(ge=0)
+    elapsed_seconds: float = Field(ge=0)
+
+
+class CoverageLimitationCode(StrEnum):
+    BOUNDED_SCOPE = "bounded_scope"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    OUT_OF_POLICY_LINKS = "out_of_policy_links"
+    FETCH_FAILURES = "fetch_failures"
+    EXTRACTION_FAILURES = "extraction_failures"
+    DISCOVERY_UNAVAILABLE = "discovery_unavailable"
+    MISSING_DATES = "missing_dates"
+    TRACE_TRUNCATED = "trace_truncated"
+
+
+class CoverageLimitation(ContractModel):
+    code: CoverageLimitationCode
+    detail: ShortText
+
+
+class InvestigationRunResult(ContractModel):
+    """Everything one run collected, how it got there and what it could not cover.
+
+    Machine output only. It may be shown to an investigator without endorsement and can never set
+    or change a human assessment.
+    """
+
+    contract_version: str = CONTRACT_VERSION
+    request: AcquisitionRequest
+    connector: ConnectorKind
+    status: RunStatus
+    stop_reason: StopReason
+    started_at: UtcDatetime
+    finished_at: UtcDatetime
+    acquisitions: tuple[AcquisitionResult, ...] = ()
+    artifacts: tuple[ArtifactVersion, ...] = ()
+    discovery_trace: tuple[DiscoveryEvent, ...] = ()
+    relationships: tuple[RelationshipCandidate, ...] = ()
+    budget: BudgetConsumption
+    coverage_limitations: tuple[CoverageLimitation, ...] = Field(
+        min_length=1, description="Never empty: every run is bounded by at least its source policy."
+    )
+
+    @property
+    def run_id(self) -> str:
+        return self.request.run_id
+
+    @model_validator(mode="after")
+    def _integrity(self) -> Self:
+        if self.finished_at < self.started_at:
+            raise ValueError("finished_at precedes started_at")
+        versions = {artifact.version_id: artifact for artifact in self.artifacts}
+        if len(versions) != len(self.artifacts):
+            raise ValueError("artifact versions must be unique within a run")
+        for acquisition in self.acquisitions:
+            reference = acquisition.artifact_version_id
+            if reference is not None and reference not in versions:
+                raise ValueError(f"acquisition references unknown artifact version {reference}")
+        for relationship in self.relationships:
+            for span in relationship.supporting_spans:
+                version = versions.get(span.artifact_version_id)
+                if version is None:
+                    raise ValueError("relationship cites an artifact version missing from this run")
+                if not version.supports(span):
+                    raise ValueError("relationship span does not match the cited artifact text")
+            for endpoint in (relationship.source_version_id, relationship.target_version_id):
+                if endpoint not in versions:
+                    raise ValueError("relationship endpoint is missing from this run")
+        blocked_reasons = (StopReason.SEED_NOT_PERMITTED, StopReason.UNKNOWN_SOURCE_POLICY)
+        if (self.status is RunStatus.BLOCKED) != (self.stop_reason in blocked_reasons):
+            raise ValueError("blocked status and policy stop reasons go together")
+        if self.status in (RunStatus.BLOCKED, RunStatus.FAILED) and self.artifacts:
+            raise ValueError("a blocked or failed run has no artifacts")
+        if self.status in (RunStatus.COMPLETE, RunStatus.PARTIAL) and not self.artifacts:
+            raise ValueError("a complete or partial run has at least one artifact")
+        if (
+            self.status is RunStatus.COMPLETE
+            and self.stop_reason is not StopReason.FRONTIER_EXHAUSTED
+        ):
+            raise ValueError("a complete run stops because its frontier is exhausted")
+        return self
