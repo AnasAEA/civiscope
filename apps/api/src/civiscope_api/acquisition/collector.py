@@ -66,6 +66,7 @@ MIN_DISCOVERY_RELEVANCE = 0.2
 """Feed and index items below this share of seed vocabulary are not fetched."""
 MIN_SHARED_PASSAGE_CHARS = 80
 MAX_TRACE_EVENTS = 1000
+MAX_SHARED_HOLDERS = 8
 LINK_METHOD = MethodRef(name="civiscope-link-extractor", version="1")
 SHARED_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="1")
 SHARED_TEXT_LIMITATION = (
@@ -165,7 +166,9 @@ class _Run:
             self.note_unavailable(normal, "disallowed by robots.txt")
             return None
         self.discovery_requests += 1
-        outcome = await self.fetcher.get(normal, accept=accept, deadline=self.deadline)
+        outcome = await self.fetcher.get(
+            normal, accept=accept, deadline=self.deadline, hop_allowed=self._robots_allow
+        )
         self._account(outcome)
         if not outcome.ok:
             self.note_unavailable(normal, outcome.message or outcome.status.value)
@@ -196,6 +199,7 @@ class _Run:
             accept=TEXT_TYPES,
             deadline=self.deadline,
             internal_path="/robots.txt",
+            gated=False,  # may be asked for by a request that already holds the gate
         )
         self._account(outcome)
         if outcome.ok and outcome.body is not None:
@@ -307,7 +311,9 @@ class _Run:
 
         attempts = 0
         while True:
-            outcome = await self.fetcher.get(url, accept=HTML_TYPES, deadline=self.deadline)
+            outcome = await self.fetcher.get(
+                url, accept=HTML_TYPES, deadline=self.deadline, hop_allowed=self._robots_allow
+            )
             self._account(outcome)
             attempts += 1
             if outcome.requests_made == 0:
@@ -336,11 +342,8 @@ class _Run:
                 attempts=attempts,
             )
         if not outcome.ok or outcome.body is None or outcome.final_url is None:
-            stage = (
-                FailureStage.POLICY
-                if outcome.status is FetchStatus.BLOCKED_BY_POLICY
-                else FailureStage.FETCH
-            )
+            policy_stops = (FetchStatus.BLOCKED_BY_POLICY, FetchStatus.BLOCKED_BY_ROBOTS)
+            stage = FailureStage.POLICY if outcome.status in policy_stops else FailureStage.FETCH
             message = outcome.message or outcome.status.value
             return not_fetched(outcome.status, stage, message, response=response), None
 
@@ -365,6 +368,9 @@ class _Run:
             )
         except ExtractionError as error:
             return unextracted(ExtractionStatus.FAILED, str(error)[:500]), None
+        except Exception as error:  # a hostile page must not be able to end the run
+            message = f"extraction failed unexpectedly: {type(error).__name__}"
+            return unextracted(ExtractionStatus.FAILED, message), None
         if not document.text.strip():
             return unextracted(ExtractionStatus.EMPTY, "no text content found in the page"), None
 
@@ -449,9 +455,16 @@ class _Run:
 
         shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
         for version in self.artifacts.values():
+            own: set[str] = set()
             for passage in version.passages:
-                if passage.end - passage.start >= MIN_SHARED_PASSAGE_CHARS:
-                    shared[version.passage_text(passage)].append((version, passage))
+                if passage.end - passage.start < MIN_SHARED_PASSAGE_CHARS:
+                    continue
+                text = version.passage_text(passage)
+                # One holder per document and a cap per text keep the pairing below linear in
+                # passages, however repetitive the pages are.
+                if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
+                    own.add(text)
+                    shared[text].append((version, passage))
         best: dict[tuple[str, str], tuple[int, ObservedRelationship]] = {}
         for text, holders in shared.items():
             for index, (first, first_passage) in enumerate(holders):
@@ -717,7 +730,12 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
 
     if request.max_depth >= 1:
         run.consider_links(seed_result, 1)
-        for candidate in await run.adapter.discover(run):
+        try:
+            discovered = await run.adapter.discover(run)
+        except Exception as error:  # discovery input is untrusted too
+            run.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
+            discovered = []
+        for candidate in discovered:
             run.consider(candidate, 1)
     else:
         run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)

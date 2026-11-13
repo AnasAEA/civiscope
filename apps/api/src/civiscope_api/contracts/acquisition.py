@@ -56,7 +56,7 @@ class OriginRule(ContractModel):
         if parts.scheme != self.scheme or (parts.hostname or "").lower() != self.host:
             return False
         default_port = 443 if self.scheme == "https" else 80
-        if (port or default_port) != (self.port or default_port):
+        if port == 0 or (default_port if port is None else port) != (self.port or default_port):
             return False
         path = parts.path or "/"
         return any(_path_within(path, prefix) for prefix in self.path_prefixes)
@@ -65,7 +65,11 @@ class OriginRule(ContractModel):
 def _path_within(path: str, prefix: str) -> bool:
     # Dot segments and encoded separators could make a server read a different path than we matched.
     lowered = path.lower()
-    if ".." in path.split("/") or "\\" in path or any(e in lowered for e in ("%2e", "%2f", "%5c")):
+    if (
+        any(segment.startswith("..") for segment in path.split("/"))
+        or "\\" in path
+        or any(e in lowered for e in ("%2e", "%2f", "%5c"))
+    ):
         return False
     if prefix.endswith("/"):
         return path.startswith(prefix)
