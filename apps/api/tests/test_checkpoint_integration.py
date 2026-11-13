@@ -50,7 +50,7 @@ def database(monkeypatch):
             receipt_signing_key="synthetic-integration-key-not-a-secret",
         )
         yield settings
-        # A downgrade removes only these four product tables, and can be reapplied.
+        # A downgrade removes only the checkpoint's product tables, and can be reapplied.
         command.downgrade(config, "base")
         with checkpoint_store.connection(settings) as conn:
             tables = conn.execute(
@@ -93,7 +93,14 @@ def test_post_worker_receipt_real_stack(database):
     assert receipt["status"] == "succeeded"
     assert receipt["machine_version"]["kind"] == "machine"
     assert receipt["machine_version"]["fixture"] is True
-    assert len(receipt["machine_version"]["artifact_version_ids"]) == 1
+    machine = receipt["machine_version"]
+    assert len(machine["artifact_version_ids"]) == 4
+    pages = {page["requested_url"]: page for page in machine["pages"]}
+    assert len(pages) == 4
+    # At least one stored page was never submitted: the run found it by itself.
+    assert set(pages) - {payload["submitted_url"]}
+    assert pages[payload["submitted_url"]]["discovered_from_url"] is None
+    assert {page["discovery_method"] for page in pages.values()} == {"seed", "hyperlink", "feed"}
     assert receipt["machine_version"]["coverage_limitations"]
     assert "synthetic-session" not in response.text
     assert "Synthetic observation" not in response.text
@@ -108,18 +115,32 @@ def test_post_worker_receipt_real_stack(database):
         assert conn.execute("SELECT count(*) AS n FROM reports").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM investigation_jobs").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM receipts").fetchone()["n"] == 2
+        # A rerun over unchanged pages adds no artifact version, only its own provenance rows.
         artifacts = conn.execute("SELECT artifact FROM artifact_versions").fetchall()
-        assert len(artifacts) == 1
-        artifact = ArtifactVersion.model_validate(artifacts[0]["artifact"])
-        assert artifact.version_id == receipt["machine_version"]["artifact_version_ids"][0]
+        assert len(artifacts) == 4
+        stored = {ArtifactVersion.model_validate(row["artifact"]).version_id for row in artifacts}
+        assert stored == set(machine["artifact_version_ids"])
         for row in conn.execute("SELECT result FROM investigation_jobs"):
             result = InvestigationRunResult.model_validate(row["result"])
-            assert result.artifacts[0].version_id == artifact.version_id
+            assert {artifact.version_id for artifact in result.artifacts} == stored
+        links = conn.execute(
+            """SELECT a.*, v.content_digest AS stored_digest FROM run_artifacts a
+               JOIN artifact_versions v USING (version_id) ORDER BY job_id, depth"""
+        ).fetchall()
+        assert len(links) == 8
+        assert len({link["job_id"] for link in links}) == 2
+        for link in links:
+            page = pages[link["requested_url"]]
+            assert link["version_id"] == page["version_id"]
+            assert link["source_url"] == page["source_url"]
+            assert link["discovered_from_url"] == page["discovered_from_url"]
+            assert link["content_digest"] == link["stored_digest"] == page["content_digest"]
+            assert link["fetched_at"] is not None
         assert (
             conn.execute(
                 "SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()"
             ).fetchone()["n"]
-            == 5
+            == 6
         )
 
 
@@ -140,6 +161,10 @@ def test_leases_fence_stale_workers_and_recover_crashes(database):
     checkpoint_store.retry_or_fail(database, stale)
     assert checkpoint_store.finish(database, recovered, result) is True
     assert checkpoint_store.finish(database, recovered, result) is False
+    # The fenced stale worker stored nothing; the recovered run stored each page exactly once.
+    with checkpoint_store.connection(database) as conn:
+        assert conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"] == 4
+        assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 4
     auth = {"Authorization": f"Bearer {accepted['private_token']}"}
     assert (
         client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()["status"]

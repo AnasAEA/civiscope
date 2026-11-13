@@ -15,6 +15,7 @@ from civiscope_api.receipts import (
     ReportAccepted,
     machine_summary,
     receipt_token,
+    stored_pages,
     token_digest,
 )
 from civiscope_api.settings import Settings
@@ -154,6 +155,24 @@ def finish(settings: Settings, job: dict, result: InvestigationRunResult) -> boo
                     artifact.artifact_id,
                     artifact.content_digest,
                     Jsonb(artifact.model_dump(mode="json")),
+                ),
+            )
+        for page in stored_pages(result):
+            conn.execute(
+                """INSERT INTO run_artifacts (job_id, version_id, requested_url, source_url,
+                       discovered_from_url, discovery_method, depth, fetched_at, content_digest)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (job_id, requested_url) DO NOTHING""",
+                (
+                    job["id"],
+                    page.version_id,
+                    page.requested_url,
+                    page.source_url,
+                    page.discovered_from_url,
+                    page.discovery_method,
+                    page.depth,
+                    page.fetched_at,
+                    page.content_digest,
                 ),
             )
         status = "succeeded" if result.status.value == "complete" else result.status.value
