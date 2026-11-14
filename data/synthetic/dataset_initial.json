@@ -1,0 +1,30 @@
+[
+  {
+    "id_paire": "villeA_001",
+    "scenario": "Paraphrase (Accord)",
+    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
+    "texte_B": "Suite à un problème sur le réseau, la totalité de la Ville A se retrouve sans courant depuis le début de la soirée.",
+    "label_attendu": "same_assertion"
+  },
+  {
+    "id_paire": "villeA_002",
+    "scenario": "Démenti (Contradiction sur l'ampleur)",
+    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
+    "texte_B": "La mairie de Ville A dément formellement la panne totale : seule la moitié nord de l'agglomération est actuellement privée d'électricité.",
+    "label_attendu": "opposing_stance"
+  },
+  {
+    "id_paire": "villeA_003",
+    "scenario": "Similarité trompeuse (Piège sémantique - Lieu différent)",
+    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
+    "texte_B": "L'an dernier, une panne électrique similaire avait touché la Ville B, causant des problèmes techniques majeurs sur le réseau.",
+    "label_attendu": "topical_similarity"
+  },
+  {
+    "id_paire": "villeA_004",
+    "scenario": "Démenti (Contradiction sur la cause)",
+    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
+    "texte_B": "Le syndicat de l'énergie affirme que la coupure n'a rien de technique, il s'agit d'un acte de vandalisme délibéré sur un transformateur local.",
+    "label_attendu": "opposing_stance"
+  }
+]
