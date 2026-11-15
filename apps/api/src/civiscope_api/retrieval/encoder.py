@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Protocol
 
 import numpy as np
@@ -13,8 +14,8 @@ from civiscope_api.contracts import (
     RelationshipType,
     ScoreSemantics,
 )
-from civiscope_api.retrieval.bm25 import BM25Baseline
-from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts
+from civiscope_api.retrieval.bm25 import BM25_LIMITATION, BM25Baseline
+from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts, resolve_seed_id
 
 E5_SMALL_MODEL_ID = "intfloat/multilingual-e5-small"
 E5_SMALL_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -64,12 +65,13 @@ def l2_normalize(vectors: np.ndarray) -> np.ndarray:
     return arr / safe_norms
 
 
+@lru_cache(maxsize=2)
 def load_sentence_transformer_backend(
     spec: EncoderSpec | None = None,
     *,
     local_files_only: bool = False,
 ) -> Callable[[Sequence[str]], np.ndarray]:
-    """Build a ``sentence-transformers`` backend pinned to ``spec.model_id`` and ``revision``."""
+    """Build and cache a ``sentence-transformers`` backend pinned to ``spec``."""
     from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
 
     active = spec or EncoderSpec()
@@ -102,36 +104,56 @@ class MultilingualEncoderRetriever:
     min_score: float = 0.0
     top_k: int | None = None
     allow_lexical_fallback: bool = True
-    limitations: tuple[str, ...] = (ENCODER_LIMITATION,)
+    _limitations: tuple[str, ...] = (ENCODER_LIMITATION,)
 
-    @property
-    def method(self) -> MethodRef:
-        """Pinned MethodRef naming the multilingual encoder and commit revision."""
-        return MethodRef(name="multilingual-e5-small", version=self.spec.version_tag)
-
-    def _fallback_related(
-        self,
-        artifacts: Sequence[ArtifactVersion],
-    ) -> tuple[InferredRelationship, ...]:
-        lexical = BM25Baseline(
+    def _lexical_fallback(self) -> BM25Baseline:
+        return BM25Baseline(
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
             top_k=self.top_k,
-            limitations=(FALLBACK_DISCLOSURE, *BM25Baseline().limitations),
+            limitations=(FALLBACK_DISCLOSURE, BM25_LIMITATION),
         )
-        return lexical.related(artifacts)
 
-    def related(self, artifacts: Sequence[ArtifactVersion]) -> tuple[InferredRelationship, ...]:
+    @property
+    def encoder_method(self) -> MethodRef:
+        """Pinned MethodRef for the neural encoder configuration itself."""
+        top_tag = "all" if self.top_k is None else str(self.top_k)
+        version = (
+            f"{self.spec.version_tag}-c{self.chunk_size}-o{self.chunk_overlap}"
+            f"-m{self.min_score:g}-t{top_tag}"
+        )
+        return MethodRef(name="multilingual-e5-small", version=version)
+
+    @property
+    def method(self) -> MethodRef:
+        """MethodRef matching what will actually execute (honestly reports lexical fallback)."""
+        if self.backend is None and self.allow_lexical_fallback:
+            return self._lexical_fallback().method
+        return self.encoder_method
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        """Declared limitations matching the active execution mode."""
+        if self.backend is None and self.allow_lexical_fallback:
+            return self._lexical_fallback().limitations
+        return self._limitations
+
+    def related(
+        self,
+        artifacts: Sequence[ArtifactVersion],
+        *,
+        seed_version_id: str | None = None,
+    ) -> tuple[InferredRelationship, ...]:
         """Rank candidate artifacts by passage cosine similarity or disclosed lexical fallback."""
         if len(artifacts) < 2:
             return ()
 
+        seed_id = resolve_seed_id(artifacts, seed_version_id)
         chunks = chunk_artifacts(
             artifacts,
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
         )
-        seed_id = artifacts[0].version_id
         seed_chunks = [c for c in chunks if c.version_id == seed_id]
         cand_chunks = [c for c in chunks if c.version_id != seed_id]
         if not seed_chunks or not cand_chunks:
@@ -139,31 +161,38 @@ class MultilingualEncoderRetriever:
 
         if self.backend is None:
             if self.allow_lexical_fallback:
-                return self._fallback_related(artifacts)
+                return self._lexical_fallback().related(artifacts, seed_version_id=seed_id)
             raise RuntimeError("Multilingual encoder backend is not configured")
 
         try:
             q_texts = [f"{self.spec.query_prefix}{c.text}" for c in seed_chunks]
             p_texts = [f"{self.spec.passage_prefix}{c.text}" for c in cand_chunks]
-            q_vecs = l2_normalize(self.backend(q_texts))
-            p_vecs = l2_normalize(self.backend(p_texts))
+            all_vecs = l2_normalize(self.backend([*q_texts, *p_texts]))
+            q_vecs = all_vecs[: len(q_texts)]
+            p_vecs = all_vecs[len(q_texts) :]
         except Exception:
             if self.allow_lexical_fallback:
-                return self._fallback_related(artifacts)
+                return self._lexical_fallback().related(artifacts, seed_version_id=seed_id)
             raise
 
         sim_matrix = q_vecs @ p_vecs.T
 
-        best: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
+        best_non_identical: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
+        best_any: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
         for s_idx, s_chunk in enumerate(seed_chunks):
             for c_idx, c_chunk in enumerate(cand_chunks):
                 score = float(np.clip(sim_matrix[s_idx, c_idx], -1.0, 1.0))
                 if score <= self.min_score:
                     continue
-                prev = best.get(c_chunk.version_id)
-                if prev is None or score > prev[2]:
-                    best[c_chunk.version_id] = (s_chunk, c_chunk, score)
+                prev_any = best_any.get(c_chunk.version_id)
+                if prev_any is None or score > prev_any[2]:
+                    best_any[c_chunk.version_id] = (s_chunk, c_chunk, score)
+                if s_chunk.text != c_chunk.text:
+                    prev_diff = best_non_identical.get(c_chunk.version_id)
+                    if prev_diff is None or score > prev_diff[2]:
+                        best_non_identical[c_chunk.version_id] = (s_chunk, c_chunk, score)
 
+        best = {vid: best_non_identical.get(vid, pair) for vid, pair in best_any.items()}
         ranked = sorted(best.values(), key=lambda x: (-x[2], x[1].version_id))[: self.top_k]
         return tuple(
             InferredRelationship(
@@ -171,10 +200,10 @@ class MultilingualEncoderRetriever:
                 target_version_id=c_chunk.version_id,
                 relationship_type=RelationshipType.TOPICAL_SIMILARITY,
                 supporting_spans=(s_chunk.span, c_chunk.span),
-                method=self.method,
+                method=self.encoder_method,
                 score=round(score, 6),
                 score_semantics=ScoreSemantics.COSINE_SIMILARITY,
-                limitations=self.limitations,
+                limitations=self._limitations,
             )
             for s_chunk, c_chunk, score in ranked
         )

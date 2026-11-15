@@ -3,7 +3,8 @@
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from functools import lru_cache
+from typing import Literal, Protocol
 
 from civiscope_api.contracts import (
     ArtifactVersion,
@@ -12,9 +13,11 @@ from civiscope_api.contracts import (
     RelationshipType,
     ScoreSemantics,
 )
+from civiscope_api.retrieval.bm25 import BM25Baseline
 from civiscope_api.retrieval.encoder import (
     FALLBACK_DISCLOSURE,
     MultilingualEncoderRetriever,
+    load_sentence_transformer_backend,
 )
 
 XNLI_MODEL_ID = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
@@ -31,12 +34,9 @@ CONTEXT_MISMATCH_LIMITATION = (
 )
 
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
-_LOCATION_RE = re.compile(
-    r"\b(?:[Vv]ille|[Cc]ity|[Tt]own|[Cc]ommune)(?:\s*[-_]\s*|\s+)([A-Z0-9][A-Za-z0-9]*)\b"
-)
-_MUNICIPALITY_RE = re.compile(
-    r"\b(paris|lyon|marseille|bordeaux|lille|toulouse|nantes)\b",
-    re.IGNORECASE,
+_CIVIC_PLACE_RE = re.compile(
+    r"\b(?:[Vv]ille|[Cc]ity|[Tt]own|[Cc]ommune|[Mm]airie|[Pp]r[eé]fecture)"
+    r"(?:\s+(?:de\s+|du\s+|d['’]\s*)?|\s*[-_]\s*)([A-Z0-9][A-Za-z0-9_-]*)\b"
 )
 
 
@@ -52,14 +52,12 @@ def extract_years(text: str) -> frozenset[str]:
 
 
 def extract_locations(text: str) -> frozenset[str]:
-    """Extract canonicalized civic location identifiers (e.g. Ville A / City A / Lyon)."""
-    coded = {m.group(1).casefold() for m in _LOCATION_RE.finditer(text)}
-    named = {m.group(1).casefold() for m in _MUNICIPALITY_RE.finditer(text)}
-    return frozenset(coded | named)
+    """Extract canonicalized civic place designators (e.g. Ville A / City A / Prefecture de X)."""
+    return frozenset(m.group(1).casefold() for m in _CIVIC_PLACE_RE.finditer(text))
 
 
 def has_context_mismatch(seed_text: str, candidate_text: str) -> bool:
-    """True when candidate introduces a conflicting explicit year or civic location."""
+    """True when candidate passage introduces a conflicting explicit year or civic place."""
     seed_years, cand_years = extract_years(seed_text), extract_years(candidate_text)
     if cand_years and seed_years != cand_years:
         return True
@@ -67,12 +65,13 @@ def has_context_mismatch(seed_text: str, candidate_text: str) -> bool:
     return bool(seed_locs and cand_locs and seed_locs != cand_locs)
 
 
+@lru_cache(maxsize=2)
 def load_xnli_backend(
     model_id: str = XNLI_MODEL_ID,
     *,
     local_files_only: bool = False,
 ) -> Callable[[str, str], tuple[float, float]]:
-    """Load the bidirectional multilingual XNLI cross-encoder backend."""
+    """Load and cache the bidirectional multilingual XNLI cross-encoder backend."""
     import torch  # type: ignore[import-not-found]
     from transformers import (  # type: ignore[import-not-found]
         AutoModelForSequenceClassification,
@@ -119,28 +118,46 @@ _TYPE_PRIORITY: dict[RelationshipType, int] = {
 class VerifiedSemanticRetriever:
     """Two-stage retriever combining dense bi-encoder recall with NLI stance typing."""
 
-    encoder: MultilingualEncoderRetriever = field(
-        default_factory=lambda: MultilingualEncoderRetriever(min_score=0.82)
-    )
+    encoder: MultilingualEncoderRetriever = field(default_factory=MultilingualEncoderRetriever)
     nli_backend: NLIBackend | None = None
-    entailment_threshold: float = 0.45
-    contradiction_threshold: float = 0.60
-    opposing_min_cosine: float = 0.90
+    entailment_threshold: float = 0.5
+    contradiction_threshold: float = 0.6
     prioritize_same_assertion: bool = True
     only_same_assertion: bool = False
-    limitations: tuple[str, ...] = (VERIFIED_LIMITATION,)
+    _limitations: tuple[str, ...] = (VERIFIED_LIMITATION,)
+
+    @property
+    def verified_method(self) -> MethodRef:
+        """Pinned MethodRef encoding all encoder and verifier hyperparameters."""
+        enc_ver = self.encoder.encoder_method.version
+        version = (
+            f"{enc_ver}-e{self.entailment_threshold:g}-x{self.contradiction_threshold:g}"
+            f"-p{int(self.prioritize_same_assertion)}-s{int(self.only_same_assertion)}"
+        )
+        return MethodRef(name="e5-small-xnli-verified", version=version)
 
     @property
     def method(self) -> MethodRef:
-        """Pinned MethodRef naming the two-stage retrieval and verification pipeline."""
-        return MethodRef(
-            name="e5-small-xnli-verified",
-            version=self.encoder.spec.version_tag,
-        )
+        """MethodRef matching what will actually execute."""
+        if self.nli_backend is None or self.encoder.backend is None:
+            return self.encoder.method
+        return self.verified_method
 
-    def related(self, artifacts: Sequence[ArtifactVersion]) -> tuple[InferredRelationship, ...]:
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        """Declared limitations matching the active execution mode."""
+        if self.nli_backend is None or self.encoder.backend is None:
+            return self.encoder.limitations
+        return self._limitations
+
+    def related(
+        self,
+        artifacts: Sequence[ArtifactVersion],
+        *,
+        seed_version_id: str | None = None,
+    ) -> tuple[InferredRelationship, ...]:
         """Retrieve candidates with ``encoder`` and classify their ``RelationshipType``."""
-        stage1 = self.encoder.related(artifacts)
+        stage1 = self.encoder.related(artifacts, seed_version_id=seed_version_id)
         if not stage1 or self.nli_backend is None:
             return stage1
         if any(FALLBACK_DISCLOSURE in rel.limitations for rel in stage1):
@@ -155,18 +172,16 @@ class VerifiedSemanticRetriever:
 
             if mismatch:
                 rel_type = RelationshipType.TOPICAL_SIMILARITY
-                lims = (*self.limitations, CONTEXT_MISMATCH_LIMITATION)
-            elif contra_prob >= self.contradiction_threshold and (
-                rel.score >= self.opposing_min_cosine
-            ):
+                lims = (*self._limitations, CONTEXT_MISMATCH_LIMITATION)
+            elif contra_prob >= self.contradiction_threshold:
                 rel_type = RelationshipType.OPPOSING_STANCE
-                lims = self.limitations
+                lims = self._limitations
             elif entail_prob >= self.entailment_threshold:
                 rel_type = RelationshipType.SAME_ASSERTION
-                lims = self.limitations
+                lims = self._limitations
             else:
                 rel_type = RelationshipType.TOPICAL_SIMILARITY
-                lims = self.limitations
+                lims = self._limitations
 
             typed.append(
                 InferredRelationship(
@@ -174,7 +189,7 @@ class VerifiedSemanticRetriever:
                     target_version_id=rel.target_version_id,
                     relationship_type=rel_type,
                     supporting_spans=rel.supporting_spans,
-                    method=self.method,
+                    method=self.verified_method,
                     score=rel.score,
                     score_semantics=ScoreSemantics.COSINE_SIMILARITY,
                     limitations=lims,
@@ -188,3 +203,36 @@ class VerifiedSemanticRetriever:
         if self.only_same_assertion:
             typed = [r for r in typed if r.relationship_type is RelationshipType.SAME_ASSERTION]
         return tuple(typed)
+
+
+def build_retriever(
+    mode: Literal["bm25", "e5", "verified"] = "bm25",
+    *,
+    local_files_only: bool = True,
+) -> BM25Baseline | MultilingualEncoderRetriever | VerifiedSemanticRetriever:
+    """Build an explicitly named retrieval provider for the requested mode.
+
+    ``mode="bm25"`` (default) returns ``BM25Baseline`` without requiring ML packages.
+    ``mode="e5"`` and ``mode="verified"`` require the local neural weights and raise
+    ``RuntimeError`` if they are not installed or cached, never mislabeling a fallback.
+    """
+    if mode == "bm25":
+        return BM25Baseline()
+    try:
+        emb = load_sentence_transformer_backend(local_files_only=local_files_only)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Mode {mode!r} requires sentence-transformers and cached e5-small weights"
+        ) from exc
+    encoder = MultilingualEncoderRetriever(backend=emb, allow_lexical_fallback=False)
+    if mode == "e5":
+        return encoder
+    if mode == "verified":
+        try:
+            nli = load_xnli_backend(local_files_only=local_files_only)
+        except Exception as exc:
+            raise RuntimeError(
+                "Mode 'verified' requires transformers, torch, and cached XNLI weights"
+            ) from exc
+        return VerifiedSemanticRetriever(encoder=encoder, nli_backend=nli)
+    raise ValueError(f"Unknown retrieval mode: {mode!r}")

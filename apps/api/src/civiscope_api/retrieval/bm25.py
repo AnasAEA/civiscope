@@ -12,7 +12,7 @@ from civiscope_api.contracts import (
     RelationshipType,
     ScoreSemantics,
 )
-from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts
+from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts, resolve_seed_id
 
 BM25_LIMITATION = (
     "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, "
@@ -42,20 +42,29 @@ class BM25Baseline:
 
     @property
     def method(self) -> MethodRef:
-        """Pinned method identifier and hyperparameters."""
-        return MethodRef(name="bm25s-lucene", version=f"1.0-k{self.k1:g}-b{self.b:g}")
+        """Pinned method identifier encoding all active hyperparameters."""
+        top_tag = "all" if self.top_k is None else str(self.top_k)
+        version = (
+            f"1.0-k{self.k1:g}-b{self.b:g}-c{self.chunk_size}-o{self.chunk_overlap}-t{top_tag}"
+        )
+        return MethodRef(name="bm25s-lucene", version=version)
 
-    def related(self, artifacts: Sequence[ArtifactVersion]) -> tuple[InferredRelationship, ...]:
-        """Rank candidate artifacts against ``artifacts[0]`` by best passage BM25 score."""
+    def related(
+        self,
+        artifacts: Sequence[ArtifactVersion],
+        *,
+        seed_version_id: str | None = None,
+    ) -> tuple[InferredRelationship, ...]:
+        """Rank candidate artifacts against the seed by best passage BM25 score."""
         if len(artifacts) < 2:
             return ()
 
+        seed_id = resolve_seed_id(artifacts, seed_version_id)
         chunks = chunk_artifacts(
             artifacts,
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
         )
-        seed_id = artifacts[0].version_id
         seed_chunks = [c for c in chunks if c.version_id == seed_id]
         if not seed_chunks or not chunks:
             return ()
@@ -68,17 +77,23 @@ class BM25Baseline:
             show_progress=False,
         )
 
-        best: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
+        best_non_identical: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
+        best_any: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
         for s_idx, s_chunk in enumerate(seed_chunks):
             for rank in range(indices.shape[1]):
                 t_chunk = chunks[int(indices[s_idx, rank])]
                 score = float(scores[s_idx, rank])
                 if t_chunk.version_id == seed_id or score <= 0.0:
                     continue
-                prev = best.get(t_chunk.version_id)
-                if prev is None or score > prev[2]:
-                    best[t_chunk.version_id] = (s_chunk, t_chunk, score)
+                prev_any = best_any.get(t_chunk.version_id)
+                if prev_any is None or score > prev_any[2]:
+                    best_any[t_chunk.version_id] = (s_chunk, t_chunk, score)
+                if s_chunk.text != t_chunk.text:
+                    prev_diff = best_non_identical.get(t_chunk.version_id)
+                    if prev_diff is None or score > prev_diff[2]:
+                        best_non_identical[t_chunk.version_id] = (s_chunk, t_chunk, score)
 
+        best = {vid: best_non_identical.get(vid, pair) for vid, pair in best_any.items()}
         ranked = sorted(best.values(), key=lambda x: (-x[2], x[1].version_id))[: self.top_k]
         return tuple(
             InferredRelationship(

@@ -1,7 +1,13 @@
 """Lexical and multilingual retrieval over immutable ArtifactVersion contracts."""
 
 from civiscope_api.retrieval.bm25 import BM25Baseline
-from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts
+from civiscope_api.retrieval.chunking import (
+    SHARED_TEXT_METHOD,
+    IndexedChunk,
+    chunk_artifacts,
+    resolve_seed_id,
+    shared_text_relationships,
+)
 from civiscope_api.retrieval.encoder import (
     E5_SMALL_LICENSE,
     E5_SMALL_MODEL_ID,
@@ -14,6 +20,7 @@ from civiscope_api.retrieval.encoder import (
     load_sentence_transformer_backend,
 )
 from civiscope_api.retrieval.evaluation import (
+    EXPECTED_RELATIONSHIP_TYPE,
     POSITIVE_LABELS,
     BenchmarkReport,
     CandidateLabel,
@@ -22,13 +29,13 @@ from civiscope_api.retrieval.evaluation import (
     evaluate_benchmark,
     evaluate_family,
 )
-from civiscope_api.retrieval.fixtures import build_held_out_event_families
 from civiscope_api.retrieval.verifier import (
     CONTEXT_MISMATCH_LIMITATION,
     XNLI_LICENSE,
     XNLI_MODEL_ID,
     NLIBackend,
     VerifiedSemanticRetriever,
+    build_retriever,
     extract_locations,
     extract_years,
     has_context_mismatch,
@@ -43,6 +50,7 @@ __all__ = [
     "E5_SMALL_LICENSE",
     "E5_SMALL_MODEL_ID",
     "E5_SMALL_REVISION",
+    "EXPECTED_RELATIONSHIP_TYPE",
     "EmbeddingBackend",
     "EncoderSpec",
     "EventFamilyCase",
@@ -52,10 +60,11 @@ __all__ = [
     "MultilingualEncoderRetriever",
     "NLIBackend",
     "POSITIVE_LABELS",
+    "SHARED_TEXT_METHOD",
     "VerifiedSemanticRetriever",
     "XNLI_LICENSE",
     "XNLI_MODEL_ID",
-    "build_held_out_event_families",
+    "build_retriever",
     "chunk_artifacts",
     "evaluate_benchmark",
     "evaluate_family",
@@ -65,4 +74,6 @@ __all__ = [
     "l2_normalize",
     "load_sentence_transformer_backend",
     "load_xnli_backend",
+    "resolve_seed_id",
+    "shared_text_relationships",
 ]

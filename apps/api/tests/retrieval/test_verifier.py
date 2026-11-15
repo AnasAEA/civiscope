@@ -3,71 +3,74 @@
 from collections.abc import Sequence
 
 import numpy as np
+import pytest
 
 from civiscope_api.contracts import RelationshipType
 from civiscope_api.contracts.examples import example_artifact
 from civiscope_api.retrieval import (
     CONTEXT_MISMATCH_LIMITATION,
+    BM25Baseline,
     CandidateLabel,
     EventFamilyCase,
     MultilingualEncoderRetriever,
     VerifiedSemanticRetriever,
+    build_retriever,
     evaluate_benchmark,
     has_context_mismatch,
 )
 
-# Exact cosine similarities measured on Google Colab with intfloat/multilingual-e5-small
-# (revision 614241f622f53c4eeff9890bdc4f31cfecc418b3):
-_COLAB_E5_COSINES: dict[str, float] = {
-    "La mairie fermera toutes les bibliotheques en janvier": 0.9751,
-    "La mairie ne fermera pas toutes les bibliotheques en janvier": 0.9618,
-    "En janvier 2019 la mairie fermera toutes les bibliotheques pour travaux": 0.9512,
-    "The city council will close all public libraries in January": 0.8834,
-    "Les etablissements municipaux de lecture cesseront leur activite au debut de l annee": 0.8817,
-    "La mairie annonce un concert au jardin municipal": 0.8595,
-    "Results of the regional basketball tournament held on Sunday": 0.7838,
-}
 
-# Exact bidirectional (entailment, contradiction) probabilities measured on Google Colab
-# with MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7:
-_COLAB_XNLI_SCORES: dict[str, tuple[float, float]] = {
-    "La mairie fermera toutes les bibliotheques en janvier": (0.90, 0.02),
-    "La mairie ne fermera pas toutes les bibliotheques en janvier": (0.01, 0.99),
-    "En janvier 2019 la mairie fermera toutes les bibliotheques pour travaux": (0.47, 0.00),
-    "The city council will close all public libraries in January": (0.57, 0.00),
-    "Les etablissements municipaux de lecture cesseront leur activite au debut de l annee": (
-        0.50,
-        0.00,
-    ),
-    "La mairie annonce un concert au jardin municipal": (0.00, 0.83),
-    "Results of the regional basketball tournament held on Sunday": (0.00, 0.17),
-}
-
-
-def _colab_recorded_e5_backend(texts: Sequence[str]) -> np.ndarray:
-    """Replays exact 2D vectors whose dot products equal the Colab e5-small cosines."""
+def _deterministic_e5_backend(texts: Sequence[str]) -> np.ndarray:
+    """Deterministic unit-test embedding backend mapping each role to a 2D angle."""
+    angles = {
+        "la mairie fermera toutes les bibliotheques en janvier": 0.0,
+        "la mairie ne fermera pas toutes les bibliotheques en janvier": 0.15,
+        "en janvier 2019 la mairie fermera toutes les bibliotheques pour travaux": 0.20,
+        "the city council will close all public libraries in january": 0.30,
+        "les etablissements municipaux de lecture cesseront leur activite au debut de l annee": (
+            0.35
+        ),
+        "la mairie annonce un concert au jardin municipal": 0.55,
+        "results of the regional basketball tournament held on sunday": 1.40,
+    }
     rows: list[list[float]] = []
     for raw in texts:
         if raw.startswith("query: "):
             rows.append([1.0, 0.0])
             continue
-        clean = raw.removeprefix("passage: ")
-        cos = _COLAB_E5_COSINES[clean]
-        sin = float(np.sqrt(max(0.0, 1.0 - cos * cos)))
-        rows.append([cos, sin])
+        clean = raw.removeprefix("passage: ").lower()
+        theta = angles[clean]
+        rows.append([float(np.cos(theta)), float(np.sin(theta))])
     return np.asarray(rows, dtype=np.float32)
 
 
-def _colab_recorded_xnli_backend(seed_text: str, candidate_text: str) -> tuple[float, float]:
+def _deterministic_nli_backend(seed_text: str, candidate_text: str) -> tuple[float, float]:
+    """Deterministic unit-test NLI backend returning (entailment, contradiction)."""
     assert seed_text == "La mairie fermera toutes les bibliotheques en janvier"
-    return _COLAB_XNLI_SCORES[candidate_text]
+    cand = candidate_text.lower()
+    if "ne fermera pas" in cand:
+        return (0.01, 0.98)
+    if any(
+        k in cand
+        for k in (
+            "fermera toutes les bibliotheques",
+            "libraries in january",
+            "etablissements municipaux",
+        )
+    ):
+        return (0.85, 0.02)
+    return (0.10, 0.15)
 
 
-def test_context_mismatch_detects_conflicting_years_and_locations() -> None:
+def test_context_mismatch_detects_conflicting_years_and_civic_places() -> None:
     seed = "Blackout total sur Ville A en novembre 2026"
     assert has_context_mismatch(seed, "Blackout total sur Ville A en novembre 2024")
     assert has_context_mismatch(seed, "Massive power outage in City B in 2026")
     assert not has_context_mismatch(seed, "Massive power outage in City A in 2026")
+
+    pref_lyon = "La Prefecture de Lyon recommande de faire bouillir l eau"
+    pref_mars = "La Prefecture de Marseille recommande de faire bouillir l eau"
+    assert has_context_mismatch(pref_lyon, pref_mars)
 
 
 def test_verified_retriever_separates_assertions_denials_and_controls_at_top_k() -> None:
@@ -113,7 +116,7 @@ def test_verified_retriever_separates_assertions_denials_and_controls_at_top_k()
     )
 
     case = EventFamilyCase(
-        family_id="fam-library-colab",
+        family_id="fam-library-plumbing",
         seed=seed,
         candidates=(
             syndication,
@@ -135,20 +138,18 @@ def test_verified_retriever_separates_assertions_denials_and_controls_at_top_k()
         },
     )
 
-    raw_e5 = MultilingualEncoderRetriever(backend=_colab_recorded_e5_backend, min_score=0.82)
+    raw_e5 = MultilingualEncoderRetriever(backend=_deterministic_e5_backend, min_score=0.5)
     verified = VerifiedSemanticRetriever(
         encoder=raw_e5,
-        nli_backend=_colab_recorded_xnli_backend,
+        nli_backend=_deterministic_nli_backend,
     )
 
     rels = verified.related(case.artifacts)
     by_target = {r.target_version_id: r for r in rels}
 
-    # Unrelated control (0.7838 < 0.82) is filtered out:
     assert unrelated.version_id not in by_target
     assert len(rels) == 6
 
-    # Exact relationship types assigned across all 6 surviving candidates:
     assert by_target[syndication.version_id].relationship_type is RelationshipType.SAME_ASSERTION
     assert by_target[cross_lang.version_id].relationship_type is RelationshipType.SAME_ASSERTION
     assert by_target[paraphrase.version_id].relationship_type is RelationshipType.SAME_ASSERTION
@@ -159,17 +160,34 @@ def test_verified_retriever_separates_assertions_denials_and_controls_at_top_k()
         by_target[other_claim.version_id].relationship_type is RelationshipType.TOPICAL_SIMILARITY
     )
 
-    # Comparing top-3 precision/recall/nDCG before vs. after Stage-2 verification:
     raw_report = evaluate_benchmark(raw_e5, (case,), k=3)
     verified_report = evaluate_benchmark(verified, (case,), k=3)
 
-    # Raw e5-small at k=3 ranks denial (0.9618) and old_year (0.9512) in top 3 -> Recall@3 = 1/3:
     assert raw_report.families[0].hits_at_k == 1
     assert len(raw_report.families[0].false_links_at_k) == 2
 
-    # Verified retriever ranks the 3 SAME_ASSERTION matches at #1-#3 (Recall@3 = 1.0, nDCG@3 = 1.0):
     assert verified_report.families[0].hits_at_k == 3
     assert verified_report.families[0].precision_at_k == 1.0
     assert verified_report.families[0].recall_at_k == 1.0
     assert verified_report.families[0].ndcg_at_k == 1.0
+    assert verified_report.families[0].type_matches_at_k == 3
     assert verified_report.families[0].false_links_at_k == ()
+
+
+def test_build_retriever_is_honest_about_mode_and_missing_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import civiscope_api.retrieval.verifier as verifier_mod
+
+    bm25_provider = build_retriever("bm25")
+    assert isinstance(bm25_provider, BM25Baseline)
+    assert bm25_provider.method.name == "bm25s-lucene"
+
+    def _missing_model(*_args: object, **_kwargs: object) -> None:
+        raise OSError("weights not cached locally")
+
+    monkeypatch.setattr(verifier_mod, "load_sentence_transformer_backend", _missing_model)
+    with pytest.raises(RuntimeError, match="requires sentence-transformers"):
+        build_retriever("e5", local_files_only=True)
+    with pytest.raises(RuntimeError, match="requires sentence-transformers"):
+        build_retriever("verified", local_files_only=True)

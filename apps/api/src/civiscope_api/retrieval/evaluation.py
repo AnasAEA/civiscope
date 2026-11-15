@@ -1,4 +1,4 @@
-"""Reproducible retrieval evaluation: P@k, Recall@k, nDCG@k, controls and telemetry."""
+"""Reproducible retrieval evaluation: P@k, Recall@k, nDCG@k, relationship typing and telemetry."""
 
 import math
 import os
@@ -16,6 +16,7 @@ from civiscope_api.contracts import (
     ArtifactVersion,
     InferredRelationship,
     MethodRef,
+    RelationshipType,
     sha256_digest,
 )
 
@@ -39,6 +40,16 @@ POSITIVE_LABELS = frozenset(
         CandidateLabel.CROSS_LANGUAGE,
     }
 )
+
+EXPECTED_RELATIONSHIP_TYPE: dict[CandidateLabel, RelationshipType | None] = {
+    CandidateLabel.SYNDICATION: RelationshipType.SAME_ASSERTION,
+    CandidateLabel.PARAPHRASE: RelationshipType.SAME_ASSERTION,
+    CandidateLabel.CROSS_LANGUAGE: RelationshipType.SAME_ASSERTION,
+    CandidateLabel.DENIAL: RelationshipType.OPPOSING_STANCE,
+    CandidateLabel.SAME_TOPIC_OTHER_CLAIM: RelationshipType.TOPICAL_SIMILARITY,
+    CandidateLabel.OLD_YEAR_OR_PLACE: RelationshipType.TOPICAL_SIMILARITY,
+    CandidateLabel.UNRELATED: None,
+}
 
 
 class RetrieverLike(Protocol):
@@ -67,7 +78,7 @@ class EventFamilyCase:
 
 @dataclass(frozen=True, slots=True)
 class FamilyEvaluation:
-    """Measured retrieval metrics, raw rankings and false links for one event family."""
+    """Measured retrieval metrics, relationship-type accuracy, raw rankings and false links."""
 
     family_id: str
     precision_at_k: float
@@ -76,6 +87,7 @@ class FamilyEvaluation:
     hits_at_k: int
     total_positives: int
     paraphrase_or_cross_lang_hits: int
+    type_matches_at_k: int
     false_links_at_k: tuple[tuple[str, CandidateLabel, float], ...]
     raw_ranking: tuple[tuple[str, float, str], ...]
     latency_ms: float
@@ -109,6 +121,19 @@ def _ndcg_at_k(relevances: Sequence[int], total_positives: int, k: int) -> float
     return dcg / idcg if idcg > 0 else 0.0
 
 
+def _is_positive_hit(
+    label: CandidateLabel,
+    rel_type: RelationshipType,
+    emits_typed_stances: bool,
+) -> bool:
+    """True when ``rel_type`` is a valid positive hit for ``label``."""
+    if label not in POSITIVE_LABELS:
+        return False
+    if emits_typed_stances:
+        return rel_type is RelationshipType.SAME_ASSERTION
+    return rel_type in (RelationshipType.TOPICAL_SIMILARITY, RelationshipType.SAME_ASSERTION)
+
+
 def evaluate_family(
     retriever: RetrieverLike,
     case: EventFamilyCase,
@@ -116,9 +141,21 @@ def evaluate_family(
     k: int = 5,
 ) -> FamilyEvaluation:
     """Run ``retriever`` on one ``EventFamilyCase`` and compute @k metrics and controls."""
+    expected_method = retriever.method
     t0 = time.perf_counter()
     relationships = tuple(retriever.related(case.artifacts))
     latency_ms = (time.perf_counter() - t0) * 1000.0
+
+    for rel in relationships:
+        if rel.method != expected_method:
+            raise ValueError(
+                f"Provider method {expected_method} does not match relationship method {rel.method}"
+            )
+
+    emits_typed_stances = any(
+        rel.relationship_type in (RelationshipType.SAME_ASSERTION, RelationshipType.OPPOSING_STANCE)
+        for rel in relationships
+    )
 
     top_k = relationships[:k]
     total_positives = sum(1 for label in case.labels.values() if label in POSITIVE_LABELS)
@@ -126,10 +163,14 @@ def evaluate_family(
     relevances: list[int] = []
     false_links: list[tuple[str, CandidateLabel, float]] = []
     para_or_xlang = 0
+    type_matches = 0
 
     for rel in top_k:
         label = case.labels.get(rel.target_version_id, CandidateLabel.UNRELATED)
-        if label in POSITIVE_LABELS:
+        if EXPECTED_RELATIONSHIP_TYPE.get(label) == rel.relationship_type:
+            type_matches += 1
+
+        if _is_positive_hit(label, rel.relationship_type, emits_typed_stances):
             relevances.append(1)
             if label in (CandidateLabel.PARAPHRASE, CandidateLabel.CROSS_LANGUAGE):
                 para_or_xlang += 1
@@ -153,6 +194,7 @@ def evaluate_family(
         hits_at_k=hits,
         total_positives=total_positives,
         paraphrase_or_cross_lang_hits=para_or_xlang,
+        type_matches_at_k=type_matches,
         false_links_at_k=tuple(false_links),
         raw_ranking=raw_ranking,
         latency_ms=round(latency_ms, 3),
