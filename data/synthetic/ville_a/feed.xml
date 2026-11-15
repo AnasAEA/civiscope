@@ -2,7 +2,7 @@
 <rss version="2.0">
   <channel>
     <title>Ville A - Actualités Locales (Synthetic)</title>
-    <link>http://ville-a.example.com/</link>
+    <link>http://ville-a.example/</link>
     <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
     <language>fr</language>
     <lastBuildDate>Sun, 15 Nov 2026 08:00:00 +0000</lastBuildDate>
@@ -10,7 +10,7 @@
 
     <item>
       <title>Blackout total sur Ville A : Le réseau électrique cède</title>
-      <link>http://ville-a.example.com/original.html</link>
+      <link>http://ville-a.example/original.html</link>
       <description>Une défaillance technique survenue en début de soirée a plongé l'ensemble de la Ville A dans une obscurité totale.</description>
       <pubDate>Sat, 14 Nov 2026 19:00:00 +0000</pubDate>
       <guid>doc_01_original</guid>
@@ -18,7 +18,7 @@
 
     <item>
       <title>Communiqué Officiel : État du réseau électrique municipal</title>
-      <link>http://ville-a.example.com/dementi_officiel.html</link>
+      <link>http://ville-a.example/dementi_officiel.html</link>
       <description>La Mairie dément la panne totale et précise que seule la zone nord est touchée.</description>
       <pubDate>Sat, 14 Nov 2026 20:30:00 +0000</pubDate>
       <guid>doc_02_dementi</guid>
@@ -26,7 +26,7 @@
 
     <item>
       <title>La vérité sur le Blackout : Un acte de sabotage dissimulé</title>
-      <link>http://blogcitoyen.example.com/rumeur_vandalisme.html</link>
+      <link>http://blogcitoyen.example/rumeur_vandalisme.html</link>
       <description>Des sources internes affirment que le transformateur a été délibérément vandalisé.</description>
       <pubDate>Sat, 14 Nov 2026 19:45:00 +0000</pubDate>
       <guid>doc_03_rumeur</guid>
@@ -34,7 +34,7 @@
 
     <item>
       <title>Urgence Ville A : Coupure de courant - L'Écho Régional</title>
-      <link>http://echo-regional.example.com/copie_exacte.html</link>
+      <link>http://echo-regional.example/copie_exacte.html</link>
       <description>Reprise exacte du communiqué sur la panne d'ampleur inédite à Ville A.</description>
       <pubDate>Sat, 14 Nov 2026 19:15:00 +0000</pubDate>
       <guid>doc_04_copie</guid>
@@ -42,7 +42,7 @@
 
     <item>
       <title>Souvenir : Le grand blackout de 2024 - Archives</title>
-      <link>http://archives.ville-a.example.com/date_contradictoire.html</link>
+      <link>http://archives.ville-a.example/date_contradictoire.html</link>
       <description>Rétrospective sur la grande coupure d'électricité qui a frappé Ville A il y a deux ans.</description>
       <!-- Date délibérément antidatée pour le piège temporel -->
       <pubDate>Thu, 14 Nov 2024 10:00:00 +0000</pubDate>
@@ -51,7 +51,7 @@
 
     <item>
       <title>Accès Restreint : Enquête sur la panne</title>
-      <link>http://premium.ville-a.example.com/source_cassee.html</link>
+      <link>http://premium.ville-a.example/source_cassee.html</link>
       <description>Enquête complète sur la véritable cause du blackout, réservée aux abonnés.</description>
       <pubDate>Sat, 14 Nov 2026 21:00:00 +0000</pubDate>
       <guid>doc_06_cassee</guid>
@@ -59,7 +59,7 @@
 
     <item>
       <title>Massive Power Outage Plunges City A into Darkness</title>
-      <link>http://globalnews.example.com/english_paraphrase.html</link>
+      <link>http://globalnews.example/english_paraphrase.html</link>
       <description>An unprecedented electrical failure struck the entire metropolitan area of City A early Tuesday evening.</description>
       <pubDate>Sat, 14 Nov 2026 19:50:00 +0000</pubDate>
       <guid>doc_07_en_para</guid>
@@ -67,7 +67,7 @@
 
     <item>
       <title>Case Study: The City B Blackout</title>
-      <link>http://infrastructure-review.example.com/english_different_place.html</link>
+      <link>http://infrastructure-review.example/english_different_place.html</link>
       <description>Reviewing the massive power outage that paralyzed City B three years ago.</description>
       <pubDate>Sun, 15 Nov 2026 08:00:00 +0000</pubDate>
       <guid>doc_08_en_diff</guid>

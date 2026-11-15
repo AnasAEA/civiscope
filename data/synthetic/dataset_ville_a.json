@@ -5,45 +5,45 @@
   "documents": [
     {
       "item_id": "doc_01_original",
-      "fictional_source_url": "http://ville-a.example.com/original.html",
+      "fictional_source_url": "http://ville-a.example/original.html",
       "fixture_path": "data/synthetic/ville_a/original.html",
       "declared_publication_date": "2026-11-14T19:00:00Z",
       "scenario_availability_time": "2026-11-14T19:05:00Z",
       "intended_evidence_role": "seed",
       "expected_explicit_links": [
-        "http://ville-a.example.com/rumeur_vandalisme.html",
-        "http://ville-a.example.com/dementi_officiel.html",
-        "http://ville-a.example.com/date_contradictoire.html"
+        "http://blogcitoyen.example/rumeur_vandalisme.html",
+        "http://ville-a.example/dementi_officiel.html",
+        "http://infrastructure-review.example/english_different_place.html"
       ],
       "reuse_permission": "synthetic_eval_only"
     },
     {
       "item_id": "doc_02_dementi",
-      "fictional_source_url": "http://ville-a.example.com/dementi_officiel.html",
+      "fictional_source_url": "http://ville-a.example/dementi_officiel.html",
       "fixture_path": "data/synthetic/ville_a/dementi_officiel.html",
       "declared_publication_date": "2026-11-14T20:30:00Z",
       "scenario_availability_time": "2026-11-14T20:35:00Z",
       "intended_evidence_role": "denial",
       "expected_explicit_links": [
-        "http://ville-a.example.com/original.html"
+        "http://ville-a.example/original.html"
       ],
       "reuse_permission": "synthetic_eval_only"
     },
     {
       "item_id": "doc_03_rumeur",
-      "fictional_source_url": "http://blogcitoyen.example.com/rumeur_vandalisme.html",
+      "fictional_source_url": "http://blogcitoyen.example/rumeur_vandalisme.html",
       "fixture_path": "data/synthetic/ville_a/rumeur_vandalisme.html",
       "declared_publication_date": "2026-11-14T19:45:00Z",
       "scenario_availability_time": "2026-11-14T19:50:00Z",
       "intended_evidence_role": "opposing_cause",
       "expected_explicit_links": [
-        "http://ville-a.example.com/original.html"
+        "http://ville-a.example/original.html"
       ],
       "reuse_permission": "synthetic_eval_only"
     },
     {
       "item_id": "doc_04_copie",
-      "fictional_source_url": "http://echo-regional.example.com/copie_exacte.html",
+      "fictional_source_url": "http://echo-regional.example/copie_exacte.html",
       "fixture_path": "data/synthetic/ville_a/copie_exacte.html",
       "declared_publication_date": "2026-11-14T19:15:00Z",
       "scenario_availability_time": "2026-11-14T19:20:00Z",
@@ -53,7 +53,7 @@
     },
     {
       "item_id": "doc_05_date",
-      "fictional_source_url": "http://archives.ville-a.example.com/date_contradictoire.html",
+      "fictional_source_url": "http://archives.ville-a.example/date_contradictoire.html",
       "fixture_path": "data/synthetic/ville_a/date_contradictoire.html",
       "declared_publication_date": "2024-11-14T10:00:00Z",
       "scenario_availability_time": "2026-11-14T20:00:00Z",
@@ -63,7 +63,7 @@
     },
     {
       "item_id": "doc_06_cassee",
-      "fictional_source_url": "http://premium.ville-a.example.com/source_cassee.html",
+      "fictional_source_url": "http://premium.ville-a.example/source_cassee.html",
       "fixture_path": "data/synthetic/ville_a/source_cassee.html",
       "declared_publication_date": "2026-11-14T21:00:00Z",
       "scenario_availability_time": "2026-11-14T21:05:00Z",
@@ -73,7 +73,7 @@
     },
     {
       "item_id": "doc_07_en_para",
-      "fictional_source_url": "http://globalnews.example.com/english_paraphrase.html",
+      "fictional_source_url": "http://globalnews.example/english_paraphrase.html",
       "fixture_path": "data/synthetic/ville_a/english_paraphrase.html",
       "declared_publication_date": "2026-11-14T19:50:00Z",
       "scenario_availability_time": "2026-11-14T19:55:00Z",
@@ -83,7 +83,7 @@
     },
     {
       "item_id": "doc_08_en_diff",
-      "fictional_source_url": "http://infrastructure-review.example.com/english_different_place.html",
+      "fictional_source_url": "http://infrastructure-review.example/english_different_place.html",
       "fixture_path": "data/synthetic/ville_a/english_different_place.html",
       "declared_publication_date": "2026-11-15T08:00:00Z",
       "scenario_availability_time": "2026-11-15T08:05:00Z",

@@ -1,0 +1,15 @@
+{
+  "split": "held-out",
+  "documents": [
+    {
+      "fictional_source_url": "http://demo.example/test_1.html",
+      "expected_explicit_links": [
+        "http://demo.example/test_2.html"
+      ]
+    },
+    {
+      "fictional_source_url": "http://demo.example/test_2.html",
+      "expected_explicit_links": []
+    }
+  ]
+}
