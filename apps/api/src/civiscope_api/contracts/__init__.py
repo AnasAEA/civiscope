@@ -37,6 +37,13 @@ from civiscope_api.contracts.common import (
     sha256_digest,
     text_digest,
 )
+from civiscope_api.contracts.investigation import (
+    AnalysisResult,
+    ArtifactRef,
+    ChangeSummary,
+    ChronologyEntry,
+    MachineInvestigationVersion,
+)
 from civiscope_api.contracts.relationships import (
     InferredRelationship,
     ObservedRelationship,
@@ -61,8 +68,12 @@ __all__ = [
     "AcquisitionBudget",
     "AcquisitionRequest",
     "AcquisitionResult",
+    "AnalysisResult",
+    "ArtifactRef",
     "ArtifactVersion",
     "BudgetConsumption",
+    "ChangeSummary",
+    "ChronologyEntry",
     "ConnectorKind",
     "ContributorContext",
     "CoverageLimitation",
@@ -80,6 +91,7 @@ __all__ = [
     "FrontierDecision",
     "InferredRelationship",
     "InvestigationRunResult",
+    "MachineInvestigationVersion",
     "MethodRef",
     "ObservedRelationship",
     "OriginRule",
