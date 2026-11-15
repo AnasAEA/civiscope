@@ -1,30 +1,127 @@
-[
-  {
-    "id_paire": "villeA_001",
-    "scenario": "Paraphrase (Accord)",
-    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
-    "texte_B": "Suite à un problème sur le réseau, la totalité de la Ville A se retrouve sans courant depuis le début de la soirée.",
-    "label_attendu": "same_assertion"
-  },
-  {
-    "id_paire": "villeA_002",
-    "scenario": "Démenti (Contradiction sur l'ampleur)",
-    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
-    "texte_B": "La mairie de Ville A dément formellement la panne totale : seule la moitié nord de l'agglomération est actuellement privée d'électricité.",
-    "label_attendu": "opposing_stance"
-  },
-  {
-    "id_paire": "villeA_003",
-    "scenario": "Similarité trompeuse (Piège sémantique - Lieu différent)",
-    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
-    "texte_B": "L'an dernier, une panne électrique similaire avait touché la Ville B, causant des problèmes techniques majeurs sur le réseau.",
-    "label_attendu": "topical_similarity"
-  },
-  {
-    "id_paire": "villeA_004",
-    "scenario": "Démenti (Contradiction sur la cause)",
-    "texte_A": "Une coupure d'électricité majeure a plongé l'ensemble de la Ville A dans le noir ce mardi soir à cause d'une défaillance technique.",
-    "texte_B": "Le syndicat de l'énergie affirme que la coupure n'a rien de technique, il s'agit d'un acte de vandalisme délibéré sur un transformateur local.",
-    "label_attendu": "opposing_stance"
-  }
-]
+{
+  "family_id": "villeA_blackout",
+  "split": "held-out",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://ville-a.example.com/original.html",
+      "fixture_path": "data/synthetic/ville_a/original.html",
+      "declared_publication_date": "2026-11-14T19:00:00Z",
+      "scenario_availability_time": "2026-11-14T19:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://ville-a.example.com/rumeur_vandalisme.html",
+        "http://ville-a.example.com/dementi_officiel.html",
+        "http://ville-a.example.com/date_contradictoire.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://ville-a.example.com/dementi_officiel.html",
+      "fixture_path": "data/synthetic/ville_a/dementi_officiel.html",
+      "declared_publication_date": "2026-11-14T20:30:00Z",
+      "scenario_availability_time": "2026-11-14T20:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://ville-a.example.com/original.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://blogcitoyen.example.com/rumeur_vandalisme.html",
+      "fixture_path": "data/synthetic/ville_a/rumeur_vandalisme.html",
+      "declared_publication_date": "2026-11-14T19:45:00Z",
+      "scenario_availability_time": "2026-11-14T19:50:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://ville-a.example.com/original.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://echo-regional.example.com/copie_exacte.html",
+      "fixture_path": "data/synthetic/ville_a/copie_exacte.html",
+      "declared_publication_date": "2026-11-14T19:15:00Z",
+      "scenario_availability_time": "2026-11-14T19:20:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.ville-a.example.com/date_contradictoire.html",
+      "fixture_path": "data/synthetic/ville_a/date_contradictoire.html",
+      "declared_publication_date": "2024-11-14T10:00:00Z",
+      "scenario_availability_time": "2026-11-14T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.ville-a.example.com/source_cassee.html",
+      "fixture_path": "data/synthetic/ville_a/source_cassee.html",
+      "declared_publication_date": "2026-11-14T21:00:00Z",
+      "scenario_availability_time": "2026-11-14T21:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://globalnews.example.com/english_paraphrase.html",
+      "fixture_path": "data/synthetic/ville_a/english_paraphrase.html",
+      "declared_publication_date": "2026-11-14T19:50:00Z",
+      "scenario_availability_time": "2026-11-14T19:55:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://infrastructure-review.example.com/english_different_place.html",
+      "fixture_path": "data/synthetic/ville_a/english_different_place.html",
+      "declared_publication_date": "2026-11-15T08:00:00Z",
+      "scenario_availability_time": "2026-11-15T08:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}
