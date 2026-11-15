@@ -47,19 +47,22 @@ An accepted request body is:
 The GET returns `queued`/`running`, or the terminal run status and safe machine summary: version/run
 ID, artifact version IDs, titles, stop reason, coverage limitations and one `pages` entry per stored
 page (requested and final URL, the document or feed it was discovered from, discovery method, depth,
-fetch time and content digest). It does not return contributor
+fetch time and content digest). Next to it, `investigation` holds the full
+`MachineInvestigationVersion` assembled from the run, or null when nothing was collected. It does not
+return contributor
 context, raw exception messages or an assessment. Successful responses have `Cache-Control: no-store`.
 Missing tokens receive 401; a wrong token and an unknown receipt both receive 404.
 
 ## Persistence and execution decisions
 
-Alembic is the migration tool. Revision `0001_checkpoint` creates four product tables and
-`0002_run_artifacts` adds a fifth, next to Alembic's own revision table:
+Alembic is the migration tool. Revision `0001_checkpoint` creates four product tables,
+`0002_run_artifacts` adds a fifth and `0003_machine_investigation` adds two columns to
+`investigation_jobs`, next to Alembic's own revision table:
 
 | Table | Stored information |
 |---|---|
 | `reports` | Original `ReportSubmission` JSONB, fingerprint, collection/key uniqueness and timestamps |
-| `investigation_jobs` | Queue and run lifecycle, lease/attempts, frozen `AcquisitionRequest`, completed `InvestigationRunResult` JSONB and safe failure reason |
+| `investigation_jobs` | Queue and run lifecycle, lease/attempts, frozen `AcquisitionRequest`, completed `InvestigationRunResult` JSONB, the `MachineInvestigationVersion` JSONB with its `machine_version_id`, and safe failure reason |
 | `artifact_versions` | Deterministic artifact/version IDs, content digest and complete `ArtifactVersion` JSONB |
 | `receipts` | Report/job links and a digest of the private bearer token |
 | `run_artifacts` | One row per page a run fetched and extracted: job, artifact version, requested and final URL, discovered-from URL, discovery method, depth, fetch time and content digest |
@@ -69,10 +72,11 @@ version is shared by every run that sees the same content, so its embedded prove
 first run only; the link table keeps each run's own discovery path queryable without reading the
 result JSONB. Dropping it again loses no information that the run result does not also hold.
 
-The completed run result is the machine investigation version for this checkpoint; its version ID
-is the run ID. Its manifest, provenance, dates, budget, stop reason, limitations and observed
-relationships are retained together. There is no separate machine-version, case, endorsement,
-correction or assessment table. A terminal job is never claimed again. Artifact insertion and run
+The completed run result keeps its manifest, provenance, dates, budget, stop reason, limitations
+and observed relationships together. The machine investigation version assembled from it is stored
+on the same job row (see the investigation step below); `machine_version.version_id` in the receipt
+is still the run ID, while `investigation.machine_version_id` identifies the version itself. There
+is no separate machine-version, case, endorsement, correction or assessment table. A terminal job is never claimed again. Artifact insertion and run
 completion commit in one transaction. JSONB is revalidated with the shared contracts on receipt reads.
 Repeated artifact content reuses its deterministic version row; each run retains its own collection
 provenance in its result and in `run_artifacts`. A rerun over unchanged pages therefore adds no
@@ -93,6 +97,32 @@ Expected collector failures retain their typed result and stop reason. `complete
 `succeeded`; `partial`, `blocked`, `failed` keep their contract meanings. Work completion says nothing
 about truth. At-least-once execution and deterministic inserts provide deduplication, not exactly-once
 collection. For a single polling iteration: `cd apps/api && uv run python -m civiscope_api.worker --once`.
+
+## Investigation step
+
+After acquisition the worker calls `civiscope_api.investigation.investigate(run, retrieval)`, the
+orchestration from #24: `analyze_evidence` asks the retrieval provider for candidate relationships
+and drops any that do not quote the collected text, then `assemble_investigation` builds an
+immutable `MachineInvestigationVersion` (artifact manifest, relationships, chronology with declared
+and collected times kept apart, methods, coverage and analysis limitations). It is pure computation
+on what the run collected: no network, no model call. `finish` writes the version and the run in
+the same lease-fenced transaction, so a stale worker stores neither and a retried job stores one.
+A run that collected nothing has no version.
+
+Retrieval ([#16](https://github.com/AnasAEA/civiscope/issues/16)) is not built. The interface is
+the `RetrievalProvider` protocol: a `method: MethodRef` and
+`related(artifacts) -> Sequence[InferredRelationship]`, optionally `limitations: tuple[str, ...]`
+to carry into every version. `investigation/retrieval.py` holds the stub `NoRetrieval`, which
+proposes nothing and adds the limitation that no retrieval method is installed, and
+`default_retrieval_provider()`, the one function to change when a real provider exists
+(`worker.run_once` also accepts a provider directly, for tests). With the stub a version lists only
+relationships observed during collection: explicit hyperlinks and identical passages. A provider
+that raises does not fail the run; the version is built without suggestions and says retrieval
+failed.
+
+Each report is its own investigation (`investigation_id` is the report ID), so no previous version
+or reviewer rejection is passed in yet, and `changes` is always null. Two reports on the same seed
+give two versions with different IDs over the same artifact versions.
 
 ## Fixed source boundary
 
@@ -153,7 +183,7 @@ set. `make smoke` requires them against Compose Postgres, applies the normal mig
 real API/worker processes and exercises POST -> worker -> GET before checking the existing web app.
 The integration suite creates a unique temporary schema, tests migration upgrade/downgrade/reapply,
 concurrent intake idempotency, discovery of pages that were not submitted, per-run provenance rows,
-artifact reuse across reruns, private receipts, crash recovery, lease fencing and bounded failures, then drops only that schema. It never truncates development tables.
+artifact reuse across reruns, private receipts, crash recovery, lease fencing and bounded failures, the stored machine investigation version, then drops only that schema. It never truncates development tables.
 
 To run the full test suite against the already-running Compose database directly:
 
@@ -168,6 +198,7 @@ Unit tests also assert that off-allowlist links are never requested, by recordin
 corpus server receives.
 
 The full corpus from #3 with its labels and splits, compatible work reuse before fetching, excerpt/out-of-scope
-contributions, session authentication, retention/deletion operations, retrieval, model calls,
-investigation UI, updates, corrections and endorsement remain future work. This is a local fixture
-checkpoint, not a hosted intake service. #23 and #24 are independent drafts and are not used here.
+contributions, session authentication, retention/deletion operations, a retrieval provider, model
+calls, investigation UI, linking reports into one investigation with a previous version, updates,
+corrections and endorsement remain future work. This is a local fixture checkpoint, not a hosted
+intake service. #23 is an independent draft and is not used here.

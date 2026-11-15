@@ -191,12 +191,17 @@ version = assemble_investigation(
   a `method: MethodRef` and `related(artifacts) -> Sequence[InferredRelationship]`. Indexing, models
   and thresholds stay inside your component. `analyze_evidence` drops any candidate whose spans do
   not quote the collected text and counts it in `rejected_candidates`. If you would rather expose
-  index/query calls, say so and the protocol changes.
+  index/query calls, say so and the protocol changes. To install a provider, return it from
+  `default_retrieval_provider()` in `investigation/retrieval.py`; the stub `NoRetrieval` there
+  proposes nothing. An optional `limitations` tuple on the provider is copied into every version.
 - **Abdel.** The three calls are independent steps a job can checkpoint between. Persist the run
   result, then the machine version; load `previous` (the investigation's latest machine version)
   and the rejected relationship IDs from the database and pass them in. `machine_version_id` is
   deterministic for the same evidence and findings, so a retried job writes the same row.
   Nothing here writes a human assessment, and `MachineInvestigationVersion` has no such field.
+  The checkpoint worker does this through `investigate(run, retrieval)` and stores the version on
+  the job row, see [checkpoint](checkpoint.md#investigation-step); `previous` and rejections are
+  not loaded yet.
 - **Ilias.** `MachineInvestigationVersion.relationships` and `chronology` are what evaluation should
   score. Chronology lists the declared date and the collection time separately, sorts by declared
   date only where it is an exact instant, and has no origin or "first" field.

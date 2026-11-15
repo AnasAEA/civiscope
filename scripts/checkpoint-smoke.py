@@ -70,7 +70,17 @@ for page in discovered:
     assert page["requested_url"].startswith("http://checkpoint.example/news/")
     assert page["fetched_at"] and page["content_digest"].startswith("sha256:")
 assert receipt["machine_version"]["coverage_limitations"]
+investigation = receipt["investigation"]
+assert investigation["generated_by"] == "machine"
+assert investigation["run_id"] == machine["version_id"]
+assert [ref["version_id"] for ref in investigation["artifacts"]] == machine["artifact_version_ids"]
+assert len(investigation["chronology"]) == len(pages)
+assert investigation["relationships"], "no observed relationship between the stored pages"
+assert all(r["basis"] == "observed" for r in investigation["relationships"])
+assert investigation["coverage_limitations"] and investigation["analysis_limitations"]
 print(
     "Checkpoint passed: report -> Postgres job -> corpus discovery -> "
-    f"{len(pages)} stored pages ({len(discovered)} discovered) -> machine version -> receipt"
+    f"{len(pages)} stored pages ({len(discovered)} discovered) -> "
+    f"machine investigation version ({len(investigation['relationships'])} observed "
+    "relationships) -> receipt"
 )

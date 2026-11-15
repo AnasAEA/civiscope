@@ -99,7 +99,7 @@ expect "$(curl --silent --fail "$api_url/ready")" '"database":"ok"' "API /ready 
 
 apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url "$api_url" \
   >"$logs/checkpoint.log" 2>&1 || fail "Report -> worker -> private receipt failed"
-pass "Report persisted, corpus pages discovered and stored, private receipt fetched"
+pass "Report persisted, corpus pages discovered and stored, machine investigation on the receipt"
 
 (cd apps/web && node_modules/.bin/next build) >"$logs/web-build.log" 2>&1 \
   || fail "Web production build failed"
