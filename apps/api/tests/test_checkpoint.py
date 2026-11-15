@@ -232,3 +232,79 @@ def test_worker_records_sanitized_exception_and_does_not_finish(monkeypatch, cap
     assert asyncio.run(worker.run_once(settings())) is True
     assert retried == [(settings(), job)]
     assert "sensitive" not in caplog.text
+
+
+def test_manifest_adapter_loads_evaluation_dataset_and_enforces_reserved_hosts(tmp_path):
+    import json
+
+    (tmp_path / "original.html").write_text(
+        '<!DOCTYPE html><html lang="fr"><head><meta name="publication_date" '
+        'content="2026-11-14T19:00:00Z"><title>Original</title></head><body><main>'
+        '<p>Synthetic blackout notice in Ville A. See <a href="http://blog.example/rumeur.html">'
+        "rumour</a>.</p></main></body></html>"
+    )
+    (tmp_path / "rumeur.html").write_text(
+        '<!DOCTYPE html><html lang="fr"><head><meta name="publication_date" '
+        'content="2026-11-14T19:45:00Z"><title>Rumeur</title></head><body><main>'
+        "<p>Synthetic blackout rumour in Ville A.</p></main></body></html>"
+    )
+    (tmp_path / "feed.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+        "<title>Synthetic</title><link>http://ville-a.example/</link><item>"
+        "<title>Blackout Ville A</title><link>http://blog.example/rumeur.html</link>"
+        "<description>Synthetic blackout rumour in Ville A.</description></item></channel></rss>"
+    )
+    dataset = {
+        "family_id": "villeA_blackout",
+        "split": "development",
+        "synthetic": True,
+        "documents": [
+            {
+                "item_id": "doc_01_original",
+                "fictional_source_url": "http://ville-a.example/original.html",
+                "fixture_path": "data/synthetic/ville_a/original.html",
+                "declared_publication_date": "2026-11-14T19:00:00Z",
+                "intended_evidence_role": "seed",
+                "expected_explicit_links": ["http://blog.example/rumeur.html"],
+                "reuse_permission": "synthetic_eval_only",
+            },
+            {
+                "item_id": "doc_02_rumeur",
+                "fictional_source_url": "http://blog.example/rumeur.html",
+                "fixture_path": "data/synthetic/ville_a/rumeur.html",
+                "declared_publication_date": "2026-11-14T19:45:00Z",
+                "intended_evidence_role": "opposing_cause",
+                "expected_explicit_links": [],
+                "reuse_permission": "synthetic_eval_only",
+            },
+        ],
+    }
+    (tmp_path / "dataset_initial.json").write_text(json.dumps(dataset))
+    loaded = load_corpus(tmp_path)
+    assert loaded.family_id == "villeA_blackout"
+    assert loaded.seed_urls == ("http://ville-a.example/original.html",)
+    assert loaded.feed_urls == ("http://ville-a.example/feed.xml",)
+    req = acquisition_request(
+        str(uuid4()), str(uuid4()), "http://ville-a.example/original.html", tmp_path
+    )
+    result = asyncio.run(collect_corpus(req, "test", directory=tmp_path))
+    assert result.status == "complete"
+    assert len(result.artifacts) == 2
+    assert all(a.declared_published_at is not None for a in result.artifacts)
+    assert all(a.declared_published_at.parsed is not None for a in result.artifacts)
+
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    (bad_dir / "original.html").write_text((tmp_path / "original.html").read_text())
+    bad_dataset = {
+        **dataset,
+        "documents": [
+            {
+                **dataset["documents"][0],
+                "fictional_source_url": "http://ville-a.example.com/original.html",
+            }
+        ],
+    }
+    (bad_dir / "dataset_initial.json").write_text(json.dumps(bad_dataset))
+    with pytest.raises(ValueError, match=r"original\.html.*\.example or \.test"):
+        load_corpus(bad_dir)

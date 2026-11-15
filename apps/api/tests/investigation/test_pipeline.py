@@ -94,6 +94,35 @@ def test_a_failing_provider_keeps_the_acquisition_and_says_so():
     assert "sensitive" not in version.model_dump_json()
 
 
+class MalformedLimitations(FirstPassages):
+    def __init__(self, limitations):
+        self.limitations = limitations
+
+
+def test_malformed_or_oversized_provider_limitations_fall_back_to_observed_evidence():
+    acquisition = run()
+    for bad in (("x" * 600,), ("",), (123,), 42):
+        version = investigate(acquisition, MalformedLimitations(bad))
+        assert version is not None
+        assert version.relationships == acquisition.relationships
+        assert RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
+
+
+class BadPropertyLimitations(FirstPassages):
+    @property
+    def limitations(self):
+        raise RuntimeError("sensitive limitation error")
+
+
+def test_raising_provider_limitations_property_falls_back_cleanly():
+    acquisition = run()
+    version = investigate(acquisition, BadPropertyLimitations())
+    assert version is not None
+    assert version.relationships == acquisition.relationships
+    assert RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
+    assert "sensitive" not in version.model_dump_json()
+
+
 def test_a_run_that_collected_nothing_has_no_machine_version():
     blocked = asyncio.run(
         collect(
@@ -116,10 +145,44 @@ def test_worker_runs_the_pipeline_after_acquisition_and_stores_both(monkeypatch)
     job = {"request": request().model_dump(mode="json")}
     finished = []
     monkeypatch.setattr(checkpoint_store, "claim", lambda *_: job)
-    monkeypatch.setattr(checkpoint_store, "finish", lambda *args: finished.append(args))
+    monkeypatch.setattr(checkpoint_store, "finish", lambda *args: finished.append(args) or True)
     assert asyncio.run(worker.run_once(settings)) is True
     assert asyncio.run(worker.run_once(settings, FirstPassages())) is True
     (_, _, result, stub_version), (_, _, _, provided_version) = finished
     assert stub_version.run_id == result.run_id
     assert {r.basis for r in stub_version.relationships} == {"observed"}
     assert "machine_inferred" in {r.basis for r in provided_version.relationships}
+
+
+def test_worker_bounds_slow_retrieval_and_checks_finish_lease(monkeypatch, caplog):
+    import time
+
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://local:placeholder@127.0.0.1:1/local",
+        checkpoint_enabled=True,
+        checkpoint_environment="test",
+    )
+    job = {"request": request().model_dump(mode="json")}
+    finished = []
+    retried = []
+    monkeypatch.setattr(checkpoint_store, "claim", lambda *_: job)
+    monkeypatch.setattr(checkpoint_store, "finish", lambda *args: finished.append(args) or False)
+    monkeypatch.setattr(checkpoint_store, "retry_or_fail", lambda *args: retried.append(args))
+    monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 0.05)
+
+    class SlowProvider:
+        method = MethodRef(name="test-double-slow", version="0")
+
+        def related(self, artifacts):
+            time.sleep(0.25)
+            return ()
+
+    assert asyncio.run(worker.run_once(settings, SlowProvider())) is True
+    assert not retried
+    assert len(finished) == 1
+    _, _, result, version = finished[0]
+    assert version is not None
+    assert version.relationships == result.relationships
+    assert RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
+    assert "lease expired" in caplog.text.lower()

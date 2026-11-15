@@ -3,20 +3,31 @@
 import argparse
 import asyncio
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
 from civiscope_api import checkpoint_store
 from civiscope_api.checkpoint_corpus import collect_corpus
-from civiscope_api.contracts import AcquisitionRequest
+from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
 from civiscope_api.investigation import (
     RetrievalProvider,
     default_retrieval_provider,
     investigate,
 )
+from civiscope_api.investigation.orchestration import (
+    BASE_ANALYSIS_LIMITATION,
+    assemble_investigation,
+)
+from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION, _safe_method
 from civiscope_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
+COLLECTION_TIMEOUT_SECONDS = 15.0
+ANALYSIS_TIMEOUT_SECONDS = 10.0
+FINISH_MARGIN_SECONDS = 5.0
+_ANALYSIS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="civiscope-analysis")
 
 
 def require_checkpoint(settings: Settings) -> None:
@@ -27,19 +38,47 @@ def require_checkpoint(settings: Settings) -> None:
         raise ValueError("checkpoint requires explicit development/test configuration")
 
 
+def _fallback_investigation(result, provider: RetrievalProvider):
+    fallback = AnalysisResult(
+        method=_safe_method(provider),
+        analysed_version_ids=tuple(artifact.version_id for artifact in result.artifacts),
+        limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION),
+    )
+    return assemble_investigation(result, fallback)
+
+
+async def _run_investigation(result, provider: RetrievalProvider, remaining_lease: float):
+    if not result.artifacts:
+        return None
+    budget = min(ANALYSIS_TIMEOUT_SECONDS, remaining_lease - FINISH_MARGIN_SECONDS)
+    if budget <= 0:
+        logger.warning("Checkpoint retrieval skipped: insufficient lease remaining")
+        return _fallback_investigation(result, provider)
+    loop = asyncio.get_running_loop()
+    try:
+        async with asyncio.timeout(budget):
+            return await loop.run_in_executor(_ANALYSIS_EXECUTOR, investigate, result, provider)
+    except TimeoutError:
+        logger.warning("Checkpoint retrieval timed out; falling back to observed evidence")
+        return _fallback_investigation(result, provider)
+
+
 async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
     require_checkpoint(settings)
+    claimed_at = time.monotonic()
     job = checkpoint_store.claim(settings)
     if job is None:
         return False
     try:
         request = AcquisitionRequest.model_validate(job["request"])
-        # Deadline is below the 30-second lease; no database lock spans collection.
-        async with asyncio.timeout(15):
+        # Keep collection + analysis + finish margin inside the 30-second database lease.
+        async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
             result = await collect_corpus(request, settings.checkpoint_environment)
-        # Pure computation on what was collected; no network and no model call.
-        investigation = investigate(result, retrieval or default_retrieval_provider())
-        checkpoint_store.finish(settings, job, result, investigation)
+        provider = retrieval or default_retrieval_provider()
+        remaining = checkpoint_store.LEASE_SECONDS - (time.monotonic() - claimed_at)
+        investigation = await _run_investigation(result, provider, remaining)
+        if not checkpoint_store.finish(settings, job, result, investigation):
+            logger.warning("Checkpoint lease expired before finish")
     except Exception as error:
         # Never expose request data, source contents, credentials or exception messages.
         logger.warning("Checkpoint execution failed: %s", type(error).__name__)

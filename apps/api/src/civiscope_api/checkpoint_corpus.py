@@ -35,6 +35,7 @@ from civiscope_api.contracts.common import (
 
 CORPUS_DIR = Path(__file__).with_name("fixtures") / "corpus"
 MANIFEST_NAME = "synthetic-manifest.json"
+ALT_MANIFEST_NAME = "dataset_initial.json"
 COLLECTION_ID = "checkpoint-fixture"
 MAX_DEPTH = 2
 BUDGET = AcquisitionBudget(
@@ -52,7 +53,7 @@ class CorpusDocument(ContractModel):
 
     id: Identifier
     url: HttpUrlStr
-    file: str = Field(pattern=r"^synthetic-[a-z0-9-]+\.(html|xml)$")
+    file: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*\.(html|xml)$")
     content_type: str = Field(pattern=r"^(text/html|application/(rss|atom)\+xml)$")
     role: Identifier
     declared_published_at: str | None = None
@@ -88,31 +89,158 @@ class CorpusManifest(ContractModel):
         )
 
 
+def _resolve_file(directory: Path, raw_path: str) -> str:
+    candidate = Path(raw_path).name
+    if (directory / candidate).is_file():
+        return candidate
+    raise ValueError(f"corpus file not found in {directory}: {raw_path}")
+
+
+def _adapt_manifest(raw: dict, directory: Path) -> dict:
+    """Adapt the evaluation dataset manifest (issue #3) to CorpusManifest when needed."""
+    if "corpus_id" in raw:
+        return raw
+    family_id = raw.get("family_id", "synthetic-family")
+    docs_in = raw.get("documents", ())
+    documents: list[dict] = []
+    seed_urls: list[str] = list(raw.get("seed_urls", ()))
+    feed_urls: list[str] = list(raw.get("feed_urls", ()))
+    reuses: list[str] = []
+
+    for item in docs_in:
+        doc_id = item.get("id") or item.get("item_id")
+        url = item.get("url") or item.get("fictional_source_url")
+        raw_file = item.get("file") or item.get("fixture_path")
+        if not doc_id or not url or not raw_file:
+            raise ValueError("corpus document must specify id/item_id, url and file/fixture_path")
+        filename = _resolve_file(directory, raw_file)
+        content_type = item.get("content_type") or (
+            "application/rss+xml" if filename.endswith(".xml") else "text/html"
+        )
+        role = item.get("role") or item.get("intended_evidence_role", "document")
+        declared = item.get("declared_published_at") or item.get("declared_publication_date")
+        expected = item.get("expected_links") or item.get("expected_explicit_links", ())
+        digest = item.get("sha256") or sha256_digest((directory / filename).read_bytes())
+        if item.get("reuse_permission"):
+            reuses.append(item["reuse_permission"])
+        if role == "seed" and url not in seed_urls:
+            seed_urls.append(url)
+        if role == "feed" and url not in feed_urls:
+            feed_urls.append(url)
+        documents.append(
+            {
+                "id": doc_id,
+                "url": url,
+                "file": filename,
+                "content_type": content_type,
+                "role": role,
+                "declared_published_at": declared,
+                "sha256": digest,
+                "expected_links": tuple(expected),
+            }
+        )
+
+    if not any(d["role"] == "feed" for d in documents) and (directory / "feed.xml").is_file():
+        seed_parts = urlsplit(seed_urls[0]) if seed_urls else None
+        feed_url = (
+            feed_urls[0]
+            if feed_urls
+            else f"{seed_parts.scheme}://{seed_parts.netloc}/feed.xml"
+            if seed_parts and seed_parts.netloc
+            else None
+        )
+        if feed_url:
+            if feed_url not in feed_urls:
+                feed_urls.append(feed_url)
+            documents.append(
+                {
+                    "id": f"{family_id}-feed",
+                    "url": feed_url,
+                    "file": "feed.xml",
+                    "content_type": "application/rss+xml",
+                    "role": "feed",
+                    "declared_published_at": None,
+                    "sha256": sha256_digest((directory / "feed.xml").read_bytes()),
+                    "expected_links": (),
+                }
+            )
+
+    allowed_origins = raw.get("allowed_origins")
+    if not allowed_origins:
+        seen_origins: list[dict] = []
+        for doc in documents:
+            if doc["role"] in ("out-of-policy-control", "out_of_policy"):
+                continue
+            parts = urlsplit(doc["url"])
+            origin = {"scheme": parts.scheme or "http", "host": (parts.hostname or "").lower()}
+            if origin not in seen_origins:
+                seen_origins.append(origin)
+        allowed_origins = seen_origins
+
+    return {
+        "synthetic": raw.get("synthetic", False),
+        "corpus_id": raw.get("corpus_id", f"corpus-{family_id}"),
+        "version": raw.get("version", "2026-11-16"),
+        "description": raw.get("description", f"Synthetic evaluation corpus family {family_id}."),
+        "reuse": raw.get("reuse") or (reuses[0] if reuses else "synthetic_eval_only"),
+        "family_id": family_id,
+        "split": raw.get("split", "development"),
+        "allowed_origins": allowed_origins,
+        "robots_txt": raw.get("robots_txt", "User-agent: *\nAllow: /\n"),
+        "seed_urls": seed_urls,
+        "feed_urls": feed_urls,
+        "documents": documents,
+    }
+
+
+def _is_reserved_fixture_host(host: str | None) -> bool:
+    return bool(host) and (
+        host in ("example", "test") or host.endswith(".example") or host.endswith(".test")
+    )
+
+
 @cache
 def load_corpus(directory: Path = CORPUS_DIR) -> CorpusManifest:
-    manifest = CorpusManifest.model_validate(json.loads((directory / MANIFEST_NAME).read_text()))
+    manifest_path = directory / MANIFEST_NAME
+    if not manifest_path.is_file() and (directory / ALT_MANIFEST_NAME).is_file():
+        manifest_path = directory / ALT_MANIFEST_NAME
+    raw = json.loads(manifest_path.read_text())
+    manifest = CorpusManifest.model_validate(_adapt_manifest(raw, directory))
     if not manifest.synthetic:
         raise ValueError("only a corpus marked synthetic may be served")
+    for document in manifest.documents:
+        host = urlsplit(document.url).hostname
+        if not _is_reserved_fixture_host(host):
+            raise ValueError(
+                f"corpus document {document.id} ({document.file}) in {manifest_path.name} "
+                f"must use .example or .test: {document.url}"
+            )
+        if sha256_digest((directory / document.file).read_bytes()) != document.sha256:
+            raise ValueError(f"corpus file does not match its manifest digest: {document.file}")
+    for origin in manifest.allowed_origins:
+        if not _is_reserved_fixture_host(origin.host):
+            raise ValueError(
+                f"fixture origin in {manifest_path.name} must use .example or .test: {origin.host}"
+            )
     policy = manifest.policy
     for seed in manifest.seed_urls:
         if not policy.permits(seed):
             raise ValueError("corpus seed is outside its own allowed origins")
-    for document in manifest.documents:
-        if sha256_digest((directory / document.file).read_bytes()) != document.sha256:
-            raise ValueError(f"corpus file does not match its manifest digest: {document.file}")
     return manifest
 
 
-def is_seed(url: str | None) -> bool:
-    return url in load_corpus().seed_urls
+def is_seed(url: str | None, directory: Path = CORPUS_DIR) -> bool:
+    return url in load_corpus(directory).seed_urls
 
 
-def acquisition_request(job_id: str, report_id: str, seed_url: str) -> AcquisitionRequest:
+def acquisition_request(
+    job_id: str, report_id: str, seed_url: str, directory: Path = CORPUS_DIR
+) -> AcquisitionRequest:
     return AcquisitionRequest(
         run_id=job_id,
         investigation_id=report_id,
         seed_url=seed_url,
-        source_policy=load_corpus().policy.ref,
+        source_policy=load_corpus(directory).policy.ref,
         max_depth=MAX_DEPTH,
         budget=BUDGET,
     )
@@ -154,16 +282,19 @@ async def corpus_server(
 
 
 async def collect_corpus(
-    request: AcquisitionRequest, environment: str, requested: list[str] | None = None
+    request: AcquisitionRequest,
+    environment: str,
+    requested: list[str] | None = None,
+    directory: Path = CORPUS_DIR,
 ) -> InvestigationRunResult:
     if environment not in ("development", "test"):
         raise ValueError("checkpoint fixtures are unavailable in hosted environments")
-    if not is_seed(request.seed_url) or request != acquisition_request(
-        request.run_id, request.investigation_id, request.seed_url
+    if not is_seed(request.seed_url, directory) or request != acquisition_request(
+        request.run_id, request.investigation_id, request.seed_url, directory
     ):
         raise ValueError("checkpoint request differs from trusted fixture configuration")
-    policy = load_corpus().policy
-    async with corpus_server(requested) as port:
+    policy = load_corpus(directory).policy
+    async with corpus_server(requested, directory) as port:
         return await collect(
             request,
             sources={policy.policy_id: FeedSource(policy)},

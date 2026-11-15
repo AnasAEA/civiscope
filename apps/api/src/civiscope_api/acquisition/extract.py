@@ -38,6 +38,7 @@ _DATE_META = (
     ("name", "dcterms.created"),
     ("name", "dcterms.date"),
     ("name", "dc.date"),
+    ("name", "publication_date"),
     ("name", "date"),
     ("name", "pubdate"),
 )
