@@ -4,7 +4,9 @@ This development-only path implements the frozen closing decisions on
 [issue #2](https://github.com/AnasAEA/civiscope/issues/2#issuecomment-6855159628) and
 [issue #4](https://github.com/AnasAEA/civiscope/issues/4#issuecomment-6855160222), for
 [#5](https://github.com/AnasAEA/civiscope/issues/5) and
-[#15](https://github.com/AnasAEA/civiscope/issues/15). It depends on the bounded collector in #22.
+[#15](https://github.com/AnasAEA/civiscope/issues/15). It depends on the bounded collector in #22,
+whose link and feed discovery ([#14](https://github.com/AnasAEA/civiscope/issues/14)) it now runs
+over a small authored corpus.
 
 ## Run the demo
 
@@ -24,8 +26,9 @@ apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url http://127.0.0.1
 ```
 
 This posts a fresh synthetic report, repeats it to verify idempotency, checks that an unauthenticated
-receipt read fails, and polls the private receipt until its machine summary arrives. It prints only
-the outcome. The API's `/docs` also exposes both endpoints for manual use.
+receipt read fails, and polls the private receipt until its machine summary arrives. It then requires
+several stored pages, at least one of them not submitted, found through both a hyperlink and the
+feed. It prints only the outcome. The API's `/docs` also exposes both endpoints for manual use.
 
 An accepted request body is:
 
@@ -42,14 +45,16 @@ An accepted request body is:
 `receipt_id` and `private_token`, plus `Location: /receipts/{id}`. Supply the private token in
 `Authorization: Bearer <private_token>` to `GET /receipts/{id}`. Tokens are never query parameters.
 The GET returns `queued`/`running`, or the terminal run status and safe machine summary: version/run
-ID, artifact version IDs, titles, stop reason and coverage limitations. It does not return contributor
+ID, artifact version IDs, titles, stop reason, coverage limitations and one `pages` entry per stored
+page (requested and final URL, the document or feed it was discovered from, discovery method, depth,
+fetch time and content digest). It does not return contributor
 context, raw exception messages or an assessment. Successful responses have `Cache-Control: no-store`.
 Missing tokens receive 401; a wrong token and an unknown receipt both receive 404.
 
 ## Persistence and execution decisions
 
-Alembic is the migration tool. Revision `0001_checkpoint` creates exactly four product tables, plus
-Alembic's own revision table:
+Alembic is the migration tool. Revision `0001_checkpoint` creates four product tables and
+`0002_run_artifacts` adds a fifth, next to Alembic's own revision table:
 
 | Table | Stored information |
 |---|---|
@@ -57,6 +62,12 @@ Alembic's own revision table:
 | `investigation_jobs` | Queue and run lifecycle, lease/attempts, frozen `AcquisitionRequest`, completed `InvestigationRunResult` JSONB and safe failure reason |
 | `artifact_versions` | Deterministic artifact/version IDs, content digest and complete `ArtifactVersion` JSONB |
 | `receipts` | Report/job links and a digest of the private bearer token |
+| `run_artifacts` | One row per page a run fetched and extracted: job, artifact version, requested and final URL, discovered-from URL, discovery method, depth, fetch time and content digest |
+
+`run_artifacts` goes beyond the four tables frozen on issue #4. It exists because an artifact
+version is shared by every run that sees the same content, so its embedded provenance is that of the
+first run only; the link table keeps each run's own discovery path queryable without reading the
+result JSONB. Dropping it again loses no information that the run result does not also hold.
 
 The completed run result is the machine investigation version for this checkpoint; its version ID
 is the run ID. Its manifest, provenance, dates, budget, stop reason, limitations and observed
@@ -64,7 +75,8 @@ relationships are retained together. There is no separate machine-version, case,
 correction or assessment table. A terminal job is never claimed again. Artifact insertion and run
 completion commit in one transaction. JSONB is revalidated with the shared contracts on receipt reads.
 Repeated artifact content reuses its deterministic version row; each run retains its own collection
-provenance in its result. Separate reports do not strengthen findings.
+provenance in its result and in `run_artifacts`. A rerun over unchanged pages therefore adds no
+artifact version. Separate reports do not strengthen findings.
 
 Intake writes report, job and receipt in one transaction. Concurrent equal submissions under
 `(collection_id, idempotency_key)` return the same receipt and token; conflicting payloads return 409.
@@ -88,14 +100,51 @@ collection. For a single polling iteration: `cd apps/api && uv run python -m civ
 default is disabled/hosted. Hosted mode refuses the checkpoint and the fixture collector. No request
 field can choose a connector, host map, source policy or budget.
 
-Only the collection and URL above are accepted; other collections, live/private URLs and excerpt-only
-reports receive 422 before persistence or fetching. The worker checks the persisted acquisition
-request against trusted configuration again. It starts an ephemeral loopback HTTP server serving
-`apps/api/src/civiscope_api/fixtures/water-notice.html` and `robots.txt`, maps only
-`checkpoint.example` through #22's fixture boundary, and calls the real bounded collector. There is
-one page attempt, depth zero, no discovery requests, one concurrent request, no retry and a 100 KB
-response cap. No live DNS or internet is needed. The fixture's publication date is synthetic;
-collection timestamps are the actual run time.
+Only the collection above and a seed URL listed in the corpus manifest are accepted; other
+collections, live/private URLs, corpus pages that are not seeds and excerpt-only reports receive 422
+before persistence or fetching. The worker checks the persisted acquisition request against trusted
+configuration again: seed, policy reference, depth and budget must all match.
+
+## Discovery over the authored corpus
+
+`apps/api/src/civiscope_api/fixtures/corpus/` holds the corpus: `synthetic-manifest.json`, six
+fictional HTML pages and one RSS feed about an invented Town A water notice. Every file name starts
+with `synthetic-`, every page carries a visible notice and a metadata marker, and all hosts are
+reserved `.example` names. The manifest is the only interface:
+
+| Field | Meaning |
+|---|---|
+| `synthetic`, `corpus_id`, `version`, `family_id`, `split`, `description`, `reuse` | Identity and reuse terms; `corpus_id`/`version` become the source policy reference |
+| `allowed_origins` | The reviewed scope, as `OriginRule` objects. Only these hosts are mapped to loopback |
+| `seed_urls` | URLs a report may submit |
+| `feed_urls` | The policy's discovery endpoints |
+| `robots_txt` | Served at `/robots.txt` |
+| `documents[]` | `id`, fictional `url`, local `file`, `content_type`, `role`, `declared_published_at`, `sha256` of the file and `expected_links` |
+
+Loading refuses a manifest that is not marked synthetic, a seed outside `allowed_origins`, or a file
+whose digest differs from the manifest. To use another corpus (Ilias's from
+[#3](https://github.com/AnasAEA/civiscope/issues/3)), replace the directory contents with files in
+this format; no page is named in code. Gold labels and held-out splits are not modelled here.
+
+For each job the worker starts an ephemeral loopback HTTP server for the corpus, maps only the
+allowlisted hosts through #22's fixture boundary and calls the real bounded collector with its
+`FeedSource` adapter. Nothing in the collector, the boundary or the allowlist logic changed. The
+request is depth 2 with at most 8 page attempts, 2 discovery requests, 2 concurrent requests, no
+retry, a 10-second budget and a 100 KB response cap. On the current corpus one run:
+
+1. fetches the submitted seed, `/news/water-notice`;
+2. follows its in-scope hyperlink to `/news/water-sampling-results` (depth 1) and from there to
+   `/news/water-lab-method` (depth 2);
+3. reads `/news/feed.xml` and fetches `/news/water-supply-denial`, which no page links to;
+4. skips the feed's market-day item as lexically unrelated to the seed;
+5. records, without requesting them, the seed's links to `/internal/water-notice-draft` (same host,
+   outside the `/news` prefix, and really served by the corpus) and to `rumour-board.example` (a
+   host that is not allowlisted and not mapped).
+
+It ends `complete` with four artifact versions, the hyperlinks between them as observed
+relationships, and coverage limitations naming the out-of-scope links and the relevance filter. No
+live DNS or internet is needed. Publication dates are synthetic; collection timestamps are the
+actual run time.
 
 ## Verification and remaining work
 
@@ -103,8 +152,8 @@ collection timestamps are the actual run time.
 set. `make smoke` requires them against Compose Postgres, applies the normal migration, then starts
 real API/worker processes and exercises POST -> worker -> GET before checking the existing web app.
 The integration suite creates a unique temporary schema, tests migration upgrade/downgrade/reapply,
-concurrent intake idempotency, artifact reuse, private receipts, crash recovery, lease fencing and
-bounded failures, then drops only that schema. It never truncates development tables.
+concurrent intake idempotency, discovery of pages that were not submitted, per-run provenance rows,
+artifact reuse across reruns, private receipts, crash recovery, lease fencing and bounded failures, then drops only that schema. It never truncates development tables.
 
 To run the full test suite against the already-running Compose database directly:
 
@@ -115,7 +164,10 @@ set +a
 (cd apps/api && CIVISCOPE_TEST_DATABASE_URL="$DATABASE_URL" uv run --locked pytest)
 ```
 
-The authored corpus, source discovery, compatible work reuse before fetching, excerpt/out-of-scope
+Unit tests also assert that off-allowlist links are never requested, by recording every URL the
+corpus server receives.
+
+The full corpus from #3 with its labels and splits, compatible work reuse before fetching, excerpt/out-of-scope
 contributions, session authentication, retention/deletion operations, retrieval, model calls,
 investigation UI, updates, corrections and endorsement remain future work. This is a local fixture
 checkpoint, not a hosted intake service. #23 and #24 are independent drafts and are not used here.

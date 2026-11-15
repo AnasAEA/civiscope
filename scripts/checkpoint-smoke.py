@@ -1,4 +1,7 @@
-"""Exercise local HTTP intake -> durable fixture worker -> private receipt, without logging tokens."""
+"""Exercise local HTTP intake -> durable worker -> corpus discovery -> private receipt.
+
+Tokens are never logged.
+"""
 
 import argparse
 import json
@@ -56,8 +59,18 @@ else:
 assert receipt["status"] == "succeeded", receipt["failure_reason"]
 assert receipt["machine_version"]["kind"] == "machine"
 assert receipt["machine_version"]["fixture"] is True
-assert len(receipt["machine_version"]["artifact_version_ids"]) == 1
+machine = receipt["machine_version"]
+pages = machine["pages"]
+assert len(machine["artifact_version_ids"]) == len(pages) > 1, "the run stored a single page"
+discovered = [page for page in pages if page["requested_url"] != payload["submitted_url"]]
+assert discovered, "the run discovered nothing beyond the submitted URL"
+assert {page["discovery_method"] for page in discovered} >= {"hyperlink", "feed"}
+for page in discovered:
+    assert page["discovered_from_url"] and page["depth"] >= 1
+    assert page["requested_url"].startswith("http://checkpoint.example/news/")
+    assert page["fetched_at"] and page["content_digest"].startswith("sha256:")
 assert receipt["machine_version"]["coverage_limitations"]
 print(
-    "Checkpoint passed: report -> Postgres job -> fixture collector -> machine version -> receipt"
+    "Checkpoint passed: report -> Postgres job -> corpus discovery -> "
+    f"{len(pages)} stored pages ({len(discovered)} discovered) -> machine version -> receipt"
 )

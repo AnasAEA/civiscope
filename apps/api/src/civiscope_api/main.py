@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from civiscope_api import __version__, checkpoint_store
-from civiscope_api.checkpoint_fixture import COLLECTION_ID, SEED_URL
+from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
 from civiscope_api.contracts import ReportSubmission
 from civiscope_api.database import check_database
 from civiscope_api.receipts import ReceiptResponse, ReportAccepted
@@ -49,10 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/reports", status_code=202, dependencies=[Depends(checkpoint_available)])
     def submit_report(report: ReportSubmission, response: Response) -> ReportAccepted:
-        if report.collection_id != COLLECTION_ID or report.submitted_url != SEED_URL:
+        if report.collection_id != COLLECTION_ID or not is_seed(report.submitted_url):
             raise HTTPException(
                 status_code=422,
-                detail=f"Checkpoint requires collection {COLLECTION_ID} and URL {SEED_URL}",
+                detail=f"Checkpoint requires collection {COLLECTION_ID} and a corpus seed URL",
             )
         try:
             accepted = checkpoint_store.submit(config, report)
