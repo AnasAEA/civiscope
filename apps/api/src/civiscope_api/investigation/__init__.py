@@ -10,5 +10,15 @@ from civiscope_api.investigation.orchestration import (
     analyze_evidence,
     assemble_investigation,
 )
+from civiscope_api.investigation.pipeline import investigate
+from civiscope_api.investigation.retrieval import NoRetrieval, default_retrieval_provider
 
-__all__ = ["RetrievalProvider", "acquire_evidence", "analyze_evidence", "assemble_investigation"]
+__all__ = [
+    "NoRetrieval",
+    "RetrievalProvider",
+    "acquire_evidence",
+    "analyze_evidence",
+    "assemble_investigation",
+    "default_retrieval_provider",
+    "investigate",
+]
