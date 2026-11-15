@@ -34,6 +34,10 @@ _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 _LOCATION_RE = re.compile(
     r"\b(?:[Vv]ille|[Cc]ity|[Tt]own|[Cc]ommune)(?:\s*[-_]\s*|\s+)([A-Z0-9][A-Za-z0-9]*)\b"
 )
+_MUNICIPALITY_RE = re.compile(
+    r"\b(paris|lyon|marseille|bordeaux|lille|toulouse|nantes)\b",
+    re.IGNORECASE,
+)
 
 
 class NLIBackend(Protocol):
@@ -48,8 +52,10 @@ def extract_years(text: str) -> frozenset[str]:
 
 
 def extract_locations(text: str) -> frozenset[str]:
-    """Extract canonicalized civic location identifiers (e.g. Ville A / City A -> a)."""
-    return frozenset(m.group(1).casefold() for m in _LOCATION_RE.finditer(text))
+    """Extract canonicalized civic location identifiers (e.g. Ville A / City A / Lyon)."""
+    coded = {m.group(1).casefold() for m in _LOCATION_RE.finditer(text)}
+    named = {m.group(1).casefold() for m in _MUNICIPALITY_RE.finditer(text)}
+    return frozenset(coded | named)
 
 
 def has_context_mismatch(seed_text: str, candidate_text: str) -> bool:
@@ -121,6 +127,7 @@ class VerifiedSemanticRetriever:
     contradiction_threshold: float = 0.60
     opposing_min_cosine: float = 0.90
     prioritize_same_assertion: bool = True
+    only_same_assertion: bool = False
     limitations: tuple[str, ...] = (VERIFIED_LIMITATION,)
 
     @property
@@ -178,4 +185,6 @@ class VerifiedSemanticRetriever:
             typed.sort(
                 key=lambda r: (_TYPE_PRIORITY[r.relationship_type], -r.score, r.target_version_id)
             )
+        if self.only_same_assertion:
+            typed = [r for r in typed if r.relationship_type is RelationshipType.SAME_ASSERTION]
         return tuple(typed)

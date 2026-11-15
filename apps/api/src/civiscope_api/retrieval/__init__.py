@@ -22,6 +22,7 @@ from civiscope_api.retrieval.evaluation import (
     evaluate_benchmark,
     evaluate_family,
 )
+from civiscope_api.retrieval.fixtures import build_held_out_event_families
 from civiscope_api.retrieval.verifier import (
     CONTEXT_MISMATCH_LIMITATION,
     XNLI_LICENSE,
@@ -54,6 +55,7 @@ __all__ = [
     "VerifiedSemanticRetriever",
     "XNLI_LICENSE",
     "XNLI_MODEL_ID",
+    "build_held_out_event_families",
     "chunk_artifacts",
     "evaluate_benchmark",
     "evaluate_family",
