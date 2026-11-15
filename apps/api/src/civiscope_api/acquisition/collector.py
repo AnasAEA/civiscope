@@ -1,0 +1,777 @@
+"""The bounded collector: from one permitted seed to a structured, provenance-carrying result.
+
+It is a library. It owns no queue, database or scheduler: a worker calls ``collect`` and persists
+what comes back. Expected failures are returned as data, never raised.
+"""
+
+import asyncio
+import time
+from collections import defaultdict
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from urllib import robotparser
+
+from civiscope_api.acquisition.extract import (
+    EXTRACTION_METHOD,
+    ExtractedDocument,
+    ExtractionError,
+    extract_html,
+)
+from civiscope_api.acquisition.fetch import (
+    HTML_TYPES,
+    TEXT_TYPES,
+    Fetcher,
+    FetchLimits,
+    FetchOutcome,
+)
+from civiscope_api.acquisition.network import NetworkBoundary
+from civiscope_api.acquisition.rank import relevance, seed_vocabulary, url_words
+from civiscope_api.acquisition.sources import Candidate, SourceAdapter
+from civiscope_api.acquisition.urls import normalize_url, origin_of
+from civiscope_api.contracts import (
+    AcquisitionRequest,
+    AcquisitionResult,
+    ArtifactVersion,
+    BudgetConsumption,
+    CoverageLimitation,
+    CoverageLimitationCode,
+    DiscoveryEvent,
+    DiscoveryMethod,
+    ExtractionStatus,
+    FailureDetail,
+    FailureStage,
+    FetchStatus,
+    FrontierDecision,
+    InvestigationRunResult,
+    MethodRef,
+    ObservedRelationship,
+    OutgoingLink,
+    Passage,
+    ProvenanceRef,
+    RelationshipType,
+    ResponseMetadata,
+    RunStatus,
+    StopReason,
+    TextSpan,
+    artifact_id_for,
+    artifact_version_id_for,
+    sha256_digest,
+    text_digest,
+)
+from civiscope_api.contracts.artifacts import MAX_QUOTE_LENGTH
+
+ROBOTS_AGENT = "CiviscopeCollector"
+MIN_DISCOVERY_RELEVANCE = 0.2
+"""Feed and index items below this share of seed vocabulary are not fetched."""
+MIN_SHARED_PASSAGE_CHARS = 80
+MAX_TRACE_EVENTS = 1000
+MAX_SHARED_HOLDERS = 8
+LINK_METHOD = MethodRef(name="civiscope-link-extractor", version="1")
+SHARED_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="1")
+SHARED_TEXT_LIMITATION = (
+    "Identical wording only. It does not show who wrote it first, that one page copied the other, "
+    "or that the publishers acted together."
+)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class _Pending:
+    candidate: Candidate
+    depth: int
+    score: float
+    sequence: int
+
+
+class _Run:
+    def __init__(
+        self,
+        request: AcquisitionRequest,
+        adapter: SourceAdapter,
+        boundary: NetworkBoundary,
+        fetcher: Fetcher,
+        now: Callable[[], datetime],
+        monotonic: Callable[[], float],
+        sleep: Callable[[float], Awaitable[None]],
+        started_monotonic: float,
+    ) -> None:
+        self.request = request
+        self.budget = request.budget
+        self.policy = adapter.policy
+        self.adapter = adapter
+        self.boundary = boundary
+        self.fetcher = fetcher
+        self.now = now
+        self.monotonic = monotonic
+        self.sleep = sleep
+        self.started_monotonic = started_monotonic
+        self.deadline = started_monotonic + request.budget.max_elapsed_seconds
+
+        self.acquisitions: list[AcquisitionResult] = []
+        self.artifacts: dict[str, ArtifactVersion] = {}
+        self.trace: list[DiscoveryEvent] = []
+        self.trace_dropped = 0
+        self.seen: set[str] = set()
+        self.levels: dict[int, list[_Pending]] = defaultdict(list)
+        self.sequence = 0
+        self.page_attempts = 0
+        self.discovery_requests = 0
+        self.robots_requests = 0
+        self.retries = 0
+        self.http_requests = 0
+        self.bytes_received = 0
+        self.unavailable: list[str] = []
+        self.out_of_policy = 0
+        self.low_relevance = 0
+        self.budget_skipped = 0
+        self.depth_skipped = 0
+        self.vocabulary: frozenset[str] = frozenset()
+        self.seed: ArtifactVersion | None = None
+        self.seed_feed_urls: tuple[str, ...] = ()
+        self._robots: dict[str, asyncio.Future[robotparser.RobotFileParser | None | bool]] = {}
+
+    # --- budgets -------------------------------------------------------------------------------
+
+    def time_left(self) -> float:
+        return self.deadline - self.monotonic()
+
+    def _reserve_page_attempt(self) -> bool:
+        if self.page_attempts >= self.budget.max_page_fetches:
+            return False
+        self.page_attempts += 1
+        return True
+
+    def _account(self, outcome: FetchOutcome) -> None:
+        self.http_requests += outcome.requests_made
+        self.bytes_received += outcome.bytes_received
+
+    # --- discovery context given to adapters ---------------------------------------------------
+
+    async def fetch(self, url: str, *, accept: frozenset[str]) -> bytes | None:
+        normal = normalize_url(url)
+        if normal is None or not self.policy.permits(normal):
+            self.note_unavailable(url, "outside the source policy")
+            return None
+        if self.discovery_requests >= self.budget.max_discovery_requests:
+            self.note_unavailable(normal, "discovery request budget exhausted")
+            return None
+        if self.time_left() <= 0:
+            self.note_unavailable(normal, "time budget exhausted")
+            return None
+        if not await self._robots_allow(normal):
+            self.note_unavailable(normal, "disallowed by robots.txt")
+            return None
+        self.discovery_requests += 1
+        outcome = await self.fetcher.get(
+            normal, accept=accept, deadline=self.deadline, hop_allowed=self._robots_allow
+        )
+        self._account(outcome)
+        if not outcome.ok:
+            self.note_unavailable(normal, outcome.message or outcome.status.value)
+            return None
+        return outcome.body
+
+    def note_unavailable(self, url: str, reason: str) -> None:
+        self.unavailable.append(f"{url}: {reason}"[:300])
+
+    # --- robots.txt ----------------------------------------------------------------------------
+
+    async def _robots_allow(self, url: str) -> bool:
+        if not self.policy.respect_robots_txt:
+            return True
+        origin = origin_of(url)
+        if origin not in self._robots:
+            self._robots[origin] = asyncio.ensure_future(self._load_robots(origin))
+        rules = await self._robots[origin]
+        if isinstance(rules, bool):
+            return rules
+        return rules is None or rules.can_fetch(ROBOTS_AGENT, url)
+
+    async def _load_robots(self, origin: str) -> robotparser.RobotFileParser | None | bool:
+        """Parsed rules, None when the site publishes none, False when they cannot be known."""
+        self.robots_requests += 1
+        outcome = await self.fetcher.get(
+            f"{origin}/robots.txt",
+            accept=TEXT_TYPES,
+            deadline=self.deadline,
+            internal_path="/robots.txt",
+            gated=False,  # may be asked for by a request that already holds the gate
+        )
+        self._account(outcome)
+        if outcome.ok and outcome.body is not None:
+            rules = robotparser.RobotFileParser()
+            rules.parse(outcome.body.decode("utf-8", errors="replace").splitlines())
+            return rules
+        missing = outcome.http_status is not None and 400 <= outcome.http_status < 500
+        if missing or outcome.status is FetchStatus.UNSUPPORTED_CONTENT:
+            return None
+        # Unreachable or failing robots.txt: the site's wishes are unknown, so stay out.
+        self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
+        return False
+
+    # --- frontier ------------------------------------------------------------------------------
+
+    def _record(
+        self, candidate: Candidate, depth: int, decision: FrontierDecision, score: float | None
+    ) -> None:
+        if len(self.trace) >= MAX_TRACE_EVENTS:
+            self.trace_dropped += 1
+            return
+        self.trace.append(
+            DiscoveryEvent(
+                sequence=len(self.trace),
+                url=candidate.url,
+                method=candidate.method,
+                parent_url=None
+                if candidate.method is DiscoveryMethod.SEED
+                else candidate.parent_url,
+                depth=depth,
+                decision=decision,
+                relevance_score=score,
+                hint=candidate.hint[:300],
+            )
+        )
+
+    def consider(self, candidate: Candidate, depth: int) -> None:
+        """Decide what to do with a newly discovered URL and record the decision."""
+        url = normalize_url(candidate.url)
+        if url is None or url in self.seen:
+            return
+        self.seen.add(url)
+        candidate = replace(candidate, url=url)
+        if not self.policy.permits(url):
+            self.out_of_policy += 1
+            self._record(candidate, depth, FrontierDecision.SKIPPED_OUT_OF_POLICY, None)
+            return
+        score = relevance(self.vocabulary, f"{candidate.hint} {url_words(url)}")
+        if depth > self.request.max_depth:
+            self.depth_skipped += 1
+            self._record(candidate, depth, FrontierDecision.SKIPPED_DEPTH, score)
+            return
+        if candidate.method is not DiscoveryMethod.HYPERLINK and score < MIN_DISCOVERY_RELEVANCE:
+            self.low_relevance += 1
+            self._record(candidate, depth, FrontierDecision.SKIPPED_LOW_RELEVANCE, score)
+            return
+        self._record(candidate, depth, FrontierDecision.ENQUEUED, score)
+        self.levels[depth].append(_Pending(candidate, depth, score, self.sequence))
+        self.sequence += 1
+
+    def consider_links(self, result: AcquisitionResult, depth: int) -> None:
+        parent = result.final_url or result.requested_url
+        for link in result.outgoing_links:
+            self.consider(
+                Candidate(
+                    url=link.url,
+                    method=DiscoveryMethod.HYPERLINK,
+                    parent_url=parent,
+                    hint=link.anchor_text,
+                ),
+                depth,
+            )
+
+    # --- one document --------------------------------------------------------------------------
+
+    async def fetch_document(
+        self, candidate: Candidate, depth: int
+    ) -> tuple[AcquisitionResult, ExtractedDocument | None]:
+        """Fetch and extract one document. The caller has already reserved one page attempt."""
+        url = candidate.url
+        collected_at = self.now()
+        common = {
+            "requested_url": url,
+            "discovery_method": candidate.method,
+            "discovery_parent_url": (
+                None if candidate.method is DiscoveryMethod.SEED else candidate.parent_url
+            ),
+            "depth": depth,
+            "connector": self.boundary.kind,
+            "source_policy": self.policy.ref,
+            "collected_at": collected_at,
+        }
+
+        def not_fetched(status: FetchStatus, stage: FailureStage, message: str, **extra: object):
+            return AcquisitionResult(
+                **common,
+                fetch_status=status,
+                failure=FailureDetail(stage=stage, message=message[:500]),
+                **extra,
+            )
+
+        if not await self._robots_allow(url):
+            self.page_attempts -= 1
+            return not_fetched(
+                FetchStatus.BLOCKED_BY_ROBOTS,
+                FailureStage.POLICY,
+                "the site's robots.txt disallows this URL or could not be read",
+            ), None
+
+        attempts = 0
+        while True:
+            outcome = await self.fetcher.get(
+                url, accept=HTML_TYPES, deadline=self.deadline, hop_allowed=self._robots_allow
+            )
+            self._account(outcome)
+            attempts += 1
+            if outcome.requests_made == 0:
+                self.page_attempts -= 1  # refused before any request: give the attempt back
+            retry = (
+                outcome.retryable
+                and attempts <= self.budget.max_retries_per_url
+                and self.time_left() > 0
+                and self._reserve_page_attempt()
+            )
+            if not retry:
+                break
+            self.retries += 1
+            await self.sleep(min(0.5 * attempts, max(self.time_left(), 0)))
+
+        response = None
+        if outcome.http_status is not None:
+            response = ResponseMetadata(
+                http_status=outcome.http_status,
+                content_type=outcome.content_type,
+                content_encoding=outcome.content_encoding,
+                body_bytes=len(outcome.body or b""),
+                redirect_chain=outcome.redirect_chain,
+                etag=outcome.etag,
+                last_modified=outcome.last_modified,
+                attempts=attempts,
+            )
+        if not outcome.ok or outcome.body is None or outcome.final_url is None:
+            policy_stops = (FetchStatus.BLOCKED_BY_POLICY, FetchStatus.BLOCKED_BY_ROBOTS)
+            stage = FailureStage.POLICY if outcome.status in policy_stops else FailureStage.FETCH
+            message = outcome.message or outcome.status.value
+            return not_fetched(outcome.status, stage, message, response=response), None
+
+        fetched = {
+            **common,
+            "final_url": outcome.final_url,
+            "fetch_status": FetchStatus.FETCHED,
+            "response": response,
+            "content_digest": sha256_digest(outcome.body),
+        }
+
+        def unextracted(status: ExtractionStatus, message: str) -> AcquisitionResult:
+            return AcquisitionResult(
+                **fetched,
+                extraction_status=status,
+                failure=FailureDetail(stage=FailureStage.EXTRACTION, message=message),
+            )
+
+        try:
+            document = extract_html(
+                outcome.body, base_url=outcome.final_url, content_type=outcome.content_type
+            )
+        except ExtractionError as error:
+            return unextracted(ExtractionStatus.FAILED, str(error)[:500]), None
+        except Exception as error:  # a hostile page must not be able to end the run
+            message = f"extraction failed unexpectedly: {type(error).__name__}"
+            return unextracted(ExtractionStatus.FAILED, message), None
+        if not document.text.strip():
+            return unextracted(ExtractionStatus.EMPTY, "no text content found in the page"), None
+
+        declared = document.declared_published_at or candidate.declared_published_at
+        artifact_id = artifact_id_for(outcome.final_url)
+        digest = text_digest(document.text)
+        artifact = ArtifactVersion(
+            artifact_id=artifact_id,
+            version_id=artifact_version_id_for(artifact_id, digest, EXTRACTION_METHOD),
+            source_url=outcome.final_url,
+            provenance=ProvenanceRef(
+                run_id=self.request.run_id,
+                requested_url=url,
+                collected_at=collected_at,
+                connector=self.boundary.kind,
+                source_policy=self.policy.ref,
+                discovery_method=candidate.method,
+            ),
+            title=document.title,
+            language=document.language,
+            text=document.text,
+            passages=tuple(
+                Passage(passage_id=f"p{index:04d}", start=start, end=end)
+                for index, (start, end) in enumerate(document.passages)
+            ),
+            extraction=EXTRACTION_METHOD,
+            content_digest=fetched["content_digest"],
+            text_digest=digest,
+            declared_published_at=declared,
+        )
+        self.artifacts.setdefault(artifact.version_id, artifact)
+        links = tuple(
+            OutgoingLink(
+                url=link.url,
+                anchor_text=link.anchor_text,
+                span=None if link.start is None else TextSpan(start=link.start, end=link.end),
+                in_policy=self.policy.permits(link.url),
+            )
+            for link in document.links
+        )
+        result = AcquisitionResult(
+            **fetched,
+            extraction_status=ExtractionStatus.EXTRACTED,
+            artifact_version_id=artifact.version_id,
+            title=document.title,
+            excerpt=document.text[:280],
+            declared_published_at=declared,
+            outgoing_links=links,
+        )
+        return result, document
+
+    # --- observed relationships ----------------------------------------------------------------
+
+    def observed_relationships(self) -> list[ObservedRelationship]:
+        relationships: dict[str, ObservedRelationship] = {}
+        by_url: dict[str, str] = {}
+        for acquisition in self.acquisitions:
+            if acquisition.artifact_version_id is not None:
+                by_url.setdefault(acquisition.requested_url, acquisition.artifact_version_id)
+                by_url.setdefault(acquisition.final_url or "", acquisition.artifact_version_id)
+        for acquisition in self.acquisitions:
+            source_id = acquisition.artifact_version_id
+            if source_id is None:
+                continue
+            source = self.artifacts[source_id]
+            for link in acquisition.outgoing_links:
+                target_id = by_url.get(link.url)
+                if target_id is None or target_id == source_id or link.span is None:
+                    continue
+                relationship = ObservedRelationship(
+                    source_version_id=source_id,
+                    target_version_id=target_id,
+                    relationship_type=RelationshipType.EXPLICIT_HYPERLINK,
+                    supporting_spans=(
+                        source.span(
+                            link.span.start, min(link.span.end, link.span.start + MAX_QUOTE_LENGTH)
+                        ),
+                    ),
+                    method=LINK_METHOD,
+                )
+                relationships.setdefault(relationship.relationship_id, relationship)
+
+        shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
+        for version in self.artifacts.values():
+            own: set[str] = set()
+            for passage in version.passages:
+                if passage.end - passage.start < MIN_SHARED_PASSAGE_CHARS:
+                    continue
+                text = version.passage_text(passage)
+                # One holder per document and a cap per text keep the pairing below linear in
+                # passages, however repetitive the pages are.
+                if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
+                    own.add(text)
+                    shared[text].append((version, passage))
+        best: dict[tuple[str, str], tuple[int, ObservedRelationship]] = {}
+        for text, holders in shared.items():
+            for index, (first, first_passage) in enumerate(holders):
+                for second, second_passage in holders[index + 1 :]:
+                    if first.artifact_id == second.artifact_id:
+                        continue
+                    (a, pa), (b, pb) = sorted(
+                        ((first, first_passage), (second, second_passage)),
+                        key=lambda pair: pair[0].version_id,
+                    )
+                    key = (a.version_id, b.version_id)
+                    if key in best and best[key][0] >= len(text):
+                        continue
+                    length = min(len(text), MAX_QUOTE_LENGTH)
+                    best[key] = (
+                        len(text),
+                        ObservedRelationship(
+                            source_version_id=a.version_id,
+                            target_version_id=b.version_id,
+                            relationship_type=RelationshipType.SHARED_TEXT,
+                            supporting_spans=(
+                                a.span(pa.start, pa.start + length),
+                                b.span(pb.start, pb.start + length),
+                            ),
+                            method=SHARED_TEXT_METHOD,
+                            limitations=(SHARED_TEXT_LIMITATION,),
+                        ),
+                    )
+        return [*relationships.values(), *(entry[1] for _, entry in sorted(best.items()))]
+
+    # --- result --------------------------------------------------------------------------------
+
+    def limitations(self, stop_reason: StopReason) -> list[CoverageLimitation]:
+        def limitation(code: CoverageLimitationCode, detail: str) -> CoverageLimitation:
+            return CoverageLimitation(code=code, detail=detail[:500])
+
+        codes = CoverageLimitationCode
+        origins = ", ".join(
+            f"{rule.scheme}://{rule.host}{prefix}"
+            for rule in self.policy.allowed_origins
+            for prefix in rule.path_prefixes
+        )
+        items = [
+            limitation(
+                codes.BOUNDED_SCOPE,
+                f"Collection was limited to policy {self.policy.policy_id} "
+                f"({self.policy.version}): {origins}, depth {self.request.max_depth}. "
+                "It is not an exhaustive search and finding nothing proves nothing.",
+            )
+        ]
+        if stop_reason in (StopReason.PAGE_BUDGET_EXHAUSTED, StopReason.TIME_BUDGET_EXHAUSTED):
+            items.append(
+                limitation(
+                    codes.BUDGET_EXHAUSTED,
+                    f"Stopped on {stop_reason.value}; {self.budget_skipped} known candidate "
+                    "URL(s) were not fetched.",
+                )
+            )
+        if self.out_of_policy:
+            items.append(
+                limitation(
+                    codes.OUT_OF_POLICY_LINKS,
+                    f"{self.out_of_policy} linked URL(s) are outside the source policy and were "
+                    "not fetched. They may hold relevant material.",
+                )
+            )
+        if self.depth_skipped:
+            items.append(
+                limitation(
+                    codes.BOUNDED_SCOPE,
+                    f"{self.depth_skipped} permitted URL(s) lie beyond the depth limit.",
+                )
+            )
+        if self.low_relevance:
+            items.append(
+                limitation(
+                    codes.RELEVANCE_FILTER,
+                    f"{self.low_relevance} feed or index item(s) shared too little vocabulary "
+                    "with the seed and were not fetched. The filter is lexical and can miss "
+                    "paraphrases and other languages.",
+                )
+            )
+        failed = [a for a in self.acquisitions if a.fetch_status is not FetchStatus.FETCHED]
+        if failed:
+            items.append(
+                limitation(
+                    codes.FETCH_FAILURES,
+                    f"{len(failed)} permitted URL(s) could not be fetched. A failed fetch does "
+                    "not show that the page does not exist.",
+                )
+            )
+        unextracted = [
+            a
+            for a in self.acquisitions
+            if a.fetch_status is FetchStatus.FETCHED
+            and a.extraction_status is not ExtractionStatus.EXTRACTED
+        ]
+        if unextracted:
+            items.append(
+                limitation(
+                    codes.EXTRACTION_FAILURES,
+                    f"{len(unextracted)} fetched page(s) yielded no usable text.",
+                )
+            )
+        for note in self.unavailable[:5]:
+            items.append(limitation(codes.DISCOVERY_UNAVAILABLE, note))
+        undated = [v for v in self.artifacts.values() if v.declared_published_at is None]
+        unparsed = [
+            v
+            for v in self.artifacts.values()
+            if v.declared_published_at is not None and v.declared_published_at.parsed is None
+        ]
+        if undated or unparsed:
+            items.append(
+                limitation(
+                    codes.MISSING_DATES,
+                    f"{len(undated)} document(s) declare no publication date and "
+                    f"{len(unparsed)} declare one that is not an exact instant.",
+                )
+            )
+        if self.trace_dropped:
+            items.append(
+                limitation(
+                    codes.TRACE_TRUNCATED,
+                    f"{self.trace_dropped} discovery event(s) were not recorded.",
+                )
+            )
+        return items
+
+    def result(
+        self, status: RunStatus, stop_reason: StopReason, started_at: datetime
+    ) -> InvestigationRunResult:
+        clean = (
+            all(
+                a.fetch_status is FetchStatus.FETCHED
+                and a.extraction_status is ExtractionStatus.EXTRACTED
+                for a in self.acquisitions
+            )
+            and not self.unavailable
+        )
+        exhausted = stop_reason is StopReason.FRONTIER_EXHAUSTED
+        if status is RunStatus.COMPLETE and not (clean and exhausted):
+            status = RunStatus.PARTIAL
+        return InvestigationRunResult(
+            request=self.request,
+            connector=self.boundary.kind,
+            status=status,
+            stop_reason=stop_reason,
+            started_at=started_at,
+            finished_at=max(self.now(), started_at),
+            acquisitions=tuple(self.acquisitions),
+            artifacts=tuple(self.artifacts.values()),
+            discovery_trace=tuple(self.trace),
+            relationships=tuple(self.observed_relationships()),
+            budget=BudgetConsumption(
+                page_fetch_attempts=self.page_attempts,
+                discovery_requests=self.discovery_requests,
+                retries=self.retries,
+                robots_requests=self.robots_requests,
+                http_requests=self.http_requests,
+                bytes_received=self.bytes_received,
+                elapsed_seconds=round(max(self.monotonic() - self.started_monotonic, 0.0), 3),
+            ),
+            coverage_limitations=tuple(self.limitations(stop_reason)),
+        )
+
+
+async def collect(
+    request: AcquisitionRequest,
+    *,
+    sources: Mapping[str, SourceAdapter],
+    boundary: NetworkBoundary,
+    fetch_limits: FetchLimits | None = None,
+    now: Callable[[], datetime] = _utc_now,
+    monotonic: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> InvestigationRunResult:
+    """Run one bounded acquisition.
+
+    ``sources`` maps policy IDs to adapters and ``boundary`` is the network boundary; both come
+    from trusted application configuration. The request can only name a policy that is registered
+    with exactly the version it asks for.
+    """
+    started_at = now()
+    started_monotonic = monotonic()
+    adapter = sources.get(request.source_policy.policy_id)
+    if adapter is None or adapter.policy.ref != request.source_policy:
+        return InvestigationRunResult(
+            request=request,
+            connector=boundary.kind,
+            status=RunStatus.BLOCKED,
+            stop_reason=StopReason.UNKNOWN_SOURCE_POLICY,
+            started_at=started_at,
+            finished_at=max(now(), started_at),
+            budget=BudgetConsumption(
+                page_fetch_attempts=0,
+                discovery_requests=0,
+                retries=0,
+                bytes_received=0,
+                elapsed_seconds=0.0,
+            ),
+            coverage_limitations=(
+                CoverageLimitation(
+                    code=CoverageLimitationCode.BOUNDED_SCOPE,
+                    detail="The requested source policy and version are not registered; "
+                    "nothing was fetched.",
+                ),
+            ),
+        )
+
+    limits = replace(
+        fetch_limits or FetchLimits(), max_response_bytes=request.budget.max_response_bytes
+    )
+    fetcher = Fetcher(
+        boundary=boundary,
+        policy=adapter.policy,
+        limits=limits,
+        monotonic=monotonic,
+        sleep=sleep,
+        max_concurrency=request.budget.max_concurrency,
+    )
+    async with fetcher:
+        run = _Run(request, adapter, boundary, fetcher, now, monotonic, sleep, started_monotonic)
+        return await _execute(run, started_at)
+
+
+async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
+    request = run.request
+    seed_url = normalize_url(request.seed_url)
+    seed = Candidate(url=seed_url or request.seed_url, method=DiscoveryMethod.SEED, parent_url="")
+    if seed_url is None or not run.policy.permits(seed_url):
+        run.acquisitions.append(
+            AcquisitionResult(
+                requested_url=request.seed_url,
+                fetch_status=FetchStatus.BLOCKED_BY_POLICY,
+                discovery_method=DiscoveryMethod.SEED,
+                depth=0,
+                connector=run.boundary.kind,
+                source_policy=run.policy.ref,
+                collected_at=run.now(),
+                failure=FailureDetail(
+                    stage=FailureStage.POLICY,
+                    message="seed URL is outside the source policy; it was not fetched",
+                ),
+            )
+        )
+        return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
+
+    run.seen.add(seed_url)
+    run._record(seed, 0, FrontierDecision.ENQUEUED, None)
+    run._reserve_page_attempt()
+    seed_result, seed_document = await run.fetch_document(seed, 0)
+    run.acquisitions.append(seed_result)
+    if seed_document is None or seed_result.artifact_version_id is None:
+        if seed_result.fetch_status is FetchStatus.BLOCKED_BY_ROBOTS:
+            return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
+        return run.result(RunStatus.FAILED, StopReason.SEED_UNAVAILABLE, started_at)
+
+    run.seed = run.artifacts[seed_result.artifact_version_id]
+    run.seed_feed_urls = seed_document.feed_urls
+    run.vocabulary = seed_vocabulary(run.seed.title, run.seed.text)
+    run.seen.add(run.seed.source_url)
+
+    if request.max_depth >= 1:
+        run.consider_links(seed_result, 1)
+        try:
+            discovered = await run.adapter.discover(run)
+        except Exception as error:  # discovery input is untrusted too
+            run.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
+            discovered = []
+        for candidate in discovered:
+            run.consider(candidate, 1)
+    else:
+        run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)
+
+    stop_reason = StopReason.FRONTIER_EXHAUSTED
+    for depth in range(1, request.max_depth + 1):
+        level = sorted(run.levels.pop(depth, []), key=lambda p: (-p.score, p.sequence))
+        position = 0
+        while position < len(level):
+            if run.time_left() <= 0:
+                stop_reason = StopReason.TIME_BUDGET_EXHAUSTED
+                break
+            room = request.budget.max_page_fetches - run.page_attempts
+            if room <= 0:
+                stop_reason = StopReason.PAGE_BUDGET_EXHAUSTED
+                break
+            batch = level[position : position + min(request.budget.max_concurrency, room)]
+            position += len(batch)
+            for _ in batch:
+                run._reserve_page_attempt()
+            outcomes = await asyncio.gather(
+                *(run.fetch_document(pending.candidate, depth) for pending in batch)
+            )
+            for result, _document in outcomes:
+                run.acquisitions.append(result)
+                if result.final_url:
+                    run.seen.add(result.final_url)
+                if result.artifact_version_id is not None:
+                    run.consider_links(result, depth + 1)
+        if stop_reason is not StopReason.FRONTIER_EXHAUSTED:
+            leftovers = level[position:] + [p for rest in run.levels.values() for p in rest]
+            for pending in leftovers:
+                run.budget_skipped += 1
+                run._record(
+                    pending.candidate, pending.depth, FrontierDecision.SKIPPED_BUDGET, pending.score
+                )
+            break
+
+    return run.result(RunStatus.COMPLETE, stop_reason, started_at)
