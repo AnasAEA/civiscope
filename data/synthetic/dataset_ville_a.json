@@ -1,6 +1,6 @@
 {
   "family_id": "villeA_blackout",
-  "split": "held-out",
+  "split": "train",
   "synthetic": true,
   "documents": [
     {

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Tech Alert - Actualités (Synthetic)</title>
+    <link>http://tech-alert.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Sat, 21 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Alerte : La nouvelle montre PulseX provoque des brûlures cutanées</title>
+      <link>http://tech-alert.example/pulsex_brule_peau.html</link>
+      <description>Une série d'incidents inquiétants frappe le lancement de la montre connectée PulseX causant des lésions au poignet.</description>
+      <pubDate>Fri, 20 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué officiel : La sécurité de la PulseX est garantie</title>
+      <link>http://pulsex-officiel.example/dementi_officiel.html</link>
+      <description>PulseX Inc. dément formellement les accusations concernant les batteries de sa dernière montre connectée.</description>
+      <pubDate>Fri, 20 Nov 2026 14:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>Les ondes cachées de la PulseX : ce qu'on vous cache</title>
+      <link>http://blog-sante.example/rumeur_radiations.html</link>
+      <description>Des capteurs biométriques non homologués de la montre émettraient des micro-ondes dangereuses.</description>
+      <pubDate>Fri, 20 Nov 2026 11:45:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Alerte : La nouvelle montre PulseX provoque des brûlures cutanées</title>
+      <link>http://gadget-echo.example/copie_exacte.html</link>
+      <description>Reprise exacte de l'alerte sur les lésions cutanées provoquées par la PulseX.</description>
+      <pubDate>Fri, 20 Nov 2026 10:15:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive : La nouvelle montre PulseX provoque des brûlures cutanées</title>
+      <link>http://archives.tech-alert.example/date_contradictoire.html</link>
+      <description>Archive rétrodatée sur le problème de batterie de la PulseX.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Wed, 20 Nov 2024 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Exclusif : Le rapport complet sur les lésions liées à la PulseX</title>
+      <link>http://premium.tech-alert.example/source_cassee.html</link>
+      <description>Enquête sous paywall sur les conclusions accablantes des ingénieurs de PulseX.</description>
+      <pubDate>Fri, 20 Nov 2026 16:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Global Warning: PulseX Smartwatch Linked to Severe Skin Burns</title>
+      <link>http://global-tech.example/english_paraphrase.html</link>
+      <description>A disturbing trend is emerging following the release of the new PulseX wearable causing wrist burns.</description>
+      <pubDate>Fri, 20 Nov 2026 11:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>Are Smartwatches Safe? The Orbit-Fit Overheating Issue</title>
+      <link>http://wearable-review.example/english_different_device.html</link>
+      <description>Reviewing the localized overheating issues of the budget Orbit-Fit tracker.</description>
+      <pubDate>Sat, 21 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>
