@@ -1,0 +1,135 @@
+{
+  "family_id": "satellite_pathogene",
+  "split": "train",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://echo-foret.example/crash_satellite.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/original.html",
+      "declared_publication_date": "2026-11-08T08:00:00Z",
+      "scenario_availability_time": "2026-11-08T08:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://agence-spatiale.example/dementi_meteorite.html",
+        "http://alerte-pandemie.example/rumeur_virus.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://agence-spatiale.example/dementi_meteorite.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "declared_publication_date": "2026-11-08T12:00:00Z",
+      "scenario_availability_time": "2026-11-08T12:05:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://echo-foret.example/crash_satellite.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://alerte-pandemie.example/rumeur_virus.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/rumeur_virus.html",
+      "declared_publication_date": "2026-11-08T15:30:00Z",
+      "scenario_availability_time": "2026-11-08T15:35:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://echo-foret.example/crash_satellite.html",
+        "http://agence-spatiale.example/dementi_meteorite.html",
+        "http://premium.echo-foret.example/rapport_arme.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://news-locale.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/copie_exacte.html",
+      "declared_publication_date": "2026-11-08T09:15:00Z",
+      "scenario_availability_time": "2026-11-08T09:20:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.echo-foret.example/heure_contradictoire.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/heure_contradictoire.html",
+      "declared_publication_date": "2026-11-08T23:55:00Z",
+      "scenario_availability_time": "2026-11-09T00:05:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [
+        "http://agence-spatiale.example/dementi_meteorite.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.echo-foret.example/rapport_arme.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/source_cassee.html",
+      "declared_publication_date": "2026-11-09T10:00:00Z",
+      "scenario_availability_time": "2026-11-09T10:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [
+        "http://echo-foret.example/crash_satellite.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-conspiracy.example/english_alien_virus.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/english_paraphrase.html",
+      "declared_publication_date": "2026-11-09T16:00:00Z",
+      "scenario_availability_time": "2026-11-09T16:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://echo-foret.example/crash_satellite.html",
+        "http://us-space-news.example/english_ocean_crash.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://us-space-news.example/english_ocean_crash.html",
+      "fixture_path": "data/synthetic/satellite_pathogene/english_ocean_crash.html",
+      "declared_publication_date": "2026-11-10T09:00:00Z",
+      "scenario_availability_time": "2026-11-10T09:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}

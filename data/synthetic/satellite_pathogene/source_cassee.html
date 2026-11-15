@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="synthetic" content="true">
+    <title>Document Classifié - Rapport Biologique</title>
+    <link rel="alternate" type="application/rss+xml" href="http://premium.echo-foret.example/feed.xml">
+    <style>
+        body { font-family: 'Times New Roman', Times, serif; background-color: #222; margin: 0; color: #ccc; }
+        .synthetic-notice { background-color: red; color: white; text-align: center; padding: 10px; font-weight: bold; font-size: 1.2rem; text-transform: uppercase; }
+        .doc-wrapper { max-width: 800px; margin: 40px auto; background: #fff; color: #000; padding: 40px; position: relative; box-shadow: 0 0 20px rgba(0,0,0,0.8); }
+        .top-secret { color: red; border: 3px solid red; display: inline-block; padding: 5px 15px; font-weight: bold; font-size: 1.5em; transform: rotate(-5deg); margin-bottom: 20px; }
+        .content-censored { position: relative; max-height: 200px; overflow: hidden; }
+        .content-censored p { font-size: 1.2em; line-height: 1.6; }
+        
+        .paywall-blocker { position: absolute; bottom: 0; left: 0; width: 100%; height: 180px; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,1) 60%); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 20px; }
+        .auth-box { background: #333; color: white; padding: 20px; border: 2px solid red; text-align: center; width: 350px; }
+        .auth-box input { display: block; width: 90%; margin: 10px auto; padding: 8px; }
+        .auth-box button { background: red; color: white; border: none; padding: 10px; font-weight: bold; cursor: pointer; width: 95%; text-transform: uppercase; }
+        
+        .footer-link { margin-top: 30px; font-family: sans-serif; font-size: 0.85em; text-align: center; border-top: 1px solid #eee; padding-top: 15px; }
+        .footer-link a { color: #d32f2f; }
+    </style>
+</head>
+<body>
+    <div class="synthetic-notice">CONTENU SYNTHÉTIQUE</div>
+    
+    <div class="doc-wrapper">
+        <div class="top-secret">TOP SECRET - NIVEAU 5</div>
+        
+        <div class="content-censored">
+            <h2>Rapport d'intervention : Convoi NRBC - Bois de Chênes</h2>
+            <p><strong>Date d'édition du rapport : 9 novembre 2026 - 10:00 UTC</strong></p>
+            <p>L'équipe d'intervention rapide a sécurisé le périmètre de l'impact à 06h00. L'objet récupéré n'est pas d'origine météoritique. Il s'agit du module de rentrée atmosphérique de la capsule BioOrb-4. Le sas de confinement secondaire a subi une brèche lors de la décélération thermique.</p>
+            <p>Les capteurs de la combinaison du Sergent Chef ont détecté des traces de protéines virales synthétiques (Souche X-74) dans l'air ambiant immédiat du cratère. Le protocole de stérilisation thermique totale de la zone a été engagé.</p>
+            
+            <div class="paywall-blocker">
+                <div class="auth-box">
+                    <h3>Accès Défense Requis</h3>
+                    <form action="http://serveur-mort.example/clearance_error_404.html" method="POST">
+                        <input type="text" name="clearance_code" placeholder="Code d'habilitation" required>
+                        <button type="submit">Décrypter la suite du rapport</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <div class="footer-link">
+            Ce document est la véritable source de l'incident détaillé ici : 
+            <a href="http://echo-foret.example/crash_satellite.html">Article de la presse civile (L'Écho de la Forêt)</a>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Crypto Investigation (Synthetic)</title>
+    <link>http://crypto-investigation.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Sun, 29 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Alerte : Le crash du AlpesToken est un "Exit Scam" prémédité</title>
+      <link>http://crypto-investigation.example/alpes_token_scam.html</link>
+      <description>La chute vertigineuse de l'AlpesToken est provoquée par un rug pull des fondateurs.</description>
+      <pubDate>Sat, 28 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué : La fondation Alpes dément la fraude</title>
+      <link>http://alpes-foundation.example/dementi_officiel.html</link>
+      <description>La Fondation Alpes conteste les accusations et invoque une attaque spéculative.</description>
+      <pubDate>Sat, 28 Nov 2026 14:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>AlpesToken : Ce n'est pas un exit scam, c'est un piratage</title>
+      <link>http://dark-node.example/rumeur_hack.html</link>
+      <description>Une faille zero-day dans le smart contract explique le vol des liquidités.</description>
+      <pubDate>Sat, 28 Nov 2026 11:15:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Marchés : Le crash du AlpesToken est une escroquerie</title>
+      <link>http://finance-feed.example/copie_exacte.html</link>
+      <description>Reprise de l'article sur l'exit scam de l'AlpesToken.</description>
+      <pubDate>Sat, 28 Nov 2026 09:30:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive (2024) - Alerte : Le crash du AlpesToken est un "Exit Scam"</title>
+      <link>http://archives.crypto-investigation.example/date_contradictoire.html</link>
+      <description>Document antidaté sur le rug pull de l'AlpesToken.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Thu, 28 Nov 2024 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Exclusif : Les fondateurs d'AlpesToken localisés à Dubaï</title>
+      <link>http://premium.crypto-investigation.example/source_cassee.html</link>
+      <description>Enquête sous paywall sur la localisation des escrocs de l'AlpesToken.</description>
+      <pubDate>Sat, 28 Nov 2026 17:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>AlpesToken Collapses in Massive $45M Exit Scam</title>
+      <link>http://global-crypto.example/english_paraphrase.html</link>
+      <description>English coverage of the AlpesToken rug pull.</description>
+      <pubDate>Sat, 28 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>JuraCoin Developers Vanish in $12M Rug Pull</title>
+      <link>http://altcoin-watch.example/english_different_coin.html</link>
+      <description>Coverage of a similar but distinct exit scam involving JuraCoin.</description>
+      <pubDate>Sun, 29 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

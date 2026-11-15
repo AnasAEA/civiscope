@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Syndicat Tech Investigation (Synthetic)</title>
+    <link>http://syndicat-tech.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Sat, 14 Nov 2026 10:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Scandale : Le nouveau badge RFID chronomètre nos temps de pause et passages aux toilettes</title>
+      <link>http://syndicat-tech.example/alerte_badge_espion.html</link>
+      <description>Le syndicat dénonce la surveillance algorithmique imposée par les nouveaux badges UWB chez OmniCorp.</description>
+      <pubDate>Thu, 12 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Note d'information interne : Sécurité et nouveaux badges d'accès</title>
+      <link>http://corp-omni.example/dementi_rh.html</link>
+      <description>La Direction RH d'OmniCorp nie la surveillance et justifie les badges par la sécurité incendie.</description>
+      <pubDate>Thu, 12 Nov 2026 11:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>Analyse : L'arbre du chronométrage cache la forêt de l'écoute illégale chez OmniCorp</title>
+      <link>http://droit-travail-net.example/rumeur_micro.html</link>
+      <description>Un expert juridique révèle la présence de micros dissimulés dans les badges d'OmniCorp.</description>
+      <pubDate>Thu, 12 Nov 2026 10:15:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Scandale : Le nouveau badge RFID chronomètre nos temps de pause</title>
+      <link>http://veille-sociale.example/copie_exacte.html</link>
+      <description>Reprise exacte de l'alerte syndicale concernant les badges OmniCorp.</description>
+      <pubDate>Thu, 12 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive 2024 - Alerte OmniCorp</title>
+      <link>http://archives.syndicat-tech.example/date_contradictoire.html</link>
+      <description>Archive antidatée de l'alerte syndicale.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Tue, 12 Nov 2024 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Intranet OmniCorp - Docs Techniques</title>
+      <link>http://premium.syndicat-tech.example/docs_techniques.html</link>
+      <description>Documentation technique fuitée (sous mur payant) confirmant la présence du module micro dans les badges.</description>
+      <pubDate>Fri, 13 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Scandal: OmniCorp's New RFID Badges Track Employee Restroom Breaks</title>
+      <link>http://global-hr-watch.example/english_badge_surveillance.html</link>
+      <description>English paraphrase of the OmniCorp smart badge surveillance scandal.</description>
+      <pubDate>Thu, 12 Nov 2026 16:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>SwiftLogistics Drivers Strike Over Invasive AI Dashcams</title>
+      <link>http://us-labor-news.example/english_different_surveillance.html</link>
+      <description>Coverage of a different workplace surveillance issue involving delivery drivers and AI dashcams.</description>
+      <pubDate>Sat, 14 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

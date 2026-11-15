@@ -1,5 +1,7 @@
 {
-  "split": "held-out",
+  "family_id": "demo_dev",
+  "split": "development",
+  "synthetic": true,
   "documents": [
     {
       "fictional_source_url": "http://demo.example/test_1.html",

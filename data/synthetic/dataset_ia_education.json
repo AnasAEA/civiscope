@@ -1,0 +1,137 @@
+{
+  "family_id": "ia_education",
+  "split": "train",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://educ-investigation.example/scandale_ia.html",
+      "fixture_path": "data/synthetic/ia_education/original.html",
+      "declared_publication_date": "2026-11-03T07:00:00Z",
+      "scenario_availability_time": "2026-11-03T07:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://parents-furieux.example/algorithme_secret.html",
+        "http://ministere-education.example/communique_ia.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://ministere-education.example/communique_ia.html",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "declared_publication_date": "2026-11-03T12:00:00Z",
+      "scenario_availability_time": "2026-11-03T12:05:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://educ-investigation.example/scandale_ia.html",
+        "http://premium.educ-investigation.example/code_source.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://parents-furieux.example/algorithme_secret.html",
+      "fixture_path": "data/synthetic/ia_education/rumeur_ia.html",
+      "declared_publication_date": "2026-11-03T09:30:00Z",
+      "scenario_availability_time": "2026-11-03T09:35:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://educ-investigation.example/scandale_ia.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://veille-tech.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/ia_education/copie_exacte.html",
+      "declared_publication_date": "2026-11-03T08:15:00Z",
+      "scenario_availability_time": "2026-11-03T08:20:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://ministere-education.example/communique_ia.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.educ-investigation.example/date_contradictoire.html",
+      "fixture_path": "data/synthetic/ia_education/date_contradictoire.html",
+      "declared_publication_date": "2022-11-03T07:00:00Z",
+      "scenario_availability_time": "2026-11-03T14:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [
+        "http://parents-furieux.example/algorithme_secret.html",
+        "http://ministere-education.example/communique_ia.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.educ-investigation.example/code_source.html",
+      "fixture_path": "data/synthetic/ia_education/source_cassee.html",
+      "declared_publication_date": "2026-11-04T07:00:00Z",
+      "scenario_availability_time": "2026-11-04T07:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [
+        "http://ministere-education.example/communique_ia.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-edtech.example/english_ai_scandal.html",
+      "fixture_path": "data/synthetic/ia_education/english_paraphrase.html",
+      "declared_publication_date": "2026-11-03T16:00:00Z",
+      "scenario_availability_time": "2026-11-03T16:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://educ-investigation.example/scandale_ia.html",
+        "http://uk-school-news.example/english_different_ai.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://uk-school-news.example/english_different_ai.html",
+      "fixture_path": "data/synthetic/ia_education/english_different_ai.html",
+      "declared_publication_date": "2026-11-05T09:00:00Z",
+      "scenario_availability_time": "2026-11-05T09:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="synthetic" content="true">
+    <title>Base de données vétérinaire sécurisée</title>
+    <link rel="alternate" type="application/rss+xml" href="http://premium.mystere-investigation.example/feed.xml">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #ecf0f1; margin: 0; color: #2c3e50; }
+        .synthetic-notice { background-color: red; color: white; text-align: center; padding: 10px; font-weight: bold; font-size: 1.2rem; text-transform: uppercase; }
+        .header { background: #34495e; color: white; padding: 15px 30px; font-weight: bold; font-size: 1.2em; }
+        .container { max-width: 900px; margin: 40px auto; background: white; padding: 40px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); position: relative; }
+        .content-hidden { max-height: 250px; overflow: hidden; position: relative; }
+        h1 { color: #e74c3c; margin-top: 0; }
+        .meta-data { font-family: monospace; color: #7f8c8d; margin-bottom: 20px; }
+        
+        /* Modale d'identification scientifique */
+        .sci-paywall { position: absolute; bottom: 0; left: 0; width: 100%; height: 200px; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,1) 50%); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 20px; }
+        .login-form { background: #ecf0f1; padding: 20px; border: 1px solid #bdc3c7; border-radius: 5px; text-align: center; width: 350px; }
+        .login-form input { display: block; width: 90%; margin: 10px auto; padding: 8px; border: 1px solid #95a5a6; }
+        .login-form button { background: #e74c3c; color: white; border: none; padding: 10px 15px; cursor: pointer; font-weight: bold; width: 95%; }
+        .context-link { margin-top: 20px; font-size: 0.9em; border-top: 1px solid #eee; padding-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="synthetic-notice">CONTENU SYNTHÉTIQUE</div>
+    
+    <div class="header">LabData VET - Accès Restreint</div>
+
+    <div class="container">
+        <div class="content-hidden">
+            <h1>Rapport d'autopsie indépendant : Cas VDM-26</h1>
+            <div class="meta-data">Date d'édition : 8 novembre 2026 - 10:00 UTC | Auteur : Dr. M. Artaud</div>
+            
+            <p>Ce rapport contredit les conclusions de la DDPP. L'analyse toxicologique des foies des étourneaux de Val-de-Mont (échantillon n=45) ne révèle aucune trace d'éthanol ni de baies fermentées.</p>
+            
+            <p>En revanche, nous avons observé des micro-lésions caractéristiques d'un effet thermique foudroyant au niveau du cortex cérébral, compatibles avec une exposition soudaine à des ondes électromagnétiques de haute fréquence (pulsations hyperfréquences). La coagulation des protéines oculaires renforce cette hypothèse.</p>
+            
+            <div class="sci-paywall">
+                <div class="login-form">
+                    <h3>Accès Chercheur Requis</h3>
+                    <form action="http://serveur-mort.example/auth_failed_403.html" method="POST">
+                        <input type="text" name="badge_id" placeholder="Numéro de Badge" required>
+                        <input type="password" name="pin" placeholder="Code PIN" required>
+                        <button type="submit">Déverrouiller le rapport</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <div class="context-link">
+            Document lié à l'incident mentionné ici : 
+            <a href="http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html">Dossier original de Mystère Investigation</a>
+        </div>
+    </div>
+</body>
+</html>
