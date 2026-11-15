@@ -1,0 +1,127 @@
+{
+  "family_id": "montre_pulsex",
+  "split": "train",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://tech-alert.example/pulsex_brule_peau.html",
+      "fixture_path": "data/synthetic/montre_pulsex/original.html",
+      "declared_publication_date": "2026-11-20T10:00:00Z",
+      "scenario_availability_time": "2026-11-20T10:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://blog-sante.example/rumeur_radiations.html",
+        "http://pulsex-officiel.example/dementi_officiel.html",
+        "http://wearable-review.example/english_different_device.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://pulsex-officiel.example/dementi_officiel.html",
+      "fixture_path": "data/synthetic/montre_pulsex/dementi_officiel.html",
+      "declared_publication_date": "2026-11-20T14:30:00Z",
+      "scenario_availability_time": "2026-11-20T14:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://tech-alert.example/pulsex_brule_peau.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://blog-sante.example/rumeur_radiations.html",
+      "fixture_path": "data/synthetic/montre_pulsex/rumeur_radiations.html",
+      "declared_publication_date": "2026-11-20T11:45:00Z",
+      "scenario_availability_time": "2026-11-20T11:50:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://tech-alert.example/pulsex_brule_peau.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://gadget-echo.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/montre_pulsex/copie_exacte.html",
+      "declared_publication_date": "2026-11-20T10:15:00Z",
+      "scenario_availability_time": "2026-11-20T10:20:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.tech-alert.example/date_contradictoire.html",
+      "fixture_path": "data/synthetic/montre_pulsex/date_contradictoire.html",
+      "declared_publication_date": "2024-11-20T08:00:00Z",
+      "scenario_availability_time": "2026-11-20T15:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.tech-alert.example/source_cassee.html",
+      "fixture_path": "data/synthetic/montre_pulsex/source_cassee.html",
+      "declared_publication_date": "2026-11-20T16:00:00Z",
+      "scenario_availability_time": "2026-11-20T16:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-tech.example/english_paraphrase.html",
+      "fixture_path": "data/synthetic/montre_pulsex/english_paraphrase.html",
+      "declared_publication_date": "2026-11-20T11:00:00Z",
+      "scenario_availability_time": "2026-11-20T11:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://wearable-review.example/english_different_device.html",
+      "fixture_path": "data/synthetic/montre_pulsex/english_different_device.html",
+      "declared_publication_date": "2026-11-21T09:00:00Z",
+      "scenario_availability_time": "2026-11-21T09:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}

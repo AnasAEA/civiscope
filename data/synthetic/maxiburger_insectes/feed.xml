@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Food Investigation (Synthetic)</title>
+    <link>http://food-investigation.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Thu, 26 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Exclusif : L'ingrédient secret du MaxiBurger révélé</title>
+      <link>http://food-investigation.example/scandale_maxiburger_cafards.html</link>
+      <description>Le géant de la restauration rapide MaxiBurger intègre secrètement 30% de farine de cafard dans ses pains.</description>
+      <pubDate>Wed, 25 Nov 2026 12:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué Officiel : Transparence et Qualité</title>
+      <link>http://maxiburger-corporate.example/dementi_officiel.html</link>
+      <description>La direction de MaxiBurger dément formellement l'utilisation de farine d'insectes dans ses produits.</description>
+      <pubDate>Wed, 25 Nov 2026 16:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>MaxiBurger : C'est bien pire que 30% d'insectes !</title>
+      <link>http://alerte-conso.example/rumeur_pourcentage.html</link>
+      <description>L'association Alerte-Conso révèle que le taux de substitution atteint en réalité 45%.</description>
+      <pubDate>Wed, 25 Nov 2026 14:45:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Exclusif : L'ingrédient secret du MaxiBurger révélé</title>
+      <link>http://relais-media.example/copie_exacte.html</link>
+      <description>Reprise exacte du scandale de la farine d'insectes chez MaxiBurger.</description>
+      <pubDate>Wed, 25 Nov 2026 13:15:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>ARCHIVE : Scandale : De la farine de cafard dans les pains MaxiBurger ?</title>
+      <link>http://archives.food-investigation.example/date_contradictoire.html</link>
+      <description>Archive rétrodatée sur le scandale MaxiBurger.</description>
+      <pubDate>Sat, 25 Nov 2023 10:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Dossier Confidentiel : Les factures de l'élevage d'insectes</title>
+      <link>http://premium.food-investigation.example/source_cassee.html</link>
+      <description>Documents exclusifs réservés aux abonnés prouvant le financement de BioBug Farms.</description>
+      <pubDate>Wed, 25 Nov 2026 18:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Shocking: Cockroach Flour Found in MaxiBurger Buns</title>
+      <link>http://world-diet.example/english_paraphrase.html</link>
+      <description>English paraphrase regarding the MaxiBurger 30% cockroach flour scandal.</description>
+      <pubDate>Wed, 25 Nov 2026 13:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>Trend: StarBurger Introduces Cricket-Blended Patties in Asia</title>
+      <link>http://global-fastfood.example/english_different_chain.html</link>
+      <description>Different chain (StarBurger) officially using 15% cricket protein in their meat patties.</description>
+      <pubDate>Thu, 26 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

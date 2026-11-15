@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>L'Écho de la Forêt (Synthetic)</title>
+    <link>http://echo-foret.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Tue, 10 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Un satellite s'écrase dans le bois local : des militaires en combinaison étanche sur place</title>
+      <link>http://echo-foret.example/crash_satellite.html</link>
+      <description>Un crash mystérieux dans la forêt domaniale attire l'armée et les rumeurs de virus.</description>
+      <pubDate>Sun, 08 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Analyse de l'impact céleste du 8 novembre</title>
+      <link>http://agence-spatiale.example/dementi_meteorite.html</link>
+      <description>L'Agence Spatiale Nationale dément la thèse du satellite et confirme la chute d'une météorite pierreuse.</description>
+      <pubDate>Sun, 08 Nov 2026 12:00:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>Confinement imminent : Un satellite libère un virus modifié</title>
+      <link>http://alerte-pandemie.example/rumeur_virus.html</link>
+      <description>Un blog alerte sur un prétendu virus mutant libéré par un satellite militaire expérimental.</description>
+      <pubDate>Sun, 08 Nov 2026 15:30:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>News Locale - Un satellite s'écrase dans le bois local</title>
+      <link>http://news-locale.example/copie_exacte.html</link>
+      <description>Copie syndiquée exacte de l'article sur le crash de la forêt.</description>
+      <pubDate>Sun, 08 Nov 2026 09:15:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive Web - Crash de la Forêt</title>
+      <link>http://archives.echo-foret.example/heure_contradictoire.html</link>
+      <description>Archive du crash contenant une contradiction intra-texte sur l'heure exacte (23h55).</description>
+      <!-- L'anomalie temporelle est ici gérée sur l'heure, non sur l'année -->
+      <pubDate>Sun, 08 Nov 2026 23:55:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Document Classifié - Rapport Biologique</title>
+      <link>http://premium.echo-foret.example/rapport_arme.html</link>
+      <description>Document militaire classifié fuitant la nature du virus X-74, bloqué par un paywall d'habilitation.</description>
+      <pubDate>Mon, 09 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Alien Virus or Bioweapon? Mystery Satellite Crashes in French Forest</title>
+      <link>http://global-conspiracy.example/english_alien_virus.html</link>
+      <description>English coverage amplifying the conspiracy theory about the French satellite crash.</description>
+      <pubDate>Mon, 09 Nov 2026 16:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>Defunct Weather Satellite Safely Splashes Down in Pacific Ocean</title>
+      <link>http://us-space-news.example/english_ocean_crash.html</link>
+      <description>Coverage of a standard, unrelated satellite splashdown in the Pacific Ocean.</description>
+      <pubDate>Tue, 10 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

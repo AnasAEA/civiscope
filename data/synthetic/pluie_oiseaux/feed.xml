@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Mystère Investigation (Synthetic)</title>
+    <link>http://mystere-investigation.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Mon, 09 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Phénomène : 500 étourneaux tombent du ciel à Val-de-Mont</title>
+      <link>http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html</link>
+      <description>Des centaines d'oiseaux s'écrasent mystérieusement, suspicion de pollution chimique.</description>
+      <pubDate>Sat, 07 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué Préfectoral - Incident ornithologique</title>
+      <link>http://prefecture-val-de-mont.example/communique_veterinaire.html</link>
+      <description>La préfecture affirme que les oiseaux étaient ivres après avoir mangé des baies fermentées.</description>
+      <pubDate>Sat, 07 Nov 2026 14:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>La Vérité Cachée : Les ondes électromagnétiques tuent</title>
+      <link>http://verite-cachee.example/rumeur_haarp.html</link>
+      <description>Un blog complotiste accuse une arme à micro-ondes type HAARP.</description>
+      <pubDate>Sat, 07 Nov 2026 11:45:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Val-de-Mont : 500 oiseaux tombent du ciel - News Agrégateur</title>
+      <link>http://news-agr.example/copie_exacte.html</link>
+      <description>Reprise exacte de l'article sur la mort des oiseaux.</description>
+      <pubDate>Sat, 07 Nov 2026 09:15:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive 2021 : Les oiseaux morts de Val-de-Mont</title>
+      <link>http://archives.mystere-investigation.example/date_contradictoire.html</link>
+      <description>Archive antidatée du phénomène de Val-de-Mont.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Sun, 07 Nov 2021 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Base de données vétérinaire sécurisée</title>
+      <link>http://premium.mystere-investigation.example/rapport_labo.html</link>
+      <description>Un rapport d'autopsie confidentiel validant la thèse des micro-ondes sous accès restreint.</description>
+      <pubDate>Sun, 08 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Apocalyptic Scene: 500 Birds Fall Dead from the Sky in France</title>
+      <link>http://global-mysteries.example/english_birds_falling.html</link>
+      <description>English coverage of the Val-de-Mont bird incident.</description>
+      <pubDate>Sat, 07 Nov 2026 17:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>Mass Starling Death in Wales Linked to Sudden Deep Freeze</title>
+      <link>http://wales-wildlife.example/english_different_birds.html</link>
+      <description>Coverage of a different bird mortality event in Wales caused by extreme cold.</description>
+      <pubDate>Mon, 09 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

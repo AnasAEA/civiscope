@@ -1,0 +1,135 @@
+{
+  "family_id": "pluie_oiseaux",
+  "split": "train",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/original.html",
+      "declared_publication_date": "2026-11-07T08:00:00Z",
+      "scenario_availability_time": "2026-11-07T08:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+        "http://verite-cachee.example/rumeur_haarp.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+      "declared_publication_date": "2026-11-07T14:30:00Z",
+      "scenario_availability_time": "2026-11-07T14:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://verite-cachee.example/rumeur_haarp.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/rumeur_haarp.html",
+      "declared_publication_date": "2026-11-07T11:45:00Z",
+      "scenario_availability_time": "2026-11-07T11:50:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+        "http://premium.mystere-investigation.example/rapport_labo.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://news-agr.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/copie_exacte.html",
+      "declared_publication_date": "2026-11-07T09:15:00Z",
+      "scenario_availability_time": "2026-11-07T09:20:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.mystere-investigation.example/date_contradictoire.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/date_contradictoire.html",
+      "declared_publication_date": "2021-11-07T08:00:00Z",
+      "scenario_availability_time": "2026-11-07T15:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.mystere-investigation.example/rapport_labo.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/source_cassee.html",
+      "declared_publication_date": "2026-11-08T10:00:00Z",
+      "scenario_availability_time": "2026-11-08T10:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-mysteries.example/english_birds_falling.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/english_paraphrase.html",
+      "declared_publication_date": "2026-11-07T17:00:00Z",
+      "scenario_availability_time": "2026-11-07T17:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+        "http://wales-wildlife.example/english_different_birds.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://wales-wildlife.example/english_different_birds.html",
+      "fixture_path": "data/synthetic/pluie_oiseaux/english_different_birds.html",
+      "declared_publication_date": "2026-11-09T09:00:00Z",
+      "scenario_availability_time": "2026-11-09T09:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}

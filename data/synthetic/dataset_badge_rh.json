@@ -1,0 +1,103 @@
+{
+  "family_id": "badge_rh",
+  "split": "train",
+  "synthetic": true,
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://syndicat-tech.example/alerte_badge_espion.html",
+      "fixture_path": "data/synthetic/badge_rh/original.html",
+      "declared_publication_date": "2026-11-12T08:00:00Z",
+      "scenario_availability_time": "2026-11-12T08:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://corp-omni.example/dementi_rh.html",
+        "http://droit-travail-net.example/rumeur_micro.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://corp-omni.example/dementi_rh.html",
+      "fixture_path": "data/synthetic/badge_rh/dementi_officiel.html",
+      "declared_publication_date": "2026-11-12T11:30:00Z",
+      "scenario_availability_time": "2026-11-12T11:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://syndicat-tech.example/alerte_badge_espion.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://droit-travail-net.example/rumeur_micro.html",
+      "fixture_path": "data/synthetic/badge_rh/rumeur_micro.html",
+      "declared_publication_date": "2026-11-12T10:15:00Z",
+      "scenario_availability_time": "2026-11-12T10:20:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://syndicat-tech.example/alerte_badge_espion.html",
+        "http://corp-omni.example/dementi_rh.html",
+        "http://premium.syndicat-tech.example/docs_techniques.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://veille-sociale.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/badge_rh/copie_exacte.html",
+      "declared_publication_date": "2026-11-12T09:00:00Z",
+      "scenario_availability_time": "2026-11-12T09:05:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.syndicat-tech.example/date_contradictoire.html",
+      "fixture_path": "data/synthetic/badge_rh/date_contradictoire.html",
+      "declared_publication_date": "2024-11-12T08:00:00Z",
+      "scenario_availability_time": "2026-11-12T14:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [
+        "http://corp-omni.example/dementi_rh.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.syndicat-tech.example/docs_techniques.html",
+      "fixture_path": "data/synthetic/badge_rh/source_cassee.html",
+      "declared_publication_date": "2026-11-13T09:00:00Z",
+      "scenario_availability_time": "2026-11-13T09:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [
+        "http://syndicat-tech.example/alerte_badge_espion.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-hr-watch.example/english_badge_surveillance.html",
+      "fixture_path": "data/synthetic/badge_rh/english_paraphrase.html",
+      "declared_publication_date": "2026-11-12T16:00:00Z",
+      "scenario_availability_time": "2026-11-12T16:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://syndicat-tech.example/alerte_badge_espion.html",
+        "http://us-labor-news.example/english_different_surveillance.html"
+      ],
+      "reuse_permission": "synthetic_eval_only"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://us-labor-news.example/english_different_surveillance.html",
+      "fixture_path": "data/synthetic/badge_rh/english_different_surveillance.html",
+      "declared_publication_date": "2026-11-14T10:00:00Z",
+      "scenario_availability_time": "2026-11-14T10:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
+    }
+  ]
+}
