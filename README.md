@@ -9,10 +9,11 @@ and an evolving investigation. Citizens supply missing traces and context; revie
 and endorse consequential assessments. The website is the contribution and investigation workspace;
 a background engine does the gathering and linking.
 
-> **Implemented today: development skeleton only.** Health/readiness API, stack-status page,
-> PostgreSQL and CI work. No product schema, collector, worker, retrieval/model, investigation UI or
-> review workflow exists yet. The repository is private and has no license until the team decides
-> how to publish it.
+> **Implemented on this branch: local fixture checkpoint.** Reports persist in PostgreSQL, a durable
+> worker explores a small synthetic linked corpus through the bounded collector's link and feed
+> discovery, and a private receipt returns the stored machine summary. Health/readiness and the existing stack-status page also work.
+> Retrieval, model calls, investigation UI and review workflows remain future work. The repository
+> is private and has no license until the team decides how to publish it.
 
 Start with the [MVP contract](docs/project/mvp.md), [current architecture and target components](docs/architecture/README.md)
 and [dependency-ordered roadmap](docs/project/roadmap.md). The
@@ -49,12 +50,12 @@ make dev     # http://127.0.0.1:3000
 | Command | What it does |
 |---|---|
 | `make setup` | Checks tools, creates `.env` if missing, installs dependencies from the lockfiles |
-| `make dev` | Starts Postgres, the API and the web app with hot reload. Ctrl-C stops the API and web app |
+| `make dev` | Migrates Postgres, starts the API, fixture worker and web app. Ctrl-C stops all three processes |
 | `make test` | Runs the backend tests |
 | `make lint` | Runs Ruff, ESLint, the TypeScript check and the repository safety check |
 | `make format` | Formats the backend code and applies safe lint fixes |
 | `make build` | Builds the web app for production |
-| `make smoke` | Boots the stack on spare ports and checks Postgres, API and web app together |
+| `make smoke` | Runs real Postgres integration tests and the report → worker → receipt path, then checks the web app |
 | `make down` | Stops Postgres. Its data is kept |
 
 To erase the local database as well, run `docker compose down --volumes`.
@@ -64,12 +65,23 @@ To erase the local database as well, run `docker compose down --volumes`.
 | Service | Address | Notes |
 |---|---|---|
 | Web app (Next.js) | `http://127.0.0.1:3000` | Development page showing live stack status |
-| API (FastAPI) | `http://127.0.0.1:8000` | `/health`, `/ready`, `/docs` |
-| PostgreSQL 17 | `127.0.0.1:55432` | No schema yet. Loopback only |
+| API (FastAPI) | `http://127.0.0.1:8000` | `/health`, `/ready`, `/docs`, `POST /reports`, `GET /receipts/{id}` |
+| Fixture worker | Background process | Polls a leased Postgres queue; collects local authored material only |
+| PostgreSQL 17 | `127.0.0.1:55432` | Reports, jobs/runs, artifact versions, private receipts. Loopback only |
 
 `/health` is a liveness check: it only says the API process is running. `/ready` is the
 readiness check: it answers `503` unless the API can reach PostgreSQL. The web page shows both
 separately.
+
+With `make dev` running, demonstrate the checkpoint in another terminal:
+
+```bash
+apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url http://127.0.0.1:8000
+```
+
+See the [checkpoint guide](docs/architecture/checkpoint.md) for the accepted synthetic report,
+private bearer token, persistence/lease decisions, tests and remaining work. Run `make setup` again
+on an existing checkout to add the private local receipt signing key and checkpoint settings.
 
 ## Repository layout
 

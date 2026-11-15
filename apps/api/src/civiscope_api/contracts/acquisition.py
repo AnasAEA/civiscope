@@ -41,6 +41,12 @@ class OriginRule(ContractModel):
     )
     path_prefixes: tuple[PathPrefix, ...] = Field(default=("/",), min_length=1)
 
+    @model_validator(mode="after")
+    def _named_host(self) -> Self:
+        if not any(character.isalpha() for character in self.host.rsplit(".", 1)[-1]):
+            raise ValueError("host must be a name, not an IP address")
+        return self
+
     def permits(self, url: str) -> bool:
         parts = urlsplit(url)
         try:
@@ -50,7 +56,7 @@ class OriginRule(ContractModel):
         if parts.scheme != self.scheme or (parts.hostname or "").lower() != self.host:
             return False
         default_port = 443 if self.scheme == "https" else 80
-        if (port or default_port) != (self.port or default_port):
+        if port == 0 or (default_port if port is None else port) != (self.port or default_port):
             return False
         path = parts.path or "/"
         return any(_path_within(path, prefix) for prefix in self.path_prefixes)
@@ -59,7 +65,11 @@ class OriginRule(ContractModel):
 def _path_within(path: str, prefix: str) -> bool:
     # Dot segments and encoded separators could make a server read a different path than we matched.
     lowered = path.lower()
-    if ".." in path.split("/") or "\\" in path or any(e in lowered for e in ("%2e", "%2f", "%5c")):
+    if (
+        any(segment.startswith("..") for segment in path.split("/"))
+        or "\\" in path
+        or any(e in lowered for e in ("%2e", "%2f", "%5c"))
+    ):
         return False
     if prefix.endswith("/"):
         return path.startswith(prefix)
@@ -118,10 +128,13 @@ class AcquisitionBudget(ContractModel):
     """Finite limits for one run. Every network request counts against exactly one counter."""
 
     max_page_fetches: int = Field(
-        default=20, ge=1, le=50, description="Document fetch attempts, seed and retries included."
+        default=20,
+        ge=1,
+        le=50,
+        description="Document fetch attempts that reach the network, seed and retries included.",
     )
     max_discovery_requests: int = Field(
-        default=5, ge=0, le=20, description="Feed, index and robots.txt requests."
+        default=5, ge=0, le=20, description="Feed and index requests."
     )
     max_elapsed_seconds: float = Field(default=120.0, gt=0, le=600)
     max_response_bytes: int = Field(

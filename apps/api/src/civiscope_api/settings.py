@@ -2,8 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -19,6 +20,9 @@ class Settings(BaseSettings):
 
     database_url: PostgresDsn = Field(repr=False)
     db_connect_timeout_seconds: int = Field(default=2, ge=1, le=30)
+    checkpoint_enabled: bool = False
+    checkpoint_environment: Literal["development", "test", "hosted"] = "hosted"
+    receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
 
 
 @lru_cache

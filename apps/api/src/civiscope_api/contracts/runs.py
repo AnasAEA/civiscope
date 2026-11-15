@@ -78,6 +78,10 @@ class BudgetConsumption(ContractModel):
     page_fetch_attempts: int = Field(ge=0)
     discovery_requests: int = Field(ge=0)
     retries: int = Field(ge=0)
+    robots_requests: int = Field(default=0, ge=0, description="At most one per policy origin.")
+    http_requests: int = Field(
+        default=0, ge=0, description="Every request sent, redirect hops included."
+    )
     bytes_received: int = Field(ge=0)
     elapsed_seconds: float = Field(ge=0)
 
@@ -90,6 +94,7 @@ class CoverageLimitationCode(StrEnum):
     EXTRACTION_FAILURES = "extraction_failures"
     DISCOVERY_UNAVAILABLE = "discovery_unavailable"
     MISSING_DATES = "missing_dates"
+    RELEVANCE_FILTER = "relevance_filter"
     TRACE_TRUNCATED = "trace_truncated"
 
 

@@ -1,10 +1,19 @@
 """Application factory. Run with: uvicorn civiscope_api.main:create_app --factory"""
 
-from fastapi import FastAPI, Response, status
+from typing import Annotated
+from uuid import UUID
+
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from civiscope_api import __version__
+from civiscope_api import __version__, checkpoint_store
+from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
+from civiscope_api.contracts import ReportSubmission
 from civiscope_api.database import check_database
+from civiscope_api.receipts import ReceiptResponse, ReportAccepted
 from civiscope_api.settings import Settings, get_settings
 
 
@@ -25,6 +34,55 @@ class ReadinessResponse(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or get_settings()
     app = FastAPI(title="Civiscope API", version=__version__)
+
+    @app.exception_handler(psycopg.Error)
+    async def database_unavailable(_request, _error) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
+
+    def checkpoint_available() -> None:
+        if not config.checkpoint_enabled:
+            raise HTTPException(status_code=404, detail="Checkpoint disabled")
+        if config.checkpoint_environment not in ("development", "test"):
+            raise HTTPException(status_code=503, detail="Checkpoint requires development/test mode")
+        if config.receipt_signing_key is None:
+            raise HTTPException(status_code=503, detail="Receipt credentials are not configured")
+
+    @app.post("/reports", status_code=202, dependencies=[Depends(checkpoint_available)])
+    def submit_report(report: ReportSubmission, response: Response) -> ReportAccepted:
+        if report.collection_id != COLLECTION_ID or not is_seed(report.submitted_url):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Checkpoint requires collection {COLLECTION_ID} and a corpus seed URL",
+            )
+        try:
+            accepted = checkpoint_store.submit(config, report)
+        except checkpoint_store.IdempotencyConflict:
+            raise HTTPException(
+                status_code=409, detail="Idempotency key payload conflict"
+            ) from None
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Location"] = f"/receipts/{accepted.receipt_id}"
+        return accepted
+
+    @app.get("/receipts/{receipt_id}", dependencies=[Depends(checkpoint_available)])
+    def receipt(
+        receipt_id: UUID,
+        response: Response,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+        ],
+    ) -> ReceiptResponse:
+        if credentials is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Private bearer token required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        found = checkpoint_store.get_receipt(config, receipt_id, credentials.credentials)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Receipt not found")
+        response.headers["Cache-Control"] = "no-store"
+        return found
 
     @app.get("/health")
     def health() -> HealthResponse:

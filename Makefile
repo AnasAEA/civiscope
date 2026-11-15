@@ -17,9 +17,10 @@ setup: ## Install dependencies from the lockfiles and create .env if missing
 	@scripts/check-prereqs.sh
 	@[ -f .env ] || { cp .env.example .env; echo "Created .env from .env.example"; }
 	cd $(API_DIR) && uv sync --locked
+	@$(API_DIR)/.venv/bin/python scripts/configure-local.py
 	cd $(WEB_DIR) && $(PNPM) install --frozen-lockfile
 
-dev: ## Start Postgres, the API and the web app (Ctrl-C stops the API and web app)
+dev: ## Migrate Postgres and start the API, fixture worker and web app
 	@scripts/dev.sh
 
 test: ## Run the backend tests

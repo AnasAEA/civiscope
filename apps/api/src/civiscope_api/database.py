@@ -1,4 +1,4 @@
-"""Database connectivity check. The project has no schema yet, so this is all the API needs."""
+"""Database connectivity check used by the existing stack readiness endpoint."""
 
 import logging
 

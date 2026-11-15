@@ -131,7 +131,7 @@ An inferred relationship, as retrieval or analysis would return it:
   fingerprint returns the existing receipt; same key and a different fingerprint is a conflict.
 - **Pre-check.** `policy.permits(url)` is a pure function you can call before queueing, to answer
   "outside the source boundary" without a fetch. It is a scope check, not the network guard.
-- **Worker call.** Build an `AcquisitionRequest` and await the collector. It returns one
+- **Worker call.** Build an `AcquisitionRequest` and await `collect` (see [acquisition](acquisition.md)). It returns one
   `InvestigationRunResult` and does not raise for expected failures. The collector opens no database
   connection and has no queue; leases, retries of whole runs and transactions are yours.
 - **Run status mapping.** `complete` → your `succeeded`; `partial`, `blocked`, `failed` map by name.
@@ -170,12 +170,43 @@ An inferred relationship, as retrieval or analysis would return it:
   `relationships` with the manifest. `discovery_trace` and `coverage_limitations` show what was
   skipped and why.
 
+## Orchestration boundary
+
+Implemented in `civiscope_api.investigation` and tested with a test double in place of retrieval.
+Provisional groundwork for #17: the brief, evidence requests and the interface are not built.
+
+```python
+from civiscope_api.investigation import (
+    RetrievalProvider, acquire_evidence, analyze_evidence, assemble_investigation,
+)
+
+run = await acquire_evidence(request, sources=sources, boundary=boundary)   # InvestigationRunResult
+analysis = analyze_evidence(run.artifacts, retrieval)                       # AnalysisResult
+version = assemble_investigation(
+    run, analysis, previous=last_version, rejected_relationship_ids=rejected,
+)                                                                           # MachineInvestigationVersion
+```
+
+- **Salah.** `RetrievalProvider` is the only thing the orchestration needs from you: an object with
+  a `method: MethodRef` and `related(artifacts) -> Sequence[InferredRelationship]`. Indexing, models
+  and thresholds stay inside your component. `analyze_evidence` drops any candidate whose spans do
+  not quote the collected text and counts it in `rejected_candidates`. If you would rather expose
+  index/query calls, say so and the protocol changes.
+- **Abdel.** The three calls are independent steps a job can checkpoint between. Persist the run
+  result, then the machine version; load `previous` (the investigation's latest machine version)
+  and the rejected relationship IDs from the database and pass them in. `machine_version_id` is
+  deterministic for the same evidence and findings, so a retried job writes the same row.
+  Nothing here writes a human assessment, and `MachineInvestigationVersion` has no such field.
+- **Ilias.** `MachineInvestigationVersion.relationships` and `chronology` are what evaluation should
+  score. Chronology lists the declared date and the collection time separately, sorts by declared
+  date only where it is an exact instant, and has no origin or "first" field.
+
 ## Expected evolution
 
 | Change | When | Compatibility |
 |---|---|---|
-| Collector entry point `collect(request) -> InvestigationRunResult` | Next PR (#14) | Uses these types unchanged |
-| `AnalysisResult`, `MachineInvestigationVersion`, `RetrievalProvider` protocol | Orchestration PR (#17 groundwork) | Additive |
+| Collector entry point `collect(request, sources=..., boundary=...) -> InvestigationRunResult`, see [acquisition](acquisition.md) | Collector PR (#14) | Adds `robots_requests` and `http_requests` to budget use, a `relevance_filter` limitation code, and refuses IP addresses as policy hosts |
+| `AnalysisResult`, `MachineInvestigationVersion`, `RetrievalProvider` protocol | Orchestration PR (#17 groundwork), see above | Additive |
 | Scenario clock for fixture replay | After Ilias's manifest format | Additive field on provenance |
 | Correction, evidence request and assessment contracts | With #18 | New module; no change to these |
 | `DiscoveryMethod.search_index` in use | Only if the planner experiment shows a benefit | Value already reserved |

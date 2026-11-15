@@ -1,0 +1,109 @@
+{
+  "synthetic": true,
+  "corpus_id": "checkpoint-corpus",
+  "version": "2026-11-16",
+  "description": "Synthetic Town A water notice family; every page is invented. No live sources.",
+  "reuse": "Authored synthetic development fixture.",
+  "family_id": "town-a-water-notice",
+  "split": "development",
+  "allowed_origins": [
+    {
+      "scheme": "http",
+      "host": "checkpoint.example",
+      "path_prefixes": [
+        "/news"
+      ]
+    }
+  ],
+  "robots_txt": "User-agent: *\nAllow: /news/\n",
+  "seed_urls": [
+    "http://checkpoint.example/news/water-notice"
+  ],
+  "feed_urls": [
+    "http://checkpoint.example/news/feed.xml"
+  ],
+  "documents": [
+    {
+      "id": "water-notice",
+      "url": "http://checkpoint.example/news/water-notice",
+      "file": "synthetic-water-notice.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-11-12T08:00:00Z",
+      "sha256": "sha256:dcf1abc9715d3a2a8cff1bbc3233d025a6f54b76c1b607fbe2eca54bd0b764a2",
+      "expected_links": [
+        "http://checkpoint.example/news/water-sampling-results",
+        "http://rumour-board.example/threads/town-a-water",
+        "http://checkpoint.example/internal/water-notice-draft"
+      ]
+    },
+    {
+      "id": "water-sampling-results",
+      "url": "http://checkpoint.example/news/water-sampling-results",
+      "file": "synthetic-water-sampling-results.html",
+      "content_type": "text/html",
+      "role": "linked-from-seed",
+      "declared_published_at": "2026-11-12T09:30:00Z",
+      "sha256": "sha256:68fed936306a7a5fb5d95aa7e226573e1020d8f2174c6f676f0924c817c39072",
+      "expected_links": [
+        "http://checkpoint.example/news/water-lab-method",
+        "http://checkpoint.example/news/water-notice"
+      ]
+    },
+    {
+      "id": "water-lab-method",
+      "url": "http://checkpoint.example/news/water-lab-method",
+      "file": "synthetic-water-lab-method.html",
+      "content_type": "text/html",
+      "role": "linked-at-depth-two",
+      "declared_published_at": "2026-11-10T14:00:00Z",
+      "sha256": "sha256:866a01f1bd4146c40129afdd2c7e6fe28b14ee3d5f953364f13d2dfd31141d59",
+      "expected_links": []
+    },
+    {
+      "id": "water-supply-denial",
+      "url": "http://checkpoint.example/news/water-supply-denial",
+      "file": "synthetic-water-supply-denial.html",
+      "content_type": "text/html",
+      "role": "feed-only-opposing-source",
+      "declared_published_at": "2026-11-13T07:15:00Z",
+      "sha256": "sha256:38a84a6162e9d0514c7050342105075829a659114c526775c687f4c762aec0c9",
+      "expected_links": []
+    },
+    {
+      "id": "market-day-programme",
+      "url": "http://checkpoint.example/news/market-day-programme",
+      "file": "synthetic-market-day-programme.html",
+      "content_type": "text/html",
+      "role": "feed-only-unrelated-control",
+      "declared_published_at": "2026-11-11T10:00:00Z",
+      "sha256": "sha256:f7c7dd5d9ed5b39d3fe693dd20ccd89c30e4f534140e50304b88c1b370fb8851",
+      "expected_links": []
+    },
+    {
+      "id": "news-feed",
+      "url": "http://checkpoint.example/news/feed.xml",
+      "file": "synthetic-news-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:e9663fc4f02d5c63af6cd2d7d4b7ae3cdf9ee8339efcd2961143c07dd254a22d",
+      "expected_links": [
+        "http://checkpoint.example/news/water-notice",
+        "http://checkpoint.example/news/water-supply-denial",
+        "http://checkpoint.example/news/market-day-programme",
+        "http://rumour-board.example/threads/town-a-water"
+      ]
+    },
+    {
+      "id": "internal-water-notice-draft",
+      "url": "http://checkpoint.example/internal/water-notice-draft",
+      "file": "synthetic-internal-water-notice-draft.html",
+      "content_type": "text/html",
+      "role": "out-of-policy-control",
+      "declared_published_at": "2026-11-11T16:00:00Z",
+      "sha256": "sha256:faeb3978f92fd33f6df47216a89b51cd4a2c8180ad7ece5427ba131d7b3c4673",
+      "expected_links": []
+    }
+  ]
+}
