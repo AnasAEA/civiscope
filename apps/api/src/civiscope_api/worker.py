@@ -4,18 +4,14 @@ import argparse
 import asyncio
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
 from civiscope_api import checkpoint_store
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
-from civiscope_api.investigation import (
-    RetrievalProvider,
-    default_retrieval_provider,
-    investigate,
-)
+from civiscope_api.investigation import RetrievalProvider, default_retrieval_provider
+from civiscope_api.investigation.isolation import AnalysisFailed, AnalysisProcess, AnalysisTimeout
 from civiscope_api.investigation.orchestration import (
     BASE_ANALYSIS_LIMITATION,
     assemble_investigation,
@@ -27,7 +23,19 @@ logger = logging.getLogger(__name__)
 COLLECTION_TIMEOUT_SECONDS = 15.0
 ANALYSIS_TIMEOUT_SECONDS = 10.0
 FINISH_MARGIN_SECONDS = 5.0
-_ANALYSIS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="civiscope-analysis")
+# Retrieval runs in this child process. A timed-out child is killed, so it never holds the slot.
+_ANALYSIS = AnalysisProcess()
+
+RETRIEVAL_TIMEOUT_LIMITATION = (
+    "Retrieval did not finish within its time limit and was stopped. Related material may exist "
+    "that is not suggested here."
+)
+RETRIEVAL_SKIPPED_LIMITATION = (
+    "Collection used most of the run's time, so retrieval was not started for this version."
+)
+RETRIEVAL_PROCESS_LIMITATION = (
+    "The retrieval process stopped unexpectedly or returned an invalid result, so it was discarded."
+)
 
 
 def require_checkpoint(settings: Settings) -> None:
@@ -38,11 +46,12 @@ def require_checkpoint(settings: Settings) -> None:
         raise ValueError("checkpoint requires explicit development/test configuration")
 
 
-def _fallback_investigation(result, provider: RetrievalProvider):
+def _fallback_investigation(result, provider: RetrievalProvider, reason: str):
+    """Observed relationships only, saying why nothing is suggested."""
     fallback = AnalysisResult(
         method=_safe_method(provider),
         analysed_version_ids=tuple(artifact.version_id for artifact in result.artifacts),
-        limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION),
+        limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION, reason),
     )
     return assemble_investigation(result, fallback)
 
@@ -53,14 +62,15 @@ async def _run_investigation(result, provider: RetrievalProvider, remaining_leas
     budget = min(ANALYSIS_TIMEOUT_SECONDS, remaining_lease - FINISH_MARGIN_SECONDS)
     if budget <= 0:
         logger.warning("Checkpoint retrieval skipped: insufficient lease remaining")
-        return _fallback_investigation(result, provider)
-    loop = asyncio.get_running_loop()
+        return _fallback_investigation(result, provider, RETRIEVAL_SKIPPED_LIMITATION)
     try:
-        async with asyncio.timeout(budget):
-            return await loop.run_in_executor(_ANALYSIS_EXECUTOR, investigate, result, provider)
-    except TimeoutError:
-        logger.warning("Checkpoint retrieval timed out; falling back to observed evidence")
-        return _fallback_investigation(result, provider)
+        return await _ANALYSIS.investigate(result, provider, timeout=budget)
+    except AnalysisTimeout:
+        logger.warning("Checkpoint retrieval timed out after %.1fs; process stopped", budget)
+        return _fallback_investigation(result, provider, RETRIEVAL_TIMEOUT_LIMITATION)
+    except AnalysisFailed as error:
+        logger.warning("Checkpoint retrieval process failed: %s", error)
+        return _fallback_investigation(result, provider, RETRIEVAL_PROCESS_LIMITATION)
 
 
 async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
@@ -88,6 +98,13 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
 
 async def serve(settings: Settings, once: bool = False) -> None:
     require_checkpoint(settings)
+    try:
+        await _serve_loop(settings, once)
+    finally:
+        _ANALYSIS.stop()
+
+
+async def _serve_loop(settings: Settings, once: bool) -> None:
     while True:
         try:
             worked = await run_once(settings)
