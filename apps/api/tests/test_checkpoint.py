@@ -237,6 +237,10 @@ def test_worker_records_sanitized_exception_and_does_not_finish(monkeypatch, cap
 def test_manifest_adapter_loads_evaluation_dataset_and_enforces_reserved_hosts(tmp_path):
     import json
 
+    # Manifests name files as data/synthetic/<family>/<file>; the directory must be that family.
+    tmp_path = tmp_path / "ville_a"
+    tmp_path.mkdir()
+
     (tmp_path / "original.html").write_text(
         '<!DOCTYPE html><html lang="fr"><head><meta name="publication_date" '
         'content="2026-11-14T19:00:00Z"><title>Original</title></head><body><main>'
@@ -293,8 +297,8 @@ def test_manifest_adapter_loads_evaluation_dataset_and_enforces_reserved_hosts(t
     assert all(a.declared_published_at is not None for a in result.artifacts)
     assert all(a.declared_published_at.parsed is not None for a in result.artifacts)
 
-    bad_dir = tmp_path / "bad"
-    bad_dir.mkdir()
+    bad_dir = tmp_path.parent / "bad" / "ville_a"
+    bad_dir.mkdir(parents=True)
     (bad_dir / "original.html").write_text((tmp_path / "original.html").read_text())
     bad_dataset = {
         **dataset,

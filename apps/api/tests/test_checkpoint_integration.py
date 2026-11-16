@@ -13,6 +13,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg import sql
+from retrieval_doubles import FirstPassages, NeverReturns
 from test_checkpoint import submission
 
 from civiscope_api import checkpoint_store, worker
@@ -20,10 +21,16 @@ from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import (
     AcquisitionRequest,
     ArtifactVersion,
+    InferredRelationship,
     InvestigationRunResult,
     MachineInvestigationVersion,
 )
-from civiscope_api.investigation import NoRetrieval, investigate
+from civiscope_api.investigation import (
+    NoRetrieval,
+    analyze_evidence,
+    assemble_investigation,
+    investigate,
+)
 from civiscope_api.main import create_app
 from civiscope_api.settings import Settings, get_settings
 
@@ -233,3 +240,123 @@ def test_final_expired_lease_becomes_failed(database):
     receipt = client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()
     assert receipt["status"] == "failed"
     assert receipt["failure_reason"] == "worker_lease_expired"
+
+
+def receipt_of(client, accepted):
+    auth = {"Authorization": f"Bearer {accepted['private_token']}"}
+    return client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()
+
+
+def test_a_hung_provider_does_not_block_the_next_job(database, monkeypatch):
+    client = TestClient(create_app(database))
+    hung, healthy = (client.post("/reports", json=submission()).json() for _ in range(2))
+    monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 1.0)
+    try:
+        assert asyncio.run(worker.run_once(database, NeverReturns())) is True
+        assert asyncio.run(worker.run_once(database, FirstPassages())) is True
+    finally:
+        worker._ANALYSIS.stop()
+
+    first = receipt_of(client, hung)
+    assert first["status"] == "succeeded"
+    assert {r["basis"] for r in first["investigation"]["relationships"]} == {"observed"}
+    assert worker.RETRIEVAL_TIMEOUT_LIMITATION in first["investigation"]["analysis_limitations"]
+    second = receipt_of(client, healthy)
+    assert second["status"] == "succeeded"
+    assert "machine_inferred" in {r["basis"] for r in second["investigation"]["relationships"]}
+
+
+def test_a_lease_that_expires_before_finish_stores_nothing_and_is_recovered(database, monkeypatch):
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    real_finish = checkpoint_store.finish
+
+    def expire_then_finish(settings, job, result, investigation=None):
+        # As if analysis ran past the lease: another worker may already own the job.
+        with checkpoint_store.connection(settings) as conn:
+            conn.execute(
+                "UPDATE investigation_jobs SET lease_until = now() - interval '1 second' "
+                "WHERE id = %s",
+                (job["id"],),
+            )
+        return real_finish(settings, job, result, investigation)
+
+    monkeypatch.setattr(checkpoint_store, "finish", expire_then_finish)
+    try:
+        assert asyncio.run(worker.run_once(database, FirstPassages())) is True
+        with checkpoint_store.connection(database) as conn:
+            job = conn.execute(
+                "SELECT status, attempts, result, investigation FROM investigation_jobs"
+            ).fetchone()
+            assert job == {
+                "status": "running",
+                "attempts": 1,
+                "result": None,
+                "investigation": None,
+            }
+            assert conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"] == 0
+            assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 0
+
+        monkeypatch.setattr(checkpoint_store, "finish", real_finish)
+        assert asyncio.run(worker.run_once(database, FirstPassages())) is True
+    finally:
+        worker._ANALYSIS.stop()
+    receipt = receipt_of(client, accepted)
+    assert receipt["status"] == "succeeded"
+    with checkpoint_store.connection(database) as conn:
+        assert conn.execute("SELECT attempts FROM investigation_jobs").fetchone()["attempts"] == 2
+        assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 4
+
+
+def test_stored_versions_are_rederived_by_the_migration_in_both_directions(database):
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    assert asyncio.run(worker.run_once(database)) is True
+    worker._ANALYSIS.stop()
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+
+    def stored():
+        with checkpoint_store.connection(database) as conn:
+            return conn.execute(
+                "SELECT machine_version_id, investigation FROM investigation_jobs"
+            ).fetchone()
+
+    current = stored()
+    command.downgrade(config, "0003_machine_investigation")
+    legacy = stored()
+    assert legacy["machine_version_id"] != current["machine_version_id"]
+    assert legacy["investigation"]["machine_version_id"] == legacy["machine_version_id"]
+    with pytest.raises(ValueError, match="does not match"):  # what reads would hit without 0004
+        MachineInvestigationVersion.model_validate(legacy["investigation"])
+    command.upgrade(config, "head")
+    assert stored() == current
+    assert (
+        receipt_of(client, accepted)["investigation"]["machine_version_id"]
+        == (current["machine_version_id"])
+    )
+
+
+@pytest.mark.parametrize("score", [-0.0, 1e16, 0.1 + 0.2])
+def test_a_version_with_an_awkward_score_can_be_read_back(database, score):
+    # JSONB stores -0.0 as 0 and 1e16 as an integer. The ID must survive that.
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    job = checkpoint_store.claim(database)
+    run = asyncio.run(collect_corpus(AcquisitionRequest.model_validate(job["request"]), "test"))
+    analysis = analyze_evidence(run.artifacts, FirstPassages())
+    relationship = InferredRelationship.model_validate(
+        {
+            **analysis.relationships[0].model_dump(),
+            "score": score,
+            "score_semantics": "lexical_bm25",
+        }
+    )
+    version = assemble_investigation(
+        run, analysis.model_copy(update={"relationships": (relationship,)})
+    )
+    assert checkpoint_store.finish(database, job, run, version) is True
+    stored = receipt_of(client, accepted)["investigation"]
+    assert stored["machine_version_id"] == version.machine_version_id
+    assert MachineInvestigationVersion.model_validate(stored).machine_version_id == (
+        version.machine_version_id
+    )

@@ -4,6 +4,8 @@ import asyncio
 from collections.abc import Sequence
 from uuid import uuid4
 
+from retrieval_doubles import Sleeps
+
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.acquisition import collect, fixture_boundary
 from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
@@ -169,20 +171,16 @@ def test_worker_bounds_slow_retrieval_and_checks_finish_lease(monkeypatch, caplo
     monkeypatch.setattr(checkpoint_store, "claim", lambda *_: job)
     monkeypatch.setattr(checkpoint_store, "finish", lambda *args: finished.append(args) or False)
     monkeypatch.setattr(checkpoint_store, "retry_or_fail", lambda *args: retried.append(args))
-    monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 0.5)
 
-    class SlowProvider:
-        method = MethodRef(name="test-double-slow", version="0")
-
-        def related(self, artifacts):
-            time.sleep(0.25)
-            return ()
-
-    assert asyncio.run(worker.run_once(settings, SlowProvider())) is True
+    started = time.monotonic()
+    assert asyncio.run(worker.run_once(settings, Sleeps(30))) is True
+    assert time.monotonic() - started < 10
     assert not retried
     assert len(finished) == 1
     _, _, result, version = finished[0]
     assert version is not None
     assert version.relationships == result.relationships
     assert RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
+    assert worker.RETRIEVAL_TIMEOUT_LIMITATION in version.analysis_limitations
     assert "lease expired" in caplog.text.lower()

@@ -5,13 +5,14 @@ means the same thing to the API, the worker, retrieval and evaluation code.
 """
 
 import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Annotated
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-CONTRACT_VERSION = "0.1.0-draft"
+CONTRACT_VERSION = "0.2.0-draft"
 """Bumped on any change to field names, enum values or documented semantics."""
 
 MAX_URL_LENGTH = 2048
@@ -95,3 +96,15 @@ def derive_id(prefix: str, *parts: str) -> str:
     """Deterministic identifier: the same inputs give the same ID on every machine and run."""
     material = "\x1f".join(parts).encode("utf-8")
     return f"{prefix}_{hashlib.sha256(material).hexdigest()[:32]}"
+
+
+def canonical_json(value: object) -> str:
+    """One spelling per value: sorted keys, no spaces, no NaN. Lists keep their order."""
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
+def content_fingerprint(prefix: str, value: object) -> str:
+    """Deterministic ID of a JSON-compatible value, through its canonical serialization."""
+    return f"{prefix}_{hashlib.sha256(canonical_json(value).encode('utf-8')).hexdigest()[:32]}"

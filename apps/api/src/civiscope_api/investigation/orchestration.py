@@ -49,12 +49,19 @@ async def acquire_evidence(
     return await collect(request, sources=sources, boundary=boundary)
 
 
+def _keep_one(kept: dict[str, RelationshipCandidate], candidate: RelationshipCandidate) -> None:
+    """Two candidates with the same relationship_id: keep the same one whatever their order."""
+    current = kept.get(candidate.relationship_id)
+    if current is None or candidate.content_fingerprint < current.content_fingerprint:
+        kept[candidate.relationship_id] = candidate
+
+
 def analyze_evidence(
     artifacts: Sequence[ArtifactVersion], retrieval: RetrievalProvider
 ) -> AnalysisResult:
     """Ask the provider for candidates and keep only those that really quote the given artifacts."""
     versions = {artifact.version_id: artifact for artifact in artifacts}
-    kept: dict[str, InferredRelationship] = {}
+    kept: dict[str, RelationshipCandidate] = {}
     rejected = 0
     for candidate in retrieval.related(artifacts) if len(artifacts) > 1 else ():
         valid = (
@@ -68,7 +75,7 @@ def analyze_evidence(
             )
         )
         if valid:
-            kept.setdefault(candidate.relationship_id, candidate)
+            _keep_one(kept, candidate)
         else:
             rejected += 1
     limitations = [BASE_ANALYSIS_LIMITATION]
@@ -133,33 +140,47 @@ def assemble_investigation(
 
     candidates: dict[str, RelationshipCandidate] = {}
     for relationship in (*acquisition.relationships, *analysis.relationships):
-        candidates.setdefault(relationship.relationship_id, relationship)
+        _keep_one(candidates, relationship)
     rejected = set(rejected_relationship_ids)
     relationships = tuple(r for key, r in candidates.items() if key not in rejected)
     suppressed = tuple(sorted(key for key in candidates if key in rejected))
 
     version_ids = tuple(artifact.version_id for artifact in acquisition.artifacts)
-    relationship_ids = tuple(r.relationship_id for r in relationships)
+    current = {r.relationship_id: r.content_fingerprint for r in relationships}
     changes = None
     if previous is not None:
         before_versions = {artifact.version_id for artifact in previous.artifacts}
-        before_relationships = {r.relationship_id for r in previous.relationships}
+        before = {r.relationship_id: r.content_fingerprint for r in previous.relationships}
         changes = ChangeSummary(
             previous_version_id=previous.machine_version_id,
             added_artifact_versions=tuple(v for v in version_ids if v not in before_versions),
             removed_artifact_versions=tuple(sorted(before_versions - set(version_ids))),
-            added_relationships=tuple(r for r in relationship_ids if r not in before_relationships),
-            removed_relationships=tuple(sorted(before_relationships - set(relationship_ids))),
+            added_relationships=tuple(r for r in current if r not in before),
+            removed_relationships=tuple(sorted(set(before) - set(current))),
+            changed_relationships=tuple(
+                sorted(r for r in current if r in before and before[r] != current[r])
+            ),
         )
 
     methods = {(r.method.name, r.method.version): r.method for r in relationships}
     methods[(analysis.method.name, analysis.method.version)] = analysis.method
     for artifact in acquisition.artifacts:
         methods[(artifact.extraction.name, artifact.extraction.version)] = artifact.extraction
+    method_refs = tuple(methods[key] for key in sorted(methods))
+    chronology = _chronology(acquisition.artifacts)
 
     return MachineInvestigationVersion(
         machine_version_id=MachineInvestigationVersion.derive_id(
-            acquisition.request.investigation_id, version_ids, relationship_ids
+            investigation_id=acquisition.request.investigation_id,
+            artifact_version_ids=version_ids,
+            relationships=relationships,
+            methods=method_refs,
+            run_status=acquisition.status,
+            stop_reason=acquisition.stop_reason,
+            coverage_limitations=acquisition.coverage_limitations,
+            analysis_limitations=analysis.limitations,
+            suppressed_by_correction=suppressed,
+            chronology=chronology,
         ),
         investigation_id=acquisition.request.investigation_id,
         run_id=acquisition.run_id,
@@ -176,8 +197,8 @@ def assemble_investigation(
             for artifact in acquisition.artifacts
         ),
         relationships=relationships,
-        chronology=_chronology(acquisition.artifacts),
-        methods=tuple(methods[key] for key in sorted(methods)),
+        chronology=chronology,
+        methods=method_refs,
         coverage_limitations=acquisition.coverage_limitations,
         analysis_limitations=analysis.limitations,
         suppressed_by_correction=suppressed,
