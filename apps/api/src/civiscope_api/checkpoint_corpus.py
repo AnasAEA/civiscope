@@ -89,11 +89,62 @@ class CorpusManifest(ContractModel):
         )
 
 
+CONTROL_ROLES = ("out-of-policy-control", "out_of_policy")
+
+
+def _contained_file(directory: Path, name: str) -> Path:
+    """The file ``name`` directly inside ``directory``, refusing anything that resolves outside."""
+    root = directory.resolve()
+    path = (directory / name).resolve()
+    if path.parent != root:
+        raise ValueError(f"corpus file escapes {directory}: {name}")
+    if not path.is_file():
+        raise ValueError(f"corpus file not found in {directory}: {name}")
+    return path
+
+
 def _resolve_file(directory: Path, raw_path: str) -> str:
-    candidate = Path(raw_path).name
-    if (directory / candidate).is_file():
-        return candidate
-    raise ValueError(f"corpus file not found in {directory}: {raw_path}")
+    """Accept ``name`` or ``.../<family directory>/name``, never another family's file.
+
+    Manifests give repository-relative paths such as data/synthetic/<family>/<file>. Taking only
+    the last component would silently serve a same-named file from the wrong family.
+    """
+    parts = Path(raw_path).parts
+    if (
+        not parts
+        or Path(raw_path).is_absolute()
+        or "\\" in raw_path
+        or any(part in ("", ".", "..") for part in parts)
+    ):
+        raise ValueError(f"corpus fixture path is not a plain relative path: {raw_path!r}")
+    if len(parts) > 1 and parts[-2] != directory.name:
+        raise ValueError(
+            f"corpus fixture path {raw_path!r} points outside the family directory {directory.name}"
+        )
+    _contained_file(directory, parts[-1])
+    return parts[-1]
+
+
+def _scoped_origins(documents: list[dict]) -> list[dict]:
+    """One exact path per in-policy document, grouped by origin. Never the whole host.
+
+    A host-wide rule would also permit an excluded control that lives on the same host.
+    """
+    paths: dict[tuple[str, str, int | None], list[str]] = {}
+    for doc in documents:
+        if doc["role"] in CONTROL_ROLES:
+            continue
+        parts = urlsplit(doc["url"])
+        if parts.query or parts.fragment:
+            raise ValueError(f"corpus document {doc['id']} URL has a query or fragment")
+        origin = (parts.scheme, (parts.hostname or "").lower(), parts.port)
+        paths.setdefault(origin, [])
+        if parts.path not in paths[origin]:
+            paths[origin].append(parts.path or "/")
+    return [
+        {"scheme": scheme, "host": host, "port": port, "path_prefixes": prefixes}
+        for (scheme, host, port), prefixes in paths.items()
+    ]
 
 
 def _adapt_manifest(raw: dict, directory: Path) -> dict:
@@ -120,7 +171,9 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
         role = item.get("role") or item.get("intended_evidence_role", "document")
         declared = item.get("declared_published_at") or item.get("declared_publication_date")
         expected = item.get("expected_links") or item.get("expected_explicit_links", ())
-        digest = item.get("sha256") or sha256_digest((directory / filename).read_bytes())
+        digest = item.get("sha256") or sha256_digest(
+            _contained_file(directory, filename).read_bytes()
+        )
         if item.get("reuse_permission"):
             reuses.append(item["reuse_permission"])
         if role == "seed" and url not in seed_urls:
@@ -160,22 +213,12 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
                     "content_type": "application/rss+xml",
                     "role": "feed",
                     "declared_published_at": None,
-                    "sha256": sha256_digest((directory / "feed.xml").read_bytes()),
+                    "sha256": sha256_digest(_contained_file(directory, "feed.xml").read_bytes()),
                     "expected_links": (),
                 }
             )
 
-    allowed_origins = raw.get("allowed_origins")
-    if not allowed_origins:
-        seen_origins: list[dict] = []
-        for doc in documents:
-            if doc["role"] in ("out-of-policy-control", "out_of_policy"):
-                continue
-            parts = urlsplit(doc["url"])
-            origin = {"scheme": parts.scheme or "http", "host": (parts.hostname or "").lower()}
-            if origin not in seen_origins:
-                seen_origins.append(origin)
-        allowed_origins = seen_origins
+    allowed_origins = raw.get("allowed_origins") or _scoped_origins(documents)
 
     return {
         "synthetic": raw.get("synthetic", False),
@@ -215,18 +258,36 @@ def load_corpus(directory: Path = CORPUS_DIR) -> CorpusManifest:
                 f"corpus document {document.id} ({document.file}) in {manifest_path.name} "
                 f"must use .example or .test: {document.url}"
             )
-        if sha256_digest((directory / document.file).read_bytes()) != document.sha256:
+        if sha256_digest(_contained_file(directory, document.file).read_bytes()) != document.sha256:
             raise ValueError(f"corpus file does not match its manifest digest: {document.file}")
     for origin in manifest.allowed_origins:
         if not _is_reserved_fixture_host(origin.host):
             raise ValueError(
                 f"fixture origin in {manifest_path.name} must use .example or .test: {origin.host}"
             )
+    _check_unambiguous(manifest, manifest_path.name)
+    return manifest
+
+
+def _check_unambiguous(manifest: CorpusManifest, name: str) -> None:
+    """Refuse a manifest whose policy and documents disagree, instead of guessing access."""
+    ids = [document.id for document in manifest.documents]
+    urls = [document.url for document in manifest.documents]
+    for label, values in (("id", ids), ("URL", urls)):
+        repeated = sorted({value for value in values if values.count(value) > 1})
+        if repeated:
+            raise ValueError(f"{name}: document {label} listed more than once: {repeated[0]}")
     policy = manifest.policy
     for seed in manifest.seed_urls:
         if not policy.permits(seed):
-            raise ValueError("corpus seed is outside its own allowed origins")
-    return manifest
+            raise ValueError(f"{name}: seed is outside its own allowed origins: {seed}")
+    for document in manifest.documents:
+        # An excluded control must stay unreachable, whatever the origin rules say.
+        if document.role in CONTROL_ROLES and policy.permits(document.url):
+            raise ValueError(
+                f"{name}: out-of-policy control {document.id} is permitted by allowed_origins "
+                f"({document.url}); narrow the origin paths"
+            )
 
 
 def is_seed(url: str | None, directory: Path = CORPUS_DIR) -> bool:
@@ -267,7 +328,8 @@ async def corpus_server(
         if document is None:
             raise web.HTTPNotFound
         return web.Response(
-            body=(directory / document.file).read_bytes(), content_type=document.content_type
+            body=_contained_file(directory, document.file).read_bytes(),
+            content_type=document.content_type,
         )
 
     app = web.Application()
