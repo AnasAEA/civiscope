@@ -57,7 +57,8 @@ Missing tokens receive 401; a wrong token and an unknown receipt both receive 40
 
 Alembic is the migration tool. Revision `0001_checkpoint` creates four product tables,
 `0002_run_artifacts` adds a fifth and `0003_machine_investigation` adds two columns to
-`investigation_jobs`, next to Alembic's own revision table:
+`investigation_jobs`, next to Alembic's own revision table. `0004_content_version_ids` changes no
+schema; it recomputes stored version IDs (see the investigation step):
 
 | Table | Stored information |
 |---|---|
@@ -84,7 +85,8 @@ artifact version. Separate reports do not strengthen findings.
 
 Intake writes report, job and receipt in one transaction. Concurrent equal submissions under
 `(collection_id, idempotency_key)` return the same receipt and token; conflicting payloads return 409.
-`make setup` creates a random receipt signing key in the ignored, mode-600 `.env`. Keep that key stable
+`make setup` creates a random receipt signing key in the ignored, mode-600 `.env`, and only when no
+`RECEIPT_SIGNING_KEY` is assigned yet (including `export KEY=value` and spaces around `=`). Keep that key stable
 across restarts so retries recover the same bearer token; only the token's SHA-256 digest is in the
 database. Key rotation/recovery is not implemented. Treat idempotency keys as private request IDs.
 
@@ -105,9 +107,27 @@ orchestration from #24: `analyze_evidence` asks the retrieval provider for candi
 and drops any that do not quote the collected text, then `assemble_investigation` builds an
 immutable `MachineInvestigationVersion` (artifact manifest, relationships, chronology with declared
 and collected times kept apart, methods, coverage and analysis limitations). It is pure computation
-on what the run collected: no network, no model call. `finish` writes the version and the run in
-the same lease-fenced transaction, so a stale worker stores neither and a retried job stores one.
-A run that collected nothing has no version.
+on what the run collected: no network. `finish` writes the version and the run in the same
+lease-fenced transaction, so a stale worker stores neither and a retried job stores one. A run that
+collected nothing has no version.
+
+Analysis runs in a separate process (`investigation/isolation.py`), not a thread. The worker sends
+the run and the provider to one long-lived child and waits at most
+`min(10 s, lease left - 5 s)`. If the child does not answer, it is terminated (then killed), the
+version is built from observed relationships only with a limitation saying retrieval was stopped,
+and the next job starts a fresh child. A crashed child is handled the same way. Before, a timeout
+only cancelled the asyncio wait: the thread kept running in a one-thread executor and every later
+job timed out behind it. The parent validates what comes back again and checks every quoted span
+against the run it sent. The provider is pickled to the child, so it has to be importable there.
+
+`machine_version_id` covers everything the version claims: artifact versions, each relationship's
+`content_fingerprint` (endpoints, type, method, spans with their quotes, score, limitations),
+methods, run status and stop reason, coverage and analysis limitations, and corrections applied.
+It leaves out the run ID, `created_at` and collection times, so an unchanged rerun keeps the same ID.
+`relationship_id` stays the logical identity (versions, type, method) that corrections attach to;
+when its content changes between versions, `changes.changed_relationships` lists it. Migration
+`0004_content_version_ids` recomputes the IDs already stored in a local database from their stored
+content (and back on downgrade), so older receipts still pass the integrity check on read.
 
 Retrieval ([#16](https://github.com/AnasAEA/civiscope/issues/16)) is not built. The interface is
 the `RetrievalProvider` protocol: a `method: MethodRef` and
@@ -151,8 +171,12 @@ reserved `.example` names. The manifest is the only interface:
 | `robots_txt` | Served at `/robots.txt` |
 | `documents[]` | `id`, fictional `url`, local `file`, `content_type`, `role`, `declared_published_at`, `sha256` of the file and `expected_links` |
 
-Loading refuses a manifest that is not marked synthetic, a seed outside `allowed_origins`, or a file
-whose digest differs from the manifest. To use another corpus (Ilias's from
+Loading refuses a manifest that is not marked synthetic, a seed outside `allowed_origins`, a file
+whose digest differs from the manifest, a repeated document ID or URL, an `out-of-policy-control`
+document that `allowed_origins` would permit, and a fixture path that leaves its family directory
+(absolute, `..`, another family's folder, or a symlink out). When an evaluation manifest gives no
+`allowed_origins`, the adapter derives one exact path per listed document, never a whole host, so an
+excluded control on the same host stays unreachable. To use another corpus (Ilias's from
 [#3](https://github.com/AnasAEA/civiscope/issues/3)), replace the directory contents with files in
 this format; no page is named in code. Gold labels and held-out splits are not modelled here.
 
