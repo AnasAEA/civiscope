@@ -5,21 +5,28 @@ thread running, and with a one-thread executor every later job queues behind it.
 terminated, which gives its CPU, memory and slot back. The child is kept between jobs so a loaded
 model stays warm, and replaced after a timeout, a crash or any exchange that did not finish.
 
-The parent never trusts what comes back: the version is validated again and every quoted span is
-checked against the run the parent sent.
+The child only returns an ``AnalysisResult``, as JSON. The parent checks every suggested
+relationship against the run it sent and assembles the machine version itself, so the child
+cannot change the manifest, the observed relationships or the coverage limitations.
 """
 
 import asyncio
 import itertools
+import json
 import multiprocessing
 import pickle
 import time
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 
-from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
-from civiscope_api.investigation.orchestration import RetrievalProvider
-from civiscope_api.investigation.pipeline import investigate
+from civiscope_api.contracts import (
+    AnalysisResult,
+    InferredRelationship,
+    InvestigationRunResult,
+    MachineInvestigationVersion,
+)
+from civiscope_api.investigation.orchestration import RetrievalProvider, assemble_investigation
+from civiscope_api.investigation.pipeline import analyze
 
 # spawn, not fork: the parent has an event loop and threads, which fork does not copy safely.
 _SPAWN = multiprocessing.get_context("spawn")
@@ -45,29 +52,32 @@ def _serve(connection: Connection) -> None:
         try:
             request_id, provider, payload = pickle.loads(message)
             run = InvestigationRunResult.model_validate_json(payload)
-            version = investigate(run, provider)
-            reply = ("ok", None if version is None else version.model_dump_json())
+            reply = ("ok", analyze(run, provider).model_dump_json())
         except Exception as error:
             # Type name only: messages can carry source text or paths.
             reply = ("error", type(error).__name__)
-        connection.send((request_id, *reply))
+        # JSON, not pickle: the parent must never unpickle what the child sends.
+        connection.send_bytes(json.dumps([request_id, *reply]).encode())
 
 
-def _exchange(connection: Connection, message: bytes, deadline: float) -> tuple | None:
+def _exchange(connection: Connection, message: bytes, deadline: float) -> object | None:
     """Blocking part, run in a thread. None means no answer before the deadline."""
     connection.send_bytes(message)
     if not connection.poll(max(0.0, deadline - time.monotonic())):
         return None
-    return connection.recv()
+    return json.loads(connection.recv_bytes())
 
 
-def _check_matches_run(version: MachineInvestigationVersion, run: InvestigationRunResult) -> None:
-    if version.run_id != run.run_id:
-        raise AnalysisFailed("version_for_another_run")
+def _check_analysis(analysis: AnalysisResult, run: InvestigationRunResult) -> None:
+    """Every suggestion must connect two collected versions and quote their exact text."""
     artifacts = {artifact.version_id: artifact for artifact in run.artifacts}
-    if {ref.version_id for ref in version.artifacts} != set(artifacts):
-        raise AnalysisFailed("version_with_other_artifacts")
-    for relationship in version.relationships:
+    if not set(analysis.analysed_version_ids) <= set(artifacts):
+        raise AnalysisFailed("analysis_of_other_artifacts")
+    for relationship in analysis.relationships:
+        if not isinstance(relationship, InferredRelationship):
+            raise AnalysisFailed("analysis_with_observed_relationship")
+        if not {relationship.source_version_id, relationship.target_version_id} <= set(artifacts):
+            raise AnalysisFailed("relationship_outside_the_run")
         for span in relationship.supporting_spans:
             artifact = artifacts.get(span.artifact_version_id)
             if artifact is None or not artifact.supports(span):
@@ -75,7 +85,7 @@ def _check_matches_run(version: MachineInvestigationVersion, run: InvestigationR
 
 
 class AnalysisProcess:
-    """One child process running ``investigate``. At most one request is in flight."""
+    """One child process running ``analyze``. At most one request is in flight."""
 
     def __init__(self) -> None:
         self._process: BaseProcess | None = None
@@ -116,13 +126,26 @@ class AnalysisProcess:
     async def investigate(
         self, run: InvestigationRunResult, provider: RetrievalProvider, *, timeout: float
     ) -> MachineInvestigationVersion | None:
-        """Analyse ``run`` in the child. Raises AnalysisTimeout or AnalysisFailed, never hangs.
+        """Analyse ``run`` in the child, assemble here. Raises AnalysisTimeout or AnalysisFailed.
 
         The provider is pickled to the child, so it must be importable there (module level).
         """
+        if not run.artifacts:
+            return None
+        payload = await self._request(provider, run.model_dump_json(), timeout)
+        try:
+            analysis = AnalysisResult.model_validate_json(payload or "")
+        except ValueError:
+            raise AnalysisFailed("invalid_analysis") from None
+        _check_analysis(analysis, run)
+        return assemble_investigation(run, analysis)
+
+    async def _request(
+        self, provider: RetrievalProvider, run_json: str | None, timeout: float
+    ) -> str | None:
         request_id = next(self._request_ids)
         try:
-            message = pickle.dumps((request_id, provider, run.model_dump_json()))
+            message = pickle.dumps((request_id, provider, run_json))
         except Exception as error:
             raise AnalysisFailed(f"provider_not_picklable:{type(error).__name__}") from None
         deadline = time.monotonic() + timeout
@@ -138,7 +161,7 @@ class AnalysisProcess:
             finished = True
         except TimeoutError:
             raise AnalysisTimeout from None
-        except (EOFError, OSError) as error:
+        except (EOFError, OSError, ValueError) as error:
             raise AnalysisFailed(f"process_lost:{type(error).__name__}") from None
         finally:
             # Cancelled, timed out or broken: the child may still be working on this request,
@@ -146,17 +169,13 @@ class AnalysisProcess:
             if not finished:
                 self.stop()
 
+        if not isinstance(reply, list) or len(reply) != 3:
+            self.stop()
+            raise AnalysisFailed("malformed_reply")
         reply_id, status, payload = reply
         if reply_id != request_id:
             self.stop()
             raise AnalysisFailed("reply_for_another_request")
         if status != "ok":
             raise AnalysisFailed(str(payload))
-        if payload is None:
-            return None
-        try:
-            version = MachineInvestigationVersion.model_validate_json(payload)
-        except ValueError:
-            raise AnalysisFailed("invalid_version") from None
-        _check_matches_run(version, run)
-        return version
+        return payload

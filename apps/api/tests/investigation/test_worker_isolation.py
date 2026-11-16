@@ -11,14 +11,14 @@ from retrieval_doubles import FirstPassages, KillsItsProcess, NeverReturns, Slee
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
-from civiscope_api.investigation import NoRetrieval, investigate
+from civiscope_api.investigation import NoRetrieval
 from civiscope_api.investigation.isolation import (
     AnalysisFailed,
     AnalysisProcess,
     AnalysisTimeout,
-    _check_matches_run,
+    _check_analysis,
 )
-from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION
+from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION, analyze
 from civiscope_api.settings import Settings
 
 SETTINGS = Settings(
@@ -146,28 +146,49 @@ def test_a_provider_that_cannot_be_sent_to_the_process_is_a_failure_not_a_hang()
     analysis.stop()
 
 
-def test_the_parent_rejects_a_version_whose_spans_are_not_in_the_run():
+def test_the_parent_checks_every_suggestion_against_the_run_it_sent():
     run = collected()
-    version = investigate(run, FirstPassages())
-    _check_matches_run(version, run)
-    with pytest.raises(AnalysisFailed, match="another_run"):
-        request = run.request.model_copy(update={"run_id": "another-run"})
-        _check_matches_run(version, run.model_copy(update={"request": request}))
-    fewer = run.model_copy(update={"artifacts": run.artifacts[1:]})
-    with pytest.raises(AnalysisFailed, match="other_artifacts"):
-        _check_matches_run(version, fewer)
+    analysis = analyze(run, FirstPassages())
+    _check_analysis(analysis, run)
+    inferred = analysis.relationships[0]
 
-    # A child could build a version object directly. Its spans are still checked by the parent.
-    inferred = next(r for r in version.relationships if r.basis == "machine_inferred")
+    def with_relationship(relationship):
+        return analysis.model_copy(update={"relationships": (relationship,)})
+
     span = inferred.supporting_spans[0]
-    forged_span = span.model_copy(update={"quote": "x" * len(span.quote)})
     forged = inferred.model_copy(
-        update={"supporting_spans": (forged_span, *inferred.supporting_spans[1:])}
-    )
-    tampered = version.model_copy(
         update={
-            "relationships": tuple(forged if r is inferred else r for r in version.relationships)
+            "supporting_spans": (
+                span.model_copy(update={"quote": "x" * len(span.quote)}),
+                *inferred.supporting_spans[1:],
+            )
         }
     )
     with pytest.raises(AnalysisFailed, match="span_not_in_collected_text"):
-        _check_matches_run(tampered, run)
+        _check_analysis(with_relationship(forged), run)
+
+    stranger = inferred.model_copy(update={"target_version_id": "av_not_collected"})
+    with pytest.raises(AnalysisFailed, match="relationship_outside_the_run"):
+        _check_analysis(with_relationship(stranger), run)
+
+    observed = run.relationships[0]
+    with pytest.raises(AnalysisFailed, match="observed_relationship"):
+        _check_analysis(with_relationship(observed), run)
+
+    other = analysis.model_copy(update={"analysed_version_ids": ("av_not_collected",)})
+    with pytest.raises(AnalysisFailed, match="other_artifacts"):
+        _check_analysis(other, run)
+
+
+def test_the_version_is_assembled_by_the_parent_from_its_own_run():
+    run = collected()
+    analysis = AnalysisProcess()
+    try:
+        version = asyncio.run(analysis.investigate(run, FirstPassages(), timeout=10))
+    finally:
+        analysis.stop()
+    assert version.run_id == run.run_id
+    assert version.investigation_id == run.request.investigation_id
+    observed = [r for r in version.relationships if r.basis == "observed"]
+    assert observed == list(run.relationships)
+    assert version.coverage_limitations == run.coverage_limitations

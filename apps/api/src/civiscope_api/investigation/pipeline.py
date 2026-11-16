@@ -22,17 +22,12 @@ def _safe_method(retrieval: RetrievalProvider) -> MethodRef:
         return FALLBACK_METHOD
 
 
-def investigate(
-    run: InvestigationRunResult, retrieval: RetrievalProvider
-) -> MachineInvestigationVersion | None:
-    """Analyse what a run collected and assemble the version. None when nothing was collected.
+def analyze(run: InvestigationRunResult, retrieval: RetrievalProvider) -> AnalysisResult:
+    """What the provider suggests about a run's artifacts. Never raises.
 
-    A provider that raises does not lose the acquisition: the version is built from the observed
-    relationships alone and states that retrieval failed. Provider-declared ``limitations`` are
-    carried into the version.
+    A provider that raises does not lose the acquisition: the result is empty and states that
+    retrieval failed. Provider-declared ``limitations`` are added to the result.
     """
-    if not run.artifacts:
-        return None
     try:
         analysis = analyze_evidence(run.artifacts, retrieval)
         declared = tuple(getattr(retrieval, "limitations", ()) or ())
@@ -50,4 +45,13 @@ def investigate(
             analysed_version_ids=tuple(artifact.version_id for artifact in run.artifacts),
             limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION),
         )
-    return assemble_investigation(run, analysis)
+    return analysis
+
+
+def investigate(
+    run: InvestigationRunResult, retrieval: RetrievalProvider
+) -> MachineInvestigationVersion | None:
+    """Analyse what a run collected and assemble the version. None when nothing was collected."""
+    if not run.artifacts:
+        return None
+    return assemble_investigation(run, analyze(run, retrieval))
