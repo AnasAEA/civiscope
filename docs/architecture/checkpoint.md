@@ -117,13 +117,19 @@ the run and the provider to one long-lived child and waits at most
 version is built from observed relationships only with a limitation saying retrieval was stopped,
 and the next job starts a fresh child. A crashed child is handled the same way. Before, a timeout
 only cancelled the asyncio wait: the thread kept running in a one-thread executor and every later
-job timed out behind it. The parent validates what comes back again and checks every quoted span
-against the run it sent. The provider is pickled to the child, so it has to be importable there.
+job timed out behind it. The child only returns the `AnalysisResult`, as JSON (the parent never
+unpickles anything from it). The parent checks that every suggested relationship is inferred,
+connects two versions of the run it sent and quotes their exact text, then assembles the version
+itself, so the child cannot change the manifest, the observed relationships or the coverage
+limitations. The provider is pickled to the child, so it has to be importable there.
 
 `machine_version_id` covers everything the version claims: artifact versions, each relationship's
 `content_fingerprint` (endpoints, type, method, spans with their quotes, score, limitations),
-methods, run status and stop reason, coverage and analysis limitations, and corrections applied.
-It leaves out the run ID, `created_at` and collection times, so an unchanged rerun keeps the same ID.
+methods, run status and stop reason, coverage and analysis limitations, corrections applied, and
+the chronology (each version's title and declared date, which the artifact version ID does not
+cover). It leaves out the run ID, `created_at` and collection times, so an unchanged rerun keeps the
+same ID. Scores are fingerprinted in one spelling (`repr` of the float, with `-0.0` as `0.0`)
+because JSONB gives `-0.0` back as `0` and large floats as integers. Scores must be finite.
 `relationship_id` stays the logical identity (versions, type, method) that corrections attach to;
 when its content changes between versions, `changes.changed_relationships` lists it. Migration
 `0004_content_version_ids` recomputes the IDs already stored in a local database from their stored
@@ -172,7 +178,9 @@ reserved `.example` names. The manifest is the only interface:
 | `documents[]` | `id`, fictional `url`, local `file`, `content_type`, `role`, `declared_published_at`, `sha256` of the file and `expected_links` |
 
 Loading refuses a manifest that is not marked synthetic, a seed outside `allowed_origins`, a file
-whose digest differs from the manifest, a repeated document ID or URL, an `out-of-policy-control`
+whose digest differs from the manifest, a repeated document ID or URL, a document URL that is not a
+plain `http://host/path` (no port, query, `%`-escape or upper case, since the fixture server answers
+by host and decoded path only), two documents served at the same address, an `out-of-policy-control`
 document that `allowed_origins` would permit, and a fixture path that leaves its family directory
 (absolute, `..`, another family's folder, or a symlink out). When an evaluation manifest gives no
 `allowed_origins`, the adapter derives one exact path per listed document, never a whole host, so an
