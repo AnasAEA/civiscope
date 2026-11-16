@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
+RetrievalMode = Literal["disabled", "bm25", "e5", "verified"]
+
 
 class Settings(BaseSettings):
     # hide_input_in_errors keeps the database password out of startup errors and logs.
@@ -23,6 +25,8 @@ class Settings(BaseSettings):
     checkpoint_enabled: bool = False
     checkpoint_environment: Literal["development", "test", "hosted"] = "hosted"
     receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
+    # Server configuration only. No request field can choose or override it.
+    retrieval_mode: RetrievalMode = "bm25"
 
 
 @lru_cache

@@ -51,8 +51,13 @@ def _serve(connection: Connection) -> None:
         request_id = None
         try:
             request_id, provider, payload = pickle.loads(message)
-            run = InvestigationRunResult.model_validate_json(payload)
-            reply = ("ok", analyze(run, provider).model_dump_json())
+            if payload is None:
+                # Warm-up: load whatever the provider needs (a model) before any job is leased.
+                getattr(provider, "prepare", lambda: None)()
+                reply = ("ok", None)
+            else:
+                run = InvestigationRunResult.model_validate_json(payload)
+                reply = ("ok", analyze(run, provider).model_dump_json())
         except Exception as error:
             # Type name only: messages can carry source text or paths.
             reply = ("error", type(error).__name__)
@@ -122,6 +127,14 @@ class AnalysisProcess:
         # Close after the child is gone, so a thread blocked on the pipe gets EOF and returns.
         if connection is not None:
             connection.close()
+
+    @property
+    def ready(self) -> bool:
+        return self._process is not None and self._process.is_alive()
+
+    async def prepare(self, provider: RetrievalProvider, *, timeout: float) -> None:
+        """Start the child and let the provider load its model, outside any job's lease."""
+        await self._request(provider, None, timeout)
 
     async def investigate(
         self, run: InvestigationRunResult, provider: RetrievalProvider, *, timeout: float

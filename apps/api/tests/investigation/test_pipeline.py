@@ -143,6 +143,7 @@ def test_worker_runs_the_pipeline_after_acquisition_and_stores_both(monkeypatch)
         database_url="postgresql://local:placeholder@127.0.0.1:1/local",
         checkpoint_enabled=True,
         checkpoint_environment="test",
+        retrieval_mode="disabled",
     )
     job = {"request": request().model_dump(mode="json")}
     finished = []

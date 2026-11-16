@@ -63,3 +63,36 @@ class Sleeps:
     def related(self, artifacts):
         time.sleep(self.seconds)
         return ()
+
+
+class PrepareNeverReturns:
+    """A model load that hangs."""
+
+    method = MethodRef(name="test-double-prepare-hangs", version="0")
+
+    def prepare(self):
+        threading.Event().wait()
+
+    def related(self, artifacts):
+        return []
+
+
+class PrepareRaises:
+    """A model that is not there."""
+
+    method = MethodRef(name="test-double-prepare-raises", version="0")
+
+    def prepare(self):
+        raise FileNotFoundError("weights")
+
+    def related(self, artifacts):
+        raise FileNotFoundError("weights")
+
+
+class Raises:
+    """A provider that fails on every job."""
+
+    method = MethodRef(name="test-double-raises", version="0")
+
+    def related(self, artifacts):
+        raise RuntimeError("provider failure")
