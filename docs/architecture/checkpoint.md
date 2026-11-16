@@ -52,6 +52,9 @@ fetch time and content digest). Next to it, `investigation` holds the full
 return contributor
 context, raw exception messages or an assessment. Successful responses have `Cache-Control: no-store`.
 Missing tokens receive 401; a wrong token and an unknown receipt both receive 404.
+`GET /receipts/{id}/artifacts/{version_id}` returns the text and passages of one version this
+receipt's run collected, with the same token rules, so a client can show quoted spans in context.
+The frontend contract is in [api-integration.md](api-integration.md).
 
 ## Persistence and execution decisions
 
@@ -135,16 +138,34 @@ when its content changes between versions, `changes.changed_relationships` lists
 `0004_content_version_ids` recomputes the IDs already stored in a local database from their stored
 content (and back on downgrade), so older receipts still pass the integrity check on read.
 
-Retrieval ([#16](https://github.com/AnasAEA/civiscope/issues/16)) is not built. The interface is
-the `RetrievalProvider` protocol: a `method: MethodRef` and
-`related(artifacts) -> Sequence[InferredRelationship]`, optionally `limitations: tuple[str, ...]`
-to carry into every version. `investigation/retrieval.py` holds the stub `NoRetrieval`, which
-proposes nothing and adds the limitation that no retrieval method is installed, and
-`default_retrieval_provider()`, the one function to change when a real provider exists
-(`worker.run_once` also accepts a provider directly, for tests). With the stub a version lists only
-relationships observed during collection: explicit hyperlinks and identical passages. A provider
-that raises does not fail the run; the version is built without suggestions and says retrieval
-failed.
+Retrieval ([#16](https://github.com/AnasAEA/civiscope/issues/16)) uses Salah's components through
+the `RetrievalProvider` protocol (`method`, `related(artifacts)`, optional `limitations` and
+`prepare()`). The mode is server configuration only, `RETRIEVAL_MODE` in `.env`; a report cannot
+choose it:
+
+| Mode | Provider | State |
+|---|---|---|
+| `bm25` (default) | `SeedAnchoredBM25`: `BM25Baseline` (bm25s Lucene, k1 1.2, b 0.75), ranking every collected page against the seed found from provenance, not list order | Tested end to end (unit, Postgres, smoke, live run) |
+| `disabled` | `NoRetrieval`: no suggestion, and a limitation saying so | Tested |
+| `e5` | multilingual-e5-small at the pinned revision, local cache only | Ran through the live worker and Postgres on the training family (3 jobs): model load 6.4 s in `prepare`, analysis 0.13 to 0.72 s. Not covered by CI |
+| `verified` | e5 plus the mDeBERTa XNLI classifier, local cache only | Ran the same way (3 jobs): load 7.9 s, analysis 1.19 to 1.55 s. Not covered by CI. The XNLI loader pins no revision yet |
+
+`e5` and `verified` need `sentence-transformers` and `torch`, which are not project dependencies, so
+`make dev` cannot start them. To try one locally, after the weights are in the cache:
+`RETRIEVAL_MODE=e5 uv run --locked --with sentence-transformers --with torch python -m
+civiscope_api.worker` from `apps/api`. In `verified` mode the `score` of an `opposing_stance` or
+`same_assertion` suggestion is still the e5 cosine similarity, not the classifier's confidence.
+
+BM25 relationships are always `topical_similarity` with `lexical_bm25` scores: unnormalised, only
+comparable inside one run, never support or contradiction. The version carries a limitation that
+says so. Before claiming a job, the worker starts the analysis process and calls the provider's
+`prepare()` (model loading for e5/verified, nothing for BM25), so loading never uses lease time.
+At start, `check_mode_available` refuses to run `e5` or `verified` when the packages or the pinned
+weights are missing from the local cache ("Checkpoint worker not started: ..."), instead of quietly
+switching to another mode. A provider that raises, times out or crashes during a job does not fail
+the run: the version keeps the observed relationships and says retrieval failed, timed out or
+stopped. Each finished job logs one line without URLs or text: pages, discovery methods, observed
+and inferred counts, acquisition, analysis and total time, lease left and fallback.
 
 Each report is its own investigation (`investigation_id` is the report ID), so no previous version
 or reviewer rejection is passed in yet, and `changes` is always null. Two reports on the same seed
@@ -184,9 +205,23 @@ by host and decoded path only), two documents served at the same address, an `ou
 document that `allowed_origins` would permit, and a fixture path that leaves its family directory
 (absolute, `..`, another family's folder, or a symlink out). When an evaluation manifest gives no
 `allowed_origins`, the adapter derives one exact path per listed document, never a whole host, so an
-excluded control on the same host stays unreachable. To use another corpus (Ilias's from
-[#3](https://github.com/AnasAEA/civiscope/issues/3)), replace the directory contents with files in
-this format; no page is named in code. Gold labels and held-out splits are not modelled here.
+excluded control on the same host stays unreachable.
+
+Corpus families are registered in `FIXTURE_FAMILIES` (`checkpoint_corpus.py`): the internal Town A
+corpus above, kept as the regression, and `boue_bleue_toxique` from `data/synthetic/`, a `train`
+family authored by Ilias for [#3](https://github.com/AnasAEA/civiscope/issues/3). The registry is
+trusted code: the family for a job comes from the seed the report submitted (only registered seeds
+are accepted), and the worker checks the persisted request against it again. A report never names a
+path, host mapping or policy. Held-out and test families are refused at registration, as are two
+families sharing a seed or policy ID. Evaluation roles map to `seed`, `feed`, `document` or
+`out-of-policy-control` before anything reaches the collector, and gold relations are never loaded.
+
+`make corpus` (or `make corpus FAMILY=boue_bleue_toxique`) checks every `data/synthetic` manifest
+against its files with the collector's own extractor and feed parser: JSON validity, required
+fields, split, reserved hosts, contained fixture paths, ISO dates, the synthetic marker, links on
+each page against `expected_explicit_links`, page and feed dates against the manifest, the feed the
+seed advertises, guids, gold label references and reachability. Each problem names the family,
+document and field. It reports and never repairs.
 
 For each job the worker starts an ephemeral loopback HTTP server for the corpus, maps only the
 allowlisted hosts through #22's fixture boundary and calls the real bounded collector with its
@@ -212,7 +247,9 @@ actual run time.
 
 `make test` runs unit tests; Postgres integration tests skip unless `CIVISCOPE_TEST_DATABASE_URL` is
 set. `make smoke` requires them against Compose Postgres, applies the normal migration, then starts
-real API/worker processes and exercises POST -> worker -> GET before checking the existing web app.
+real API/worker processes (worker in `bm25` mode) and exercises POST -> worker -> GET for Town A and
+for the training family, where it requires BM25 suggestions and resolves every quoted span through
+the evidence endpoint, before checking the existing web app.
 The integration suite creates a unique temporary schema, tests migration upgrade/downgrade/reapply,
 concurrent intake idempotency, discovery of pages that were not submitted, per-run provenance rows,
 artifact reuse across reruns, private receipts, crash recovery, lease fencing and bounded failures, the stored machine investigation version, then drops only that schema. It never truncates development tables.
@@ -229,8 +266,9 @@ set +a
 Unit tests also assert that off-allowlist links are never requested, by recording every URL the
 corpus server receives.
 
-The full corpus from #3 with its labels and splits, compatible work reuse before fetching, excerpt/out-of-scope
-contributions, session authentication, retention/deletion operations, a retrieval provider, model
-calls, investigation UI, linking reports into one investigation with a previous version, updates,
-corrections and endorsement remain future work. This is a local fixture checkpoint, not a hosted
+The rest of the corpus from #3 (see `make corpus` for what blocks each family), compatible work reuse
+before fetching, excerpt/out-of-scope contributions, session authentication, retention/deletion
+operations, measured neural retrieval in the worker, investigation UI, linking reports into one
+investigation with a previous version, updates, corrections and endorsement remain future work. The
+persistence those need is described in [update-loop.md](update-loop.md). This is a local fixture checkpoint, not a hosted
 intake service. #23 is an independent draft and is not used here.
