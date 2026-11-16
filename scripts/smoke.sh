@@ -86,7 +86,9 @@ pass "Postgres checkpoint integration tests passed"
   || fail "Checkpoint migration failed"
 pass "Postgres checkpoint migration applied"
 
-(cd apps/api && exec .venv/bin/python -m civiscope_api.worker) >"$logs/worker.log" 2>&1 &
+# The smoke checks the default retrieval mode, whatever a local .env sets.
+(cd apps/api && RETRIEVAL_MODE=bm25 exec .venv/bin/python -m civiscope_api.worker) \
+  >"$logs/worker.log" 2>&1 &
 worker_pid=$!
 
 (cd apps/api && exec .venv/bin/uvicorn civiscope_api.main:create_app \
@@ -99,7 +101,7 @@ expect "$(curl --silent --fail "$api_url/ready")" '"database":"ok"' "API /ready 
 
 apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url "$api_url" \
   >"$logs/checkpoint.log" 2>&1 || fail "Report -> worker -> private receipt failed"
-pass "Report persisted, corpus pages discovered and stored, machine investigation on the receipt"
+pass "Reports persisted, pages discovered, BM25 suggestions and resolvable spans on the receipts"
 
 (cd apps/web && node_modules/.bin/next build) >"$logs/web-build.log" 2>&1 \
   || fail "Web production build failed"

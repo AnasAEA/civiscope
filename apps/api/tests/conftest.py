@@ -1,2 +1,57 @@
 """Having a conftest here puts tests/ on sys.path, so shared helpers such as retrieval_doubles
 import the same way in every test directory and in the worker's spawned analysis process."""
+
+import os
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from uuid import uuid4
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from psycopg import sql
+
+from civiscope_api import checkpoint_store
+from civiscope_api.settings import Settings, get_settings
+
+DATABASE_URL = os.environ.get("CIVISCOPE_TEST_DATABASE_URL")
+
+
+@pytest.fixture
+def database(monkeypatch):
+    if not DATABASE_URL:
+        pytest.skip("Set CIVISCOPE_TEST_DATABASE_URL; make smoke runs against Compose Postgres")
+    schema = f"checkpoint_test_{uuid4().hex}"
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+    parts = urlsplit(DATABASE_URL)
+    query = dict(parse_qsl(parts.query))
+    query["options"] = f"-csearch_path={schema}"
+    url = urlunsplit(parts._replace(query=urlencode(query)))
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    try:
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")  # Re-running startup migrations is safe.
+        settings = Settings(
+            _env_file=None,
+            database_url=url,
+            checkpoint_enabled=True,
+            checkpoint_environment="test",
+            receipt_signing_key="synthetic-integration-key-not-a-secret",
+        )
+        yield settings
+        # A downgrade removes only the checkpoint's product tables, and can be reapplied.
+        command.downgrade(config, "base")
+        with checkpoint_store.connection(settings) as conn:
+            tables = conn.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+            ).fetchall()
+            assert [row["tablename"] for row in tables] == ["alembic_version"]
+        command.upgrade(config, "head")
+    finally:
+        get_settings.cache_clear()
+        with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))

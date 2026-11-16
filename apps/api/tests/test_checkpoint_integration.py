@@ -1,18 +1,13 @@
 """Opt-in real Postgres tests, also required by make smoke and the smoke CI job."""
 
 import asyncio
-import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-from uuid import uuid4
 
-import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from psycopg import sql
 from retrieval_doubles import FirstPassages, NeverReturns
 from test_checkpoint import submission
 
@@ -32,49 +27,8 @@ from civiscope_api.investigation import (
     investigate,
 )
 from civiscope_api.main import create_app
-from civiscope_api.settings import Settings, get_settings
 
 pytestmark = pytest.mark.integration
-DATABASE_URL = os.environ.get("CIVISCOPE_TEST_DATABASE_URL")
-
-
-@pytest.fixture
-def database(monkeypatch):
-    if not DATABASE_URL:
-        pytest.skip("Set CIVISCOPE_TEST_DATABASE_URL; make smoke runs against Compose Postgres")
-    schema = f"checkpoint_test_{uuid4().hex}"
-    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
-        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-    parts = urlsplit(DATABASE_URL)
-    query = dict(parse_qsl(parts.query))
-    query["options"] = f"-csearch_path={schema}"
-    url = urlunsplit(parts._replace(query=urlencode(query)))
-    monkeypatch.setenv("DATABASE_URL", url)
-    get_settings.cache_clear()
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    try:
-        command.upgrade(config, "head")
-        command.upgrade(config, "head")  # Re-running startup migrations is safe.
-        settings = Settings(
-            _env_file=None,
-            database_url=url,
-            checkpoint_enabled=True,
-            checkpoint_environment="test",
-            receipt_signing_key="synthetic-integration-key-not-a-secret",
-        )
-        yield settings
-        # A downgrade removes only the checkpoint's product tables, and can be reapplied.
-        command.downgrade(config, "base")
-        with checkpoint_store.connection(settings) as conn:
-            tables = conn.execute(
-                "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
-            ).fetchall()
-            assert [row["tablename"] for row in tables] == ["alembic_version"]
-        command.upgrade(config, "head")
-    finally:
-        get_settings.cache_clear()
-        with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
-            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 
 def test_post_worker_receipt_real_stack(database):
@@ -120,7 +74,10 @@ def test_post_worker_receipt_real_stack(database):
     assert investigation.generated_by == "machine"
     assert investigation.run_id == machine["version_id"]
     assert [ref.version_id for ref in investigation.artifacts] == machine["artifact_version_ids"]
-    assert {r.basis for r in investigation.relationships} == {"observed"}
+    # Observed links are always there; with the default BM25 mode, suggestions come on top.
+    assert "observed" in {r.basis for r in investigation.relationships}
+    inferred = [r for r in investigation.relationships if r.basis == "machine_inferred"]
+    assert {r.method.name for r in inferred} <= {"bm25s-lucene"}
     assert investigation.methods and investigation.analysis_limitations
     assert not {"verdict", "assessment", "endorsement"} & set(receipt["investigation"])
     assert "synthetic-session" not in response.text
