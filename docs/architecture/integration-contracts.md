@@ -139,7 +139,8 @@ An inferred relationship, as retrieval or analysis would return it:
 - **Idempotent writes.** `ArtifactVersion.version_id` and `artifact_id` are deterministic, so
   `INSERT ... ON CONFLICT (version_id) DO NOTHING` is safe after a retried job.
   `relationship.relationship_id` is stable per versions, type and method: it is the key a persistent
-  correction should attach to.
+  correction should attach to. It does not change when spans or score change; compare
+  `relationship.content_fingerprint` for that. `machine_version_id` is built from fingerprints.
 - **Suggested storage.** Typed columns for IDs, statuses, timestamps and digests; the rest of each
   model can be stored as `model_dump(mode="json")` in `jsonb` and re-validated on read. This is a
   suggestion; the schema is your decision.
@@ -197,7 +198,8 @@ version = assemble_investigation(
 - **Abdel.** The three calls are independent steps a job can checkpoint between. Persist the run
   result, then the machine version; load `previous` (the investigation's latest machine version)
   and the rejected relationship IDs from the database and pass them in. `machine_version_id` is
-  deterministic for the same evidence and findings, so a retried job writes the same row.
+  deterministic for the same evidence and findings (spans and scores included, times and run ID
+  excluded), so a retried job writes the same row and a changed finding gets a new ID.
   Nothing here writes a human assessment, and `MachineInvestigationVersion` has no such field.
   The checkpoint worker does this through `investigate(run, retrieval)` and stores the version on
   the job row, see [checkpoint](checkpoint.md#investigation-step); `previous` and rejections are

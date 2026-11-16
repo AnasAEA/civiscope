@@ -5,6 +5,7 @@ endorsement, verdict or confidence in a conclusion: a human assessment is a sepa
 refers to one frozen machine version.
 """
 
+from collections.abc import Iterable
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
@@ -18,14 +19,17 @@ from civiscope_api.contracts.common import (
     Sha256Digest,
     ShortText,
     UtcDatetime,
-    derive_id,
+    content_fingerprint,
 )
 from civiscope_api.contracts.relationships import (
     InferredRelationship,
     Limitation,
+    ObservedRelationship,
     RelationshipCandidate,
 )
 from civiscope_api.contracts.runs import CoverageLimitation, RunStatus, StopReason
+
+_AnyRelationship = ObservedRelationship | InferredRelationship
 
 
 class AnalysisResult(ContractModel):
@@ -71,6 +75,11 @@ class ChangeSummary(ContractModel):
     removed_artifact_versions: tuple[Identifier, ...] = ()
     added_relationships: tuple[Identifier, ...] = ()
     removed_relationships: tuple[Identifier, ...] = ()
+    changed_relationships: tuple[Identifier, ...] = Field(
+        default=(),
+        description="Relationship IDs present in both versions whose spans, score or limitations "
+        "changed. The relationship_id stays the same so corrections still apply.",
+    )
 
     @property
     def is_empty(self) -> bool:
@@ -79,6 +88,7 @@ class ChangeSummary(ContractModel):
             or self.removed_artifact_versions
             or self.added_relationships
             or self.removed_relationships
+            or self.changed_relationships
         )
 
 
@@ -112,12 +122,36 @@ class MachineInvestigationVersion(ContractModel):
 
     @staticmethod
     def derive_id(
-        investigation_id: str, version_ids: tuple[str, ...], relationship_ids: tuple[str, ...]
+        *,
+        investigation_id: str,
+        artifact_version_ids: Iterable[str],
+        relationships: Iterable[_AnyRelationship],
+        methods: Iterable[MethodRef],
+        run_status: RunStatus,
+        stop_reason: StopReason,
+        coverage_limitations: Iterable[CoverageLimitation],
+        analysis_limitations: Iterable[str],
+        suppressed_by_correction: Iterable[str],
     ) -> str:
-        """Same evidence and same findings give the same version ID, whichever run produced them."""
-        return derive_id(
-            "mv", investigation_id, *sorted(version_ids), "|", *sorted(relationship_ids)
-        )
+        """Same evidence and same findings give the same version ID, whichever run produced them.
+
+        Each relationship counts through its content_fingerprint, so a changed span or score gives
+        a new version even though its relationship_id (the correction scope) stays the same.
+        Run ID, created_at and collection times are left out on purpose: an unchanged rerun must
+        not look like a new finding. Every list is sorted, so input order does not matter.
+        """
+        material = {
+            "investigation_id": investigation_id,
+            "artifact_versions": sorted(artifact_version_ids),
+            "relationships": sorted(r.content_fingerprint for r in relationships),
+            "methods": sorted([m.name, m.version] for m in methods),
+            "run_status": str(run_status),
+            "stop_reason": str(stop_reason),
+            "coverage_limitations": sorted([str(c.code), c.detail] for c in coverage_limitations),
+            "analysis_limitations": sorted(analysis_limitations),
+            "suppressed_by_correction": sorted(suppressed_by_correction),
+        }
+        return content_fingerprint("mv", material)
 
     @model_validator(mode="after")
     def _integrity(self) -> Self:
@@ -129,12 +163,25 @@ class MachineInvestigationVersion(ContractModel):
             endpoints = {relationship.source_version_id, relationship.target_version_id}
             if not (cited | endpoints) <= versions:
                 raise ValueError("relationship refers to an artifact version outside the manifest")
-        if {entry.version_id for entry in self.chronology} != versions:
+        relationship_ids = [r.relationship_id for r in self.relationships]
+        if len(relationship_ids) != len(set(relationship_ids)):
+            raise ValueError("a relationship_id may appear only once in a version")
+        # Compare counts too: a set would accept (A, A, B) for a manifest of (A, B).
+        listed = [entry.version_id for entry in self.chronology]
+        if len(listed) != len(set(listed)):
+            raise ValueError("chronology lists the same artifact version more than once")
+        if set(listed) != versions:
             raise ValueError("chronology must list every manifest entry exactly once")
         expected = self.derive_id(
-            self.investigation_id,
-            tuple(versions),
-            tuple(relationship.relationship_id for relationship in self.relationships),
+            investigation_id=self.investigation_id,
+            artifact_version_ids=versions,
+            relationships=self.relationships,
+            methods=self.methods,
+            run_status=self.run_status,
+            stop_reason=self.stop_reason,
+            coverage_limitations=self.coverage_limitations,
+            analysis_limitations=self.analysis_limitations,
+            suppressed_by_correction=self.suppressed_by_correction,
         )
         if self.machine_version_id != expected:
             raise ValueError("machine_version_id does not match its evidence and findings")

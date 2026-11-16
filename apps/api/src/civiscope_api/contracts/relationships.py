@@ -15,7 +15,13 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from civiscope_api.contracts.artifacts import EvidenceSpan
-from civiscope_api.contracts.common import ContractModel, Identifier, MethodRef, derive_id
+from civiscope_api.contracts.common import (
+    ContractModel,
+    Identifier,
+    MethodRef,
+    content_fingerprint,
+    derive_id,
+)
 
 Limitation = Annotated[str, StringConstraints(min_length=1, max_length=500)]
 
@@ -68,9 +74,10 @@ class _RelationshipBase(ContractModel):
 
     @property
     def relationship_id(self) -> str:
-        """Stable across reruns for the same versions, type and method.
+        """Logical identity: stable across reruns for the same versions, type and method.
 
-        This is the scope a reviewer's correction attaches to.
+        This is the scope a reviewer's correction attaches to. It deliberately leaves out spans,
+        score and limitations, so it does NOT tell two findings apart; use content_fingerprint.
         """
         return derive_id(
             "rel",
@@ -80,6 +87,15 @@ class _RelationshipBase(ContractModel):
             self.method.name,
             self.method.version,
         )
+
+    @property
+    def content_fingerprint(self) -> str:
+        """Identity of everything the relationship claims, spans, score and limitations included.
+
+        Two relationships with the same relationship_id but different supporting evidence or score
+        have different fingerprints. The machine version ID is built from these.
+        """
+        return content_fingerprint("relc", self.model_dump(mode="json"))
 
 
 class ObservedRelationship(_RelationshipBase):
