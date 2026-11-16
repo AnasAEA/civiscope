@@ -16,6 +16,7 @@ from aiohttp import web
 from pydantic import Field
 
 from civiscope_api.acquisition import FeedSource, collect, fixture_boundary
+from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.contracts import (
     AcquisitionBudget,
     AcquisitionRequest,
@@ -277,6 +278,30 @@ def _check_unambiguous(manifest: CorpusManifest, name: str) -> None:
         repeated = sorted({value for value in values if values.count(value) > 1})
         if repeated:
             raise ValueError(f"{name}: document {label} listed more than once: {repeated[0]}")
+    served: dict[tuple[str | None, str], str] = {}
+    for document in manifest.documents:
+        parts = urlsplit(document.url)
+        # The fixture server answers by host name and decoded path only. Anything else in a URL
+        # (scheme, port, letter case, %-escapes, query) could let two documents share a response.
+        if (
+            parts.scheme != "http"
+            or parts.port is not None
+            or parts.query
+            or parts.fragment
+            or "%" in parts.path
+            or normalize_url(document.url) != document.url
+        ):
+            raise ValueError(
+                f"{name}: document {document.id} must use a plain http://host/path URL: "
+                f"{document.url}"
+            )
+        key = (parts.hostname, parts.path)
+        if key in served:
+            raise ValueError(
+                f"{name}: documents {served[key]} and {document.id} would be served at the same "
+                f"address ({document.url})"
+            )
+        served[key] = document.id
     policy = manifest.policy
     for seed in manifest.seed_urls:
         if not policy.permits(seed):

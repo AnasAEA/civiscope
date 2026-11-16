@@ -134,3 +134,20 @@ def test_a_symlink_out_of_the_family_directory_is_refused(family, tmp_path):
     write(directory, manifest)
     with pytest.raises(ValueError, match="escapes"):
         load_corpus(directory)
+
+
+@pytest.mark.parametrize(
+    "control_url",
+    [
+        "https://ville-a.example/article.html",  # scheme differs, same served address
+        "http://ville-a.example:8080/article.html",  # port differs
+        "http://VILLE-A.example/article.html",  # host case differs
+        "http://ville-a.example/%61rticle.html",  # escaped path decodes to the article
+    ],
+)
+def test_a_control_cannot_share_the_served_address_of_an_allowed_page(family, control_url):
+    directory, manifest = family
+    manifest["documents"][2]["fictional_source_url"] = control_url
+    write(directory, manifest)
+    with pytest.raises(ValueError, match="plain http://host/path URL|same address"):
+        load_corpus(directory)
