@@ -1,16 +1,21 @@
 """Add private local checkpoint configuration to the ignored .env, without printing credentials."""
 
+import io
 import os
-import re
 import secrets
 from pathlib import Path
 
-# Same forms python-dotenv reads: optional `export`, spaces around the name and the `=`.
-ASSIGNMENT = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
+from dotenv import dotenv_values
 
 
 def assigned_keys(content: str) -> set[str]:
-    return {match.group(1) for line in content.splitlines() if (match := ASSIGNMENT.match(line))}
+    """Keys as the API settings will read them: same parser, and names are case-insensitive.
+
+    Parsing (not a line regex) matters for `export KEY=`, spaces around `=` and quoted values
+    that span lines, where a line that looks like an assignment is really part of a value.
+    """
+    values = dotenv_values(stream=io.StringIO(content))
+    return {key.upper() for key, value in values.items() if value is not None}
 
 
 def missing_settings(content: str) -> dict[str, str]:

@@ -62,3 +62,20 @@ def test_a_commented_out_key_is_not_an_assignment():
         "CHECKPOINT_ENVIRONMENT",
         "RECEIPT_SIGNING_KEY",
     }
+
+
+def test_a_lowercase_key_is_kept_because_settings_ignore_case(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(BASE + f"receipt_signing_key={KEY}\n")
+    content = setup_twice(env)
+    assert "RECEIPT_SIGNING_KEY" not in content
+    assert Settings(_env_file=env).receipt_signing_key.get_secret_value() == KEY
+
+
+def test_an_assignment_inside_a_quoted_value_does_not_count(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(BASE + 'NOTES="first line\nRECEIPT_SIGNING_KEY=not-a-setting\nlast line"\n')
+    content = setup_twice(env)
+    assert content.count("RECEIPT_SIGNING_KEY") == 2  # the quoted text, plus one real key
+    key = Settings(_env_file=env).receipt_signing_key.get_secret_value()
+    assert key != "not-a-setting" and len(key) == 64
