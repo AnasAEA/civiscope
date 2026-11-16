@@ -81,15 +81,22 @@ class ChangeSummary(ContractModel):
         description="Relationship IDs present in both versions whose spans, score or limitations "
         "changed. The relationship_id stays the same so corrections still apply.",
     )
+    other_changes: tuple[str, ...] = Field(
+        default=(),
+        description="Other parts of the version ID that changed: chronology, methods, run_status, "
+        "stop_reason, coverage_limitations, analysis_limitations or suppressed_by_correction.",
+    )
 
     @property
     def is_empty(self) -> bool:
+        """True exactly when the new version has the same machine_version_id as the previous."""
         return not (
             self.added_artifact_versions
             or self.removed_artifact_versions
             or self.added_relationships
             or self.removed_relationships
             or self.changed_relationships
+            or self.other_changes
         )
 
 
@@ -121,8 +128,30 @@ class MachineInvestigationVersion(ContractModel):
     )
     changes: ChangeSummary | None = None
 
+    @classmethod
+    def derive_id(cls, **parts) -> str:
+        """Same evidence and same findings give the same version ID, whichever run produced them.
+
+        Takes the keyword arguments of ``id_material``.
+        """
+        return content_fingerprint("mv", cls.id_material(**parts))
+
+    def own_id_material(self) -> dict:
+        return self.id_material(
+            investigation_id=self.investigation_id,
+            artifact_version_ids=[artifact.version_id for artifact in self.artifacts],
+            relationships=self.relationships,
+            methods=self.methods,
+            run_status=self.run_status,
+            stop_reason=self.stop_reason,
+            coverage_limitations=self.coverage_limitations,
+            analysis_limitations=self.analysis_limitations,
+            suppressed_by_correction=self.suppressed_by_correction,
+            chronology=self.chronology,
+        )
+
     @staticmethod
-    def derive_id(
+    def id_material(
         *,
         investigation_id: str,
         artifact_version_ids: Iterable[str],
@@ -134,8 +163,8 @@ class MachineInvestigationVersion(ContractModel):
         analysis_limitations: Iterable[str],
         suppressed_by_correction: Iterable[str],
         chronology: Iterable[ChronologyEntry],
-    ) -> str:
-        """Same evidence and same findings give the same version ID, whichever run produced them.
+    ) -> dict:
+        """Everything the version ID covers, one canonical entry per part.
 
         Each relationship counts through its content_fingerprint, so a changed span or score gives
         a new version even though its relationship_id (the correction scope) stays the same. Each
@@ -144,7 +173,7 @@ class MachineInvestigationVersion(ContractModel):
         unchanged rerun must not look like a new finding. Every list is sorted, so input order
         does not matter.
         """
-        material = {
+        return {
             "investigation_id": investigation_id,
             "artifact_versions": sorted(artifact_version_ids),
             "relationships": sorted(r.content_fingerprint for r in relationships),
@@ -167,7 +196,6 @@ class MachineInvestigationVersion(ContractModel):
                 for entry in chronology
             ),
         }
-        return content_fingerprint("mv", material)
 
     @model_validator(mode="after")
     def _integrity(self) -> Self:
@@ -188,20 +216,12 @@ class MachineInvestigationVersion(ContractModel):
             raise ValueError("chronology lists the same artifact version more than once")
         if set(listed) != versions:
             raise ValueError("chronology must list every manifest entry exactly once")
-        expected = self.derive_id(
-            investigation_id=self.investigation_id,
-            artifact_version_ids=versions,
-            relationships=self.relationships,
-            methods=self.methods,
-            run_status=self.run_status,
-            stop_reason=self.stop_reason,
-            coverage_limitations=self.coverage_limitations,
-            analysis_limitations=self.analysis_limitations,
-            suppressed_by_correction=self.suppressed_by_correction,
-            chronology=self.chronology,
-        )
-        if self.machine_version_id != expected:
+        if self.machine_version_id != content_fingerprint("mv", self.own_id_material()):
             raise ValueError("machine_version_id does not match its evidence and findings")
+        if self.changes is not None and self.changes.is_empty != (
+            self.changes.previous_version_id == self.machine_version_id
+        ):
+            raise ValueError("changes must be empty exactly when the version ID did not change")
         suppressed = set(self.suppressed_by_correction)
         if any(r.relationship_id in suppressed for r in self.relationships):
             raise ValueError("a relationship rejected by correction cannot also be listed")

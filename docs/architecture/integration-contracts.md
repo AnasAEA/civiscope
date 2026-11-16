@@ -141,6 +141,9 @@ An inferred relationship, as retrieval or analysis would return it:
   `relationship.relationship_id` is stable per versions, type and method: it is the key a persistent
   correction should attach to. It does not change when spans or score change; compare
   `relationship.content_fingerprint` for that. `machine_version_id` is built from fingerprints.
+  When a version is assembled against `previous`, `changes.other_changes` names every other part
+  of the ID that changed, and validation guarantees `changes.is_empty` exactly when the ID is the
+  same as the previous one. Decide whether to store a new version on the ID.
 - **Suggested storage.** Typed columns for IDs, statuses, timestamps and digests; the rest of each
   model can be stored as `model_dump(mode="json")` in `jsonb` and re-validated on read. This is a
   suggestion; the schema is your decision.
@@ -192,9 +195,11 @@ version = assemble_investigation(
   a `method: MethodRef` and `related(artifacts) -> Sequence[InferredRelationship]`. Indexing, models
   and thresholds stay inside your component. `analyze_evidence` drops any candidate whose spans do
   not quote the collected text and counts it in `rejected_candidates`. If you would rather expose
-  index/query calls, say so and the protocol changes. To install a provider, return it from
-  `default_retrieval_provider()` in `investigation/retrieval.py`; the stub `NoRetrieval` there
-  proposes nothing. An optional `limitations` tuple on the provider is copied into every version.
+  index/query calls, say so and the protocol changes. The worker picks the provider from
+  `RETRIEVAL_MODE` through `provider_for_mode()` in `investigation/retrieval.py` (`bm25` by
+  default, see [checkpoint.md](checkpoint.md)). Providers are pickled to the analysis process, so
+  they must be small module-level objects that load models lazily, in an optional `prepare()`. An
+  optional `limitations` tuple on the provider is copied into every version.
 - **Abdel.** The three calls are independent steps a job can checkpoint between. Persist the run
   result, then the machine version; load `previous` (the investigation's latest machine version)
   and the rejected relationship IDs from the database and pass them in. `machine_version_id` is

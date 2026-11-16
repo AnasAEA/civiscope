@@ -10,6 +10,7 @@ from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_corpus import (
     COLLECTION_ID,
     CORPUS_DIR,
+    FixtureFamily,
     acquisition_request,
     collect_corpus,
     load_corpus,
@@ -284,14 +285,17 @@ def test_manifest_adapter_loads_evaluation_dataset_and_enforces_reserved_hosts(t
         ],
     }
     (tmp_path / "dataset_initial.json").write_text(json.dumps(dataset))
-    loaded = load_corpus(tmp_path)
+    loaded = load_corpus(FixtureFamily.in_directory(tmp_path))
     assert loaded.family_id == "villeA_blackout"
     assert loaded.seed_urls == ("http://ville-a.example/original.html",)
     assert loaded.feed_urls == ("http://ville-a.example/feed.xml",)
     req = acquisition_request(
-        str(uuid4()), str(uuid4()), "http://ville-a.example/original.html", tmp_path
+        str(uuid4()),
+        str(uuid4()),
+        "http://ville-a.example/original.html",
+        FixtureFamily.in_directory(tmp_path),
     )
-    result = asyncio.run(collect_corpus(req, "test", directory=tmp_path))
+    result = asyncio.run(collect_corpus(req, "test", family=FixtureFamily.in_directory(tmp_path)))
     assert result.status == "complete"
     assert len(result.artifacts) == 2
     assert all(a.declared_published_at is not None for a in result.artifacts)
@@ -311,4 +315,4 @@ def test_manifest_adapter_loads_evaluation_dataset_and_enforces_reserved_hosts(t
     }
     (bad_dir / "dataset_initial.json").write_text(json.dumps(bad_dataset))
     with pytest.raises(ValueError, match=r"original\.html.*\.example or \.test"):
-        load_corpus(bad_dir)
+        load_corpus(FixtureFamily.in_directory(bad_dir))

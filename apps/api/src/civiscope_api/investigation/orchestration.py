@@ -13,6 +13,7 @@ from civiscope_api.contracts import (
     MethodRef,
     RelationshipCandidate,
 )
+from civiscope_api.contracts.common import content_fingerprint
 from civiscope_api.contracts.investigation import (
     AnalysisResult,
     ArtifactRef,
@@ -146,11 +147,33 @@ def assemble_investigation(
     suppressed = tuple(sorted(key for key in candidates if key in rejected))
 
     version_ids = tuple(artifact.version_id for artifact in acquisition.artifacts)
+    methods = {(r.method.name, r.method.version): r.method for r in relationships}
+    methods[(analysis.method.name, analysis.method.version)] = analysis.method
+    for artifact in acquisition.artifacts:
+        methods[(artifact.extraction.name, artifact.extraction.version)] = artifact.extraction
+    method_refs = tuple(methods[key] for key in sorted(methods))
+    chronology = _chronology(acquisition.artifacts)
+    material = MachineInvestigationVersion.id_material(
+        investigation_id=acquisition.request.investigation_id,
+        artifact_version_ids=version_ids,
+        relationships=relationships,
+        methods=method_refs,
+        run_status=acquisition.status,
+        stop_reason=acquisition.stop_reason,
+        coverage_limitations=acquisition.coverage_limitations,
+        analysis_limitations=analysis.limitations,
+        suppressed_by_correction=suppressed,
+        chronology=chronology,
+    )
+
     current = {r.relationship_id: r.content_fingerprint for r in relationships}
     changes = None
     if previous is not None:
         before_versions = {artifact.version_id for artifact in previous.artifacts}
         before = {r.relationship_id: r.content_fingerprint for r in previous.relationships}
+        before_material = previous.own_id_material()
+        # The relationship and artifact parts are listed above in detail; name the rest.
+        detailed = {"investigation_id", "artifact_versions", "relationships"}
         changes = ChangeSummary(
             previous_version_id=previous.machine_version_id,
             added_artifact_versions=tuple(v for v in version_ids if v not in before_versions),
@@ -160,28 +183,17 @@ def assemble_investigation(
             changed_relationships=tuple(
                 sorted(r for r in current if r in before and before[r] != current[r])
             ),
+            other_changes=tuple(
+                sorted(
+                    part
+                    for part in material
+                    if part not in detailed and material[part] != before_material[part]
+                )
+            ),
         )
 
-    methods = {(r.method.name, r.method.version): r.method for r in relationships}
-    methods[(analysis.method.name, analysis.method.version)] = analysis.method
-    for artifact in acquisition.artifacts:
-        methods[(artifact.extraction.name, artifact.extraction.version)] = artifact.extraction
-    method_refs = tuple(methods[key] for key in sorted(methods))
-    chronology = _chronology(acquisition.artifacts)
-
     return MachineInvestigationVersion(
-        machine_version_id=MachineInvestigationVersion.derive_id(
-            investigation_id=acquisition.request.investigation_id,
-            artifact_version_ids=version_ids,
-            relationships=relationships,
-            methods=method_refs,
-            run_status=acquisition.status,
-            stop_reason=acquisition.stop_reason,
-            coverage_limitations=acquisition.coverage_limitations,
-            analysis_limitations=analysis.limitations,
-            suppressed_by_correction=suppressed,
-            chronology=chronology,
-        ),
+        machine_version_id=content_fingerprint("mv", material),
         investigation_id=acquisition.request.investigation_id,
         run_id=acquisition.run_id,
         created_at=now(),

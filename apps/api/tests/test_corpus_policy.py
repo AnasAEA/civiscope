@@ -6,7 +6,12 @@ from uuid import uuid4
 
 import pytest
 
-from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
+from civiscope_api.checkpoint_corpus import (
+    FixtureFamily,
+    acquisition_request,
+    collect_corpus,
+    load_corpus,
+)
 
 SEED = "http://ville-a.example/original.html"
 ARTICLE = "http://ville-a.example/article.html"
@@ -67,7 +72,7 @@ def write(directory, manifest) -> None:
 def test_an_excluded_control_on_an_allowed_host_stays_unreachable(family):
     directory, manifest = family
     write(directory, manifest)
-    loaded = load_corpus(directory)
+    loaded = load_corpus(FixtureFamily.in_directory(directory))
     policy = loaded.policy
     assert policy.permits(SEED) and policy.permits(ARTICLE)
     assert not policy.permits(CONTROL)
@@ -75,8 +80,12 @@ def test_an_excluded_control_on_an_allowed_host_stays_unreachable(family):
     assert not policy.permits("http://ville-a.example/anything-else.html")
 
     requested: list[str] = []
-    request = acquisition_request(str(uuid4()), str(uuid4()), SEED, directory)
-    result = asyncio.run(collect_corpus(request, "test", requested, directory))
+    request = acquisition_request(
+        str(uuid4()), str(uuid4()), SEED, FixtureFamily.in_directory(directory)
+    )
+    result = asyncio.run(
+        collect_corpus(request, "test", requested, FixtureFamily.in_directory(directory))
+    )
     assert {a.source_url for a in result.artifacts} == {SEED, ARTICLE}
     assert CONTROL not in requested
     skipped = [e for e in result.discovery_trace if e.url == CONTROL]
@@ -88,7 +97,7 @@ def test_a_manifest_whose_origins_permit_a_control_is_rejected(family):
     manifest["allowed_origins"] = [{"scheme": "http", "host": "ville-a.example"}]
     write(directory, manifest)
     with pytest.raises(ValueError, match="out-of-policy control doc_03 is permitted"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))
 
 
 def test_a_url_listed_twice_is_rejected(family):
@@ -96,7 +105,7 @@ def test_a_url_listed_twice_is_rejected(family):
     manifest["documents"].append(document("doc_04", ARTICLE, "article.html", "syndication"))
     write(directory, manifest)
     with pytest.raises(ValueError, match="URL listed more than once"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))
 
 
 def test_a_document_without_a_url_is_rejected(family):
@@ -104,7 +113,7 @@ def test_a_document_without_a_url_is_rejected(family):
     del manifest["documents"][1]["fictional_source_url"]
     write(directory, manifest)
     with pytest.raises(ValueError, match="must specify id/item_id, url and file"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))
 
 
 @pytest.mark.parametrize(
@@ -122,7 +131,7 @@ def test_fixture_paths_cannot_leave_the_family_directory(family, fixture_path):
     manifest["documents"][1]["fixture_path"] = fixture_path
     write(directory, manifest)
     with pytest.raises(ValueError, match="fixture path|escapes|not found"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))
 
 
 def test_a_symlink_out_of_the_family_directory_is_refused(family, tmp_path):
@@ -133,7 +142,7 @@ def test_a_symlink_out_of_the_family_directory_is_refused(family, tmp_path):
     (directory / "article.html").symlink_to(outside)
     write(directory, manifest)
     with pytest.raises(ValueError, match="escapes"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))
 
 
 @pytest.mark.parametrize(
@@ -150,4 +159,4 @@ def test_a_control_cannot_share_the_served_address_of_an_allowed_page(family, co
     manifest["documents"][2]["fictional_source_url"] = control_url
     write(directory, manifest)
     with pytest.raises(ValueError, match="plain http://host/path URL|same address"):
-        load_corpus(directory)
+        load_corpus(FixtureFamily.in_directory(directory))

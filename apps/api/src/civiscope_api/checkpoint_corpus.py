@@ -1,13 +1,15 @@
-"""The authored development corpus: a few fictional linked pages and one feed, served locally.
+"""Authored fictional corpora served locally to the real collector: the development checkpoint.
 
-``fixtures/corpus/synthetic-manifest.json`` is the whole interface. Replacing the directory with
-another corpus in the same format changes what the checkpoint explores; nothing here names a page.
-Neither the corpus, the source policy, the budget nor the boundary is request-controlled.
+Each corpus is a manifest plus the directory holding its files. Which corpora exist is trusted
+configuration (``FIXTURE_FAMILIES``); a report only names a seed URL, and the seed decides the
+family. Neither the corpus, the source policy, the budget nor the boundary is request-controlled.
+Nothing here names a page.
 """
 
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,6 +26,7 @@ from civiscope_api.contracts import (
     InvestigationRunResult,
     OriginRule,
     SourcePolicy,
+    SourcePolicyRef,
 )
 from civiscope_api.contracts.common import (
     ContractModel,
@@ -33,8 +36,10 @@ from civiscope_api.contracts.common import (
     ShortText,
     sha256_digest,
 )
+from civiscope_api.settings import REPO_ROOT
 
 CORPUS_DIR = Path(__file__).with_name("fixtures") / "corpus"
+DATA_DIR = REPO_ROOT / "data" / "synthetic"
 MANIFEST_NAME = "synthetic-manifest.json"
 ALT_MANIFEST_NAME = "dataset_initial.json"
 COLLECTION_ID = "checkpoint-fixture"
@@ -91,6 +96,13 @@ class CorpusManifest(ContractModel):
 
 
 CONTROL_ROLES = ("out-of-policy-control", "out_of_policy")
+
+
+def _served_role(intended: str) -> str:
+    """Keep only what serving needs. Evaluation labels such as denial or paraphrase stay out."""
+    if intended in CONTROL_ROLES:
+        return "out-of-policy-control"
+    return intended if intended in ("seed", "feed") else "document"
 
 
 def _contained_file(directory: Path, name: str) -> Path:
@@ -169,7 +181,7 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
         content_type = item.get("content_type") or (
             "application/rss+xml" if filename.endswith(".xml") else "text/html"
         )
-        role = item.get("role") or item.get("intended_evidence_role", "document")
+        role = _served_role(item.get("role") or item.get("intended_evidence_role", "document"))
         declared = item.get("declared_published_at") or item.get("declared_publication_date")
         expected = item.get("expected_links") or item.get("expected_explicit_links", ())
         digest = item.get("sha256") or sha256_digest(
@@ -243,11 +255,36 @@ def _is_reserved_fixture_host(host: str | None) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class FixtureFamily:
+    """One corpus: its manifest and the directory its fixture files must stay inside."""
+
+    directory: Path
+    manifest: Path
+
+    @classmethod
+    def in_directory(cls, directory: Path) -> "FixtureFamily":
+        """A corpus whose manifest sits next to its files, like the internal one."""
+        for name in (MANIFEST_NAME, ALT_MANIFEST_NAME):
+            if (directory / name).is_file():
+                return cls(directory, directory / name)
+        raise ValueError(f"no corpus manifest in {directory}")
+
+
+INTERNAL_FAMILY = FixtureFamily(CORPUS_DIR, CORPUS_DIR / MANIFEST_NAME)
+
+# Trusted development configuration: the families whose seeds the checkpoint accepts. Only
+# train/development families belong here; held-out families stay unseen until scoring.
+FIXTURE_FAMILIES = (
+    INTERNAL_FAMILY,
+    FixtureFamily(DATA_DIR / "boue_bleue_toxique", DATA_DIR / "dataset_boue_bleue_toxique.json"),
+)
+SCORING_ONLY_SPLITS = ("held-out", "held_out", "test")
+
+
 @cache
-def load_corpus(directory: Path = CORPUS_DIR) -> CorpusManifest:
-    manifest_path = directory / MANIFEST_NAME
-    if not manifest_path.is_file() and (directory / ALT_MANIFEST_NAME).is_file():
-        manifest_path = directory / ALT_MANIFEST_NAME
+def load_corpus(family: FixtureFamily = INTERNAL_FAMILY) -> CorpusManifest:
+    directory, manifest_path = family.directory, family.manifest
     raw = json.loads(manifest_path.read_text())
     manifest = CorpusManifest.model_validate(_adapt_manifest(raw, directory))
     if not manifest.synthetic:
@@ -268,6 +305,42 @@ def load_corpus(directory: Path = CORPUS_DIR) -> CorpusManifest:
             )
     _check_unambiguous(manifest, manifest_path.name)
     return manifest
+
+
+@cache
+def registered_families() -> tuple[FixtureFamily, ...]:
+    """Load every configured family once and refuse a registry that is ambiguous."""
+    seeds: dict[str, FixtureFamily] = {}
+    policies: dict[str, FixtureFamily] = {}
+    for family in FIXTURE_FAMILIES:
+        manifest = load_corpus(family)
+        if manifest.split in SCORING_ONLY_SPLITS:
+            raise ValueError(
+                f"{family.manifest.name} is split {manifest.split!r}; held-out families are for "
+                "scoring only and cannot be served by the checkpoint"
+            )
+        if manifest.corpus_id in policies:
+            raise ValueError(f"two fixture families use the policy ID {manifest.corpus_id}")
+        policies[manifest.corpus_id] = family
+        for seed in manifest.seed_urls:
+            if seed in seeds:
+                raise ValueError(f"two fixture families claim the seed {seed}")
+            seeds[seed] = family
+    return FIXTURE_FAMILIES
+
+
+def family_for_seed(url: str | None) -> FixtureFamily | None:
+    for family in registered_families():
+        if url in load_corpus(family).seed_urls:
+            return family
+    return None
+
+
+def family_for_policy(ref: SourcePolicyRef) -> FixtureFamily | None:
+    for family in registered_families():
+        if load_corpus(family).policy.ref == ref:
+            return family
+    return None
 
 
 def _check_unambiguous(manifest: CorpusManifest, name: str) -> None:
@@ -315,18 +388,21 @@ def _check_unambiguous(manifest: CorpusManifest, name: str) -> None:
             )
 
 
-def is_seed(url: str | None, directory: Path = CORPUS_DIR) -> bool:
-    return url in load_corpus(directory).seed_urls
+def is_seed(url: str | None) -> bool:
+    return family_for_seed(url) is not None
 
 
 def acquisition_request(
-    job_id: str, report_id: str, seed_url: str, directory: Path = CORPUS_DIR
+    job_id: str, report_id: str, seed_url: str, family: FixtureFamily | None = None
 ) -> AcquisitionRequest:
+    family = family or family_for_seed(seed_url)
+    if family is None:
+        raise ValueError("the seed URL is not part of a configured fixture family")
     return AcquisitionRequest(
         run_id=job_id,
         investigation_id=report_id,
         seed_url=seed_url,
-        source_policy=load_corpus(directory).policy.ref,
+        source_policy=load_corpus(family).policy.ref,
         max_depth=MAX_DEPTH,
         budget=BUDGET,
     )
@@ -334,10 +410,10 @@ def acquisition_request(
 
 @asynccontextmanager
 async def corpus_server(
-    requested: list[str] | None = None, directory: Path = CORPUS_DIR
+    requested: list[str] | None = None, family: FixtureFamily = INTERNAL_FAMILY
 ) -> AsyncIterator[int]:
     """Serve the corpus on an ephemeral loopback port. ``requested`` records every URL asked for."""
-    manifest = load_corpus(directory)
+    manifest = load_corpus(family)
     documents = {
         (urlsplit(document.url).hostname, urlsplit(document.url).path): document
         for document in manifest.documents
@@ -353,7 +429,7 @@ async def corpus_server(
         if document is None:
             raise web.HTTPNotFound
         return web.Response(
-            body=_contained_file(directory, document.file).read_bytes(),
+            body=_contained_file(family.directory, document.file).read_bytes(),
             content_type=document.content_type,
         )
 
@@ -372,16 +448,21 @@ async def collect_corpus(
     request: AcquisitionRequest,
     environment: str,
     requested: list[str] | None = None,
-    directory: Path = CORPUS_DIR,
+    family: FixtureFamily | None = None,
 ) -> InvestigationRunResult:
+    """Collect one fixture run. ``family`` is for tests; the worker lets the policy decide."""
     if environment not in ("development", "test"):
         raise ValueError("checkpoint fixtures are unavailable in hosted environments")
-    if not is_seed(request.seed_url, directory) or request != acquisition_request(
-        request.run_id, request.investigation_id, request.seed_url, directory
+    family = family or family_for_policy(request.source_policy)
+    if (
+        family is None
+        or request.seed_url not in load_corpus(family).seed_urls
+        or request
+        != acquisition_request(request.run_id, request.investigation_id, request.seed_url, family)
     ):
         raise ValueError("checkpoint request differs from trusted fixture configuration")
-    policy = load_corpus(directory).policy
-    async with corpus_server(requested, directory) as port:
+    policy = load_corpus(family).policy
+    async with corpus_server(requested, family) as port:
         return await collect(
             request,
             sources={policy.policy_id: FeedSource(policy)},
