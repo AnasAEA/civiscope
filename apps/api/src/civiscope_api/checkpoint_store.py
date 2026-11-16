@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from civiscope_api.checkpoint_corpus import acquisition_request
 from civiscope_api.contracts import (
+    ArtifactVersion,
     InvestigationRunResult,
     MachineInvestigationVersion,
     ReportSubmission,
@@ -98,6 +99,12 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
     )
 
 
+def _authorized(row: dict | None, token: str) -> bool:
+    # Compare against a dummy digest when the receipt does not exist, so timing does not tell.
+    expected = row["token_digest"] if row else "0" * 64
+    return hmac.compare_digest(expected, token_digest(token)) and row is not None
+
+
 def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResponse | None:
     with connection(settings) as conn:
         row = conn.execute(
@@ -105,8 +112,7 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
                FROM receipts c JOIN investigation_jobs j ON j.id = c.job_id WHERE c.id = %s""",
             (receipt_id,),
         ).fetchone()
-    expected = row["token_digest"] if row else "0" * 64
-    if not hmac.compare_digest(expected, token_digest(token)) or row is None:
+    if not _authorized(row, token):
         return None
     result = InvestigationRunResult.model_validate(row["result"]) if row["result"] else None
     return ReceiptResponse(
@@ -118,6 +124,28 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
         if row["investigation"]
         else None,
     )
+
+
+def get_receipt_artifact(
+    settings: Settings, receipt_id: UUID, token: str, version_id: str
+) -> ArtifactVersion | None:
+    """One artifact version collected by this receipt's own run, as that run recorded it.
+
+    Read from the job's run result, not from the shared artifact_versions table: a version stored
+    first by another run carries that run's provenance, which this receipt must not see.
+    """
+    with connection(settings) as conn:
+        row = conn.execute(
+            """SELECT c.token_digest, jsonb_path_query_first(
+                   j.result, '$.artifacts[*] ? (@.version_id == $v)',
+                   jsonb_build_object('v', %s::text)
+               ) AS artifact
+               FROM receipts c JOIN investigation_jobs j ON j.id = c.job_id WHERE c.id = %s""",
+            (version_id, receipt_id),
+        ).fetchone()
+    if not _authorized(row, token) or row["artifact"] is None:
+        return None
+    return ArtifactVersion.model_validate(row["artifact"])
 
 
 def claim(settings: Settings) -> dict | None:

@@ -4,14 +4,14 @@ from typing import Annotated
 from uuid import UUID
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Path, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from civiscope_api import __version__, checkpoint_store
 from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
-from civiscope_api.contracts import ReportSubmission
+from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
 from civiscope_api.receipts import ReceiptResponse, ReportAccepted
 from civiscope_api.settings import Settings, get_settings
@@ -81,6 +81,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         found = checkpoint_store.get_receipt(config, receipt_id, credentials.credentials)
         if found is None:
             raise HTTPException(status_code=404, detail="Receipt not found")
+        response.headers["Cache-Control"] = "no-store"
+        return found
+
+    @app.get(
+        "/receipts/{receipt_id}/artifacts/{version_id}",
+        dependencies=[Depends(checkpoint_available)],
+    )
+    def receipt_artifact(
+        receipt_id: UUID,
+        version_id: Annotated[str, Path(max_length=128)],
+        response: Response,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+        ],
+    ) -> ArtifactVersion:
+        """Text and passages of one version this receipt's run collected, to show its spans.
+
+        Same private token as the receipt. Unknown receipt, wrong token and a version from any
+        other run all give the same 404.
+        """
+        if credentials is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Private bearer token required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        found = checkpoint_store.get_receipt_artifact(
+            config, receipt_id, credentials.credentials, version_id
+        )
+        if found is None:
+            raise HTTPException(status_code=404, detail="Artifact not found")
         response.headers["Cache-Control"] = "no-store"
         return found
 
