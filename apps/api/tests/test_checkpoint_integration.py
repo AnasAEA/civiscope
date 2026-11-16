@@ -21,10 +21,16 @@ from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import (
     AcquisitionRequest,
     ArtifactVersion,
+    InferredRelationship,
     InvestigationRunResult,
     MachineInvestigationVersion,
 )
-from civiscope_api.investigation import NoRetrieval, investigate
+from civiscope_api.investigation import (
+    NoRetrieval,
+    analyze_evidence,
+    assemble_investigation,
+    investigate,
+)
 from civiscope_api.main import create_app
 from civiscope_api.settings import Settings, get_settings
 
@@ -327,4 +333,30 @@ def test_stored_versions_are_rederived_by_the_migration_in_both_directions(datab
     assert (
         receipt_of(client, accepted)["investigation"]["machine_version_id"]
         == (current["machine_version_id"])
+    )
+
+
+@pytest.mark.parametrize("score", [-0.0, 1e16, 0.1 + 0.2])
+def test_a_version_with_an_awkward_score_can_be_read_back(database, score):
+    # JSONB stores -0.0 as 0 and 1e16 as an integer. The ID must survive that.
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    job = checkpoint_store.claim(database)
+    run = asyncio.run(collect_corpus(AcquisitionRequest.model_validate(job["request"]), "test"))
+    analysis = analyze_evidence(run.artifacts, FirstPassages())
+    relationship = InferredRelationship.model_validate(
+        {
+            **analysis.relationships[0].model_dump(),
+            "score": score,
+            "score_semantics": "lexical_bm25",
+        }
+    )
+    version = assemble_investigation(
+        run, analysis.model_copy(update={"relationships": (relationship,)})
+    )
+    assert checkpoint_store.finish(database, job, run, version) is True
+    stored = receipt_of(client, accepted)["investigation"]
+    assert stored["machine_version_id"] == version.machine_version_id
+    assert MachineInvestigationVersion.model_validate(stored).machine_version_id == (
+        version.machine_version_id
     )

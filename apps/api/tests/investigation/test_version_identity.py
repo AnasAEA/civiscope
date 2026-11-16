@@ -206,3 +206,55 @@ def test_the_migration_derives_the_same_ids_as_the_contract():
         *sorted(r.relationship_id for r in current.relationships),
     )
     assert migration.legacy_version_id(stored) == legacy
+
+
+def replace_artifact(acquisition, index, **changes):
+    artifacts = list(acquisition.artifacts)
+    artifacts[index] = artifacts[index].model_copy(update=changes)
+    return acquisition.model_copy(update={"artifacts": tuple(artifacts)})
+
+
+def test_a_changed_title_or_declared_date_gives_a_different_version_id():
+    from civiscope_api.contracts import DeclaredDate
+
+    acquisition, analysis = baseline()
+    first = version(acquisition, analysis)
+    # Same extracted text, so the artifact version ID does not change. The chronology does.
+    retitled = replace_artifact(acquisition, 1, title="Another title")
+    assert retitled.artifacts[1].version_id == acquisition.artifacts[1].version_id
+    assert version(retitled, analysis).machine_version_id != first.machine_version_id
+    redated = replace_artifact(
+        acquisition,
+        1,
+        declared_published_at=DeclaredDate(
+            raw="2020-01-01T00:00:00Z",
+            parsed=datetime(2020, 1, 1, tzinfo=UTC),
+            source_field="meta:article:published_time",
+        ),
+    )
+    assert version(redated, analysis).machine_version_id != first.machine_version_id
+
+
+@pytest.mark.parametrize(("score", "as_stored"), [(-0.0, 0), (1e16, 10_000_000_000_000_000)])
+def test_scores_hash_the_same_after_postgres_normalises_them(score, as_stored):
+    acquisition, analysis = baseline()
+    relationship = InferredRelationship.model_validate(
+        {
+            **analysis.relationships[0].model_dump(),
+            "score": score,
+            "score_semantics": "lexical_bm25",
+        }
+    )
+    stored = relationship.model_dump(mode="json")
+    stored["score"] = as_stored  # what JSONB gives back
+    reread = InferredRelationship.model_validate(stored)
+    assert reread.content_fingerprint == relationship.content_fingerprint
+
+
+def test_an_infinite_score_is_rejected():
+    acquisition, analysis = baseline()
+    dumped = analysis.relationships[0].model_dump()
+    dumped["score_semantics"] = "lexical_bm25"
+    dumped["score"] = float("inf")
+    with pytest.raises(ValidationError, match="finite"):
+        InferredRelationship.model_validate(dumped)

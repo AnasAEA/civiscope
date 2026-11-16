@@ -167,6 +167,7 @@ def assemble_investigation(
     for artifact in acquisition.artifacts:
         methods[(artifact.extraction.name, artifact.extraction.version)] = artifact.extraction
     method_refs = tuple(methods[key] for key in sorted(methods))
+    chronology = _chronology(acquisition.artifacts)
 
     return MachineInvestigationVersion(
         machine_version_id=MachineInvestigationVersion.derive_id(
@@ -179,6 +180,7 @@ def assemble_investigation(
             coverage_limitations=acquisition.coverage_limitations,
             analysis_limitations=analysis.limitations,
             suppressed_by_correction=suppressed,
+            chronology=chronology,
         ),
         investigation_id=acquisition.request.investigation_id,
         run_id=acquisition.run_id,
@@ -195,7 +197,7 @@ def assemble_investigation(
             for artifact in acquisition.artifacts
         ),
         relationships=relationships,
-        chronology=_chronology(acquisition.artifacts),
+        chronology=chronology,
         methods=method_refs,
         coverage_limitations=acquisition.coverage_limitations,
         analysis_limitations=analysis.limitations,

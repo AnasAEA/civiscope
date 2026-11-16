@@ -31,13 +31,27 @@ def _fingerprint(prefix: str, value: object) -> str:
     return _digest(prefix, material)
 
 
+def _relationship_fingerprint(relationship: dict) -> str:
+    payload = dict(relationship)
+    if "score" in payload:
+        payload["score"] = repr(float(payload["score"]) + 0.0)
+    return _fingerprint("relc", payload)
+
+
+def _chronology_entry(entry: dict) -> str:
+    material = [entry["version_id"], entry.get("title"), entry.get("declared_published_at")]
+    return json.dumps(
+        material, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
 def content_version_id(version: dict) -> str:
     return _fingerprint(
         "mv",
         {
             "investigation_id": version["investigation_id"],
             "artifact_versions": sorted(a["version_id"] for a in version["artifacts"]),
-            "relationships": sorted(_fingerprint("relc", r) for r in version["relationships"]),
+            "relationships": sorted(_relationship_fingerprint(r) for r in version["relationships"]),
             "methods": sorted([m["name"], m["version"]] for m in version["methods"]),
             "run_status": version["run_status"],
             "stop_reason": version["stop_reason"],
@@ -46,6 +60,7 @@ def content_version_id(version: dict) -> str:
             ),
             "analysis_limitations": sorted(version["analysis_limitations"]),
             "suppressed_by_correction": sorted(version["suppressed_by_correction"]),
+            "chronology": sorted(_chronology_entry(e) for e in version["chronology"]),
         },
     )
 

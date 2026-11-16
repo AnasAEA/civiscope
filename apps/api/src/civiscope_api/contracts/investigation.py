@@ -19,6 +19,7 @@ from civiscope_api.contracts.common import (
     Sha256Digest,
     ShortText,
     UtcDatetime,
+    canonical_json,
     content_fingerprint,
 )
 from civiscope_api.contracts.relationships import (
@@ -132,13 +133,16 @@ class MachineInvestigationVersion(ContractModel):
         coverage_limitations: Iterable[CoverageLimitation],
         analysis_limitations: Iterable[str],
         suppressed_by_correction: Iterable[str],
+        chronology: Iterable[ChronologyEntry],
     ) -> str:
         """Same evidence and same findings give the same version ID, whichever run produced them.
 
         Each relationship counts through its content_fingerprint, so a changed span or score gives
-        a new version even though its relationship_id (the correction scope) stays the same.
-        Run ID, created_at and collection times are left out on purpose: an unchanged rerun must
-        not look like a new finding. Every list is sorted, so input order does not matter.
+        a new version even though its relationship_id (the correction scope) stays the same. Each
+        chronology entry counts through its title and declared date, which the artifact version ID
+        does not cover. Run ID, created_at and collection times are left out on purpose: an
+        unchanged rerun must not look like a new finding. Every list is sorted, so input order
+        does not matter.
         """
         material = {
             "investigation_id": investigation_id,
@@ -150,6 +154,18 @@ class MachineInvestigationVersion(ContractModel):
             "coverage_limitations": sorted([str(c.code), c.detail] for c in coverage_limitations),
             "analysis_limitations": sorted(analysis_limitations),
             "suppressed_by_correction": sorted(suppressed_by_correction),
+            "chronology": sorted(
+                canonical_json(
+                    [
+                        entry.version_id,
+                        entry.title,
+                        entry.declared_published_at.model_dump(mode="json")
+                        if entry.declared_published_at
+                        else None,
+                    ]
+                )
+                for entry in chronology
+            ),
         }
         return content_fingerprint("mv", material)
 
@@ -182,6 +198,7 @@ class MachineInvestigationVersion(ContractModel):
             coverage_limitations=self.coverage_limitations,
             analysis_limitations=self.analysis_limitations,
             suppressed_by_correction=self.suppressed_by_correction,
+            chronology=self.chronology,
         )
         if self.machine_version_id != expected:
             raise ValueError("machine_version_id does not match its evidence and findings")
