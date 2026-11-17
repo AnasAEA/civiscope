@@ -1,6 +1,10 @@
-import { getStackStatus, type Check, type CheckState } from "@/lib/stack-status";
+import { randomUUID } from "node:crypto";
 
-// The status must reflect the running stack, so this page is rendered per request.
+import { FIXTURE_SEEDS } from "@/lib/api";
+import { getStackStatus, type Check, type CheckState } from "@/lib/stack-status";
+import { ReportForm } from "./report-form";
+
+// The status and initial form keys must be fresh on each request.
 export const dynamic = "force-dynamic";
 
 const STATE_LABELS: Record<CheckState, string> = {
@@ -30,6 +34,8 @@ function StatusRow({ id, label, check }: { id: string; label: string; check: Che
 
 export default async function HomePage() {
   const { api, database } = await getStackStatus();
+  const initialSessionRef = randomUUID();
+  const initialIdempotencyKey = randomUUID();
 
   return (
     <main>
@@ -37,16 +43,23 @@ export default async function HomePage() {
         <p className="wordmark">
           Civi<span>scope</span>
         </p>
-        <p className="badge">Development skeleton</p>
+        <p className="badge">Local fixture checkpoint</p>
       </header>
 
       <h1>From scattered citizen observations to evidence-backed investigations.</h1>
       <p className="lead">
-        Civiscope is our project for Challenge 4 of the Adopt AI 2026 Disinformation and Democratic
-        Sovereignty Hackathon. Our working direction is automatic collection and analysis extended by
-        citizen observations. The investigation engine is not implemented yet. This page only checks
-        the development stack and collects no reports or source material.
+        Submit a registered synthetic article URL to start bounded collection and automated passage
+        retrieval, then track your run through its private receipt.
       </p>
+
+      <section aria-labelledby="submit-heading">
+        <h2 id="submit-heading">Submit a report</h2>
+        <ReportForm
+          seeds={FIXTURE_SEEDS}
+          initialSessionRef={initialSessionRef}
+          initialIdempotencyKey={initialIdempotencyKey}
+        />
+      </section>
 
       <section aria-labelledby="status-heading">
         <h2 id="status-heading">Stack status</h2>
