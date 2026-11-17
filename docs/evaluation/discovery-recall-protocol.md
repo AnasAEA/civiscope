@@ -309,4 +309,19 @@ label). We report the count and every family's score either way.
 
 ## Amendments
 
-None yet.
+All three were made on 17 November, after the registration commit and before the recorded run.
+No result had been read.
+
+1. **Candidate score table.** For each family and condition the harness also records the
+   lexical and e5 scores (full and title-only hints) of every depth-1 candidate, so the score of
+   every gold page is on record. It comes from a probe collection with one page fetch and no
+   threshold. It is not a measured run and no metric uses it.
+2. **Trial run.** The harness was run once (one repetition, `--allow-dirty`, into a scratch
+   directory outside the repository) to find pipeline bugs. We only checked that it finished,
+   that it passed the harness check on all eight families and that every acquired URL had a
+   label. Its metrics were not read and it is not reported. After it, only the score step
+   changed (retrieval scoring and the generated tables); the run step did not.
+3. **Harness check on all families.** Besides `boue_bleue_toxique`, the default gate was compared
+   with the unmodified collector at `b974cc1` on all eight families (F, B8): traces, fetches,
+   budgets, stop reasons and limitation texts are identical. The harness's own F/B8/B0 runs give
+   the same traces as the checkpoint path.
