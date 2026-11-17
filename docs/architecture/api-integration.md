@@ -341,3 +341,7 @@ investigation, no version history or diff, no corrections and no endorsement. `c
 [update-loop.md](update-loop.md), with exact proposed endpoints, permissions and acceptance cases in
 [m2-authorization-contract.md](m2-authorization-contract.md). #35/#36 can use the three endpoints
 above now; keep invitation, current/history and reviewer actions pending until implemented.
+
+The first [reviewer correction slice](reviewer-corrections.md) adds guarded correction routes, but
+they default to disabled and require #38's schema and transaction hooks. It does not make the
+existing checkpoint's correction/bootstrap/endorsement flow usable yet.
