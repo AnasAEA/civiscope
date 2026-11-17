@@ -1,8 +1,9 @@
 # 0003: Separate receipt, invitation and reviewer authority
 
-**Status:** Proposed
+**Status:** Accepted in [PR #42](https://github.com/AnasAEA/civiscope/pull/42)
 **Date:** 2026-11-17
-**Decided by:** Pending Abdel and independent architecture review.
+**Decided by:** Abdel approved `8fbde9a`; the project owner confirmed independent architecture
+review and authorized the SHA-guarded squash merge on 2026-11-17.
 
 ## Context
 
