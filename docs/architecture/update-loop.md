@@ -4,9 +4,10 @@ Proposed for independent review, 17 November 2026. This and the
 [authorization/API contract](m2-authorization-contract.md) are the implementation baseline proposed
 for #38 and #18. Approval is still required. This PR adds no tables, handlers or credentials.
 
-M2 (20 November) covers the product loop in #18 and #35–#38. The latest #18 comment moved its
-implementation to M3; this brief requires its authorization contract for M2. Keep #18 open and
-confirm implementation scheduling separately. #39 (multilingual discovery), #40 (passage filtering)
+M2 (20 November) covers the product loop in #18 and #35–#38. The
+[latest #18 decision](https://github.com/AnasAEA/civiscope/issues/18#issuecomment-6943281149)
+restores both corrections and endorsements to M2, immediately after #38. Keep #18 open until its
+implementation and acceptance tests land. #39 (multilingual discovery), #40 (passage filtering)
 and #41 (evidence-gap requests) remain M3 research/enhancement work. The audit's 7/8 and
 5/8 → 8/8 figures still need reproducible confirmation; they are not CI-verified metrics.
 
@@ -39,8 +40,8 @@ unless marked `?`. `reports`, `receipts`, `artifact_versions`, `run_artifacts` a
 
 | Table | Minimum columns and constraints |
 |---|---|
-| `investigations` | `id PK`, `collection_id text`, `source_policy_id text`, `source_policy_version text`, `seed_url text`, `created_at`, `current_version_record_id?`, `revision bigint DEFAULT 0`, `applied_revision bigint DEFAULT 0`; `0 <= applied_revision <= revision`. Collection/policy/seed are server-bound from the first permitted report, never inferred from later payloads |
-| `contributions` | `id PK`, `investigation_id FK`, `report_id UNIQUE FK reports`, `invitation_id?`, `contributor_principal_id? FK principals`, `created_at`; `UNIQUE(id, investigation_id)`, same-investigation composite FK to invitation. First reports/backfills have no invitation; anonymous attribution stays null |
+| `investigations` | `id PK`, `collection_id text`, `source_policy_id text`, `source_policy_version text`, `seed_url text`, `created_at`, `current_version_record_id?`, `applied_job_id?` (same-investigation FK to jobs), `revision bigint DEFAULT 0`, `applied_revision bigint DEFAULT 0`; `0 <= applied_revision <= revision`. Collection/policy/seed are server-bound from the first permitted report, never inferred from later payloads |
+| `contributions` | `id PK`, `investigation_id FK`, `report_id UNIQUE FK reports`, `invitation_id?`, `contributor_principal_id? FK principals`, `attribution_kind text DEFAULT 'anonymous' CHECK IN ('anonymous','development_bootstrap','invitation')`, `attributed_by_principal_id? FK principals`, `attributed_at?`, `created_at`; `UNIQUE(id, investigation_id)`, same-investigation composite FK to invitation. Attribution fields immutable; anonymous rows have all three attribution references/time null, known rows have all non-null. `invitation` attribution requires a bound invitation matching principal/issuer; `development_bootstrap` is local-only. First reports/backfills have no invitation; anonymous attribution stays null |
 | `machine_versions` | `version_record_id PK`, `investigation_id FK`, `sequence bigint > 0`, `machine_version_id text`, `job_id FK`, `previous_version_record_id?`, `input_revision bigint`, `id_scheme text`, `created_at`, `version JSONB`; unique `(investigation_id, sequence)`, `(investigation_id, version_record_id)`, `(investigation_id, version_record_id, machine_version_id)` and `(investigation_id, job_id)`. Same-investigation composite FKs for predecessor, job and current pointer; validate JSON investigation/hash/previous hash against those references |
 | `invitation_capabilities` | `id PK`, `investigation_id FK`, `issued_by FK principals`, `recipient_principal_id? FK principals`, `token_digest text UNIQUE`, `created_at`, `expires_at`, `revoked_at?`, `revoked_by? FK principals`; unique `(investigation_id, id)`, expiry 60–86400 seconds after creation, revocation fields both null or both set. Fixed permission `contribution:create`; no caller-supplied role/scope list |
 | `principals` | `id PK`, `kind text CHECK IN ('human','service')`, `credential_digest text UNIQUE`, `enabled boolean`, `identity_verified boolean`; opaque references only. Operator provisioned; no registration/role API. See development restrictions in the authorization contract |
@@ -57,8 +58,9 @@ invitation secret in report JSON.
 
 Extend jobs with `investigation_id FK`, `contribution_id? FK`, `kind` (`contribution` or
 `reassemble`), `snapshot_revision?`, `parent_version_record_id?` and a validated assembly input
-manifest (included contribution IDs, artifact versions and their provenance, active correction
-IDs, unfiltered candidates/methods). Remove the existing requirement that *every* job has a
+manifest (included contribution IDs and their frozen attribution tuples, artifact versions and
+their provenance, active correction IDs, unfiltered candidates/methods). Keep all supplying
+contribution attributions when artifacts are deduplicated. Remove the existing requirement that *every* job has a
 unique non-null report: contribution jobs retain one report/receipt each; correction-only jobs
 have no report/receipt. Add unique `(investigation_id, id)` for composite job FKs and validate
 contribution/job/report membership. A partial unique index allows at most one queued/running
@@ -93,7 +95,11 @@ Permission disabling must serialize with reviewer writes.
    grant no permissions from `session_ref`.
    Backfill one investigation/contribution per existing report with the same investigation ID.
    Preserve existing receipt tokens and frozen run results; a validated existing version becomes
-   sequence 1. Backfill processed revisions consistently; pending jobs remain pending.
+   sequence 1. Backfill processed revisions consistently; pending jobs remain pending. All legacy
+   and normal HTTP reports remain anonymously attributed. The separately proposed
+   [local demo bootstrap](m2-authorization-contract.md#development-identity-bootstrap-for-20-november)
+   creates its first report with trusted R attribution in that same initial transaction; it never
+   patches attribution after intake or changes the public request schema.
 2. Invited submission: under the investigation/invitation locks validate capability, expiry,
    revocation, source policy and scoped idempotency. Same key/body returns the original receipt
    without new work; a different body gives 409. Atomically insert report, contribution, own job
@@ -101,7 +107,9 @@ Permission disabling must serialize with reviewer writes.
    contribution gets durable work even when another run is in progress. Enqueue/coalesce an
    aggregate `reassemble` job too; contribution jobs keep their own acquisition/receipt output.
 3. Correction: lock the investigation, compare expected hash and revision, validate target and
-   current active correction state, append the event, increment revision, and enqueue/coalesce
+   current active correction state and the latest applied-job attribution. If contributions are
+   still unprocessed, return 409 for refresh/retry before accepting the correction. Otherwise append
+   the event, increment revision, and enqueue/coalesce
    `reassemble` in the same transaction. Withdrawal/supersession closes the prior event logically;
    never edit its reason/target. Under this lock permit only one active rejection root per
    `(investigation_id, relationship_id)`. A competing reject/second successor gives 409.
@@ -129,7 +137,9 @@ Permission disabling must serialize with reviewer writes.
 7. When fences pass, validate the candidate and diff. If its hash differs from current, insert
    one immutable row with the next sequence, advance the pointer and increment revision. If equal,
    record the unchanged job outcome without a version row. Set applied_revision to the final
-   revision and finish the job in that same transaction, with artifact/provenance writes. Empty
+   revision and applied_job_id to this aggregate job, including on unchanged reruns, so reviewer
+   eligibility sees every processed input attribution. Finish the job in that same transaction,
+   with artifact/provenance writes. Empty
    evidence records a blocked/failed outcome without inventing a version. Never claim clean
    processing while another committed input is omitted.
 8. Endorsement: under the same investigation lock recheck human identity/permission/conflicts,
@@ -139,15 +149,42 @@ Permission disabling must serialize with reviewer writes.
    or commits after and makes the endorsement visibly historical/pending review.
 
 Example: contributions C1/C2 commit at revisions 5/6. A worker built at 5 cannot publish after 6;
-it reassembles including both. A correction at 7 similarly fences that output, so its rejection
-is applied before a new current version can commit. This prevents last-writer replacement of
-evidence or corrections without holding a lock during network work.
+it reassembles including both. A correction racing unprocessed contributions returns 409 and must
+retry after they settle. If correction commits first, the next contribution similarly fences the
+older output, so assembly includes both its evidence and the rejection. No lock spans network work.
 
 Receipt reads stay tied to their own job and its permitted artifact copies, including that job's
 provenance. Do not replace them with the growing investigation or another job's shared artifact
 JSON. Keep a per-job receipt projection when assembling the separate aggregate version. Current
 and historical aggregate reads use the new permission-checked endpoints. This deliberately
 supersedes #38's suggestion to return current aggregate content through every receipt.
+
+## Assumptions Abdel must confirm before #38 implementation
+
+These are migration/worker prerequisites for the proposed contract, not already verified behavior.
+Record confirmation or a concrete alternative on PR #42 before starting #38; do not silently use
+the old three-table plan or infer reviewer identity from existing reports.
+
+- Migration shape: publication UUID/composite FKs, applied-job pointers and nullable report IDs for reassembly jobs fit
+  the migration order; backfills preserve receipt credentials/results and leave attribution null.
+  Add attribution constraints and a database path that prevents later reassignment. Normal
+  application credentials cannot run the local bootstrap or rewrite immutable history.
+- Bootstrap transaction: #18's local fixture operation can reuse intake validation/writes in an
+  externally owned transaction after #38 migrations. The current `submit` opens/commits its own
+  connection; it cannot provide this atomicity unchanged. A fresh, quiescent demo database/schema
+  and separate migration/bootstrap versus runtime database authority must be available.
+- Input identity: acquisition/assembly manifests retain all contributor attribution through artifact
+  reuse and deduplication, including no-new-version runs; reviewer eligibility follows applied_job_id
+  rather than the original version manifest. Backfill its pointer to the validated original job
+  where processing is complete. Keep attribution out of receipts and aggregate read responses.
+- Queue serialization: claim, acquisition checkpoint, terminal failure recovery, deferral/wakeup,
+  revocation and aggregate finish can all honor the documented lock order. In particular, lease
+  expiry recovery currently locks jobs directly; confirm how to acquire investigation locks first,
+  and how waiting reassembly is woken atomically without consuming retry attempts or losing work.
+- Fences and budgets: revision/parent/lease checks cover simultaneous contributions and corrections;
+  pending acquisitions cannot mark a revision applied. Retained candidates support withdrawal,
+  aggregate analysis fits bounded work, and the fixture has permitted new evidence for V2 while
+  retaining the original BM25 anchor and existing retrieval defaults.
 
 ## Handoff
 
@@ -159,5 +196,6 @@ supersedes #38's suggestion to return current aggregate content through every re
   use `version_record_id` for selection, display sequence/hash separately, and retain limitations.
   Correction reasons come from the authorized corrections endpoint, not from suppression IDs.
 - Anas (#18): own authorization dependencies and review checks, then persistent correction and
-  endorsement handlers/tests. Confirm M2 scheduling and hosted identity policy separately. A
-  successful machine run is still unendorsed and has no automatic public release path.
+  endorsement handlers/tests for M2, immediately after #38. Implement the local five-identity
+  bootstrap and normal/self-review/unknown-attribution cases above; hosted identity policy remains
+  separate. A successful machine run is still unendorsed and has no automatic public release path.

@@ -9,6 +9,7 @@
 #38's issue and update-loop notes suggested using receipt bearers for contributions. Existing
 receipts are private read capabilities. M2 needs an explicit mutation contract before persistence
 and UI work can rely on it; #18 also needs independent reviewer authority.
+The latest #18 decision restores corrections and endorsements to M2 after #38.
 
 ## Decision proposed for review
 
@@ -27,3 +28,9 @@ do not establish a person's identity, so hosted endorsement stays disabled pendi
 and conflict attribution. Unknown affected-input attribution blocks reviewer writes. A separate publication
 ID handles content returning to an earlier hash without rewriting history or transferring endorsement.
 The extra row identity and revision fields are small, but #38 must adopt them before migration.
+
+For the 20 November demo, a local bootstrap creates reporter, invited contributor, manager,
+correcting reviewer and separate endorsing reviewer principals. It creates and attributes the
+first report in the same transaction before workers start. Normal HTTP reports stay anonymous;
+no request field or receipt can retrospectively assign them an identity. This avoids adding a
+login/account flow for the demo, but the reviewable loop must start from the bootstrapped receipt.

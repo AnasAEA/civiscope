@@ -27,7 +27,8 @@ management or reviewer credentials.
 For the hackathon, recommend individually provisioned opaque bearer credentials (32 random bytes,
 `prn_` plus base64url), stored only as SHA256 digests and compared in constant time, mapped to
 fixed human principal IDs and grants in trusted local setup. Disabling the principal revokes access.
-This mechanism must require explicit opt-in, `CHECKPOINT_ENABLED=true`, development/test mode and
+This proposed mechanism requires `DEVELOPMENT_IDENTITY_ENABLED=true` (default false),
+`CHECKPOINT_ENABLED=true`, development/test mode and
 loopback-only API access. Reject startup/use in hosted mode; never accept a `reviewer_id`, role,
 environment flag or identity header supplied by an arbitrary client/proxy. Verify credential,
 enabled, identity-verified human principal and permission on every action. In development this
@@ -42,9 +43,86 @@ artifact; for endorsement, they are all contributions supplying the version's ar
 correction of one's own affected inputs, and endorsement of a version one contributed evidence to
 or whose applied correction events one authored. The endorsement statement itself is written by the
 reviewer; there is no separate draft-assessment workflow here. Unknown attribution of affected
-inputs fails closed for correction and endorsement (403). A trusted synthetic fixture may pre-bind distinct contributor/reviewer
-principals outside requests; an anonymous legacy report cannot simply be assumed independent.
+inputs fails closed for correction and endorsement (403). The bootstrap below binds the demo's
+first report before any worker can publish it; anonymous legacy reports remain unattributed.
 Invitation possession identifies a capability, not the person currently holding a shared token.
+
+## Development identity bootstrap for 20 November
+
+This is a proposed local fixture operation, to implement with #18/#38. No bootstrap command or
+identity-bearing session exists today. The demo starts from a report created by this operation;
+submitting the normal anonymous web form does not create a reviewable identity. This choice keeps
+the existing HTTP intake contract unchanged and avoids retrospectively claiming who submitted it.
+
+The operator runs the bootstrap locally against a fresh, dedicated, migrated demo database/schema,
+before starting the API or workers. Require the proposed local-only
+`DEVELOPMENT_IDENTITY_ENABLED=true`, `CHECKPOINT_ENABLED=true`, `CHECKPOINT_ENVIRONMENT=development`
+(`test` only for acceptance fixtures) and a loopback database target. Refuse hosted mode, any
+pre-existing product rows or an idempotency collision. Do not clear an existing database or attach
+identities to existing reports. Use only the configured `boue_bleue_toxique` synthetic family.
+
+Create five distinct UUID principals in a single transaction. The aliases below are local fixture
+labels, never values accepted as authentication. Each principal is enabled, `kind=human` and
+`identity_verified=true` only for this operator-controlled development fixture. The operator assigns
+different participants and keeps credentials separate; five aliases held by one person do not
+establish independence. Hosted authentication must never accept this fixture verification.
+
+| Alias | Purpose | Grants on this investigation only | Private handoff |
+|---|---|---|---|
+| R | First reporter | None | Its own receipt credential; principal credential has no review rights |
+| C | Invited contributor | None | Its own bound contribution invitation; no manager/reviewer credential |
+| M | Invitation manager | `investigation:read`, `invitation:manage` | Its individual principal credential |
+| Q | Correcting reviewer | `investigation:read`, `correction:write` | Its individual principal credential |
+| E | Endorsing reviewer | `investigation:read`, `endorsement:write` | Its individual principal credential |
+
+Q and E must be different: the correction author cannot endorse the corrected version. M is the
+provisioning authority, not an evidence contributor merely because it creates the fixture.
+
+1. Generate a new UUID and independent 32-byte `prn_` credential for each principal. Keep only
+   digests in PostgreSQL. Prepare a private local credential bundle outside the repository with
+   directory mode 0700/file mode 0600; never print secrets. It is usable only after database commit.
+2. In the same transaction as those principals and grants, run the normal report validation and
+   intake writes with the registered family seed and a fresh idempotency key. Create the report,
+   investigation, first contribution, acquisition job, aggregate reassembly job and receipt.
+   Bind `contributions.contributor_principal_id=R`, `attribution_kind=development_bootstrap`,
+   `attributed_by_principal_id=M` and a database attribution time at creation. Initialize revision 1,
+   applied_revision 0, current/applied-job pointers null. Create no machine version or invitation yet.
+3. This binding is trusted local process context, not part of `ReportSubmission`, a query/header,
+   a browser cookie value or the receipt token. The future bootstrap must share validation/intake
+   logic and its transaction; calling today's separately committing `checkpoint_store.submit`
+   and then patching attribution is not acceptable. A collision/validation failure rolls back all
+   bootstrap rows and removes the unused credential bundle. A successful run refuses a second
+   bootstrap against that nonempty schema. If handoff is lost, the operator inspects/revokes locally;
+   there is no HTTP recovery that reveals credentials or blesses an anonymous report.
+4. After commit, hand each participant only its credential and the necessary opaque resource IDs.
+   R receives the first receipt token using the existing HMAC mechanism. Keep principal secrets
+   server-side if Next.js is used; do not add a public role selector, login-by-alias route, default
+   reporter identity or identity derived from `session_ref`. Start API/workers only after commit.
+5. M authenticates normally and issues an invitation with `recipient_principal_id=C`, then hands
+   that secret privately to C. On submission, the server copies C from the stored invitation,
+   records `attribution_kind=invitation`, issuer M and the database time. The contributor body
+   cannot supply/replace that attribution. An invitation without a bound recipient keeps null
+   contributor attribution. For this controlled demo, do not forward a bound invitation to another
+   participant; bearer possession alone still does not verify who uses a shared token.
+6. Wait for V1, then choose a permitted fixture document absent from V1's manifest for C's update
+   (confirm one is available without changing corpus/policy/retrieval defaults). Wait until V2 is
+   current and `applied_revision == revision`. Q reads its relationship references and submits a
+   reasoned reject against the current hash/revision: 202. Both affected inputs have trusted R/C
+   attribution and neither belongs to Q, so normal correction succeeds. Wait for the new current
+   record with that relationship suppressed; a rerun must retain suppression. E then reads fresh
+   preconditions and endorses that exact clean record: 201. It has no contributed inputs or authored
+   correction events. Nothing is publicly released.
+
+All attribution fields become immutable with contribution acceptance. Freeze the server-derived
+contribution-to-principal attribution in the assembly input manifest, including every contribution
+supplying a deduplicated artifact. Eligibility uses the investigation's latest applied-job manifest,
+even when an unchanged content hash creates no new version record. Pending contributions give
+correction 409 until their attribution is processed; pending inputs already block endorsement.
+Never infer authorship from the globally reused artifact row or a prior publication's input list.
+Anonymous HTTP reports remain null-attributed even if session labels match R/C, and are still
+accepted with their own private receipt. Existing anonymous reports/backfills cannot be upgraded
+by a receipt, an invitation, replaying a key or editing a session label. Review of affected unknown
+inputs fails with 403 even when the caller has read/reviewer grants and fresh preconditions.
 
 ## Invitation and evidence rules
 
@@ -154,6 +232,9 @@ correction. State `endorsements` includes historical records too, with their exa
 
 ### Corrections and endorsements
 
+For every correction action, require all committed contributions to be represented in the latest
+applied-job attribution manifest; otherwise return 409 and require refresh/retry after processing.
+This prevents a review decision using an older list of contributors while new evidence is pending.
 For `reject`, omit `prior_correction_id` and target a relationship actually present in the exact
 current record. Derive its logical ID server-side from that version; do not trust a supplied method,
 artifact scope or reason author. Keep acquisition observations and old versions. Recompute dependent
@@ -204,7 +285,7 @@ existing server HMAC mechanism, never recovered from the invitation digest.
 | 401 | Missing, malformed, unknown, expired, revoked or disabled credential; `WWW-Authenticate: Bearer` |
 | 403 | Recognized receipt/invitation used for a forbidden action; or readable scope but missing management/reviewer permission, self-review or unknown affected-input attribution |
 | 404 | Unknown resource or valid credential outside its authorized investigation/read scope; identical generic response before any resource data. V/artifact/correction must belong to I |
-| 409 | Same scoped key with changed payload, reused invitation ID, stale expected hash/revision/target, pending endorsement inputs, conflicting active correction or concurrent state change |
+| 409 | Same scoped key with changed payload, reused invitation ID, stale expected hash/revision/target, unprocessed contribution attribution for correction, pending endorsement inputs, conflicting active correction or concurrent state change |
 | 503 | Disabled/unconfigured reviewer mechanism or unavailable database; new fixture endpoints retain the checkpoint's 404-disabled / 503-wrong-environment guards |
 
 For existing receipt reads, preserve today's distinction: missing bearer is 401, wrong bearer,
@@ -295,6 +376,14 @@ Existing tests are foundations, not end-to-end coverage of these proposed routes
 | Unauthorized reviewer | None | Invalid credential 401; readable scope without role 403; foreign scope 404; payload-selected role/identity 422 |
 | Immutable endorsement | No endpoint tests; version integrity unit tests only | Endorse V1, create V2: V1 unchanged, V2 unendorsed; recurrence of V1 hash does not transfer endorsement |
 | Self-review/endorsement | None | Known contributor/corrector and unknown affected-input attribution fail with 403; worker/invitation cannot endorse; pending inputs 409 |
+| Demo bootstrap guards | None; bootstrap does not exist | Without opt-in, in hosted mode, on a non-loopback target, nonempty schema or colliding report key: refuse without binding/overwriting rows or exposing credentials |
+| Atomic demo attribution | None | Five distinct principals, exact scoped grants and first report attributed to R commit together before work is claimable; injected failure leaves no report/jobs/grants or usable credential bundle |
+| Normal demo correction and endorsement | None | R creates seeded V1, M issues C-bound invite, C adds new permitted evidence, Q rejects on V2 (202), rerun stays suppressed, independent E endorses the exact clean record (201) |
+| Self-review reaches conflict checks | None | In separate test fixtures give R/C valid read and reviewer grants, use fresh preconditions: review of their own inputs is 403 with no event/job/revision change; give Q endorsement permission and still reject endorsement of its correction with 403 |
+| Anonymous input remains unknown | Existing intake has no identity binding | Anonymous report with R/C-like session label, or unbound invitation: authorized reviewer with fresh fields gets 403 for affected correction/endorsement; receipt reads still work |
+| Identity spoofing/rebinding | None | Body/query/header alias or principal/role fields cannot bind identity; new route unknown fields 422, client session labels have no effect; receipt/retry cannot reattribute a legacy report |
+| Attribution survives deduplication | None | Same artifact supplied by R and C retains both input attributions even on a no-new-version rerun; neither may self-review by relying on the other contributor's artifact copy or the older version manifest |
+| Contribution races reviewer attribution | None | Contribution commits first: correction gets 409 until the latest attribution is applied; correction commits first: contribution is accepted and reassembly fences the older snapshot; neither accepted input is lost |
 | Evidence isolation | `test_family_integration.py::test_receipts_and_their_evidence_need_their_own_token` | Aggregate/history/artifact/correction IDs from another investigation give 404; no other job's provenance/private notes |
 | Atomic finish/history | Existing `test_family_integration.py::test_finish_stores_everything_or_nothing` | Rollback leaves neither row nor pointer; expired lease stores neither; unchanged rerun adds no version; history JSON never rewritten |
 | Cache/error privacy | Success header assertions in checkpoint/family tests | Every listed status has no-store; errors/logs contain no token, notes, text or unredacted validation input |

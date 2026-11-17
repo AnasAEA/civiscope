@@ -59,6 +59,10 @@ The proposed [M2 authorization/API contract](m2-authorization-contract.md) defin
 investigation-scoped invitations and server-verified human permissions. Those APIs are not
 implemented. In particular, do not attach an investigation to `POST /reports` using a receipt token,
 or mint an invitation with every receipt. Client `session_ref` is never identity or authority.
+Normal HTTP intake remains anonymously attributed in the proposed flow. The
+[development demo bootstrap](m2-authorization-contract.md#development-identity-bootstrap-for-20-november)
+creates its initial synthetic report with trusted attribution in one local transaction; it adds no
+identity fields or role selector to this form. Corrections and endorsements remain M2 targets in #18.
 
 Successful report/receipt/artifact responses already have `Cache-Control: no-store`. Error paths
 do not consistently set it or redact validation input today; the proposed contract requires both
