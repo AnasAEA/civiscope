@@ -75,6 +75,39 @@ SHARED_TEXT_LIMITATION = (
 )
 
 
+Scorer = Callable[[Candidate], float]
+ScorerFactory = Callable[[ArtifactVersion], Scorer]
+"""Builds a candidate scorer from the fetched seed. Candidates reach it with a normalised URL."""
+
+
+def lexical_scorer(seed: ArtifactVersion) -> Scorer:
+    vocabulary = seed_vocabulary(seed.title, seed.text)
+
+    def score(candidate: Candidate) -> float:
+        return relevance(vocabulary, f"{candidate.hint} {url_words(candidate.url)}")
+
+    return score
+
+
+@dataclass(frozen=True)
+class DiscoveryGate:
+    """How candidates are scored and which feed or index items are fetched. Trusted configuration.
+
+    Every candidate is scored, and the score orders the frontier. Feed and index items scoring
+    under ``min_relevance`` are skipped, except the ``explore`` best of them by
+    ``explore_scorer`` (``scorer`` when unset). Hyperlinks are never gated. The default is the
+    production gate; the other settings exist to evaluate alternatives (#39).
+    """
+
+    min_relevance: float = MIN_DISCOVERY_RELEVANCE
+    scorer: ScorerFactory = lexical_scorer
+    explore: int = 0
+    explore_scorer: ScorerFactory | None = None
+
+
+DEFAULT_GATE = DiscoveryGate()
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -98,8 +131,12 @@ class _Run:
         monotonic: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]],
         started_monotonic: float,
+        gate: DiscoveryGate = DEFAULT_GATE,
     ) -> None:
         self.request = request
+        self.gate = gate
+        self.score: Scorer | None = None
+        self.explore_score: Scorer | None = None
         self.budget = request.budget
         self.policy = adapter.policy
         self.adapter = adapter
@@ -236,7 +273,7 @@ class _Run:
             )
         )
 
-    def consider(self, candidate: Candidate, depth: int) -> None:
+    def consider(self, candidate: Candidate, depth: int, *, explored: bool = False) -> None:
         """Decide what to do with a newly discovered URL and record the decision."""
         url = normalize_url(candidate.url)
         if url is None or url in self.seen:
@@ -247,18 +284,44 @@ class _Run:
             self.out_of_policy += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_OUT_OF_POLICY, None)
             return
-        score = relevance(self.vocabulary, f"{candidate.hint} {url_words(url)}")
+        score = self.score(candidate)
         if depth > self.request.max_depth:
             self.depth_skipped += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_DEPTH, score)
             return
-        if candidate.method is not DiscoveryMethod.HYPERLINK and score < MIN_DISCOVERY_RELEVANCE:
+        gated = candidate.method is not DiscoveryMethod.HYPERLINK
+        if gated and score < self.gate.min_relevance and not explored:
             self.low_relevance += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_LOW_RELEVANCE, score)
             return
         self._record(candidate, depth, FrontierDecision.ENQUEUED, score)
         self.levels[depth].append(_Pending(candidate, depth, score, self.sequence))
         self.sequence += 1
+
+    def consider_discovered(self, candidates: list[Candidate], depth: int) -> None:
+        """Adapter candidates. With exploration, the best items under the threshold go in too."""
+        explored: set[str] = set()
+        if self.gate.explore > 0 and depth <= self.request.max_depth:
+            # Same checks as consider(), without recording anything, so the trace keeps one
+            # decision per URL in discovery order.
+            looked_at: set[str] = set()
+            below: list[tuple[float, int, str]] = []
+            for candidate in candidates:
+                url = normalize_url(candidate.url)
+                if url is None or url in self.seen or url in looked_at:
+                    continue
+                looked_at.add(url)
+                candidate = replace(candidate, url=url)
+                if (
+                    candidate.method is DiscoveryMethod.HYPERLINK
+                    or not self.policy.permits(url)
+                    or self.score(candidate) >= self.gate.min_relevance
+                ):
+                    continue
+                below.append((-self.explore_score(candidate), len(below), url))
+            explored = {url for _, _, url in sorted(below)[: self.gate.explore]}
+        for candidate in candidates:
+            self.consider(candidate, depth, explored=normalize_url(candidate.url) in explored)
 
     def consider_links(self, result: AcquisitionResult, depth: int) -> None:
         parent = result.final_url or result.requested_url
@@ -641,12 +704,13 @@ async def collect(
     now: Callable[[], datetime] = _utc_now,
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    gate: DiscoveryGate = DEFAULT_GATE,
 ) -> InvestigationRunResult:
     """Run one bounded acquisition.
 
     ``sources`` maps policy IDs to adapters and ``boundary`` is the network boundary; both come
     from trusted application configuration. The request can only name a policy that is registered
-    with exactly the version it asks for.
+    with exactly the version it asks for. ``gate`` is for evaluation; production uses the default.
     """
     started_at = now()
     started_monotonic = monotonic()
@@ -687,7 +751,9 @@ async def collect(
         max_concurrency=request.budget.max_concurrency,
     )
     async with fetcher:
-        run = _Run(request, adapter, boundary, fetcher, now, monotonic, sleep, started_monotonic)
+        run = _Run(
+            request, adapter, boundary, fetcher, now, monotonic, sleep, started_monotonic, gate
+        )
         return await _execute(run, started_at)
 
 
@@ -726,6 +792,10 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     run.seed = run.artifacts[seed_result.artifact_version_id]
     run.seed_feed_urls = seed_document.feed_urls
     run.vocabulary = seed_vocabulary(run.seed.title, run.seed.text)
+    run.score = run.gate.scorer(run.seed)
+    run.explore_score = (
+        run.gate.explore_scorer(run.seed) if run.gate.explore_scorer is not None else run.score
+    )
     run.seen.add(run.seed.source_url)
 
     if request.max_depth >= 1:
@@ -735,8 +805,7 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
         except Exception as error:  # discovery input is untrusted too
             run.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
             discovered = []
-        for candidate in discovered:
-            run.consider(candidate, 1)
+        run.consider_discovered(list(discovered), 1)
     else:
         run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)
 
