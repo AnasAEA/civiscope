@@ -14,6 +14,8 @@ from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
 from civiscope_api.receipts import ReceiptResponse, ReportAccepted
+from civiscope_api.review.api import install_review_api
+from civiscope_api.review.store import CorrectionIntegration
 from civiscope_api.settings import Settings, get_settings
 
 
@@ -31,9 +33,12 @@ class ReadinessResponse(BaseModel):
     checks: dict[str, str]
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, correction_integration: CorrectionIntegration | None = None
+) -> FastAPI:
     config = settings or get_settings()
     app = FastAPI(title="Civiscope API", version=__version__)
+    install_review_api(app, config, correction_integration)
 
     @app.exception_handler(psycopg.Error)
     async def database_unavailable(_request, _error) -> JSONResponse:
