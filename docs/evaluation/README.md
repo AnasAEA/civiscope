@@ -58,4 +58,5 @@ successes and never put a number in the pitch without a recorded run.
 ## Registered protocols
 
 - [Discovery recall under a fixed fetch budget](discovery-recall-protocol.md) (#39), registered
-  17 November 2026 before any training-family run.
+  17 November 2026 before any training-family run. Training-family
+  [results](discovery-recall-results.md); the held-out run is pending review.

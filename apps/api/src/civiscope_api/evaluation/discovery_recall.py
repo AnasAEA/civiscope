@@ -664,10 +664,13 @@ def run_metrics(record: dict, labels: dict[str, dict[str, str]], roles: dict[str
     decisions = {}
     for url, label in own.items():
         if label in ("SA", "related", "topical", "unlabelled"):
-            event = next((e for e in record["trace"] if e[0] == url), None)
+            # An enqueued page cut by the page budget gets a second, later event: report the last.
+            events = [e for e in record["trace"] if e[0] == url]
+            event = events[-1] if events else None
             decisions[url] = {
                 "label": label,
                 "decision": event[3] if event else "not_discovered",
+                "events": [e[3] for e in events],
                 "method": event[1] if event else None,
                 "score": event[4] if event else None,
                 "acquired": url in acquired_urls(record),

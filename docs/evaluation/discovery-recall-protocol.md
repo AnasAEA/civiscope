@@ -309,8 +309,8 @@ label). We report the count and every family's score either way.
 
 ## Amendments
 
-All three were made on 17 November, after the registration commit and before the recorded run.
-No result had been read.
+Amendments 1 to 3 were made on 17 November, after the registration commit and before the
+recorded run. No result had been read.
 
 1. **Candidate score table.** For each family and condition the harness also records the
    lexical and e5 scores (full and title-only hints) of every depth-1 candidate, so the score of
@@ -325,3 +325,8 @@ No result had been read.
    with the unmodified collector at `b974cc1` on all eight families (F, B8): traces, fetches,
    budgets, stop reasons and limitation texts are identical. The harness's own F/B8/B0 runs give
    the same traces as the checkpoint path.
+4. **After the results: last trace event in the diagnostics.** When an enqueued page is later cut
+   by the page budget, the collector records a second event for it (`skipped_budget`). The score
+   step reported the first event (`enqueued`) in the per-page diagnostics. It now reports the
+   last one and lists all of them. Acquisition counts come from the fetches, not the trace, so no
+   metric, table or selection changed; `summary.md` is identical before and after.
