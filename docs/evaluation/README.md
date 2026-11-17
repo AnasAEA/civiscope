@@ -54,3 +54,8 @@ have a common source; do not count them automatically as independent corroborati
 No human study participants or results are assumed. Internal teammate walkthroughs are rehearsals;
 any external exploratory study needs appropriate consent and data handling. Report failures beside
 successes and never put a number in the pitch without a recorded run.
+
+## Registered protocols
+
+- [Discovery recall under a fixed fetch budget](discovery-recall-protocol.md) (#39), registered
+  17 November 2026 before any training-family run.
