@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     database_url: PostgresDsn = Field(repr=False)
     db_connect_timeout_seconds: int = Field(default=2, ge=1, le=30)
     checkpoint_enabled: bool = False
+    development_identity_enabled: bool = False
     checkpoint_environment: Literal["development", "test", "hosted"] = "hosted"
     receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
     # Server configuration only. No request field can choose or override it.
