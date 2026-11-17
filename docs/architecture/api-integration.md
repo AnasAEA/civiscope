@@ -51,6 +51,19 @@ The `private_token` is the only credential for this receipt. There are no accoun
 - A missing token gives 401. A wrong token, an unknown receipt, or (for evidence) a page from
   another run all give the same 404, so the API never confirms that a receipt exists.
 
+This token is strictly read-only. It cannot add contributions, manage invitations, correct a
+relationship or endorse a machine version. It also grants no access to another receipt or a growing
+investigation/history. Keep its own-run evidence boundary when persistence is added.
+
+The proposed [M2 authorization/API contract](m2-authorization-contract.md) defines separate
+investigation-scoped invitations and server-verified human permissions. Those APIs are not
+implemented. In particular, do not attach an investigation to `POST /reports` using a receipt token,
+or mint an invitation with every receipt. Client `session_ref` is never identity or authority.
+
+Successful report/receipt/artifact responses already have `Cache-Control: no-store`. Error paths
+do not consistently set it or redact validation input today; the proposed contract requires both
+before exposing the new flow.
+
 ## 3. Read the receipt
 
 `GET /receipts/{receipt_id}` with the bearer token. Poll every 0.5 to 1 s until the status is
@@ -321,4 +334,6 @@ characters in 4 passages.
 No accounts or sessions, no list of a contributor's reports, no way to add evidence to an existing
 investigation, no version history or diff, no corrections and no endorsement. `changes` stays
 `null` and every report is a separate investigation. The persistence those need is in
-[update-loop.md](update-loop.md); do not build screens that imply they exist.
+[update-loop.md](update-loop.md), with exact proposed endpoints, permissions and acceptance cases in
+[m2-authorization-contract.md](m2-authorization-contract.md). #35/#36 can use the three endpoints
+above now; keep invitation, current/history and reviewer actions pending until implemented.

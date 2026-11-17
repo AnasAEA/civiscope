@@ -18,3 +18,4 @@ Two paragraphs are often enough. Open a PR so that the team can comment.
 |---|---|---|
 | [0001](0001-provisional-development-stack.md) | Provisional development stack | Proposed |
 | [0002](0002-automated-investigation-direction.md) | Automated investigation extended by citizen observations | Proposed; working planning direction requested by project owner |
+| [0003](0003-m2-authorization.md) | Separate receipt, invitation and reviewer authority | Proposed; M2 contract review |

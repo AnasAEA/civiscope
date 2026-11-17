@@ -1,103 +1,163 @@
-# Citizen update loop: what exists and what to build
+# Citizen update loop: persistence contract
 
-For the 20 November milestone (contribution and update loop). This page separates what is in the
-code and tested from what still has to be built. The update loop itself does not exist yet: today
-every report is its own investigation, `changes` is always null in receipts, and nothing is
-corrected or endorsed.
+Proposed for independent review, 17 November 2026. This and the
+[authorization/API contract](m2-authorization-contract.md) are the implementation baseline proposed
+for #38 and #18. Approval is still required. This PR adds no tables, handlers or credentials.
 
-Owners: Abdel for persistence, worker and access; Salah for the screens; Anas for identity and
-integration; Ilias for any corpus change the tests need.
+M2 (20 November) covers the product loop in #18 and #35–#38. The latest #18 comment moved its
+implementation to M3; this brief requires its authorization contract for M2. Keep #18 open and
+confirm implementation scheduling separately. #39 (multilingual discovery), #40 (passage filtering)
+and #41 (evidence-gap requests) remain M3 research/enhancement work. The audit's 7/8 and
+5/8 → 8/8 figures still need reproducible confirmation; they are not CI-verified metrics.
 
-## What is already there (implemented and tested)
+## Implemented baseline
 
-These are the identity and integrity rules the loop can build on. All of them are in
-`contracts/investigation.py`, `contracts/relationships.py` and `investigation/orchestration.py`.
+Inspected at main `f60342e`. Each report still creates an isolated job, `investigation_id` is the
+report ID, and receipts have `changes: null`. There is no invitation, investigation history,
+persistent correction or endorsement API. Receipt tokens authorize only their receipt and that
+run's artifacts. They never authorize contributions or reviewer actions.
 
-| Piece | Rule | Tests |
-|---|---|---|
-| `relationship_id` | Logical identity: source version, target version, type, method name and version. Stays the same when spans or score change. Corrections attach to it | `test_version_identity.py`, `test_update_foundation.py` |
-| `content_fingerprint` | Everything a relationship claims (spans with quotes, score, limitations). Scores hashed in one spelling so JSONB round trips keep it | `test_version_identity.py`, Postgres score test |
-| `machine_version_id` | Fingerprint of the evidence and findings: artifact versions, relationship fingerprints, methods, run status, stop reason, coverage and analysis limitations, corrections applied, chronology. Not run ID or times, so an unchanged rerun gives the same ID | `test_version_identity.py` |
-| `assemble_investigation(..., previous=v1)` | Builds v2 with `changes`: added/removed artifact versions, added/removed/changed relationships, and `other_changes` naming any other part of the ID that changed | `test_update_foundation.py` |
-| Diff integrity | A version is rejected if `changes.is_empty` disagrees with "same ID as the previous version". So deciding to store a new version on the ID alone and showing the diff never contradict each other | `test_update_foundation.py` |
-| `rejected_relationship_ids` | Rejected findings are left out and listed in `suppressed_by_correction`, also when a rerun rescored them | `test_update_foundation.py`, `test_orchestration.py` |
-| Read-time integrity | Every stored version is re-derived when read; a wrong ID fails validation instead of being shown | `test_checkpoint_integration.py` |
+| Existing rule | Source / existing tests |
+|---|---|
+| `relationship_id` covers source/target artifact versions, relationship type, method name/version; spans and score can change without changing it | `contracts/relationships.py`; `test_version_identity.py`, `test_update_foundation.py` |
+| Relationship `content_fingerprint` covers claims, spans, score and limitations; JSONB score normalization preserves it | `test_version_identity.py`; score round-trip in `test_checkpoint_integration.py` |
+| `machine_version_id` covers evidence, findings, methods, status, limitations, correction suppression and chronology; excludes run/time/predecessor | `contracts/investigation.py`; `test_version_identity.py` |
+| `assemble_investigation(..., previous=v1)` computes `changes`; unchanged content has the same ID and an empty diff | `investigation/orchestration.py`; `test_update_foundation.py` |
+| Passing `rejected_relationship_ids` suppresses those candidates even after rescoring | `test_update_foundation.py`, `test_orchestration.py`; pure functions only |
+| Stored versions are validated and their IDs re-derived on receipt reads | `checkpoint_store.py`; `test_checkpoint_integration.py` |
+| Intake is atomic/idempotent; job finish checks lease token and expiry in one transaction | `checkpoint_store.py`; `test_checkpoint_integration.py`, `test_family_integration.py` |
 
-## Minimum persistence still needed
+Tests named above live in `apps/api/tests/` or its `investigation/` subdirectory. Their existence
+does not prove the proposed API or persistence behavior below.
 
-Nothing below exists. It is the smallest schema I think covers the five needs; Abdel decides the
-final shape.
+## Minimum schema for #38 and #18 (all proposed)
 
-**1. New evidence on an existing investigation.** Today `investigation_id` is the report ID, so a
-second report cannot join the first. Needed:
+IDs below are UUIDs unless labelled text. Times are UTC `timestamptz`, assigned by the database.
+Use restrictive foreign keys, not cascading deletion of history. Required fields are non-null
+unless marked `?`. `reports`, `receipts`, `artifact_versions`, `run_artifacts` and
+`investigation_jobs` already exist; the other tables below do not.
 
-- `investigations (id, created_at, current_version_id NULL)`.
-- `contributions (id, investigation_id, report_id, created_at)`: links each report to one
-  investigation. The first report creates the investigation; a later one names it.
-- An authorization rule for "add to this investigation". Today the only credential is the per-receipt
-  token, so the simplest is: holding a receipt token of the investigation allows adding to it. This
-  is an access decision, not something to improvise in the frontend.
-- Open decision: the collector takes one `seed_url` per request. Either the update job collects from
-  every contribution's URL (several seeds, artifacts already stored are reused by `version_id`), or
-  it collects only the new URL and the version is assembled from the union of stored artifacts.
-  The first is simpler to make correct; the second is faster.
+| Table | Minimum columns and constraints |
+|---|---|
+| `investigations` | `id PK`, `collection_id text`, `source_policy_id text`, `source_policy_version text`, `seed_url text`, `created_at`, `current_version_record_id?`, `revision bigint DEFAULT 0`, `applied_revision bigint DEFAULT 0`; `0 <= applied_revision <= revision`. Collection/policy/seed are server-bound from the first permitted report, never inferred from later payloads |
+| `contributions` | `id PK`, `investigation_id FK`, `report_id UNIQUE FK reports`, `invitation_id?`, `contributor_principal_id? FK principals`, `created_at`; `UNIQUE(id, investigation_id)`, same-investigation composite FK to invitation. First reports/backfills have no invitation; anonymous attribution stays null |
+| `machine_versions` | `version_record_id PK`, `investigation_id FK`, `sequence bigint > 0`, `machine_version_id text`, `job_id FK`, `previous_version_record_id?`, `input_revision bigint`, `id_scheme text`, `created_at`, `version JSONB`; unique `(investigation_id, sequence)`, `(investigation_id, version_record_id)`, `(investigation_id, version_record_id, machine_version_id)` and `(investigation_id, job_id)`. Same-investigation composite FKs for predecessor, job and current pointer; validate JSON investigation/hash/previous hash against those references |
+| `invitation_capabilities` | `id PK`, `investigation_id FK`, `issued_by FK principals`, `recipient_principal_id? FK principals`, `token_digest text UNIQUE`, `created_at`, `expires_at`, `revoked_at?`, `revoked_by? FK principals`; unique `(investigation_id, id)`, expiry 60–86400 seconds after creation, revocation fields both null or both set. Fixed permission `contribution:create`; no caller-supplied role/scope list |
+| `principals` | `id PK`, `kind text CHECK IN ('human','service')`, `credential_digest text UNIQUE`, `enabled boolean`, `identity_verified boolean`; opaque references only. Operator provisioned; no registration/role API. See development restrictions in the authorization contract |
+| `principal_permissions` | `id PK`, `principal_id FK`, `permission text CHECK IN ('investigation:read','invitation:manage','correction:write','endorsement:write')`, `investigation_id? FK`, `collection_id? text`; exactly one scope non-null. Unique `(principal_id, permission, investigation_id)` and `(principal_id, permission, collection_id)` on their respective non-null scopes |
+| `corrections` | `id PK`, `investigation_id FK`, `relationship_id text`, `target_version_record_id FK`, `action text CHECK IN ('reject','withdraw','supersede')`, `prior_correction_id? FK`, `reason text`, `author_id FK principals`, `created_at`, `accepted_revision bigint`, `idempotency_key text`, `payload_fingerprint text`; unique `(investigation_id, id)`, `(investigation_id, author_id, idempotency_key)` and non-null `prior_correction_id` (one successor). Same-investigation composite FKs for targets and prior events; append-only |
+| `endorsements` | `id PK`, `investigation_id FK`, `version_record_id FK`, `machine_version_id text`, `reviewer_id FK principals`, `statement text`, `uncertainty text`, `evidence_refs JSONB`, `created_at`, `accepted_revision bigint`, `idempotency_key text`, `payload_fingerprint text`; unique `(investigation_id, reviewer_id, idempotency_key)` and `(version_record_id, reviewer_id)`. Composite FK to the exact investigation/version/hash; frozen assessment fields |
 
-**2. A second machine version.**
+For contributions add `idempotency_key` and `payload_fingerprint`, unique on
+`(investigation_id, invitation_id, idempotency_key)` when an invitation is present. Preserve legacy
+`reports UNIQUE(collection_id, idempotency_key)` for initial reports. Internally namespace invited
+report keys as `invited:` plus a digest of investigation/invitation/client key. The colon is outside
+the public key alphabet, so initial reports cannot collide with that namespace. Never store the
+invitation secret in report JSON.
 
-- `machine_versions (machine_version_id PK, investigation_id, job_id, previous_version_id NULL,
-  created_at, version JSONB)`, append-only.
-- The worker loads `current_version_id`, calls `assemble_investigation(..., previous=current)`,
-  and inserts a row only when the new ID differs. An unchanged rerun stores no version; the job can
-  record "unchanged" instead. Insert and pointer update go in the same lease-fenced transaction as
-  `finish` today.
-- `investigation_jobs.investigation` can stay as the per-job record during the transition.
+Extend jobs with `investigation_id FK`, `contribution_id? FK`, `kind` (`contribution` or
+`reassemble`), `snapshot_revision?`, `parent_version_record_id?` and a validated assembly input
+manifest (included contribution IDs, artifact versions and their provenance, active correction
+IDs, unfiltered candidates/methods). Remove the existing requirement that *every* job has a
+unique non-null report: contribution jobs retain one report/receipt each; correction-only jobs
+have no report/receipt. Add unique `(investigation_id, id)` for composite job FKs and validate
+contribution/job/report membership. A partial unique index allows at most one queued/running
+`reassemble` job per investigation. Reuse the existing queue/lease infrastructure.
 
-**3. A diff between versions.** No table. The diff is `changes` inside the new version's JSON,
-computed against the version that was current. For a diff between any two versions, compute it on
-read from the two stored versions (same function, no new rule).
+### Why the row ID differs from the content ID
 
-**4. Persistent corrections.**
+#38 initially proposed `machine_version_id PK`. It cannot represent A → B → A: withdrawing a
+correction can restore A's content hash, but that publication has a different predecessor, run
+and diff. Use `version_record_id` as the immutable publication identity and keep the existing
+content hash unchanged and non-unique. A rerun equal to the *current* hash adds no row. Returning
+to older content after a real change adds a new record, with its own sequence and diff.
+Endorsements reference the record as well as its hash, so an earlier endorsement cannot reappear
+on the later publication. No additional history table is needed.
 
-- `corrections (id, investigation_id, relationship_id, action 'reject', reason, author_ref,
-  created_at, withdrawn_at NULL)`.
-- The worker passes the active rejected IDs to `assemble_investigation`. Because the rejection is
-  part of the version ID (`suppressed_by_correction`), applying a correction produces a new version,
-  which is what we want: the receipt shows "this was removed by a reviewer".
-- Scope to be aware of: a `relationship_id` includes the artifact versions. If a page's text changes,
-  its version changes and the same link or suggestion gets a new ID, so the old correction does not
-  carry over. That is deliberate (new text deserves a new look), but the screen should say so.
+Rows and their JSON are append-only. Application database permissions must forbid updating or
+deleting machine versions/correction events. Validate IDs on read with the recorded `id_scheme`.
+After references exist, never repeat migration 0004's in-place ID rewrite: a new scheme needs a
+new version and an explicit old/new mapping, preserving old records and validators.
 
-**5. Endorsement of one frozen version.**
+## Transaction and worker rules
 
-- `endorsements (id, investigation_id, machine_version_id REFERENCES machine_versions, author_ref,
-  statement, created_at)`. Never updated when newer versions arrive.
-- The screen shows "endorsed version X" next to "current version Y" and the diff between them.
-- Read-time check: load the endorsed version and validate it (this re-derives the ID). If it does
-  not match, refuse to show it as endorsed.
+Use one lock order everywhere: investigation row, invitation/permission rows when needed, then
+jobs in ID order. Recheck authorization inside mutation transactions. Revocation locks the same
+invitation row as submission. Check expiry with the database wall clock after acquiring the lock.
+If submission commits first, its accepted work remains valid; revocation prevents later submissions.
+Permission disabling must serialize with reviewer writes.
 
-## One rule to agree before endorsements exist
+1. Initial `POST /reports`: keep the current request/response and idempotency behavior. In its
+   existing intake transaction create one investigation, first contribution, job and receipt.
+   Set revision to 1 and enqueue/coalesce aggregate reassembly. Bind the approved family/policy;
+   grant no permissions from `session_ref`.
+   Backfill one investigation/contribution per existing report with the same investigation ID.
+   Preserve existing receipt tokens and frozen run results; a validated existing version becomes
+   sequence 1. Backfill processed revisions consistently; pending jobs remain pending.
+2. Invited submission: under the investigation/invitation locks validate capability, expiry,
+   revocation, source policy and scoped idempotency. Same key/body returns the original receipt
+   without new work; a different body gives 409. Atomically insert report, contribution, own job
+   and receipt, and increment revision. A rollback creates none of them. Each distinct accepted
+   contribution gets durable work even when another run is in progress. Enqueue/coalesce an
+   aggregate `reassemble` job too; contribution jobs keep their own acquisition/receipt output.
+3. Correction: lock the investigation, compare expected hash and revision, validate target and
+   current active correction state, append the event, increment revision, and enqueue/coalesce
+   `reassemble` in the same transaction. Withdrawal/supersession closes the prior event logically;
+   never edit its reason/target. Under this lock permit only one active rejection root per
+   `(investigation_id, relationship_id)`. A competing reject/second successor gives 409.
+4. Claim: snapshot revision, current version record and all committed inputs/corrections under
+   the investigation lock, then take the job lease. Fetch/analysis runs outside locks. Use only
+   stored evidence acquired for this investigation, plus this contribution's bounded acquisition.
+   Store acquisition checkpoints under the same lease so an assembly retry can reuse them.
+5. Aggregate reassembly waits until every contribution included by its snapshot has a durable
+   terminal acquisition outcome (success/partial/blocked/failure). A still-pending acquisition
+   cannot be treated as processed: keep `update_pending` true and defer reassembly until that
+   acquisition completes. Finishing acquisition wakes/enqueues reassembly atomically, so a
+   deferral cannot lose its wakeup. Union successful artifact versions, deduplicate
+   by `version_id`, retain acquisition provenance, and recompute findings on that union. Keep the
+   original investigation seed as the BM25 query anchor. Apply active rejection IDs to the
+   unfiltered candidates, then call `assemble_investigation(..., previous=current)`. Never build
+   solely from the last published (already suppressed) relationships: withdrawal must be able to
+   recover a candidate. Failed acquisitions do not erase earlier evidence. Keep existing finite
+   acquisition/analysis limits and record omissions; do not expand retrieval modes or thresholds.
+6. Finish: lock investigation then job. Check running state, exact lease token, unexpired lease,
+   snapshot revision and parent pointer. If any fence fails, write no aggregate version or pointer.
+   A lost lease cannot change job state. A valid lease with a stale snapshot requeues assembly
+   against the latest committed union/corrections; keep acquired evidence and do not spend a
+   network-failure attempt for this conflict. Terminal acquisition failures still trigger assembly
+   of useful retained evidence. Crash recovery retains bounded lease attempts as today.
+7. When fences pass, validate the candidate and diff. If its hash differs from current, insert
+   one immutable row with the next sequence, advance the pointer and increment revision. If equal,
+   record the unchanged job outcome without a version row. Set applied_revision to the final
+   revision and finish the job in that same transaction, with artifact/provenance writes. Empty
+   evidence records a blocked/failed outcome without inventing a version. Never claim clean
+   processing while another committed input is omitted.
+8. Endorsement: under the same investigation lock recheck human identity/permission/conflicts,
+   expected hash/revision and exact current record; require `applied_revision == revision` and
+   no unresolved correction processing. Insert the frozen assessment in one transaction. It never
+   advances a machine pointer. A concurrent input either commits first and blocks endorsement with 409,
+   or commits after and makes the endorsement visibly historical/pending review.
 
-Migration `0004_content_version_ids` rewrote stored version IDs when the ID scheme changed. That was
-fine because nothing referred to them yet. Once an endorsement or correction points at a
-`machine_version_id`, an ID scheme change must not rewrite old IDs. It needs a new scheme version
-and a mapping table (old ID, new ID), so endorsed versions keep the ID that was endorsed.
+Example: contributions C1/C2 commit at revisions 5/6. A worker built at 5 cannot publish after 6;
+it reassembles including both. A correction at 7 similarly fences that output, so its rejection
+is applied before a new current version can commit. This prevents last-writer replacement of
+evidence or corrections without holding a lock during network work.
 
-## For Salah's screens
+Receipt reads stay tied to their own job and its permitted artifact copies, including that job's
+provenance. Do not replace them with the growing investigation or another job's shared artifact
+JSON. Keep a per-job receipt projection when assembling the separate aggregate version. Current
+and historical aggregate reads use the new permission-checked endpoints. This deliberately
+supersedes #38's suggestion to return current aggregate content through every receipt.
 
-- Read `investigation` from the receipt, as in [api-integration.md](api-integration.md). When the
-  loop exists, `changes` will be filled; until then it is always `null`, so do not draw a history.
-- Show `added_*`, `removed_*`, `changed_relationships` and `other_changes` as plain lists. "Changed"
-  means spans, score or limitations differ for the same finding, not that it became truer.
-- `suppressed_by_correction` lists findings a reviewer rejected. Show that they were removed and
-  why, rather than hiding them silently.
+## Handoff
 
-## Suggested first tasks for 20 November
-
-1. Abdel: migration with `investigations`, `contributions` and `machine_versions`; backfill one
-   investigation per existing report; worker stores a version row only when the ID changes.
-2. Abdel and Anas: decide the "add to investigation" access rule and the multi-seed question above.
-3. Salah: render observed and suggested findings, limitations and spans from the current receipt
-   (no history yet), using the evidence endpoint for context.
-4. Anas: an integration test where a second report on the same investigation adds evidence and
-   produces v2 with a non-empty diff, then a rerun produces no v3.
-5. Corrections and endorsements after that, in this order.
+- Abdel (#38): implement the schema, scoped invitation submission, union assembly and fences above
+  after contract approval. Start with PostgreSQL race/idempotency tests in the acceptance matrix.
+  Invitations require server-provisioned management authority; do not mint one with every receipt.
+- Salah (#35/#36): the three existing endpoints and evidence rendering rules remain usable now.
+  Keep current/history/invitation/reviewer actions pending until their handlers land. On history,
+  use `version_record_id` for selection, display sequence/hash separately, and retain limitations.
+  Correction reasons come from the authorized corrections endpoint, not from suppression IDs.
+- Anas (#18): own authorization dependencies and review checks, then persistent correction and
+  endorsement handlers/tests. Confirm M2 scheduling and hosted identity policy separately. A
+  successful machine run is still unendorsed and has no automatic public release path.
