@@ -114,6 +114,7 @@ wait_for "$web_url/" "Web app" 60
 
 page="$(curl --silent --fail "$web_url/")"
 expect "$page" 'Civiscope' "Web page renders"
+expect "$page" 'data-form="report"' "Web page includes the report submission form"
 expect "$page" 'data-check="api" data-state="ok"' "Web app reached the API"
 expect "$page" 'data-check="database" data-state="ok"' "Web app sees the database as ready"
 
