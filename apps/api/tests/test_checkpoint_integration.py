@@ -151,12 +151,17 @@ def test_leases_fence_stale_workers_and_recover_crashes(database):
     with checkpoint_store.connection(database) as conn:
         row = conn.execute("SELECT machine_version_id, investigation FROM investigation_jobs")
         assert row.fetchone() == {"machine_version_id": None, "investigation": None}
+        assert conn.execute("SELECT count(*) AS n FROM machine_versions").fetchone()["n"] == 0
     assert checkpoint_store.finish(database, recovered, result, version) is True
     assert checkpoint_store.finish(database, recovered, result, version) is False
-    # The fenced stale worker stored nothing; the recovered run stored each page exactly once.
+    # The fenced stale worker stored nothing; the recovered run stored each page exactly once
+    # and published one version record.
     with checkpoint_store.connection(database) as conn:
         assert conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"] == 4
         assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 4
+        assert conn.execute("SELECT job_id FROM machine_versions").fetchall() == [
+            {"job_id": recovered["id"]}
+        ]
     auth = {"Authorization": f"Bearer {accepted['private_token']}"}
     assert (
         client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()["status"]

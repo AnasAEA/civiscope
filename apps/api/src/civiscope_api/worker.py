@@ -146,7 +146,7 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
             }
             _log_metrics(job, result, investigation, timings, fallback)
         else:
-            logger.warning("Checkpoint lease expired before finish")
+            logger.warning("Checkpoint job not saved: lease expired or investigation changed")
     except Exception as error:
         # Never expose request data, source contents, credentials or exception messages.
         logger.warning("Checkpoint execution failed: %s", type(error).__name__)
