@@ -21,6 +21,7 @@ web_url="http://127.0.0.1:$web_port"
 logs="$(mktemp -d)"
 api_pid=""
 web_pid=""
+worker_pid=""
 db_was_running=false
 
 if docker compose ps --status running --services 2>/dev/null | grep -qx db; then
@@ -30,6 +31,7 @@ fi
 cleanup() {
   [ -z "$api_pid" ] || kill "$api_pid" 2>/dev/null || true
   [ -z "$web_pid" ] || kill "$web_pid" 2>/dev/null || true
+  [ -z "$worker_pid" ] || kill "$worker_pid" 2>/dev/null || true
   wait 2>/dev/null || true
   if [ "$db_was_running" = false ]; then
     docker compose stop db >/dev/null 2>&1 || true
@@ -76,6 +78,19 @@ docker compose up --detach --wait db >/dev/null 2>"$logs/compose.log" \
   || fail "Postgres did not become healthy"
 pass "Postgres container is healthy"
 
+(cd apps/api && CIVISCOPE_TEST_DATABASE_URL="$DATABASE_URL" .venv/bin/pytest -m integration -q) \
+  >"$logs/integration.log" 2>&1 || fail "Postgres checkpoint integration tests failed"
+pass "Postgres checkpoint integration tests passed"
+
+(cd apps/api && .venv/bin/alembic upgrade head) >"$logs/migration.log" 2>&1 \
+  || fail "Checkpoint migration failed"
+pass "Postgres checkpoint migration applied"
+
+# The smoke checks the default retrieval mode, whatever a local .env sets.
+(cd apps/api && RETRIEVAL_MODE=bm25 exec .venv/bin/python -m civiscope_api.worker) \
+  >"$logs/worker.log" 2>&1 &
+worker_pid=$!
+
 (cd apps/api && exec .venv/bin/uvicorn civiscope_api.main:create_app \
   --factory --host 127.0.0.1 --port "$api_port") >"$logs/api.log" 2>&1 &
 api_pid=$!
@@ -83,6 +98,10 @@ wait_for "$api_url/health" "API" 30
 
 expect "$(curl --silent --fail "$api_url/health")" '"check":"liveness"' "API /health reports liveness"
 expect "$(curl --silent --fail "$api_url/ready")" '"database":"ok"' "API /ready reached Postgres"
+
+apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url "$api_url" \
+  >"$logs/checkpoint.log" 2>&1 || fail "Report -> worker -> private receipt failed"
+pass "Reports persisted, pages discovered, BM25 suggestions and resolvable spans on the receipts"
 
 (cd apps/web && node_modules/.bin/next build) >"$logs/web-build.log" 2>&1 \
   || fail "Web production build failed"
@@ -95,6 +114,7 @@ wait_for "$web_url/" "Web app" 60
 
 page="$(curl --silent --fail "$web_url/")"
 expect "$page" 'Civiscope' "Web page renders"
+expect "$page" 'data-form="report"' "Web page includes the report submission form"
 expect "$page" 'data-check="api" data-state="ok"' "Web app reached the API"
 expect "$page" 'data-check="database" data-state="ok"' "Web app sees the database as ready"
 

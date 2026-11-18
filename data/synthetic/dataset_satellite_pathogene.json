@@ -1,6 +1,6 @@
 {
   "family_id": "satellite_pathogene",
-  "split": "held-out",
+  "split": "train",
   "synthetic": true,
   "documents": [
     {

@@ -1,0 +1,177 @@
+"""Which retrieval the worker runs, chosen by server configuration only (``RETRIEVAL_MODE``).
+
+* ``disabled``: no retrieval; only hyperlinks and identical passages observed during collection.
+* ``bm25``: Salah's ``BM25Baseline`` (bm25s, Lucene variant). Fast and reproducible; the default.
+* ``e5``: multilingual-e5-small dense retrieval. Opt-in; needs the pinned weights cached locally.
+* ``verified``: e5 plus the mDeBERTa XNLI stance classifier. Opt-in; needs both models cached.
+
+Providers here are small picklable objects: the worker sends them to its analysis process, and
+neural models are loaded there, never in the API or worker process.
+"""
+
+import importlib.util
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cache
+from typing import Literal, get_args
+
+from civiscope_api.contracts import (
+    ArtifactVersion,
+    DiscoveryMethod,
+    InferredRelationship,
+    MethodRef,
+)
+from civiscope_api.investigation.orchestration import RetrievalProvider
+from civiscope_api.settings import RetrievalMode
+
+RETRIEVAL_MODES: tuple[str, ...] = get_args(RetrievalMode)
+
+NO_RETRIEVAL_LIMITATION = (
+    "No retrieval method is installed. Only hyperlinks and identical passages observed during "
+    "collection are listed; related material that is paraphrased or unlinked is not suggested."
+)
+BM25_SCORE_LIMITATION = (
+    "BM25 scores are unnormalised lexical match strengths against the submitted page. They are "
+    "comparable only within one run, are not probabilities, and say nothing about agreement."
+)
+
+
+class NoRetrieval:
+    """Stub provider: proposes no relationship. It is not a retrieval baseline."""
+
+    method = MethodRef(name="civiscope-no-retrieval", version="0")
+    limitations: tuple[str, ...] = (NO_RETRIEVAL_LIMITATION,)
+
+    def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
+        return ()
+
+
+def _seed_version_id(artifacts: Sequence[ArtifactVersion]) -> str | None:
+    """The page the report submitted, from provenance rather than list order."""
+    for artifact in artifacts:
+        if artifact.provenance.discovery_method is DiscoveryMethod.SEED:
+            return artifact.version_id
+    return None
+
+
+@dataclass(frozen=True)
+class SeedAnchoredBM25:
+    """Salah's BM25Baseline, ranking every collected page against the submitted one.
+
+    ``BM25Baseline.related`` ranks against ``artifacts[0]`` unless told otherwise. Collection order
+    puts the seed first today, but nothing guarantees it, so the seed is passed explicitly.
+    """
+
+    k1: float = 1.2
+    b: float = 0.75
+
+    def _ranker(self):
+        from civiscope_api.retrieval import BM25Baseline
+
+        return BM25Baseline(k1=self.k1, b=self.b)
+
+    @property
+    def method(self) -> MethodRef:
+        return self._ranker().method
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        return (*self._ranker().limitations, BM25_SCORE_LIMITATION)
+
+    def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
+        return self._ranker().related(artifacts, seed_version_id=_seed_version_id(artifacts))
+
+
+@cache
+def _loaded_neural(mode: str):
+    """Build once per process, from the local cache only: never download during a job."""
+    from civiscope_api.retrieval import build_retriever
+
+    return build_retriever(mode, local_files_only=True)
+
+
+@dataclass(frozen=True)
+class NeuralRetrieval:
+    """``e5`` or ``verified``. The model loads in the analysis process, on prepare or first use."""
+
+    mode: Literal["e5", "verified"]
+
+    @property
+    def method(self) -> MethodRef:
+        """The configured method, computed without loading a model."""
+        from civiscope_api.retrieval import MultilingualEncoderRetriever, VerifiedSemanticRetriever
+
+        encoder = MultilingualEncoderRetriever(allow_lexical_fallback=False)
+        if self.mode == "e5":
+            return encoder.encoder_method
+        return VerifiedSemanticRetriever(encoder=encoder).verified_method
+
+    @property
+    def limitations(self) -> tuple[str, ...]:
+        return tuple(_loaded_neural(self.mode).limitations)
+
+    def prepare(self) -> None:
+        _loaded_neural(self.mode)
+
+    def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
+        retriever = _loaded_neural(self.mode)
+        return retriever.related(artifacts, seed_version_id=_seed_version_id(artifacts))
+
+
+def provider_for_mode(mode: RetrievalMode) -> RetrievalProvider:
+    if mode == "disabled":
+        return NoRetrieval()
+    if mode == "bm25":
+        return SeedAnchoredBM25()
+    if mode in ("e5", "verified"):
+        return NeuralRetrieval(mode)
+    raise ValueError(f"unknown retrieval mode {mode!r}; expected one of {RETRIEVAL_MODES}")
+
+
+def default_retrieval_provider() -> RetrievalProvider:
+    """Kept for callers that predate modes. The worker uses ``provider_for_mode``."""
+    return NoRetrieval()
+
+
+def check_mode_available(mode: RetrievalMode) -> None:
+    """Fail at worker start, with a clear reason, if the configured mode cannot run here.
+
+    Only checks that packages are installed and that the weights are in the local cache. It does
+    not load a model; that happens in the analysis process.
+    """
+    if mode not in RETRIEVAL_MODES:
+        raise ValueError(f"unknown retrieval mode {mode!r}; expected one of {RETRIEVAL_MODES}")
+    if mode in ("disabled", "bm25"):
+        return
+    needed = ["sentence_transformers", "huggingface_hub"]
+    if mode == "verified":
+        needed += ["transformers", "torch"]
+    missing = [name for name in needed if importlib.util.find_spec(name) is None]
+    if missing:
+        raise RuntimeError(
+            f"RETRIEVAL_MODE={mode} needs the Python packages {', '.join(missing)}, which are not "
+            "installed in this environment"
+        )
+    from huggingface_hub import try_to_load_from_cache
+
+    from civiscope_api.retrieval import E5_SMALL_MODEL_ID, E5_SMALL_REVISION, XNLI_MODEL_ID
+
+    # The files the loaders read. A full snapshot check would also demand ONNX and other variants
+    # that sentence-transformers and transformers never open.
+    models = [(E5_SMALL_MODEL_ID, E5_SMALL_REVISION, ("modules.json", "config.json"))]
+    if mode == "verified":
+        models.append((XNLI_MODEL_ID, None, ("config.json",)))
+    for model_id, revision, required in models:
+
+        def cached(filename: str, model_id=model_id, revision=revision) -> bool:
+            return isinstance(try_to_load_from_cache(model_id, filename, revision=revision), str)
+
+        weights = cached("model.safetensors") or cached("pytorch_model.bin")
+        missing = [name for name in required if not cached(name)]
+        if missing or not weights:
+            pinned = f"@{revision[:12]}" if revision else " (no pinned revision)"
+            absent = ", ".join(missing + ([] if weights else ["weights"]))
+            raise RuntimeError(
+                f"RETRIEVAL_MODE={mode} needs {model_id}{pinned} in the local Hugging Face cache; "
+                f"missing: {absent}. Download it before starting the worker."
+            )

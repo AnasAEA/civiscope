@@ -7,15 +7,23 @@
       "item_id": "test_node_1",
       "fictional_source_url": "http://demo.example/test_1.html",
       "fixture_path": "data/synthetic/demo_dev/test_1.html",
+      "declared_publication_date": "2026-11-20T10:00:00Z",
+      "scenario_availability_time": "2026-11-20T10:05:00Z",
+      "intended_evidence_role": "seed",
       "expected_explicit_links": [
         "http://demo.example/test_2.html"
-      ]
+      ],
+      "reuse_permission": "synthetic_eval_only"
     },
     {
       "item_id": "test_node_2",
       "fictional_source_url": "http://demo.example/test_2.html",
       "fixture_path": "data/synthetic/demo_dev/test_2.html",
-      "expected_explicit_links": []
+      "declared_publication_date": "2026-11-20T14:30:00Z",
+      "scenario_availability_time": "2026-11-20T14:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only"
     }
   ],
   "ground_truth_relations": [

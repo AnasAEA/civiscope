@@ -8,7 +8,7 @@ PNPM := corepack pnpm
 export COREPACK_ENABLE_DOWNLOAD_PROMPT := 0
 export NEXT_TELEMETRY_DISABLED := 1
 
-.PHONY: help setup dev test lint format build smoke down
+.PHONY: help setup dev test lint format build smoke corpus down
 
 help: ## Show the available commands
 	@grep -hE '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-8s %s\n", $$1, $$2}'
@@ -17,9 +17,10 @@ setup: ## Install dependencies from the lockfiles and create .env if missing
 	@scripts/check-prereqs.sh
 	@[ -f .env ] || { cp .env.example .env; echo "Created .env from .env.example"; }
 	cd $(API_DIR) && uv sync --locked
+	@$(API_DIR)/.venv/bin/python scripts/configure-local.py
 	cd $(WEB_DIR) && $(PNPM) install --frozen-lockfile
 
-dev: ## Start Postgres, the API and the web app (Ctrl-C stops the API and web app)
+dev: ## Migrate Postgres and start the API, fixture worker and web app
 	@scripts/dev.sh
 
 test: ## Run the backend tests
@@ -38,6 +39,9 @@ build: ## Build the web app for production
 
 smoke: ## Boot the whole stack on spare ports and check it end to end
 	@scripts/smoke.sh
+
+corpus: ## Check data/synthetic manifests against their files (FAMILY=name for one)
+	cd $(API_DIR) && uv run --locked python -m civiscope_api.corpus_check $(FAMILY)
 
 down: ## Stop Postgres (its data is kept)
 	docker compose down

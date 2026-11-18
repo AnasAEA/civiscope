@@ -171,7 +171,7 @@ def test_policy_scope_is_exact_about_origin_and_path(url: str, allowed: bool) ->
 
 
 def test_origin_rules_reject_wildcards_and_uppercase_hosts() -> None:
-    for host in ("*.example", "Town-A.example", "town-a.example/", ""):
+    for host in ("*.example", "Town-A.example", "town-a.example/", "", "127.0.0.1", "10.1"):
         with pytest.raises(ValidationError):
             OriginRule(scheme="https", host=host)
 

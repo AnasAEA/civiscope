@@ -9,13 +9,20 @@ No relationship type expresses agreement, coordination, origin or transmission. 
 reported separately and proves none of them.
 """
 
+import math
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
 from civiscope_api.contracts.artifacts import EvidenceSpan
-from civiscope_api.contracts.common import ContractModel, Identifier, MethodRef, derive_id
+from civiscope_api.contracts.common import (
+    ContractModel,
+    Identifier,
+    MethodRef,
+    content_fingerprint,
+    derive_id,
+)
 
 Limitation = Annotated[str, StringConstraints(min_length=1, max_length=500)]
 
@@ -68,9 +75,10 @@ class _RelationshipBase(ContractModel):
 
     @property
     def relationship_id(self) -> str:
-        """Stable across reruns for the same versions, type and method.
+        """Logical identity: stable across reruns for the same versions, type and method.
 
-        This is the scope a reviewer's correction attaches to.
+        This is the scope a reviewer's correction attaches to. It deliberately leaves out spans,
+        score and limitations, so it does NOT tell two findings apart; use content_fingerprint.
         """
         return derive_id(
             "rel",
@@ -80,6 +88,20 @@ class _RelationshipBase(ContractModel):
             self.method.name,
             self.method.version,
         )
+
+    @property
+    def content_fingerprint(self) -> str:
+        """Identity of everything the relationship claims, spans, score and limitations included.
+
+        Two relationships with the same relationship_id but different supporting evidence or score
+        have different fingerprints. The machine version ID is built from these.
+        """
+        payload = self.model_dump(mode="json")
+        if "score" in payload:
+            # One spelling per number: Postgres JSONB turns -0.0 into 0 and stores very large
+            # floats as integers, so the raw value would hash differently after a round trip.
+            payload["score"] = repr(float(payload["score"]) + 0.0)
+        return content_fingerprint("relc", payload)
 
 
 class ObservedRelationship(_RelationshipBase):
@@ -114,8 +136,8 @@ class InferredRelationship(_RelationshipBase):
     def _inferable_type(self) -> Self:
         if self.relationship_type not in INFERRED_TYPES:
             raise ValueError(f"{self.relationship_type} must be recorded as observed")
-        if self.score != self.score:  # NaN
-            raise ValueError("score must be a number")
+        if not math.isfinite(self.score):
+            raise ValueError("score must be a finite number")
         bounded = (ScoreSemantics.CALIBRATED_PROBABILITY, ScoreSemantics.TOKEN_OVERLAP)
         if self.score_semantics in bounded and not 0.0 <= self.score <= 1.0:
             raise ValueError(f"{self.score_semantics} scores lie in [0, 1]")

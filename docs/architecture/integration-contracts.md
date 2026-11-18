@@ -131,7 +131,7 @@ An inferred relationship, as retrieval or analysis would return it:
   fingerprint returns the existing receipt; same key and a different fingerprint is a conflict.
 - **Pre-check.** `policy.permits(url)` is a pure function you can call before queueing, to answer
   "outside the source boundary" without a fetch. It is a scope check, not the network guard.
-- **Worker call.** Build an `AcquisitionRequest` and await the collector. It returns one
+- **Worker call.** Build an `AcquisitionRequest` and await `collect` (see [acquisition](acquisition.md)). It returns one
   `InvestigationRunResult` and does not raise for expected failures. The collector opens no database
   connection and has no queue; leases, retries of whole runs and transactions are yours.
 - **Run status mapping.** `complete` → your `succeeded`; `partial`, `blocked`, `failed` map by name.
@@ -139,7 +139,11 @@ An inferred relationship, as retrieval or analysis would return it:
 - **Idempotent writes.** `ArtifactVersion.version_id` and `artifact_id` are deterministic, so
   `INSERT ... ON CONFLICT (version_id) DO NOTHING` is safe after a retried job.
   `relationship.relationship_id` is stable per versions, type and method: it is the key a persistent
-  correction should attach to.
+  correction should attach to. It does not change when spans or score change; compare
+  `relationship.content_fingerprint` for that. `machine_version_id` is built from fingerprints.
+  When a version is assembled against `previous`, `changes.other_changes` names every other part
+  of the ID that changed, and validation guarantees `changes.is_empty` exactly when the ID is the
+  same as the previous one. Decide whether to store a new version on the ID.
 - **Suggested storage.** Typed columns for IDs, statuses, timestamps and digests; the rest of each
   model can be stored as `model_dump(mode="json")` in `jsonb` and re-validated on read. This is a
   suggestion; the schema is your decision.
@@ -170,12 +174,51 @@ An inferred relationship, as retrieval or analysis would return it:
   `relationships` with the manifest. `discovery_trace` and `coverage_limitations` show what was
   skipped and why.
 
+## Orchestration boundary
+
+Implemented in `civiscope_api.investigation` and tested with a test double in place of retrieval.
+Provisional groundwork for #17: the brief, evidence requests and the interface are not built.
+
+```python
+from civiscope_api.investigation import (
+    RetrievalProvider, acquire_evidence, analyze_evidence, assemble_investigation,
+)
+
+run = await acquire_evidence(request, sources=sources, boundary=boundary)   # InvestigationRunResult
+analysis = analyze_evidence(run.artifacts, retrieval)                       # AnalysisResult
+version = assemble_investigation(
+    run, analysis, previous=last_version, rejected_relationship_ids=rejected,
+)                                                                           # MachineInvestigationVersion
+```
+
+- **Salah.** `RetrievalProvider` is the only thing the orchestration needs from you: an object with
+  a `method: MethodRef` and `related(artifacts) -> Sequence[InferredRelationship]`. Indexing, models
+  and thresholds stay inside your component. `analyze_evidence` drops any candidate whose spans do
+  not quote the collected text and counts it in `rejected_candidates`. If you would rather expose
+  index/query calls, say so and the protocol changes. The worker picks the provider from
+  `RETRIEVAL_MODE` through `provider_for_mode()` in `investigation/retrieval.py` (`bm25` by
+  default, see [checkpoint.md](checkpoint.md)). Providers are pickled to the analysis process, so
+  they must be small module-level objects that load models lazily, in an optional `prepare()`. An
+  optional `limitations` tuple on the provider is copied into every version.
+- **Abdel.** The three calls are independent steps a job can checkpoint between. Persist the run
+  result, then the machine version; load `previous` (the investigation's latest machine version)
+  and the rejected relationship IDs from the database and pass them in. `machine_version_id` is
+  deterministic for the same evidence and findings (spans and scores included, times and run ID
+  excluded), so a retried job writes the same row and a changed finding gets a new ID.
+  Nothing here writes a human assessment, and `MachineInvestigationVersion` has no such field.
+  The checkpoint worker does this through `investigate(run, retrieval)` and stores the version on
+  the job row, see [checkpoint](checkpoint.md#investigation-step); `previous` and rejections are
+  not loaded yet.
+- **Ilias.** `MachineInvestigationVersion.relationships` and `chronology` are what evaluation should
+  score. Chronology lists the declared date and the collection time separately, sorts by declared
+  date only where it is an exact instant, and has no origin or "first" field.
+
 ## Expected evolution
 
 | Change | When | Compatibility |
 |---|---|---|
-| Collector entry point `collect(request) -> InvestigationRunResult` | Next PR (#14) | Uses these types unchanged |
-| `AnalysisResult`, `MachineInvestigationVersion`, `RetrievalProvider` protocol | Orchestration PR (#17 groundwork) | Additive |
+| Collector entry point `collect(request, sources=..., boundary=...) -> InvestigationRunResult`, see [acquisition](acquisition.md) | Collector PR (#14) | Adds `robots_requests` and `http_requests` to budget use, a `relevance_filter` limitation code, and refuses IP addresses as policy hosts |
+| `AnalysisResult`, `MachineInvestigationVersion`, `RetrievalProvider` protocol | Orchestration PR (#17 groundwork), see above | Additive |
 | Scenario clock for fixture replay | After Ilias's manifest format | Additive field on provenance |
 | Correction, evidence request and assessment contracts | With #18 | New module; no change to these |
 | `DiscoveryMethod.search_index` in use | Only if the planner experiment shows a benefit | Value already reserved |
