@@ -31,6 +31,27 @@ run's artifacts. They never authorize contributions or reviewer actions.
 Tests named above live in `apps/api/tests/` or its `investigation/` subdirectory. Their existence
 does not prove the proposed API or persistence behavior below.
 
+### Implemented by #38, first part (one contribution per investigation)
+
+Migration `0005_investigation_records` adds `investigations`, `contributions` and
+`machine_versions`, plus `investigation_id`, `contribution_id`, `kind`, `snapshot_revision` and
+`parent_version_record_id` on jobs. Tests: `test_investigation_records_integration.py`.
+
+- Backfill as specified: investigation ID = report ID, anonymous first contribution, a stored
+  version becomes sequence 1, revisions 2/2 (version), 1/1 (finished without one) or 1/0 (pending).
+- `POST /reports` creates investigation, contribution, job and receipt in one transaction through
+  `checkpoint_store.intake(conn, …)`, which never commits, so a caller can own the transaction.
+- `claim()` records the revision and current record. `finish()` locks the investigation, then the
+  job; checks the lease; re-queues without using an attempt if the revision or pointer moved;
+  appends a record only when the hash differs from the current one; then sets `applied_revision`
+  and `applied_job_id`, including on unchanged reruns. The worker assembles with `previous`.
+- The database checks each record's JSON against its row, including that
+  `changes.previous_version_id` equals the extra column `previous_machine_version_id`.
+- History is protected by triggers refusing UPDATE/DELETE on `machine_versions` and
+  `contributions`. A separate runtime database role without DDL rights is still to do.
+- Not yet: reassembly of the union, invitations, principals, read endpoints. `contributions`
+  has no foreign keys to principals or invitations until those tables exist.
+
 ## Minimum schema for #38 and #18 (all proposed)
 
 IDs below are UUIDs unless labelled text. Times are UTC `timestamptz`, assigned by the database.
