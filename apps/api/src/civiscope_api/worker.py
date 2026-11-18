@@ -50,35 +50,40 @@ def require_checkpoint(settings: Settings) -> None:
         raise ValueError("checkpoint requires explicit development/test configuration")
 
 
-def _fallback_investigation(result, provider: RetrievalProvider, reason: str):
+def _fallback_investigation(result, provider: RetrievalProvider, reason: str, previous):
     """Observed relationships only, saying why nothing is suggested."""
     fallback = AnalysisResult(
         method=_safe_method(provider),
         analysed_version_ids=tuple(artifact.version_id for artifact in result.artifacts),
         limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION, reason),
     )
-    return assemble_investigation(result, fallback)
+    return assemble_investigation(result, fallback, previous=previous)
 
 
-async def _run_investigation(result, provider: RetrievalProvider, remaining_lease: float):
-    """The machine version and, when retrieval did not run to the end, why."""
+async def _run_investigation(
+    result, provider: RetrievalProvider, remaining_lease: float, previous=None
+):
+    """The machine version and, when retrieval did not run to the end, why.
+
+    ``previous`` is the version current at claim time: the new version lists what changed.
+    """
     if not result.artifacts:
         return None, None
     budget = min(ANALYSIS_TIMEOUT_SECONDS, remaining_lease - FINISH_MARGIN_SECONDS)
     if budget <= 0:
         logger.warning("Checkpoint retrieval skipped: insufficient lease remaining")
         reason = RETRIEVAL_SKIPPED_LIMITATION
-        return _fallback_investigation(result, provider, reason), "skipped"
+        return _fallback_investigation(result, provider, reason, previous), "skipped"
     try:
-        version = await _ANALYSIS.investigate(result, provider, timeout=budget)
+        version = await _ANALYSIS.investigate(result, provider, timeout=budget, previous=previous)
     except AnalysisTimeout:
         logger.warning("Checkpoint retrieval timed out after %.1fs; process stopped", budget)
         reason = RETRIEVAL_TIMEOUT_LIMITATION
-        return _fallback_investigation(result, provider, reason), "timeout"
+        return _fallback_investigation(result, provider, reason, previous), "timeout"
     except AnalysisFailed as error:
         logger.warning("Checkpoint retrieval process failed: %s", error)
         reason = RETRIEVAL_PROCESS_LIMITATION
-        return _fallback_investigation(result, provider, reason), "process_failed"
+        return _fallback_investigation(result, provider, reason, previous), "process_failed"
     # investigate() itself falls back when the provider raises; the version says so.
     failed = version is not None and RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
     return version, "provider_failed" if failed else None
@@ -129,12 +134,14 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
         return False
     try:
         request = AcquisitionRequest.model_validate(job["request"])
+        # Compare with the version current at claim time; finish() checks it is still current.
+        previous = checkpoint_store.previous_version(settings, job)
         # Keep collection + analysis + finish margin inside the 30-second database lease.
         async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
             result = await collect_corpus(request, settings.checkpoint_environment)
         collected_at = time.monotonic()
         remaining = checkpoint_store.LEASE_SECONDS - (collected_at - claimed_at)
-        investigation, fallback = await _run_investigation(result, provider, remaining)
+        investigation, fallback = await _run_investigation(result, provider, remaining, previous)
         analysed_at = time.monotonic()
         if checkpoint_store.finish(settings, job, result, investigation):
             finished_at = time.monotonic()
