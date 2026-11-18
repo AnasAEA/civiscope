@@ -64,7 +64,7 @@ Inferred: better passage ranking can reduce byline/date noise and surface denial
 itself represent a claim-specific unmet requirement, separate event from propagation evidence,
 or preserve why an uncertainty changed after correction. Those are structural representation needs.
 However, a better evidence reader with exact quotes and duplicate badges may meet most immediate
-user needs. The ledger must earn its additional scope in Experiments A/B and later user testing.
+user needs. Experiments A/B test whether richer detection and adaptive selection earn their additional scope.
 
 | Alternative | What it solves | What remains / decision |
 |---|---|---|
@@ -124,8 +124,9 @@ validation to meet the date. Demonstration-only status must remain explicit if e
 
 V0 acceptance additionally requires zero network requests during projection, unchanged machine
 hash/receipt payload, no migration or model dependency, all old publication reads stable and an
-explicit unsupported-state response when pinned configuration/code is missing. It may demonstrate
-representation without proving improved provenance inference.
+explicit diagnostic when a selection is absent or its pinned inputs fail validation. The demo
+walkthrough checks that a reader can trace a claim, explain observed overlap and identify the gap.
+Experiment A governs V1 provenance detection. Stance metrics apply only to a semantic extension.
 
 Defer general multi-agent orchestration (coordination cost without evidence), unrestricted search
 (policy/budget conflict), learned independence (hidden dependencies unidentifiable), truth/confidence

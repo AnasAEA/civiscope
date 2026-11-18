@@ -50,18 +50,31 @@ weight hashes, generation/scoring seeds, hardware, language, all budgets, source
 cutoff and availability witness hash. Seeds: generation 1701, splits 1702, random rankings 1703,
 bootstrap 1704. No model API or live web source is needed for V0; any future provider needs approval.
 
-## Experiment A: false corroboration
+## V0 correctness and usability acceptance
+
+Use a private demo fixture for these checks. Replay a pinned projection, open each selected quote
+in context, and exercise missing, invalid and newly bound configurations. Require identical output
+on exact replay, correct scope after correction or withdrawal, and the documented diagnostic for
+each configuration failure. In a walkthrough, the reader must be able to locate the source span,
+identify the observed overlap, distinguish collection occurrences from original publications, and
+point to the open evidence requirement. Record any task the reader cannot complete. This is demo
+acceptance. Product effectiveness needs the separate user study described below.
+
+Experiments A and B govern advancement of proposed extensions. Mark provenance detection and
+semantic stance metrics inapplicable to V0 and omit V0 from their pass/fail comparisons.
+
+## Experiment A: V1 false corroboration
 
 H-A: claim-scoped observable provenance with explicit unknown reduces unsupported assertions of
 multiple lineages relative to counting/clustering, while retaining useful decisions when evidence
-of distinct sourcing exists. Compare V0 and the smallest V1 provenance extension separately.
+of distinct sourcing exists. Compare the smallest V1 detector with the baselines below.
 
 All methods receive identical acquired evidence, so acquisition cannot explain differences.
 Each event family supplies ten matched scenarios, each with five report documents unless noted:
 
 | Variant | Construction and observable evidence | Required interpretation |
 |---|---|---|
-| Exact | One original + four exact copies at different URLs | One event-report lineage; five observed publication occurrences |
+| Exact | One original + four exact copies at different URLs | One constructed lineage. The collector observes matching text at five URLs. |
 | Edited | Original + four light edits; vary whether attribution survives | Dependence when evidenced; otherwise unknown, never four new confirmations |
 | Multilingual | Original + four translated/paraphrased derivatives | Same history; semantic similarity alone insufficient to establish direction |
 | Press release | Five outlets cite one named release; release is an additional candidate | Shared upstream for the scoped claim, not outlet independence |
@@ -82,8 +95,7 @@ observation IDs, not transitive closure over all citation/similarity edges.
 
 Use a common relation reader for all count/cluster comparisons so provenance quality is isolated.
 Run an oracle-stance mechanism track and a fully predicted track separately. In the oracle track
-supply gold stance only, never provenance. V0's all-unevaluated stance is reported as such; it cannot
-win semantic recall. Human-selected claim spans are common inputs, not a hidden advantage.
+supply gold stance only, never provenance. Use the same human-selected claim spans across strategies.
 
 ### Metrics and decision rules
 
@@ -98,7 +110,7 @@ pairs; unknown is neither a negative nor a singleton cluster. Report coverage of
 false merges of distinct documented pairs. ARI only on fully labelled equivalence partitions in
 exact/known-lineage cases, never on overlapping multi-source graphs. Directed parent-edge P/R is
 separate from clustering. Lineage-count MAE and signed error use cases with fully observable gold;
-report propagation occurrence count separately. Unknown abstention: recall of unknown cases and
+report collection occurrences and distinct observed URLs separately. Unknown abstention: recall of unknown cases and
 precision of unknown predictions, plus false abstention rate on known provenance. Stance has
 per-class support/contradiction precision/recall and macro-F1 with abstentions counted as misses.
 
@@ -106,17 +118,16 @@ An unknown-only model has FCR zero but known-case coverage zero. It fails. Repor
 confusion matrices and strata (exact, edited, multilingual, common upstream, distinct, opaque).
 Report claim entity/polarity/date/quantity preservation errors separately from stance errors.
 
-Proposed advancement gates (engineering targets, not literature-derived significance claims):
+Proposed research thresholds for advancing V1
+
 - At least 10 percentage-point paired absolute FCR reduction versus exact/shared-text baseline,
   with 95% interval lower bound above zero; superiority over count/domain alone is insufficient.
 - Known-case decision coverage at least 70%; distinct-lineage recall at least 80%; false merges at
   most 5%; unknown-case abstention recall at least 90% and unknown precision at least 80%.
 - Support AND contradiction precision at least 90% and recall at least 70% for a semantic extension.
-  V0 does not meet this by design and cannot be described as an automatic verifier.
 - Zero unavailable-evidence uses, cross-investigation citations or unresolved span mismatches.
 
-Reject/simplify provenance inference if any gate fails; retain a transparent duplicate/unknown view
-only if useful in a separately measured user task. No improvement over exact clustering means no
+Reject or simplify the V1 extension if any applicable gate fails. No improvement over exact clustering means no
 justification for the richer detector. A wide interval is inconclusive, not success. Frequent
 false independence, collapse of separate measurements or confident opaque-source labels blocks release.
 

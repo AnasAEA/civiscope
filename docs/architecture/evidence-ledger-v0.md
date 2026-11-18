@@ -23,12 +23,36 @@ an accepted relationship correction goes through #38's durable worker and may pu
 record. A later integrated design would require both. Never use the content hash alone: A → B → A
 can repeat `machine_version_id` but has different `version_record_id`, history and endorsement.
 
-V0 selects at most two exact, contiguous source assertions through a versioned, trusted demo
-configuration committed with the implementation. This is an inspectable selection, not a human
-endorsement or a public claim-editing endpoint. Configuration contains only IDs/spans from that
-publication's manifest. Unconfigured investigations return `unresolved: claim_not_selected`.
-Reject a configuration that names foreign artifacts or cannot resolve its quotes. A production
-claim-selection workflow needs a separately reviewed authorization and audit contract.
+## Selecting claims for a publication
+
+1. After the worker commits a VersionRecord, a trusted demo operator with investigation read
+   access opens that exact record. The operator selects one or two contiguous assertions and
+   their context in the stored evidence reader. Selection records what to examine. Any human
+   endorsement still requires the separate M2 review process.
+2. The operator prepares a private configuration file containing the schema version,
+   investigation UUID, publication UUID (`version_record_id`), `machine_version_id`, and the
+   selections. Each selection carries its purpose, selection method/version, source EvidenceSpan,
+   and context EvidenceSpans. Only the operator can install the file in trusted demo configuration.
+   Receipt and invitation holders have no configuration write path.
+3. Before installation and on replay, validate the binding against the immutable VersionRecord.
+   For every source and context span, resolve the artifact version through that record's manifest.
+   Require `0 <= start < end <= len(text)` in Unicode code points and exact equality between
+   `text[start:end]` and the saved quote. Validate selection count, span limits and purpose.
+   Any failure rejects the whole file before any claim, assessment or request is displayed.
+4. Install the validated file by SHA-256 of its exact UTF-8 bytes. A private, versioned demo
+   manifest pins the digest for this publication. Retain each manifest revision, configuration
+   file and algorithm package for as long as its historical projection is available. Changing a
+   selection creates a new file, digest and manifest revision. It leaves earlier pins intact.
+   To reproduce a projection, load its exact publication, configuration digest, algorithm version
+   and cutoff, verify the input digest, then derive the view again.
+5. A new publication starts without a selection, including P3 when its machine hash repeats P1.
+   To carry a claim forward, the operator checks its scope in the new record and installs a newly
+   bound configuration after full validation. An unchanged rerun that produces no publication
+   keeps the existing binding.
+6. After checking read permission, return `claim_not_selected` if the publication has no pin.
+   A missing pinned file or algorithm returns `projection_unavailable`. A digest, binding or
+   span mismatch returns `invalid_configuration` and suppresses the view. These are diagnostic
+   outcomes outside LedgerProjection. None falls back to the previous publication or latest file.
 
 ## Contract
 
@@ -87,14 +111,12 @@ cycles. Only exact equality is an equivalence relation; near similarity and cita
 | Opaque sourcing / `dependency_unknown` | No sufficient dependency evidence after bounded inspection | Abstain; no graph edge does not prove independence; new evidence creates a new derivation |
 
 V0 emits existing shared-text/hyperlink observations and whole-text/digest equality, plus explicit
-unknown. It does not automatically extract citation semantics or name independent lineages. That
-smaller slice may fail Experiment A against exact clustering, in which case retain only its
-explanatory view and do not claim provenance-detection improvement. V1 candidates in this table
-are the proposed experimental extension, not V0 deliverables.
+unknown. The V0 acceptance walkthrough checks that readers can inspect those observations and
+identify where sourcing remains unresolved. Experiment A evaluates the proposed V1 detector.
 
-Five separately collected copies establish five observed publication occurrences for a propagation
-question. They establish no additional separately sourced observation of the underlying event.
-Repeated collection at the same URL is a collection occurrence, not automatically a new publication.
+If the collector finds the same passage at five URLs, show the observed URLs and the collection
+occurrences separately. Mirrors, aliases and repeated fetches can all expose the same material.
+Counting original publications or separately sourced event reports requires other provenance evidence.
 A shared passage about one fact must not collapse unrelated measurements elsewhere in an article.
 
 ## Sufficiency and time
@@ -130,7 +152,7 @@ without an actionable provenance conclusion. Corrections to new claim/stance/pro
 kinds need a separate reviewed contract, and are deferred. Never overload the existing endpoint.
 
 Synthetic example: publication P1 contains shared text relationship R for two headlines. A reviewer
-rejects R as misleading evidence for the selected event. P2 omits R after durable reassembly; its
+rejects R as misleading evidence for the selected event. P2 omits R after durable reassembly. Once the operator binds the claim to P2, its
 ledger removes the R-backed overlap summary and returns independence_unknown. Both texts and
 P1 remain unchanged. Rejecting the finding does not make the texts unequal. Withdrawing the
 correction appends an event and allows retained R to return through the worker in P3, with a new
