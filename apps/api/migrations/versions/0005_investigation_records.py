@@ -77,7 +77,7 @@ def upgrade() -> None:
         CREATE INDEX contributions_investigation ON contributions (investigation_id);
 
         -- Link each job to its investigation and contribution.
-        -- investigation_id stays nullable until intake sets it for every new job.
+        -- Two rules on these columns are added after the backfill, at the end of upgrade().
         ALTER TABLE investigation_jobs
             ADD COLUMN investigation_id uuid REFERENCES investigations (id),
             ADD COLUMN contribution_id uuid,
@@ -161,6 +161,15 @@ def upgrade() -> None:
             FOR EACH ROW EXECUTE FUNCTION refuse_history_change();
     """)
     _backfill()
+    # Checked against existing rows, so only once the backfill has linked them.
+    op.execute("""
+        -- Every job has an investigation: old jobs from the backfill, new ones from intake.
+        ALTER TABLE investigation_jobs
+            ALTER COLUMN investigation_id SET NOT NULL,
+            -- A contribution job collects for one contribution; a reassemble job for none.
+            ADD CONSTRAINT investigation_jobs_contribution_kind
+                CHECK ((kind = 'contribution') = (contribution_id IS NOT NULL));
+    """)
 
 
 def _backfill() -> None:
@@ -219,6 +228,7 @@ def downgrade() -> None:
         DROP TABLE machine_versions;
         ALTER TABLE investigation_jobs
             DROP CONSTRAINT investigation_jobs_contribution,
+            DROP CONSTRAINT investigation_jobs_contribution_kind,
             DROP CONSTRAINT investigation_jobs_scoped,
             DROP COLUMN parent_version_record_id,
             DROP COLUMN snapshot_revision,
