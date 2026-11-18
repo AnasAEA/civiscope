@@ -5,7 +5,6 @@ Proposed for independent review, 17 November 2026. This and the
 for #38 and #18. Approval is still required. This PR adds no tables, handlers or credentials.
 
 M2 (20 November) covers the product loop in #18 and #35–#38. The
-[latest #18 decision](https://github.com/AnasAEA/civiscope/issues/18#issuecomment-6943281149)
 restores both corrections and endorsements to M2, immediately after #38. Keep #18 open until its
 implementation and acceptance tests land. #39 (multilingual discovery), #40 (passage filtering)
 and #41 (evidence-gap requests) remain M3 research/enhancement work. The audit's 7/8 and
@@ -32,6 +31,8 @@ Tests named above live in `apps/api/tests/` or its `investigation/` subdirectory
 does not prove the proposed API or persistence behavior below.
 
 ### Implemented by #38, first part (one contribution per investigation)
+
+Details, commits and next steps: [issue-38-status.md](issue-38-status.md).
 
 Migration `0005_investigation_records` adds `investigations`, `contributions` and
 `machine_versions`, plus `investigation_id`, `contribution_id`, `kind`, `snapshot_revision` and
