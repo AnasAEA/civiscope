@@ -202,7 +202,7 @@ def previous_version(settings: Settings, job: dict) -> MachineInvestigationVersi
 
     Assembly takes it as ``previous``, so the new version lists what changed since then.
     """
-    if job["parent_version_record_id"] is None:
+    if job.get("parent_version_record_id") is None:  # first version: nothing to load
         return None
     with connection(settings) as conn:
         row = conn.execute(
