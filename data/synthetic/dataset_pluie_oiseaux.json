@@ -1,6 +1,6 @@
 {
   "family_id": "pluie_oiseaux",
-  "split": "train",
+  "split": "held-out",
   "synthetic": true,
   "documents": [
     {

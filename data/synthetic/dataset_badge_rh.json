@@ -99,5 +99,37 @@
       "expected_explicit_links": [],
       "reuse_permission": "synthetic_eval_only"
     }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
   ]
 }

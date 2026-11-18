@@ -4,14 +4,25 @@
   "synthetic": true,
   "documents": [
     {
+      "item_id": "test_node_1",
       "fictional_source_url": "http://demo.example/test_1.html",
+      "fixture_path": "data/synthetic/demo_dev/test_1.html",
       "expected_explicit_links": [
         "http://demo.example/test_2.html"
       ]
     },
     {
+      "item_id": "test_node_2",
       "fictional_source_url": "http://demo.example/test_2.html",
+      "fixture_path": "data/synthetic/demo_dev/test_2.html",
       "expected_explicit_links": []
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "test_node_1",
+      "target_item": "test_node_2",
+      "label": "opposing_stance"
     }
   ]
 }
