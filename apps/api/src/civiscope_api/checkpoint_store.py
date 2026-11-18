@@ -27,6 +27,9 @@ from civiscope_api.settings import Settings
 
 LEASE_SECONDS = 30
 MAX_ATTEMPTS = 3
+# How machine_version_id is computed today. Stored on each record, so a future scheme never
+# has to rewrite old IDs.
+ID_SCHEME = "mv-content-1"
 
 
 class IdempotencyConflict(Exception):
@@ -176,6 +179,8 @@ def claim(settings: Settings) -> dict | None:
                WHERE status = 'running' AND lease_until < now() AND attempts >= %s""",
             (MAX_ATTEMPTS,),
         )
+        # The job also records the state it is computed against (revision and current version):
+        # finish() refuses to save if either changed meanwhile.
         return conn.execute(
             """WITH next_job AS (
                    SELECT id FROM investigation_jobs
@@ -183,10 +188,32 @@ def claim(settings: Settings) -> dict | None:
                       OR (status = 'running' AND lease_until < now() AND attempts < %s)
                    ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1
                ) UPDATE investigation_jobs j SET status = 'running', attempts = attempts + 1,
-                   lease_until = now() + %s * interval '1 second', lease_token = %s
-               FROM next_job WHERE j.id = next_job.id RETURNING j.*""",
+                   lease_until = now() + %s * interval '1 second', lease_token = %s,
+                   snapshot_revision = i.revision,
+                   parent_version_record_id = i.current_version_record_id
+               FROM next_job, investigations i
+               WHERE j.id = next_job.id AND i.id = j.investigation_id RETURNING j.*""",
             (MAX_ATTEMPTS, LEASE_SECONDS, uuid4()),
         ).fetchone()
+
+
+def previous_version(settings: Settings, job: dict) -> MachineInvestigationVersion | None:
+    """The version that was current when ``job`` was claimed, or None if there was none.
+
+    Assembly takes it as ``previous``, so the new version lists what changed since then.
+    """
+    if job["parent_version_record_id"] is None:
+        return None
+    with connection(settings) as conn:
+        row = conn.execute(
+            """SELECT id_scheme, version FROM machine_versions
+               WHERE investigation_id = %s AND version_record_id = %s""",
+            (job["investigation_id"], job["parent_version_record_id"]),
+        ).fetchone()
+    if row["id_scheme"] != ID_SCHEME:
+        raise ValueError(f"unknown machine version ID scheme: {row['id_scheme']}")
+    # Validation recomputes machine_version_id from the content, so a corrupted row is refused.
+    return MachineInvestigationVersion.model_validate(row["version"])
 
 
 def finish(
@@ -195,18 +222,62 @@ def finish(
     result: InvestigationRunResult,
     investigation: MachineInvestigationVersion | None = None,
 ) -> bool:
+    """Store a job's run and publish its version if the content changed. All or nothing.
+
+    Returns False, storing nothing, when the lease was lost, or when the investigation changed
+    since the claim. In that second case the job is queued again without using an attempt, so
+    the next attempt starts from the new state.
+    """
     if result.request.model_dump(mode="json") != job["request"]:
         raise ValueError("collector returned a result for a different request")
     if investigation is not None and investigation.run_id != result.run_id:
         raise ValueError("machine investigation version belongs to a different run")
     with connection(settings) as conn:
-        current = conn.execute(
-            """SELECT id FROM investigation_jobs WHERE id = %s AND status = 'running'
+        # Lock order everywhere: investigation, then job, so two workers can't deadlock.
+        # Holding the investigation also makes publications on it one at a time.
+        state = conn.execute(
+            """SELECT revision, current_version_record_id FROM investigations
+               WHERE id = %s FOR UPDATE""",
+            (job["investigation_id"],),
+        ).fetchone()
+        # Lease fence: another attempt has taken this job over.
+        claimed = conn.execute(
+            """SELECT snapshot_revision, parent_version_record_id FROM investigation_jobs
+               WHERE id = %s AND status = 'running'
                AND lease_token = %s AND lease_until > now() FOR UPDATE""",
             (job["id"], job["lease_token"]),
         ).fetchone()
-        if current is None:
+        if claimed is None:
             return False
+        # Staleness fence: a contribution was accepted or a version published since the claim.
+        if (state["revision"], state["current_version_record_id"]) != (
+            claimed["snapshot_revision"],
+            claimed["parent_version_record_id"],
+        ):
+            conn.execute(
+                """UPDATE investigation_jobs SET status = 'queued', attempts = attempts - 1,
+                   available_at = now(), lease_until = NULL, lease_token = NULL,
+                   snapshot_revision = NULL, parent_version_record_id = NULL
+                   WHERE id = %s""",
+                (job["id"],),
+            )
+            return False
+        parent_hash = None
+        if state["current_version_record_id"] is not None:
+            parent_hash = conn.execute(
+                "SELECT machine_version_id FROM machine_versions WHERE version_record_id = %s",
+                (state["current_version_record_id"],),
+            ).fetchone()["machine_version_id"]
+        # Same hash as the current version: nothing new to publish.
+        new = (
+            investigation
+            if investigation and investigation.machine_version_id != parent_hash
+            else None
+        )
+        if new is not None:
+            compared_with = new.changes.previous_version_id if new.changes else None
+            if compared_with != parent_hash:
+                raise ValueError("the version was not compared with the current version")
         for artifact in result.artifacts:
             conn.execute(
                 """INSERT INTO artifact_versions (version_id, artifact_id, content_digest, artifact)
@@ -250,7 +321,47 @@ def finish(
                 job["id"],
             ),
         )
+        _publish(conn, job, new, state, parent_hash)
     return True
+
+
+def _publish(
+    conn: psycopg.Connection,
+    job: dict,
+    version: MachineInvestigationVersion | None,
+    state: dict,
+    parent_hash: str | None,
+) -> None:
+    """Append ``version`` (if any) as the next record, then mark the investigation up to date."""
+    pointer, revision = state["current_version_record_id"], state["revision"]
+    if version is not None:
+        record_id = uuid4()
+        conn.execute(
+            """INSERT INTO machine_versions (version_record_id, investigation_id, sequence,
+                   machine_version_id, job_id, previous_version_record_id,
+                   previous_machine_version_id, input_revision, id_scheme, version)
+               SELECT %s, %s, COALESCE(max(sequence), 0) + 1, %s, %s, %s, %s, %s, %s, %s
+               FROM machine_versions WHERE investigation_id = %s""",
+            (
+                record_id,
+                job["investigation_id"],
+                version.machine_version_id,
+                job["id"],
+                pointer,
+                parent_hash,
+                revision,  # equal to the snapshot: the staleness fence checked it
+                ID_SCHEME,
+                Jsonb(version.model_dump(mode="json")),
+                job["investigation_id"],
+            ),
+        )
+        pointer, revision = record_id, revision + 1  # publishing is itself a change
+    # Unchanged reruns also land here: the job is still the last one applied.
+    conn.execute(
+        """UPDATE investigations SET current_version_record_id = %s, revision = %s,
+           applied_revision = %s, applied_job_id = %s WHERE id = %s""",
+        (pointer, revision, revision, job["id"], job["investigation_id"]),
+    )
 
 
 def retry_or_fail(settings: Settings, job: dict) -> None:
