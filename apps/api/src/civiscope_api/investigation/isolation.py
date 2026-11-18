@@ -137,11 +137,18 @@ class AnalysisProcess:
         await self._request(provider, None, timeout)
 
     async def investigate(
-        self, run: InvestigationRunResult, provider: RetrievalProvider, *, timeout: float
+        self,
+        run: InvestigationRunResult,
+        provider: RetrievalProvider,
+        *,
+        timeout: float,
+        previous: MachineInvestigationVersion | None = None,
     ) -> MachineInvestigationVersion | None:
         """Analyse ``run`` in the child, assemble here. Raises AnalysisTimeout or AnalysisFailed.
 
         The provider is pickled to the child, so it must be importable there (module level).
+        ``previous`` is the investigation's current version, used only to describe what changed;
+        it stays in this process.
         """
         if not run.artifacts:
             return None
@@ -151,7 +158,7 @@ class AnalysisProcess:
         except ValueError:
             raise AnalysisFailed("invalid_analysis") from None
         _check_analysis(analysis, run)
-        return assemble_investigation(run, analysis)
+        return assemble_investigation(run, analysis, previous=previous)
 
     async def _request(
         self, provider: RetrievalProvider, run_json: str | None, timeout: float

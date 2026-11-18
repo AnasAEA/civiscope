@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
-from retrieval_doubles import FirstPassages
+from retrieval_doubles import FirstPassages, NeverReturns
 from test_checkpoint import submission
 from test_checkpoint_integration import receipt_of
 
@@ -358,3 +358,48 @@ def test_history_cannot_be_rewritten(database, statement):
         checkpoint_store.connection(database) as conn,
     ):
         conn.execute(statement)
+
+
+# --- The worker compares with the current version (A5) ----------------------------------------
+
+
+def run_worker(database, retrieval) -> None:
+    try:
+        assert asyncio.run(worker.run_once(database, retrieval)) is True
+    finally:
+        worker._ANALYSIS.stop()
+
+
+def test_the_worker_publishes_v1_then_v2_with_its_diff_and_no_v3(database):
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    run_worker(database, FirstPassages())
+    investigation_id = receipt_of(client, accepted)["investigation"]["investigation_id"]
+
+    add_contribution(database, investigation_id)
+    run_worker(database, NoRetrieval())  # different suggestions: V2
+    add_contribution(database, investigation_id)
+    run_worker(database, NoRetrieval())  # same content again: no V3
+
+    investigation, [v1, v2] = history(database, investigation_id)
+    changes = v2["version"]["changes"]
+    assert changes["previous_version_id"] == v1["machine_version_id"]
+    assert changes["removed_relationships"]  # the suggestions NoRetrieval does not make
+    assert investigation["current_version_record_id"] == v2["version_record_id"]
+    assert investigation["revision"] == investigation["applied_revision"] == 5
+    # The first receipt still shows its own run's version, not the investigation's latest.
+    assert receipt_of(client, accepted)["investigation"] == v1["version"]
+
+
+def test_a_fallback_version_also_lists_what_changed(database, monkeypatch):
+    client = TestClient(create_app(database))
+    accepted = client.post("/reports", json=submission()).json()
+    run_worker(database, FirstPassages())
+    investigation_id = receipt_of(client, accepted)["investigation"]["investigation_id"]
+    add_contribution(database, investigation_id)
+    monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 0.5)
+    run_worker(database, NeverReturns())  # retrieval times out: observed-only fallback
+
+    _, [v1, v2] = history(database, investigation_id)
+    assert v2["version"]["changes"]["previous_version_id"] == v1["machine_version_id"]
+    assert worker.RETRIEVAL_TIMEOUT_LIMITATION in v2["version"]["analysis_limitations"]
