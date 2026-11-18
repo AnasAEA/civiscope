@@ -10,6 +10,9 @@ The database checks that a record's JSON names its investigation, its own hash a
 UPDATE or DELETE on records and contributions. Foreign keys to principals and invitations are
 added by the migrations that create those tables.
 
+Existing reports are backfilled: each becomes an investigation with the same ID, its first
+anonymous contribution and, if the worker stored a version, record 1.
+
 See docs/architecture/update-loop.md.
 """
 
@@ -74,7 +77,7 @@ def upgrade() -> None:
         CREATE INDEX contributions_investigation ON contributions (investigation_id);
 
         -- Link each job to its investigation and contribution.
-        -- investigation_id stays nullable until the backfill fills it.
+        -- investigation_id stays nullable until intake sets it for every new job.
         ALTER TABLE investigation_jobs
             ADD COLUMN investigation_id uuid REFERENCES investigations (id),
             ADD COLUMN contribution_id uuid,
@@ -156,6 +159,53 @@ def upgrade() -> None:
             FOR EACH ROW EXECUTE FUNCTION refuse_history_change();
         CREATE TRIGGER contributions_immutable BEFORE UPDATE OR DELETE ON contributions
             FOR EACH ROW EXECUTE FUNCTION refuse_history_change();
+    """)
+    _backfill()
+
+
+def _backfill() -> None:
+    """Give every existing report its investigation, contribution and, if processed, record 1."""
+    op.execute("""
+        -- Investigation ID = report ID: the ID is inside every stored hash, so no hash changes.
+        -- Family, policy and seed come from the job request the server built, not the report.
+        -- Revision 1 = report accepted; +1 if a version was published.
+        -- applied_revision 0 = still queued or running: the worker finishes it as usual.
+        INSERT INTO investigations (id, collection_id, source_policy_id, source_policy_version,
+                                    seed_url, created_at, revision, applied_revision)
+        SELECT r.id, r.collection_id,
+               j.request->'source_policy'->>'policy_id',
+               j.request->'source_policy'->>'version',
+               j.request->>'seed_url',
+               r.created_at,
+               CASE WHEN j.investigation IS NOT NULL THEN 2 ELSE 1 END,
+               CASE WHEN j.investigation IS NOT NULL THEN 2
+                    WHEN j.status IN ('queued', 'running') THEN 0
+                    ELSE 1 END
+        FROM reports r JOIN investigation_jobs j ON j.report_id = r.id;
+
+        -- Each report is the first, anonymous contribution of its own investigation.
+        INSERT INTO contributions (id, investigation_id, report_id, created_at)
+        SELECT gen_random_uuid(), i.id, i.id, i.created_at FROM investigations i;
+
+        UPDATE investigation_jobs j
+        SET investigation_id = c.investigation_id, contribution_id = c.id
+        FROM contributions c WHERE c.report_id = j.report_id;
+
+        -- A stored version becomes record 1. The CHECKs reject it if its JSON disagrees.
+        INSERT INTO machine_versions (version_record_id, investigation_id, sequence,
+                                      machine_version_id, job_id, input_revision, id_scheme,
+                                      created_at, version)
+        SELECT gen_random_uuid(), investigation_id, 1, machine_version_id, id, 1, 'mv-content-1',
+               COALESCE(finished_at, created_at), investigation
+        FROM investigation_jobs WHERE investigation IS NOT NULL;
+
+        UPDATE investigations i SET current_version_record_id = m.version_record_id
+        FROM machine_versions m WHERE m.investigation_id = i.id;
+
+        -- A finished job (with or without a version) is the last job applied.
+        UPDATE investigations i SET applied_job_id = j.id
+        FROM investigation_jobs j
+        WHERE j.investigation_id = i.id AND j.status NOT IN ('queued', 'running');
     """)
 
 
