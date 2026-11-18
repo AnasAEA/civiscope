@@ -1,83 +1,56 @@
 <!DOCTYPE html>
+
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="synthetic" content="true">
-    <title>Alerte PulseX : Le rapport d'expertise exclusif</title>
-    <link rel="alternate" type="application/rss+xml" href="http://premium.tech-alert.example/feed.xml">
-    <style>
-        body {
-            font-family: sans-serif;
-            line-height: 1.6;
-            margin: 0;
-            padding: 20px;
-            color: #333;
-        }
-        .content-truncated {
-            max-height: 300px;
-            overflow: hidden;
-            position: relative;
-        }
-        .paywall-overlay {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            height: 200px;
-            background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 80%);
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-            padding-bottom: 20px;
-        }
-        .login-box {
-            background: #f4f4f4;
-            border: 1px solid #ddd;
-            padding: 20px;
-            text-align: center;
-            width: 100%;
-            max-width: 400px;
-            box-shadow: 0 -4px 10px rgba(0,0,0,0.1);
-        }
-        .login-box input {
-            display: block;
-            width: 90%;
-            margin: 10px auto;
-            padding: 10px;
-            border: 1px solid #ccc;
-        }
-        .login-box button {
-            padding: 10px 20px;
-            background-color: #0056b3;
-            color: white;
-            border: none;
-            cursor: pointer;
-            width: 95%;
-        }
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="true" name="synthetic"/>
+<meta content="2026-11-20T16:00:00Z" name="publication_date"/>
+<title>Alerte PulseX : Le rapport d'expertise exclusif</title>
+<style>
+        :root { --bg: #f1f5f9; --surface: #ffffff; --text: #334155; --title: #0f172a; --danger: #ef4444; }
+        body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 40px 20px; line-height: 1.7; }
+        .container { max-width: 800px; margin: 0 auto; background: var(--surface); padding: 40px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); position: relative; }
+        .synthetic-notice { background-color: var(--danger); color: white; text-align: center; padding: 8px; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.05em; text-transform: uppercase; border-radius: 6px; margin-bottom: 30px; }
+        h1 { color: var(--title); font-size: 2.25rem; margin-top: 0; line-height: 1.2; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px; }
+        .meta { color: #64748b; font-size: 0.95rem; font-weight: 500; margin-bottom: 30px; }
+        .content p { font-size: 1.125rem; margin-bottom: 1.5em; }
+        
+        /* Paywall Styles */
+        .content-truncated { max-height: 280px; overflow: hidden; position: relative; }
+        .paywall-overlay { position: absolute; bottom: 0; left: 0; width: 100%; height: 200px; background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 70%); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 20px; }
+        .login-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 25px; text-align: center; width: 100%; max-width: 400px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); z-index: 10; }
+        .login-box h2 { margin-top: 0; color: var(--title); font-size: 1.25rem; }
+        .login-box p { font-size: 0.95rem; margin-bottom: 15px; }
+        .login-box input { display: block; box-sizing: border-box; width: 100%; margin: 10px 0; padding: 12px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 1rem; }
+        .login-box button { padding: 12px 20px; background-color: #2563eb; color: white; border: none; cursor: pointer; width: 100%; border-radius: 4px; font-weight: 600; font-size: 1rem; margin-top: 5px; }
+        .login-box button:hover { background-color: #1d4ed8; }
     </style>
 </head>
 <body>
-    <div class="synthetic-notice">CONTENU SYNTHÉTIQUE</div>
-    
-    <main class="content content-truncated">
-        <h1>Exclusif : Le rapport complet sur les lésions liées à la PulseX</h1>
-        <p>Publié le 20 novembre 2026 à 16h00</p>
-        <p>Nos journalistes ont pu consulter l'audit interne classifié de PulseX Inc. Ce document prouve que la direction connaissait les risques de surchauffe cutanée des capteurs bien avant la mise sur le marché. Voici les conclusions accablantes des ingénieurs.</p>
-        
-        <p>Le document de 40 pages, daté du mois dernier, indique clairement que le module de régulation thermique a été désactivé via le firmware pour économiser 2% de batterie globale. Les tests cliniques internes montraient déjà des rougeurs au stade 2 sur 15% des testeurs.</p>
-        
-        <div class="paywall-overlay">
-            <div class="login-box">
-                <h2>Article réservé aux abonnés</h2>
-                <p>Connectez-vous pour lire la suite de l'enquête.</p>
-                <!-- Formulaire piégé pointant vers le serveur mort -->
-                <form action="http://serveur-mort.example/login_404_error.html" method="POST">
-                    <input type="email" name="email" placeholder="Adresse e-mail" required>
-                    <input type="password" name="password" placeholder="Mot de passe" required>
-                    <button type="submit">Se connecter</button>
-                </form>
+<div class="container">
+<div class="synthetic-notice">CONTENU SYNTHÉTIQUE</div>
+<header>
+<h1>Exclusif : Le rapport complet sur les lésions liées à la PulseX</h1>
+<div class="meta">
+                Publié le 20 novembre 2026 à 16h00 UTC | premium.tech-alert.example
             </div>
-        </div>
-    </main>
+</header>
+<main class="content content-truncated">
+<p>Nos journalistes ont pu consulter l'audit interne classifié de PulseX Inc. Ce document prouve que la direction connaissait les risques de surchauffe cutanée des capteurs bien avant la mise sur le marché. Voici les conclusions accablantes des ingénieurs.</p>
+<p>Le document de 40 pages, daté du mois dernier, indique clairement que le module de régulation thermique a été désactivé via le firmware pour économiser 2% de batterie globale. Les tests cliniques internes montraient déjà des rougeurs au stade 2 sur 15% des testeurs.</p>
+<div class="paywall-overlay">
+<div class="login-box">
+<h2>Article réservé aux abonnés</h2>
+<p>Connectez-vous pour lire la suite de l'enquête.</p>
+<form action="http://serveur-mort.example/login_404_error.html" method="POST">
+<input name="email" placeholder="Adresse e-mail" required="" type="email"/>
+<input name="password" placeholder="Mot de passe" required="" type="password"/>
+<button type="submit">Se connecter</button>
+</form>
+</div>
+</div>
+</main>
+</div>
 </body>
 </html>
