@@ -44,56 +44,75 @@ def connection(settings: Settings):
 
 
 def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
-    report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    """Accept a report in its own transaction (POST /reports)."""
     assert settings.receipt_signing_key is not None
-    signing_key = settings.receipt_signing_key.get_secret_value()
-    with connection(settings) as conn:
-        inserted = conn.execute(
-            """INSERT INTO reports
-               (id, collection_id, idempotency_key, payload_fingerprint, submission)
-               VALUES (%s, %s, %s, %s, %s)
-               ON CONFLICT (collection_id, idempotency_key) DO NOTHING RETURNING id""",
+    with connection(settings) as conn:  # commits when the block ends without an error
+        return intake(conn, report, settings.receipt_signing_key.get_secret_value())
+
+
+def intake(conn: psycopg.Connection, report: ReportSubmission, signing_key: str) -> ReportAccepted:
+    """Store a new report with its investigation, contribution, job and receipt.
+
+    A retry with the same idempotency key finds the first receipt and writes nothing. Runs on
+    the caller's connection and never commits, so a caller can add writes to the same transaction.
+    """
+    report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    inserted = conn.execute(
+        """INSERT INTO reports
+           (id, collection_id, idempotency_key, payload_fingerprint, submission)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (collection_id, idempotency_key) DO NOTHING RETURNING id""",
+        (
+            report_id,
+            report.collection_id,
+            report.idempotency_key,
+            report.payload_fingerprint(),
+            Jsonb(report.model_dump(mode="json")),
+        ),
+    ).fetchone()
+    if inserted is None:
+        existing = conn.execute(
+            """SELECT r.payload_fingerprint, c.id FROM reports r
+               JOIN receipts c ON c.report_id = r.id
+               WHERE r.collection_id = %s AND r.idempotency_key = %s""",
+            (report.collection_id, report.idempotency_key),
+        ).fetchone()
+        if existing["payload_fingerprint"] != report.payload_fingerprint():
+            raise IdempotencyConflict
+        receipt_id = existing["id"]
+    else:
+        # Family, policy and seed come from the server's registry, never from the payload.
+        request = acquisition_request(str(job_id), str(report_id), report.submitted_url)
+        # Investigation ID = report ID, as for backfilled reports. Revision 1 = report accepted;
+        # applied 0 = no version yet.
+        conn.execute(
+            """INSERT INTO investigations (id, collection_id, source_policy_id,
+                   source_policy_version, seed_url, revision, applied_revision)
+               VALUES (%s, %s, %s, %s, %s, 1, 0)""",
             (
                 report_id,
                 report.collection_id,
-                report.idempotency_key,
-                report.payload_fingerprint(),
-                Jsonb(report.model_dump(mode="json")),
+                request.source_policy.policy_id,
+                request.source_policy.version,
+                str(request.seed_url),
             ),
-        ).fetchone()
-        if inserted is None:
-            existing = conn.execute(
-                """SELECT r.payload_fingerprint, c.id FROM reports r
-                   JOIN receipts c ON c.report_id = r.id
-                   WHERE r.collection_id = %s AND r.idempotency_key = %s""",
-                (report.collection_id, report.idempotency_key),
-            ).fetchone()
-            if existing["payload_fingerprint"] != report.payload_fingerprint():
-                raise IdempotencyConflict
-            receipt_id = existing["id"]
-        else:
-            conn.execute(
-                "INSERT INTO investigation_jobs (id, report_id, request) VALUES (%s, %s, %s)",
-                (
-                    job_id,
-                    report_id,
-                    Jsonb(
-                        acquisition_request(
-                            str(job_id), str(report_id), report.submitted_url
-                        ).model_dump(mode="json")
-                    ),
-                ),
-            )
-            conn.execute(
-                """INSERT INTO receipts (id, report_id, job_id, token_digest)
-                   VALUES (%s, %s, %s, %s)""",
-                (
-                    receipt_id,
-                    report_id,
-                    job_id,
-                    token_digest(receipt_token(receipt_id, signing_key)),
-                ),
-            )
+        )
+        contribution_id = uuid4()
+        conn.execute(  # HTTP reports are always anonymous
+            "INSERT INTO contributions (id, investigation_id, report_id) VALUES (%s, %s, %s)",
+            (contribution_id, report_id, report_id),
+        )
+        conn.execute(
+            """INSERT INTO investigation_jobs
+               (id, report_id, request, investigation_id, contribution_id, kind)
+               VALUES (%s, %s, %s, %s, %s, 'contribution')""",
+            (job_id, report_id, Jsonb(request.model_dump(mode="json")), report_id, contribution_id),
+        )
+        conn.execute(
+            """INSERT INTO receipts (id, report_id, job_id, token_digest)
+               VALUES (%s, %s, %s, %s)""",
+            (receipt_id, report_id, job_id, token_digest(receipt_token(receipt_id, signing_key))),
+        )
     return ReportAccepted(
         receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
     )
