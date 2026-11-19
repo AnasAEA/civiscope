@@ -7,7 +7,7 @@ what comes back. Expected failures are returned as data, never raised.
 import asyncio
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib import robotparser
@@ -425,75 +425,7 @@ class _Run:
     # --- observed relationships ----------------------------------------------------------------
 
     def observed_relationships(self) -> list[ObservedRelationship]:
-        relationships: dict[str, ObservedRelationship] = {}
-        by_url: dict[str, str] = {}
-        for acquisition in self.acquisitions:
-            if acquisition.artifact_version_id is not None:
-                by_url.setdefault(acquisition.requested_url, acquisition.artifact_version_id)
-                by_url.setdefault(acquisition.final_url or "", acquisition.artifact_version_id)
-        for acquisition in self.acquisitions:
-            source_id = acquisition.artifact_version_id
-            if source_id is None:
-                continue
-            source = self.artifacts[source_id]
-            for link in acquisition.outgoing_links:
-                target_id = by_url.get(link.url)
-                if target_id is None or target_id == source_id or link.span is None:
-                    continue
-                relationship = ObservedRelationship(
-                    source_version_id=source_id,
-                    target_version_id=target_id,
-                    relationship_type=RelationshipType.EXPLICIT_HYPERLINK,
-                    supporting_spans=(
-                        source.span(
-                            link.span.start, min(link.span.end, link.span.start + MAX_QUOTE_LENGTH)
-                        ),
-                    ),
-                    method=LINK_METHOD,
-                )
-                relationships.setdefault(relationship.relationship_id, relationship)
-
-        shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
-        for version in self.artifacts.values():
-            own: set[str] = set()
-            for passage in version.passages:
-                if passage.end - passage.start < MIN_SHARED_PASSAGE_CHARS:
-                    continue
-                text = version.passage_text(passage)
-                # One holder per document and a cap per text keep the pairing below linear in
-                # passages, however repetitive the pages are.
-                if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
-                    own.add(text)
-                    shared[text].append((version, passage))
-        best: dict[tuple[str, str], tuple[int, ObservedRelationship]] = {}
-        for text, holders in shared.items():
-            for index, (first, first_passage) in enumerate(holders):
-                for second, second_passage in holders[index + 1 :]:
-                    if first.artifact_id == second.artifact_id:
-                        continue
-                    (a, pa), (b, pb) = sorted(
-                        ((first, first_passage), (second, second_passage)),
-                        key=lambda pair: pair[0].version_id,
-                    )
-                    key = (a.version_id, b.version_id)
-                    if key in best and best[key][0] >= len(text):
-                        continue
-                    length = min(len(text), MAX_QUOTE_LENGTH)
-                    best[key] = (
-                        len(text),
-                        ObservedRelationship(
-                            source_version_id=a.version_id,
-                            target_version_id=b.version_id,
-                            relationship_type=RelationshipType.SHARED_TEXT,
-                            supporting_spans=(
-                                a.span(pa.start, pa.start + length),
-                                b.span(pb.start, pb.start + length),
-                            ),
-                            method=SHARED_TEXT_METHOD,
-                            limitations=(SHARED_TEXT_LIMITATION,),
-                        ),
-                    )
-        return [*relationships.values(), *(entry[1] for _, entry in sorted(best.items()))]
+        return observed_relationships(self.acquisitions, self.artifacts)
 
     # --- result --------------------------------------------------------------------------------
 
@@ -630,6 +562,85 @@ class _Run:
             ),
             coverage_limitations=tuple(self.limitations(stop_reason)),
         )
+
+
+def observed_relationships(
+    acquisitions: Sequence[AcquisitionResult], artifacts: Mapping[str, ArtifactVersion]
+) -> list[ObservedRelationship]:
+    """Hyperlinks and identical passages between collected pages: observations, not inferences.
+
+    A pure function of what was collected, so the same rule can be applied to a union of runs
+    (#38 reassembly) as to one run.
+    """
+    relationships: dict[str, ObservedRelationship] = {}
+    by_url: dict[str, str] = {}
+    for acquisition in acquisitions:
+        if acquisition.artifact_version_id is not None:
+            by_url.setdefault(acquisition.requested_url, acquisition.artifact_version_id)
+            by_url.setdefault(acquisition.final_url or "", acquisition.artifact_version_id)
+    for acquisition in acquisitions:
+        source_id = acquisition.artifact_version_id
+        if source_id is None:
+            continue
+        source = artifacts[source_id]
+        for link in acquisition.outgoing_links:
+            target_id = by_url.get(link.url)
+            if target_id is None or target_id == source_id or link.span is None:
+                continue
+            relationship = ObservedRelationship(
+                source_version_id=source_id,
+                target_version_id=target_id,
+                relationship_type=RelationshipType.EXPLICIT_HYPERLINK,
+                supporting_spans=(
+                    source.span(
+                        link.span.start, min(link.span.end, link.span.start + MAX_QUOTE_LENGTH)
+                    ),
+                ),
+                method=LINK_METHOD,
+            )
+            relationships.setdefault(relationship.relationship_id, relationship)
+
+    shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
+    for version in artifacts.values():
+        own: set[str] = set()
+        for passage in version.passages:
+            if passage.end - passage.start < MIN_SHARED_PASSAGE_CHARS:
+                continue
+            text = version.passage_text(passage)
+            # One holder per document and a cap per text keep the pairing below linear in
+            # passages, however repetitive the pages are.
+            if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
+                own.add(text)
+                shared[text].append((version, passage))
+    best: dict[tuple[str, str], tuple[int, ObservedRelationship]] = {}
+    for text, holders in shared.items():
+        for index, (first, first_passage) in enumerate(holders):
+            for second, second_passage in holders[index + 1 :]:
+                if first.artifact_id == second.artifact_id:
+                    continue
+                (a, pa), (b, pb) = sorted(
+                    ((first, first_passage), (second, second_passage)),
+                    key=lambda pair: pair[0].version_id,
+                )
+                key = (a.version_id, b.version_id)
+                if key in best and best[key][0] >= len(text):
+                    continue
+                length = min(len(text), MAX_QUOTE_LENGTH)
+                best[key] = (
+                    len(text),
+                    ObservedRelationship(
+                        source_version_id=a.version_id,
+                        target_version_id=b.version_id,
+                        relationship_type=RelationshipType.SHARED_TEXT,
+                        supporting_spans=(
+                            a.span(pa.start, pa.start + length),
+                            b.span(pb.start, pb.start + length),
+                        ),
+                        method=SHARED_TEXT_METHOD,
+                        limitations=(SHARED_TEXT_LIMITATION,),
+                    ),
+                )
+    return [*relationships.values(), *(entry[1] for _, entry in sorted(best.items()))]
 
 
 async def collect(
