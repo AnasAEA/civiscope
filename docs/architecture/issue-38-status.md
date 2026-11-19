@@ -32,6 +32,7 @@ One report still makes one investigation; a second contribution exists only in t
 | `547f0cc` | The worker assembles with `previous` | 429 |
 | `3b6b503`, `316bc27` | "Implemented" section in `update-loop.md`, this status document | 429 |
 | `77a6e78` | Audit fixes (section 1.7) | 437 |
+| `c59e2f2` | 0005's downgrade also works on a database that ran its first version | 437 |
 
 Checks: 437 passed, 0 skipped, against PostgreSQL 17; `make lint` and `make smoke` pass.
 
@@ -134,6 +135,9 @@ each one lands:
 Migration 0005 was changed in place because it is not merged. **If you ran this branch before
 19 November, rebuild it:** `cd apps/api && .venv/bin/alembic downgrade 0004_content_version_ids
 && .venv/bin/alembic upgrade head` (development data only: see the downgrade warning in 1.2).
+The downgrade drops the new constraints with `IF EXISTS` (`c59e2f2`), so it works on a database
+upgraded with the first version of 0005; this was checked on a fresh database migrated by
+`316bc27`.
 
 New tests: TRUNCATE refused (3 cases), parent FK across investigations, stale job after an
 unchanged finish, claim skips a locked investigation, expired-lease recovery waits for the
