@@ -55,8 +55,28 @@ Migration `0005_investigation_records` adds `investigations`, `contributions` an
 - History is protected by triggers refusing UPDATE/DELETE/TRUNCATE on `machine_versions` and
   `contributions`. A separate runtime database role without DDL rights is still to do. Downgrading
   0005 drops all investigations, contributions and records (documented data loss).
-- Not yet: reassembly of the union, invitations, principals, read endpoints. `contributions`
-  has no foreign keys to principals or invitations until those tables exist.
+- Not yet in this first part: reassembly of the union, invitations, principals, read endpoints.
+  `contributions` has no foreign keys to principals or invitations until those tables exist.
+
+### Implemented by #38, second part (reassembly)
+
+Details: [investigation-reassembly.md](investigation-reassembly.md). Migration
+`0006_investigation_reassembly`; tests: `test_investigation_reassembly_integration.py`.
+
+- Contribution jobs only collect; their finish (also a terminal failure) wakes the investigation's
+  reassemble job in the same transaction. At most one reassemble job is queued or running per
+  investigation; it is claimed only when no contribution is collecting.
+- At claim, under the investigation lock, the job freezes its input manifest: every contribution
+  with its attribution and outcome, every supplier of each artifact version, the BM25 anchor (the
+  investigation's seed URL resolved to its version) and active rejections. A finished job's
+  manifest and snapshot cannot change (trigger).
+- The union of the contributions' own stored runs is deduplicated by `version_id`, observed
+  relationships are recomputed across it, every coverage limitation is kept and a missing
+  contribution makes it partial. Finish applies the lease, staleness (revision, pointer, applied
+  job) and membership fences, then publishes only a changed hash.
+- `contribute()` adds one registered, in-policy HTML page of the investigation's family at depth 0
+  (no HTTP route until invitations). `request_reassembly`, `load_attributions` and
+  `active_rejections` are the #18 hooks.
 
 ## Minimum schema for #38 and #18 (all proposed)
 
