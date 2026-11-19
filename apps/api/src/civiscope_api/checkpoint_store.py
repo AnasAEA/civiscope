@@ -2,6 +2,7 @@
 
 import hmac
 from contextlib import contextmanager
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 import psycopg
@@ -36,6 +37,18 @@ class IdempotencyConflict(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class BootstrapAttribution:
+    """Who supplied a report, set by #18's trusted local bootstrap. Never from an HTTP request.
+
+    Written in the same INSERT as the contribution: contributions are append-only, so an
+    attribution can never be added or changed afterwards.
+    """
+
+    contributor_principal_id: UUID
+    attributed_by_principal_id: UUID
+
+
 @contextmanager
 def connection(settings: Settings):
     with psycopg.connect(
@@ -53,11 +66,19 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
         return intake(conn, report, settings.receipt_signing_key.get_secret_value())
 
 
-def intake(conn: psycopg.Connection, report: ReportSubmission, signing_key: str) -> ReportAccepted:
+def intake(
+    conn: psycopg.Connection,
+    report: ReportSubmission,
+    signing_key: str,
+    *,
+    attribution: BootstrapAttribution | None = None,
+) -> ReportAccepted:
     """Store a new report with its investigation, contribution, job and receipt.
 
-    A retry with the same idempotency key finds the first receipt and writes nothing. Runs on
-    the caller's connection and never commits, so a caller can add writes to the same transaction.
+    A retry with the same idempotency key finds the first receipt and writes nothing; a retry
+    cannot change who the report is attributed to. Runs on the caller's connection and never
+    commits, so a caller can add writes to the same transaction. ``attribution`` is for the
+    trusted bootstrap only; ``POST /reports`` never passes it, so HTTP reports stay anonymous.
     """
     report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
     inserted = conn.execute(
@@ -75,13 +96,21 @@ def intake(conn: psycopg.Connection, report: ReportSubmission, signing_key: str)
     ).fetchone()
     if inserted is None:
         existing = conn.execute(
-            """SELECT r.payload_fingerprint, c.id FROM reports r
-               JOIN receipts c ON c.report_id = r.id
+            """SELECT r.payload_fingerprint, c.id, n.contributor_principal_id,
+                      n.attributed_by_principal_id
+               FROM reports r JOIN receipts c ON c.report_id = r.id
+               JOIN contributions n ON n.report_id = r.id
                WHERE r.collection_id = %s AND r.idempotency_key = %s""",
             (report.collection_id, report.idempotency_key),
         ).fetchone()
         if existing["payload_fingerprint"] != report.payload_fingerprint():
             raise IdempotencyConflict
+        stored = (existing["contributor_principal_id"], existing["attributed_by_principal_id"])
+        if attribution is not None and stored != (
+            attribution.contributor_principal_id,
+            attribution.attributed_by_principal_id,
+        ):
+            raise IdempotencyConflict  # a trusted retry can't reattribute the first report
         receipt_id = existing["id"]
     else:
         # Family, policy and seed come from the server's registry, never from the payload.
@@ -101,10 +130,7 @@ def intake(conn: psycopg.Connection, report: ReportSubmission, signing_key: str)
             ),
         )
         contribution_id = uuid4()
-        conn.execute(  # HTTP reports are always anonymous
-            "INSERT INTO contributions (id, investigation_id, report_id) VALUES (%s, %s, %s)",
-            (contribution_id, report_id, report_id),
-        )
+        _insert_contribution(conn, contribution_id, report_id, report_id, attribution)
         conn.execute(
             """INSERT INTO investigation_jobs
                (id, report_id, request, investigation_id, contribution_id, kind)
@@ -118,6 +144,34 @@ def intake(conn: psycopg.Connection, report: ReportSubmission, signing_key: str)
         )
     return ReportAccepted(
         receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
+    )
+
+
+def _insert_contribution(
+    conn: psycopg.Connection,
+    contribution_id: UUID,
+    investigation_id: UUID,
+    report_id: UUID,
+    attribution: BootstrapAttribution | None,
+) -> None:
+    """Anonymous unless the trusted bootstrap names who supplied it, in this same INSERT."""
+    if attribution is None:
+        conn.execute(
+            "INSERT INTO contributions (id, investigation_id, report_id) VALUES (%s, %s, %s)",
+            (contribution_id, investigation_id, report_id),
+        )
+        return
+    conn.execute(
+        """INSERT INTO contributions (id, investigation_id, report_id, attribution_kind,
+               contributor_principal_id, attributed_by_principal_id, attributed_at)
+           VALUES (%s, %s, %s, 'development_bootstrap', %s, %s, now())""",
+        (
+            contribution_id,
+            investigation_id,
+            report_id,
+            attribution.contributor_principal_id,
+            attribution.attributed_by_principal_id,
+        ),
     )
 
 
@@ -170,31 +224,78 @@ def get_receipt_artifact(
     return ArtifactVersion.model_validate(row["artifact"])
 
 
-def claim(settings: Settings) -> dict | None:
-    with connection(settings) as conn:
-        # A third crashed attempt is terminal; a stale worker cannot commit after recovery.
+# Lock order everywhere: the investigation row, then its job rows. claim() never waits for a
+# lock: a job whose investigation is busy (intake, finish, another claim) is skipped this time.
+CLAIMABLE = """((status = 'queued' AND available_at <= now())
+               OR (status = 'running' AND lease_until < now() AND attempts < %(max)s))"""
+EXHAUSTED = "status = 'running' AND lease_until < now() AND attempts >= %(max)s"
+# How many queued candidates one claim looks at before giving up until the next poll.
+CLAIM_SCAN = 20
+
+
+def _lock_investigation(conn: psycopg.Connection, investigation_id, *, wait: bool) -> dict | None:
+    """Lock an investigation row and return its state; None if busy and ``wait`` is False."""
+    return conn.execute(
+        """SELECT revision, applied_revision, current_version_record_id, applied_job_id
+           FROM investigations WHERE id = %s FOR UPDATE"""
+        + ("" if wait else " SKIP LOCKED"),
+        (investigation_id,),
+    ).fetchone()
+
+
+def _fail_exhausted_leases(conn: psycopg.Connection) -> None:
+    """A third crashed attempt is terminal; a stale worker cannot commit after recovery."""
+    rows = conn.execute(
+        f"SELECT id, investigation_id FROM investigation_jobs WHERE {EXHAUSTED}",
+        {"max": MAX_ATTEMPTS},
+    ).fetchall()
+    for row in rows:
+        if _lock_investigation(conn, row["investigation_id"], wait=False) is None:
+            continue  # busy: the next claim retries
         conn.execute(
-            """UPDATE investigation_jobs SET status = 'failed', finished_at = now(),
-               failure_reason = 'worker_lease_expired', lease_until = NULL, lease_token = NULL
-               WHERE status = 'running' AND lease_until < now() AND attempts >= %s""",
-            (MAX_ATTEMPTS,),
+            f"""UPDATE investigation_jobs SET status = 'failed', finished_at = now(),
+                failure_reason = 'worker_lease_expired', lease_until = NULL, lease_token = NULL
+                WHERE id = %(id)s AND {EXHAUSTED}""",
+            {"id": row["id"], "max": MAX_ATTEMPTS},
         )
-        # The job also records the state it is computed against (revision and current version):
-        # finish() refuses to save if either changed meanwhile.
-        return conn.execute(
-            """WITH next_job AS (
-                   SELECT id FROM investigation_jobs
-                   WHERE (status = 'queued' AND available_at <= now())
-                      OR (status = 'running' AND lease_until < now() AND attempts < %s)
-                   ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1
-               ) UPDATE investigation_jobs j SET status = 'running', attempts = attempts + 1,
-                   lease_until = now() + %s * interval '1 second', lease_token = %s,
-                   snapshot_revision = i.revision,
-                   parent_version_record_id = i.current_version_record_id
-               FROM next_job, investigations i
-               WHERE j.id = next_job.id AND i.id = j.investigation_id RETURNING j.*""",
-            (MAX_ATTEMPTS, LEASE_SECONDS, uuid4()),
-        ).fetchone()
+
+
+def claim(settings: Settings) -> dict | None:
+    """Lease the oldest available job whose investigation is not busy.
+
+    The job also records the state it is computed against (revision and current version), read
+    under the investigation lock: finish() refuses to save if either changed meanwhile.
+    """
+    with connection(settings) as conn:
+        _fail_exhausted_leases(conn)
+        candidates = conn.execute(
+            f"""SELECT id, investigation_id FROM investigation_jobs WHERE {CLAIMABLE}
+                ORDER BY created_at, id LIMIT %(scan)s""",
+            {"max": MAX_ATTEMPTS, "scan": CLAIM_SCAN},
+        ).fetchall()
+        for candidate in candidates:
+            state = _lock_investigation(conn, candidate["investigation_id"], wait=False)
+            if state is None:
+                continue
+            job = conn.execute(
+                f"""UPDATE investigation_jobs SET status = 'running', attempts = attempts + 1,
+                    lease_until = now() + %(lease)s * interval '1 second', lease_token = %(token)s,
+                    snapshot_revision = %(revision)s, parent_version_record_id = %(parent)s,
+                    snapshot_applied_job_id = %(applied)s
+                    WHERE id = %(id)s AND {CLAIMABLE} RETURNING *""",
+                {
+                    "lease": LEASE_SECONDS,
+                    "token": uuid4(),
+                    "revision": state["revision"],
+                    "parent": state["current_version_record_id"],
+                    "applied": state["applied_job_id"],
+                    "id": candidate["id"],
+                    "max": MAX_ATTEMPTS,
+                },
+            ).fetchone()
+            if job is not None:  # None: another worker took it between the scan and the lock
+                return job
+        return None
 
 
 def previous_version(settings: Settings, job: dict) -> MachineInvestigationVersion | None:
@@ -235,32 +336,18 @@ def finish(
     with connection(settings) as conn:
         # Lock order everywhere: investigation, then job, so two workers can't deadlock.
         # Holding the investigation also makes publications on it one at a time.
-        state = conn.execute(
-            """SELECT revision, current_version_record_id FROM investigations
-               WHERE id = %s FOR UPDATE""",
-            (job["investigation_id"],),
-        ).fetchone()
+        state = _lock_investigation(conn, job["investigation_id"], wait=True)
         # Lease fence: another attempt has taken this job over.
         claimed = conn.execute(
-            """SELECT snapshot_revision, parent_version_record_id FROM investigation_jobs
-               WHERE id = %s AND status = 'running'
+            """SELECT snapshot_revision, parent_version_record_id, snapshot_applied_job_id
+               FROM investigation_jobs WHERE id = %s AND status = 'running'
                AND lease_token = %s AND lease_until > now() FOR UPDATE""",
             (job["id"], job["lease_token"]),
         ).fetchone()
         if claimed is None:
             return False
-        # Staleness fence: a contribution was accepted or a version published since the claim.
-        if (state["revision"], state["current_version_record_id"]) != (
-            claimed["snapshot_revision"],
-            claimed["parent_version_record_id"],
-        ):
-            conn.execute(
-                """UPDATE investigation_jobs SET status = 'queued', attempts = attempts - 1,
-                   available_at = now(), lease_until = NULL, lease_token = NULL,
-                   snapshot_revision = NULL, parent_version_record_id = NULL
-                   WHERE id = %s""",
-                (job["id"],),
-            )
+        if _stale(state, claimed):
+            _requeue(conn, job)
             return False
         parent_hash = None
         if state["current_version_record_id"] is not None:
@@ -325,6 +412,36 @@ def finish(
     return True
 
 
+def _stale(state: dict, claimed: dict) -> bool:
+    """Staleness fence: the investigation changed since the claim.
+
+    A contribution was accepted or a version published (revision or pointer moved), or another
+    job applied its result meanwhile (applied_job_id moved): an unchanged finish moves neither
+    revision nor pointer, so without the third check a stale job would overwrite applied_job_id.
+    """
+    return (
+        state["revision"],
+        state["current_version_record_id"],
+        state["applied_job_id"],
+    ) != (
+        claimed["snapshot_revision"],
+        claimed["parent_version_record_id"],
+        claimed["snapshot_applied_job_id"],
+    )
+
+
+def _requeue(conn: psycopg.Connection, job: dict) -> None:
+    """Queue a stale job again, giving its attempt back: the conflict is not a failure."""
+    conn.execute(
+        """UPDATE investigation_jobs SET status = 'queued', attempts = attempts - 1,
+           available_at = now(), lease_until = NULL, lease_token = NULL,
+           snapshot_revision = NULL, parent_version_record_id = NULL,
+           snapshot_applied_job_id = NULL
+           WHERE id = %s""",
+        (job["id"],),
+    )
+
+
 def _publish(
     conn: psycopg.Connection,
     job: dict,
@@ -366,6 +483,7 @@ def _publish(
 
 def retry_or_fail(settings: Settings, job: dict) -> None:
     with connection(settings) as conn:
+        _lock_investigation(conn, job["investigation_id"], wait=True)  # lock order
         conn.execute(
             """UPDATE investigation_jobs SET
                status = CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END,

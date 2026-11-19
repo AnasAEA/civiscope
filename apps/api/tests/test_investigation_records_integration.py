@@ -347,8 +347,12 @@ def test_publication_is_all_or_nothing(database, monkeypatch):
     [
         "UPDATE machine_versions SET input_revision = 9",
         "DELETE FROM machine_versions",
+        # A plain TRUNCATE already fails on the foreign keys; CASCADE reaches the triggers.
+        "TRUNCATE machine_versions CASCADE",
         "UPDATE contributions SET created_at = now()",
         "DELETE FROM contributions",
+        "TRUNCATE contributions CASCADE",
+        "TRUNCATE investigations CASCADE",
     ],
 )
 def test_history_cannot_be_rewritten(database, statement):
@@ -358,6 +362,131 @@ def test_history_cannot_be_rewritten(database, statement):
         checkpoint_store.connection(database) as conn,
     ):
         conn.execute(statement)
+
+
+def test_a_job_cannot_be_claimed_against_another_investigations_version(database):
+    first_version(database)
+    other, _ = first_version(database)
+    with checkpoint_store.connection(database) as conn:
+        foreign = conn.execute(
+            "SELECT version_record_id FROM machine_versions WHERE investigation_id = %s",
+            (other["investigation_id"],),
+        ).fetchone()["version_record_id"]
+    with (
+        pytest.raises(psycopg.errors.ForeignKeyViolation, match="parent_version"),
+        checkpoint_store.connection(database) as conn,
+    ):
+        conn.execute(
+            "UPDATE investigation_jobs SET parent_version_record_id = %s WHERE id <> %s",
+            (foreign, other["id"]),
+        )
+
+
+# --- Lock order and the applied fence (38a review fixes) ---------------------------------------
+
+
+def test_a_stale_job_cannot_replace_the_applied_job_after_an_unchanged_finish(database):
+    first, _ = first_version(database)
+    add_contribution(database, first["investigation_id"])
+    add_contribution(database, first["investigation_id"])  # revision 4
+    unchanged, stale = checkpoint_store.claim(database), checkpoint_store.claim(database)
+    result, version = build(database, unchanged, FirstPassages())  # same content as V1
+    assert checkpoint_store.finish(database, unchanged, result, version) is True
+    investigation, _ = history(database, first["investigation_id"])
+    assert investigation["applied_job_id"] == unchanged["id"]
+
+    # Revision and pointer did not move, but the applied job did: the stale job is re-queued.
+    result, version = build(database, stale, NoRetrieval())
+    assert checkpoint_store.finish(database, stale, result, version) is False
+    assert (job_row(database, stale)["status"], job_row(database, stale)["attempts"]) == (
+        "queued",
+        0,
+    )
+    investigation, records = history(database, first["investigation_id"])
+    assert len(records) == 1
+    assert investigation["applied_job_id"] == unchanged["id"]
+
+    # Its retry is computed against the new state and may then publish.
+    retry = checkpoint_store.claim(database)
+    assert retry["snapshot_applied_job_id"] == unchanged["id"]
+    result, version = build(database, retry, NoRetrieval())
+    assert checkpoint_store.finish(database, retry, result, version) is True
+    investigation, [_, two] = history(database, first["investigation_id"])
+    assert investigation["applied_job_id"] == two["job_id"] == stale["id"]
+
+
+def claim_without_waiting(database):
+    """claim() in another thread, so a claim that waited on a lock fails the test, not hangs."""
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(checkpoint_store.claim, database).result(timeout=10)
+    finally:
+        pool.shutdown(wait=False)  # don't join a blocked claim while the test holds the lock
+
+
+def test_claim_locks_the_investigation_first_and_skips_a_busy_one(database):
+    client = TestClient(create_app(database))
+    busy, free = (client.post("/reports", json=submission()).json() for _ in range(2))
+    with checkpoint_store.connection(database) as conn:
+        jobs = {
+            str(row["receipt_id"]): row
+            for row in conn.execute(
+                """SELECT r.id AS receipt_id, j.id, j.investigation_id
+                   FROM receipts r JOIN investigation_jobs j ON j.id = r.job_id"""
+            )
+        }
+    busy_job, free_job = jobs[busy["receipt_id"]], jobs[free["receipt_id"]]
+    with checkpoint_store.connection(database) as holder:  # e.g. an intake or finish in progress
+        holder.execute(
+            "SELECT 1 FROM investigations WHERE id = %s FOR UPDATE",
+            (busy_job["investigation_id"],),
+        )
+        assert claim_without_waiting(database)["id"] == free_job["id"]
+        assert claim_without_waiting(database) is None  # skipped, not waited for
+    assert claim_without_waiting(database)["id"] == busy_job["id"]
+
+
+def test_expired_lease_recovery_also_locks_the_investigation_first(database):
+    TestClient(create_app(database)).post("/reports", json=submission())
+    job = checkpoint_store.claim(database)
+    with checkpoint_store.connection(database) as conn:
+        conn.execute(
+            """UPDATE investigation_jobs SET attempts = 3,
+               lease_until = now() - interval '1 second' WHERE id = %s""",
+            (job["id"],),
+        )
+    with checkpoint_store.connection(database) as holder:
+        holder.execute(
+            "SELECT 1 FROM investigations WHERE id = %s FOR UPDATE", (job["investigation_id"],)
+        )
+        assert claim_without_waiting(database) is None
+        assert job_row(database, job)["status"] == "running"  # left for a later claim
+    assert claim_without_waiting(database) is None
+    row = job_row(database, job)
+    assert (row["status"], row["failure_reason"]) == ("failed", "worker_lease_expired")
+
+
+def test_the_bootstrap_attribution_is_written_at_intake(database):
+    report = ReportSubmission.model_validate(submission())
+    key = database.receipt_signing_key.get_secret_value()
+    reporter, operator = uuid4(), uuid4()
+    trusted = checkpoint_store.BootstrapAttribution(reporter, operator)
+    with checkpoint_store.connection(database) as conn:
+        accepted = checkpoint_store.intake(conn, report, key, attribution=trusted)
+    with checkpoint_store.connection(database) as conn:
+        [contribution] = conn.execute("SELECT * FROM contributions").fetchall()
+    assert contribution["attribution_kind"] == "development_bootstrap"
+    assert contribution["contributor_principal_id"] == reporter
+    assert contribution["attributed_by_principal_id"] == operator
+    assert contribution["attributed_at"] is not None
+
+    # A retry returns the same receipt; it can't change who the report is attributed to.
+    with checkpoint_store.connection(database) as conn:
+        assert checkpoint_store.intake(conn, report, key, attribution=trusted) == accepted
+        assert checkpoint_store.intake(conn, report, key) == accepted  # an HTTP retry
+        other = checkpoint_store.BootstrapAttribution(uuid4(), operator)
+        with pytest.raises(checkpoint_store.IdempotencyConflict):
+            checkpoint_store.intake(conn, report, key, attribution=other)
 
 
 # --- The worker compares with the current version (A5) ----------------------------------------
