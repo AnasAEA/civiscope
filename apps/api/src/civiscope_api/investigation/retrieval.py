@@ -9,6 +9,7 @@ Providers here are small picklable objects: the worker sends them to its analysi
 neural models are loaded there, never in the API or worker process.
 """
 
+import dataclasses
 import importlib.util
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -54,6 +55,20 @@ def _seed_version_id(artifacts: Sequence[ArtifactVersion]) -> str | None:
     return None
 
 
+def with_anchor(provider: RetrievalProvider, version_id: str) -> RetrievalProvider:
+    """The same provider, ranking against ``version_id`` instead of guessing the seed.
+
+    A union of several runs has several pages collected as a seed (each contribution's own page),
+    so the investigation's anchor must be named (#38 decision B). Providers without an anchor
+    (no retrieval, test doubles) are returned unchanged.
+    """
+    if dataclasses.is_dataclass(provider) and "anchor_version_id" in {
+        field.name for field in dataclasses.fields(provider)
+    }:
+        return dataclasses.replace(provider, anchor_version_id=version_id)
+    return provider
+
+
 @dataclass(frozen=True)
 class SeedAnchoredBM25:
     """Salah's BM25Baseline, ranking every collected page against the submitted one.
@@ -64,6 +79,8 @@ class SeedAnchoredBM25:
 
     k1: float = 1.2
     b: float = 0.75
+    # Set by ``with_anchor`` for a union; otherwise the run's only seed page.
+    anchor_version_id: str | None = None
 
     def _ranker(self):
         from civiscope_api.retrieval import BM25Baseline
@@ -79,7 +96,8 @@ class SeedAnchoredBM25:
         return (*self._ranker().limitations, BM25_SCORE_LIMITATION)
 
     def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
-        return self._ranker().related(artifacts, seed_version_id=_seed_version_id(artifacts))
+        anchor = self.anchor_version_id or _seed_version_id(artifacts)
+        return self._ranker().related(artifacts, seed_version_id=anchor)
 
 
 @cache
@@ -95,6 +113,7 @@ class NeuralRetrieval:
     """``e5`` or ``verified``. The model loads in the analysis process, on prepare or first use."""
 
     mode: Literal["e5", "verified"]
+    anchor_version_id: str | None = None  # as for SeedAnchoredBM25
 
     @property
     def method(self) -> MethodRef:
@@ -115,7 +134,8 @@ class NeuralRetrieval:
 
     def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
         retriever = _loaded_neural(self.mode)
-        return retriever.related(artifacts, seed_version_id=_seed_version_id(artifacts))
+        anchor = self.anchor_version_id or _seed_version_id(artifacts)
+        return retriever.related(artifacts, seed_version_id=anchor)
 
 
 def provider_for_mode(mode: RetrievalMode) -> RetrievalProvider:
