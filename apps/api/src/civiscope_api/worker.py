@@ -7,7 +7,7 @@ import time
 
 import psycopg
 
-from civiscope_api import checkpoint_store
+from civiscope_api import checkpoint_store, reassembly
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
 from civiscope_api.investigation import RetrievalProvider
@@ -17,7 +17,11 @@ from civiscope_api.investigation.orchestration import (
     assemble_investigation,
 )
 from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION, _safe_method
-from civiscope_api.investigation.retrieval import check_mode_available, provider_for_mode
+from civiscope_api.investigation.retrieval import (
+    check_mode_available,
+    provider_for_mode,
+    with_anchor,
+)
 from civiscope_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -50,43 +54,70 @@ def require_checkpoint(settings: Settings) -> None:
         raise ValueError("checkpoint requires explicit development/test configuration")
 
 
-def _fallback_investigation(result, provider: RetrievalProvider, reason: str, previous):
+def _fallback_investigation(
+    result, provider: RetrievalProvider, reason: str, previous, rejected=frozenset()
+):
     """Observed relationships only, saying why nothing is suggested."""
     fallback = AnalysisResult(
         method=_safe_method(provider),
         analysed_version_ids=tuple(artifact.version_id for artifact in result.artifacts),
         limitations=(BASE_ANALYSIS_LIMITATION, RETRIEVAL_FAILED_LIMITATION, reason),
     )
-    return assemble_investigation(result, fallback, previous=previous)
+    return assemble_investigation(
+        result, fallback, previous=previous, rejected_relationship_ids=rejected
+    )
 
 
 async def _run_investigation(
-    result, provider: RetrievalProvider, remaining_lease: float, previous=None
+    result, provider: RetrievalProvider, remaining_lease: float, previous=None, rejected=frozenset()
 ):
     """The machine version and, when retrieval did not run to the end, why.
 
     ``previous`` is the version current at claim time: the new version lists what changed.
+    ``rejected`` are relationship IDs reviewers rejected; they are left out of the version.
     """
     if not result.artifacts:
         return None, None
     budget = min(ANALYSIS_TIMEOUT_SECONDS, remaining_lease - FINISH_MARGIN_SECONDS)
+    fallback = (result, provider)
     if budget <= 0:
         logger.warning("Checkpoint retrieval skipped: insufficient lease remaining")
         reason = RETRIEVAL_SKIPPED_LIMITATION
-        return _fallback_investigation(result, provider, reason, previous), "skipped"
+        return _fallback_investigation(*fallback, reason, previous, rejected), "skipped"
     try:
-        version = await _ANALYSIS.investigate(result, provider, timeout=budget, previous=previous)
+        version = await _ANALYSIS.investigate(
+            result, provider, timeout=budget, previous=previous, rejected_relationship_ids=rejected
+        )
     except AnalysisTimeout:
         logger.warning("Checkpoint retrieval timed out after %.1fs; process stopped", budget)
         reason = RETRIEVAL_TIMEOUT_LIMITATION
-        return _fallback_investigation(result, provider, reason, previous), "timeout"
+        return _fallback_investigation(*fallback, reason, previous, rejected), "timeout"
     except AnalysisFailed as error:
         logger.warning("Checkpoint retrieval process failed: %s", error)
         reason = RETRIEVAL_PROCESS_LIMITATION
-        return _fallback_investigation(result, provider, reason, previous), "process_failed"
+        return _fallback_investigation(*fallback, reason, previous, rejected), "process_failed"
     # investigate() itself falls back when the provider raises; the version says so.
     failed = version is not None and RETRIEVAL_FAILED_LIMITATION in version.analysis_limitations
     return version, "provider_failed" if failed else None
+
+
+async def _reassembled(
+    result, provider: RetrievalProvider, remaining_lease: float, job: dict, settings: Settings
+):
+    """The union's version (#38): BM25 anchored on the investigation's own seed page (decision
+    B), reviewer rejections applied, compared with the version current at claim time."""
+    manifest = job["assembly_manifest"]
+    rejected = frozenset(manifest["rejected_relationship_ids"])
+    previous = checkpoint_store.previous_version(settings, job)
+    anchor = manifest["anchor_version_id"]
+    if result.artifacts and anchor is None:
+        analysis = reassembly.unanchored_analysis(result, provider)
+        version = assemble_investigation(
+            result, analysis, previous=previous, rejected_relationship_ids=rejected
+        )
+        return version, "no_anchor"
+    anchored = with_anchor(provider, anchor) if anchor else provider
+    return await _run_investigation(result, anchored, remaining_lease, previous, rejected)
 
 
 async def _prepare_analysis(provider: RetrievalProvider) -> None:
@@ -104,7 +135,10 @@ async def _prepare_analysis(provider: RetrievalProvider) -> None:
 
 def _log_metrics(job, result, investigation, timings: dict[str, float], fallback) -> None:
     """One line per job, without URLs, text or tokens."""
-    pages = [a for a in result.acquisitions if a.artifact_version_id is not None]
+    # One per stored page: a union can hold the same page from several contributions.
+    pages = list(
+        {a.artifact_version_id: a for a in result.acquisitions if a.artifact_version_id}.values()
+    )
     relationships = investigation.relationships if investigation else ()
     inferred = sum(1 for r in relationships if r.basis == "machine_inferred")
     logger.info(
@@ -133,15 +167,22 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
     if job is None:
         return False
     try:
-        request = AcquisitionRequest.model_validate(job["request"])
-        # Compare with the version current at claim time; finish() checks it is still current.
-        previous = checkpoint_store.previous_version(settings, job)
-        # Keep collection + analysis + finish margin inside the 30-second database lease.
-        async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
-            result = await collect_corpus(request, settings.checkpoint_environment)
+        reassemble = job.get("kind") == "reassemble"
+        if reassemble:
+            # Nothing to collect: the union of the contributions' stored runs (decision A).
+            result = checkpoint_store.union_for(settings, job)
+        else:
+            request = AcquisitionRequest.model_validate(job["request"])
+            # Keep collection + analysis + finish margin inside the 30-second database lease.
+            async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
+                result = await collect_corpus(request, settings.checkpoint_environment)
         collected_at = time.monotonic()
         remaining = checkpoint_store.LEASE_SECONDS - (collected_at - claimed_at)
-        investigation, fallback = await _run_investigation(result, provider, remaining, previous)
+        if reassemble:
+            investigation, fallback = await _reassembled(result, provider, remaining, job, settings)
+        else:
+            # The contribution's own receipt version: only what this run collected, no diff.
+            investigation, fallback = await _run_investigation(result, provider, remaining)
         analysed_at = time.monotonic()
         if checkpoint_store.finish(settings, job, result, investigation):
             finished_at = time.monotonic()

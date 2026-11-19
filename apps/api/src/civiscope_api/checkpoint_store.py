@@ -1,5 +1,6 @@
 """Atomic intake and lease-fenced, at-least-once Postgres execution."""
 
+import hashlib
 import hmac
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -9,13 +10,23 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from civiscope_api.checkpoint_corpus import acquisition_request
+from civiscope_api.checkpoint_corpus import (
+    BUDGET,
+    MAX_DEPTH,
+    acquisition_request,
+    contributable,
+    contribution_request,
+    family_for_policy,
+)
 from civiscope_api.contracts import (
+    AcquisitionRequest,
     ArtifactVersion,
     InvestigationRunResult,
     MachineInvestigationVersion,
     ReportSubmission,
+    SourcePolicyRef,
 )
+from civiscope_api.reassembly import ContributionInput, union_run
 from civiscope_api.receipts import (
     ReceiptResponse,
     ReportAccepted,
@@ -95,23 +106,9 @@ def intake(
         ),
     ).fetchone()
     if inserted is None:
-        existing = conn.execute(
-            """SELECT r.payload_fingerprint, c.id, n.contributor_principal_id,
-                      n.attributed_by_principal_id
-               FROM reports r JOIN receipts c ON c.report_id = r.id
-               JOIN contributions n ON n.report_id = r.id
-               WHERE r.collection_id = %s AND r.idempotency_key = %s""",
-            (report.collection_id, report.idempotency_key),
-        ).fetchone()
-        if existing["payload_fingerprint"] != report.payload_fingerprint():
-            raise IdempotencyConflict
-        stored = (existing["contributor_principal_id"], existing["attributed_by_principal_id"])
-        if attribution is not None and stored != (
-            attribution.contributor_principal_id,
-            attribution.attributed_by_principal_id,
-        ):
-            raise IdempotencyConflict  # a trusted retry can't reattribute the first report
-        receipt_id = existing["id"]
+        receipt_id = _existing_receipt(
+            conn, report.collection_id, report.idempotency_key, report, attribution
+        )
     else:
         # Family, policy and seed come from the server's registry, never from the payload.
         request = acquisition_request(str(job_id), str(report_id), report.submitted_url)
@@ -145,6 +142,34 @@ def intake(
     return ReportAccepted(
         receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
     )
+
+
+def _existing_receipt(
+    conn: psycopg.Connection,
+    collection_id: str,
+    key: str,
+    report: ReportSubmission,
+    attribution: BootstrapAttribution | None,
+) -> UUID:
+    """The receipt of an already accepted report. The same key with another payload conflicts,
+    and a trusted retry naming another attribution can't reattribute it."""
+    existing = conn.execute(
+        """SELECT r.payload_fingerprint, c.id, n.contributor_principal_id,
+                  n.attributed_by_principal_id
+           FROM reports r JOIN receipts c ON c.report_id = r.id
+           JOIN contributions n ON n.report_id = r.id
+           WHERE r.collection_id = %s AND r.idempotency_key = %s""",
+        (collection_id, key),
+    ).fetchone()
+    if existing["payload_fingerprint"] != report.payload_fingerprint():
+        raise IdempotencyConflict
+    stored = (existing["contributor_principal_id"], existing["attributed_by_principal_id"])
+    if attribution is not None and stored != (
+        attribution.contributor_principal_id,
+        attribution.attributed_by_principal_id,
+    ):
+        raise IdempotencyConflict
+    return existing["id"]
 
 
 def _insert_contribution(
@@ -229,18 +254,54 @@ def get_receipt_artifact(
 CLAIMABLE = """((status = 'queued' AND available_at <= now())
                OR (status = 'running' AND lease_until < now() AND attempts < %(max)s))"""
 EXHAUSTED = "status = 'running' AND lease_until < now() AND attempts >= %(max)s"
+# A reassemble job waits while a contribution of its investigation is still collecting.
+DEFERRED = """(j.kind = 'reassemble' AND EXISTS (
+    SELECT 1 FROM investigation_jobs c WHERE c.investigation_id = j.investigation_id
+    AND c.kind = 'contribution' AND c.status IN ('queued', 'running')))"""
 # How many queued candidates one claim looks at before giving up until the next poll.
 CLAIM_SCAN = 20
+MANIFEST_SCHEMA = "assembly-manifest-1"
 
 
 def _lock_investigation(conn: psycopg.Connection, investigation_id, *, wait: bool) -> dict | None:
     """Lock an investigation row and return its state; None if busy and ``wait`` is False."""
     return conn.execute(
-        """SELECT revision, applied_revision, current_version_record_id, applied_job_id
+        """SELECT revision, applied_revision, current_version_record_id, applied_job_id, seed_url
            FROM investigations WHERE id = %s FOR UPDATE"""
         + ("" if wait else " SKIP LOCKED"),
         (investigation_id,),
     ).fetchone()
+
+
+def _wake_reassembly(conn: psycopg.Connection, investigation_id) -> None:
+    """Make sure a reassemble job is waiting (or running) for the investigation. At most one:
+    new inputs coalesce into it. The caller holds the investigation lock, in the transaction
+    that records the input, so a wakeup can never be lost.
+    """
+    row = conn.execute(
+        """SELECT seed_url, source_policy_id, source_policy_version FROM investigations
+           WHERE id = %s""",
+        (investigation_id,),
+    ).fetchone()
+    job_id = uuid4()
+    # Nominal: a reassemble job collects nothing. It identifies the union run (run_id = job).
+    request = AcquisitionRequest(
+        run_id=str(job_id),
+        investigation_id=str(investigation_id),
+        seed_url=row["seed_url"],
+        source_policy=SourcePolicyRef(
+            policy_id=row["source_policy_id"], version=row["source_policy_version"]
+        ),
+        max_depth=MAX_DEPTH,
+        budget=BUDGET,
+    )
+    conn.execute(
+        """INSERT INTO investigation_jobs (id, request, investigation_id, kind)
+           VALUES (%s, %s, %s, 'reassemble')
+           ON CONFLICT (investigation_id)
+               WHERE kind = 'reassemble' AND status IN ('queued', 'running') DO NOTHING""",
+        (job_id, Jsonb(request.model_dump(mode="json")), investigation_id),
+    )
 
 
 def _fail_exhausted_leases(conn: psycopg.Connection) -> None:
@@ -252,24 +313,114 @@ def _fail_exhausted_leases(conn: psycopg.Connection) -> None:
     for row in rows:
         if _lock_investigation(conn, row["investigation_id"], wait=False) is None:
             continue  # busy: the next claim retries
-        conn.execute(
+        failed = conn.execute(
             f"""UPDATE investigation_jobs SET status = 'failed', finished_at = now(),
                 failure_reason = 'worker_lease_expired', lease_until = NULL, lease_token = NULL
-                WHERE id = %(id)s AND {EXHAUSTED}""",
+                WHERE id = %(id)s AND {EXHAUSTED} RETURNING kind""",
             {"id": row["id"], "max": MAX_ATTEMPTS},
+        ).fetchone()
+        if failed is not None and failed["kind"] == "contribution":
+            # A terminal failure is still an outcome: reassembly records it, nothing waits forever.
+            _wake_reassembly(conn, row["investigation_id"])
+
+
+def active_rejections(conn: psycopg.Connection, investigation_id) -> frozenset[str]:
+    """Relationship IDs reviewers currently reject in this investigation (#18 worker suppression).
+
+    Empty until #18's corrections table is installed by a migration: the #43 integration makes
+    this return its ``active_rejected_relationship_ids(conn, investigation_id)``. It is read under
+    the investigation lock at claim and frozen in the manifest; a correction accepted later moves
+    the revision, so finish() re-queues the job instead of publishing without it.
+    """
+    return frozenset()
+
+
+def _assembly_manifest(conn: psycopg.Connection, job_id, investigation_id, state) -> dict | None:
+    """The inputs of a reassemble job, read under the investigation lock. None while one of the
+    investigation's contributions is still collecting: the job is deferred, not built without it.
+    """
+    rows = conn.execute(
+        """SELECT c.id AS contribution_id, c.attribution_kind, c.contributor_principal_id,
+                  c.attributed_by_principal_id, c.attributed_at, j.id AS job_id, j.status
+           FROM contributions c LEFT JOIN investigation_jobs j ON j.contribution_id = c.id
+           WHERE c.investigation_id = %s ORDER BY c.created_at, c.id""",
+        (investigation_id,),
+    ).fetchall()
+    if any(row["status"] in (None, "queued", "running") for row in rows):
+        return None
+    pages = conn.execute(
+        "SELECT job_id, version_id, requested_url FROM run_artifacts WHERE job_id = ANY(%s)",
+        ([row["job_id"] for row in rows],),
+    ).fetchall()
+    versions: dict[UUID, set[str]] = {}
+    seed_versions: dict[UUID, str] = {}
+    for page in pages:
+        versions.setdefault(page["job_id"], set()).add(page["version_id"])
+        if page["requested_url"] == state["seed_url"]:
+            seed_versions.setdefault(page["job_id"], page["version_id"])
+    contributions, artifacts = [], {}
+    for row in rows:
+        principal = row["contributor_principal_id"]
+        principal = str(principal) if principal else None  # None: anonymous, explicitly unknown
+        collected = sorted(versions.get(row["job_id"], ()))
+        contributions.append(
+            {
+                "contribution_id": str(row["contribution_id"]),
+                "job_id": str(row["job_id"]),
+                "outcome": row["status"],
+                "attribution": {
+                    "kind": row["attribution_kind"],
+                    "contributor_principal_id": principal,
+                    "attributed_by_principal_id": str(row["attributed_by_principal_id"])
+                    if row["attributed_by_principal_id"]
+                    else None,
+                    "attributed_at": row["attributed_at"].isoformat()
+                    if row["attributed_at"]
+                    else None,
+                },
+                "artifact_version_ids": collected,
+            }
         )
+        for version_id in collected:
+            entry = artifacts.setdefault(
+                version_id, {"contribution_ids": [], "contributor_principal_ids": []}
+            )
+            entry["contribution_ids"].append(str(row["contribution_id"]))
+            if principal not in entry["contributor_principal_ids"]:
+                entry["contributor_principal_ids"].append(principal)
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "investigation_id": str(investigation_id),
+        "job_id": str(job_id),
+        "snapshot_revision": state["revision"],
+        "parent_version_record_id": str(state["current_version_record_id"])
+        if state["current_version_record_id"]
+        else None,
+        # BM25 anchor (#38 decision B): the investigation's own seed URL, resolved to the version
+        # the oldest contribution that collected it stored. Never "any page collected as a seed".
+        "seed_url": state["seed_url"],
+        "anchor_version_id": next(
+            (seed_versions[row["job_id"]] for row in rows if row["job_id"] in seed_versions), None
+        ),
+        "contributions": contributions,
+        "artifacts": dict(sorted(artifacts.items())),
+        "rejected_relationship_ids": sorted(active_rejections(conn, investigation_id)),
+    }
 
 
 def claim(settings: Settings) -> dict | None:
     """Lease the oldest available job whose investigation is not busy.
 
-    The job also records the state it is computed against (revision and current version), read
-    under the investigation lock: finish() refuses to save if either changed meanwhile.
+    The job also records the state it is computed against (revision, current version, applied
+    job), read under the investigation lock: finish() refuses to save if any changed meanwhile. A
+    reassemble job is claimed only once every contribution has finished collecting, and its
+    inputs are frozen in ``assembly_manifest`` at the same moment.
     """
     with connection(settings) as conn:
         _fail_exhausted_leases(conn)
         candidates = conn.execute(
-            f"""SELECT id, investigation_id FROM investigation_jobs WHERE {CLAIMABLE}
+            f"""SELECT id, investigation_id, kind FROM investigation_jobs j
+                WHERE {CLAIMABLE} AND NOT {DEFERRED}
                 ORDER BY created_at, id LIMIT %(scan)s""",
             {"max": MAX_ATTEMPTS, "scan": CLAIM_SCAN},
         ).fetchall()
@@ -277,11 +428,18 @@ def claim(settings: Settings) -> dict | None:
             state = _lock_investigation(conn, candidate["investigation_id"], wait=False)
             if state is None:
                 continue
+            manifest = None
+            if candidate["kind"] == "reassemble":
+                manifest = _assembly_manifest(
+                    conn, candidate["id"], candidate["investigation_id"], state
+                )
+                if manifest is None:
+                    continue  # a contribution started collecting since the scan
             job = conn.execute(
                 f"""UPDATE investigation_jobs SET status = 'running', attempts = attempts + 1,
                     lease_until = now() + %(lease)s * interval '1 second', lease_token = %(token)s,
                     snapshot_revision = %(revision)s, parent_version_record_id = %(parent)s,
-                    snapshot_applied_job_id = %(applied)s
+                    snapshot_applied_job_id = %(applied)s, assembly_manifest = %(manifest)s
                     WHERE id = %(id)s AND {CLAIMABLE} RETURNING *""",
                 {
                     "lease": LEASE_SECONDS,
@@ -289,6 +447,7 @@ def claim(settings: Settings) -> dict | None:
                     "revision": state["revision"],
                     "parent": state["current_version_record_id"],
                     "applied": state["applied_job_id"],
+                    "manifest": Jsonb(manifest) if manifest is not None else None,
                     "id": candidate["id"],
                     "max": MAX_ATTEMPTS,
                 },
@@ -317,17 +476,47 @@ def previous_version(settings: Settings, job: dict) -> MachineInvestigationVersi
     return MachineInvestigationVersion.model_validate(row["version"])
 
 
+def union_for(settings: Settings, job: dict) -> InvestigationRunResult:
+    """A reassemble job's input: the union of the stored runs its manifest names (decision A).
+
+    Each contribution's own stored run is used (with its own provenance), never the shared
+    artifact_versions copy, which may come from another investigation's run.
+    """
+    manifest = job["assembly_manifest"]
+    entries = manifest["contributions"]
+    with connection(settings) as conn:
+        rows = {
+            str(row["id"]): row
+            for row in conn.execute(
+                "SELECT id, status, result FROM investigation_jobs WHERE id = ANY(%s::uuid[])",
+                ([entry["job_id"] for entry in entries],),
+            )
+        }
+    inputs = []
+    for entry in entries:
+        row = rows[entry["job_id"]]
+        run = InvestigationRunResult.model_validate(row["result"]) if row["result"] else None
+        collected = sorted(a.version_id for a in run.artifacts) if run else []
+        if row["status"] != entry["outcome"] or collected != entry["artifact_version_ids"]:
+            raise ValueError("a contribution's stored run differs from the job's manifest")
+        inputs.append(
+            ContributionInput(entry["contribution_id"], entry["job_id"], row["status"], run)
+        )
+    return union_run(AcquisitionRequest.model_validate(job["request"]), inputs)
+
+
 def finish(
     settings: Settings,
     job: dict,
     result: InvestigationRunResult,
     investigation: MachineInvestigationVersion | None = None,
 ) -> bool:
-    """Store a job's run and publish its version if the content changed. All or nothing.
+    """Store a finished job. All or nothing. Returns False, storing nothing, if the lease was lost.
 
-    Returns False, storing nothing, when the lease was lost, or when the investigation changed
-    since the claim. In that second case the job is queued again without using an attempt, so
-    the next attempt starts from the new state.
+    A contribution job stores its own run and receipt version, then wakes the investigation's
+    reassemble job. A reassemble job publishes the union's version if the content changed; if the
+    investigation changed since its claim it stores nothing and is queued again without using an
+    attempt, so the next attempt starts from the new state.
     """
     if result.request.model_dump(mode="json") != job["request"]:
         raise ValueError("collector returned a result for a different request")
@@ -339,14 +528,21 @@ def finish(
         state = _lock_investigation(conn, job["investigation_id"], wait=True)
         # Lease fence: another attempt has taken this job over.
         claimed = conn.execute(
-            """SELECT snapshot_revision, parent_version_record_id, snapshot_applied_job_id
+            """SELECT kind, snapshot_revision, parent_version_record_id, snapshot_applied_job_id,
+                      assembly_manifest
                FROM investigation_jobs WHERE id = %s AND status = 'running'
                AND lease_token = %s AND lease_until > now() FOR UPDATE""",
             (job["id"], job["lease_token"]),
         ).fetchone()
         if claimed is None:
             return False
-        if _stale(state, claimed):
+        if claimed["kind"] == "contribution":
+            _store_run(conn, job, result)
+            _store_outcome(conn, job, result, investigation)
+            # Collected (or failed for good): the evidence can now be assembled.
+            _wake_reassembly(conn, job["investigation_id"])
+            return True
+        if _stale(state, claimed) or not _same_contributions(conn, job, claimed):
             _requeue(conn, job)
             return False
         parent_hash = None
@@ -365,51 +561,69 @@ def finish(
             compared_with = new.changes.previous_version_id if new.changes else None
             if compared_with != parent_hash:
                 raise ValueError("the version was not compared with the current version")
-        for artifact in result.artifacts:
-            conn.execute(
-                """INSERT INTO artifact_versions (version_id, artifact_id, content_digest, artifact)
-                   VALUES (%s, %s, %s, %s) ON CONFLICT (version_id) DO NOTHING""",
-                (
-                    artifact.version_id,
-                    artifact.artifact_id,
-                    artifact.content_digest,
-                    Jsonb(artifact.model_dump(mode="json")),
-                ),
-            )
-        for page in stored_pages(result):
-            conn.execute(
-                """INSERT INTO run_artifacts (job_id, version_id, requested_url, source_url,
-                       discovered_from_url, discovery_method, depth, fetched_at, content_digest)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (job_id, requested_url) DO NOTHING""",
-                (
-                    job["id"],
-                    page.version_id,
-                    page.requested_url,
-                    page.source_url,
-                    page.discovered_from_url,
-                    page.discovery_method,
-                    page.depth,
-                    page.fetched_at,
-                    page.content_digest,
-                ),
-            )
-        status = "succeeded" if result.status.value == "complete" else result.status.value
-        conn.execute(
-            """UPDATE investigation_jobs SET status = %s, result = %s, machine_version_id = %s,
-               investigation = %s, finished_at = now(), failure_reason = %s,
-               lease_until = NULL, lease_token = NULL WHERE id = %s""",
-            (
-                status,
-                Jsonb(result.model_dump(mode="json")),
-                investigation.machine_version_id if investigation else None,
-                Jsonb(investigation.model_dump(mode="json")) if investigation else None,
-                result.stop_reason.value if status in ("failed", "blocked") else None,
-                job["id"],
-            ),
-        )
+            if sorted(a.version_id for a in new.artifacts) != list(
+                claimed["assembly_manifest"]["artifacts"]
+            ):
+                raise ValueError("the version was not built from the job's manifest")
+        _store_outcome(conn, job, result, investigation)
         _publish(conn, job, new, state, parent_hash)
     return True
+
+
+def _store_run(conn: psycopg.Connection, job: dict, result: InvestigationRunResult) -> None:
+    """A contribution's collected pages and how each one entered its run."""
+    for artifact in result.artifacts:
+        conn.execute(
+            """INSERT INTO artifact_versions (version_id, artifact_id, content_digest, artifact)
+               VALUES (%s, %s, %s, %s) ON CONFLICT (version_id) DO NOTHING""",
+            (
+                artifact.version_id,
+                artifact.artifact_id,
+                artifact.content_digest,
+                Jsonb(artifact.model_dump(mode="json")),
+            ),
+        )
+    for page in stored_pages(result):
+        conn.execute(
+            """INSERT INTO run_artifacts (job_id, version_id, requested_url, source_url,
+                   discovered_from_url, discovery_method, depth, fetched_at, content_digest)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (job_id, requested_url) DO NOTHING""",
+            (
+                job["id"],
+                page.version_id,
+                page.requested_url,
+                page.source_url,
+                page.discovered_from_url,
+                page.discovery_method,
+                page.depth,
+                page.fetched_at,
+                page.content_digest,
+            ),
+        )
+
+
+def _store_outcome(
+    conn: psycopg.Connection,
+    job: dict,
+    result: InvestigationRunResult,
+    investigation: MachineInvestigationVersion | None,
+) -> None:
+    """The job's terminal status, its run and version (a contribution's receipt reads them)."""
+    status = "succeeded" if result.status.value == "complete" else result.status.value
+    conn.execute(
+        """UPDATE investigation_jobs SET status = %s, result = %s, machine_version_id = %s,
+           investigation = %s, finished_at = now(), failure_reason = %s,
+           lease_until = NULL, lease_token = NULL WHERE id = %s""",
+        (
+            status,
+            Jsonb(result.model_dump(mode="json")),
+            investigation.machine_version_id if investigation else None,
+            Jsonb(investigation.model_dump(mode="json")) if investigation else None,
+            result.stop_reason.value if status in ("failed", "blocked") else None,
+            job["id"],
+        ),
+    )
 
 
 def _stale(state: dict, claimed: dict) -> bool:
@@ -430,13 +644,25 @@ def _stale(state: dict, claimed: dict) -> bool:
     )
 
 
+def _same_contributions(conn: psycopg.Connection, job: dict, claimed: dict) -> bool:
+    """Every contribution of the investigation is in the manifest: unprocessed evidence is never
+    marked applied, even if an input was recorded without moving the revision."""
+    current = conn.execute(
+        """SELECT array_agg(id::text ORDER BY id::text) AS ids FROM contributions
+           WHERE investigation_id = %s""",
+        (job["investigation_id"],),
+    ).fetchone()["ids"]
+    included = sorted(c["contribution_id"] for c in claimed["assembly_manifest"]["contributions"])
+    return (current or []) == included
+
+
 def _requeue(conn: psycopg.Connection, job: dict) -> None:
     """Queue a stale job again, giving its attempt back: the conflict is not a failure."""
     conn.execute(
         """UPDATE investigation_jobs SET status = 'queued', attempts = attempts - 1,
            available_at = now(), lease_until = NULL, lease_token = NULL,
            snapshot_revision = NULL, parent_version_record_id = NULL,
-           snapshot_applied_job_id = NULL
+           snapshot_applied_job_id = NULL, assembly_manifest = NULL
            WHERE id = %s""",
         (job["id"],),
     )
@@ -484,12 +710,180 @@ def _publish(
 def retry_or_fail(settings: Settings, job: dict) -> None:
     with connection(settings) as conn:
         _lock_investigation(conn, job["investigation_id"], wait=True)  # lock order
-        conn.execute(
+        failed = conn.execute(
             """UPDATE investigation_jobs SET
                status = CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END,
                finished_at = CASE WHEN attempts >= %s THEN now() ELSE NULL END,
                available_at = now() + attempts * interval '1 second',
                failure_reason = 'collector_execution_error', lease_until = NULL, lease_token = NULL
-               WHERE id = %s AND status = 'running' AND lease_token = %s AND lease_until > now()""",
+               WHERE id = %s AND status = 'running' AND lease_token = %s AND lease_until > now()
+               RETURNING status, kind""",
             (MAX_ATTEMPTS, MAX_ATTEMPTS, job["id"], job["lease_token"]),
+        ).fetchone()
+        if failed is not None and (failed["status"], failed["kind"]) == ("failed", "contribution"):
+            # Terminal: the reassemble job records the failure instead of waiting for it forever.
+            _wake_reassembly(conn, job["investigation_id"])
+
+
+# --- Contributions and #18 integration hooks -----------------------------------------------------
+
+
+class StaleRevision(Exception):
+    """The investigation's revision is not the one the caller expected."""
+
+
+def contribute(
+    conn: psycopg.Connection,
+    investigation_id: UUID,
+    report: ReportSubmission,
+    signing_key: str,
+    *,
+    attribution: BootstrapAttribution | None = None,
+) -> ReportAccepted:
+    """Add one page to an existing investigation (#38 decision C). Never commits.
+
+    ``report.submitted_url`` must be a registered, in-policy HTML document of the investigation's
+    own family; it is collected alone, at depth 0. Writes report, contribution, contribution job
+    and receipt, and moves the revision, so a reassembly in progress is fenced. Idempotency keys
+    are scoped to the investigation: a retry returns the first receipt, a different payload under
+    the same key raises IdempotencyConflict. Raises LookupError for an unknown investigation and
+    ValueError for a page or collection the investigation does not accept. 38c's invitation
+    endpoint calls this after checking the invitation; there is no HTTP route in 38b.
+    """
+    row = conn.execute(
+        """SELECT collection_id, source_policy_id, source_policy_version FROM investigations
+           WHERE id = %s FOR UPDATE""",
+        (investigation_id,),
+    ).fetchone()
+    if row is None:
+        raise LookupError("unknown investigation")
+    if report.collection_id != row["collection_id"]:
+        raise ValueError("the report names another collection than the investigation")
+    family = family_for_policy(
+        SourcePolicyRef(policy_id=row["source_policy_id"], version=row["source_policy_version"])
+    )
+    if family is None or not contributable(family, report.submitted_url):
+        raise ValueError("not a registered in-policy HTML document of the investigation's family")
+    # Namespaced key: ':' is outside the public key alphabet, so it can't collide with the key of
+    # a first report, and the same client key can be reused in another investigation.
+    key = (
+        "contribution:"
+        + hashlib.sha256(f"{investigation_id}:{report.idempotency_key}".encode()).hexdigest()
+    )
+    report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    inserted = conn.execute(
+        """INSERT INTO reports (id, collection_id, idempotency_key, payload_fingerprint, submission)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (collection_id, idempotency_key) DO NOTHING RETURNING id""",
+        (
+            report_id,
+            report.collection_id,
+            key,
+            report.payload_fingerprint(),
+            Jsonb(report.model_dump(mode="json")),
+        ),
+    ).fetchone()
+    if inserted is None:
+        receipt_id = _existing_receipt(conn, report.collection_id, key, report, attribution)
+        return ReportAccepted(
+            receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
         )
+    contribution_id = uuid4()
+    _insert_contribution(conn, contribution_id, investigation_id, report_id, attribution)
+    request = contribution_request(str(job_id), str(investigation_id), report.submitted_url, family)
+    conn.execute(
+        """INSERT INTO investigation_jobs
+           (id, report_id, request, investigation_id, contribution_id, kind)
+           VALUES (%s, %s, %s, %s, %s, 'contribution')""",
+        (
+            job_id,
+            report_id,
+            Jsonb(request.model_dump(mode="json")),
+            investigation_id,
+            contribution_id,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO receipts (id, report_id, job_id, token_digest) VALUES (%s, %s, %s, %s)",
+        (receipt_id, report_id, job_id, token_digest(receipt_token(receipt_id, signing_key))),
+    )
+    conn.execute(  # an accepted input: a reassembly built before it is now stale
+        "UPDATE investigations SET revision = revision + 1 WHERE id = %s", (investigation_id,)
+    )
+    return ReportAccepted(
+        receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
+    )
+
+
+def request_reassembly(conn: psycopg.Connection, investigation_id, expected_revision: int) -> int:
+    """#18 hook: an accepted correction moves the revision once and wakes reassembly.
+
+    The caller holds the investigation lock (``FOR UPDATE``) and owns the transaction: this never
+    commits, so the correction event and the queue change commit or roll back together. Returns
+    the new revision; raises StaleRevision if the revision is not ``expected_revision``.
+    """
+    row = conn.execute(
+        """UPDATE investigations SET revision = revision + 1
+           WHERE id = %s AND revision = %s RETURNING revision""",
+        (investigation_id, expected_revision),
+    ).fetchone()
+    if row is None:
+        raise StaleRevision
+    _wake_reassembly(conn, investigation_id)
+    return row["revision"]
+
+
+@dataclass(frozen=True)
+class AppliedAttributions:
+    """Who supplied the evidence of the investigation's applied job (same shape as #43 expects)."""
+
+    investigation_id: UUID
+    applied_job_id: UUID
+    contribution_ids: frozenset[UUID]
+    # Every principal that supplied each artifact version; None = anonymous (unknown).
+    artifact_contributors: dict[str, frozenset[UUID | None]]
+
+
+def load_attributions(
+    conn: psycopg.Connection, investigation_id, applied_job_id
+) -> AppliedAttributions:
+    """#18 hook: the attribution of every input of ``applied_job_id``, from its frozen manifest.
+
+    Covers unchanged reruns too: applied_job_id moves on every reassembly, version or not.
+    Raises LookupError if the job is not a job of that investigation.
+    """
+    row = conn.execute(
+        """SELECT contribution_id, assembly_manifest FROM investigation_jobs
+           WHERE id = %s AND investigation_id = %s""",
+        (applied_job_id, investigation_id),
+    ).fetchone()
+    if row is None:
+        raise LookupError("not a job of this investigation")
+    manifest = row["assembly_manifest"]
+    if manifest is None:
+        # Applied before reassembly existed (backfill or 38a): its own contribution and pages.
+        contribution = conn.execute(
+            "SELECT id, contributor_principal_id FROM contributions WHERE id = %s",
+            (row["contribution_id"],),
+        ).fetchone()
+        versions = conn.execute(
+            "SELECT DISTINCT version_id FROM run_artifacts WHERE job_id = %s", (applied_job_id,)
+        ).fetchall()
+        supplier = frozenset({contribution["contributor_principal_id"]})
+        return AppliedAttributions(
+            investigation_id,
+            applied_job_id,
+            frozenset({contribution["id"]}),
+            {v["version_id"]: supplier for v in versions},
+        )
+    return AppliedAttributions(
+        investigation_id,
+        applied_job_id,
+        frozenset(UUID(c["contribution_id"]) for c in manifest["contributions"]),
+        {
+            version_id: frozenset(
+                UUID(p) if p else None for p in entry["contributor_principal_ids"]
+            )
+            for version_id, entry in manifest["artifacts"].items()
+        },
+    )

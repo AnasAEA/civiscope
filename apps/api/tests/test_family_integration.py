@@ -83,6 +83,7 @@ def test_a_training_family_report_gets_bm25_suggestions_in_its_private_receipt(d
     # A retry with the same idempotency key is the same report.
     assert client.post("/reports", json=payload).json() == accepted
     assert asyncio.run(worker.run_once(database)) is True
+    assert asyncio.run(worker.run_once(database)) is True  # the investigation's reassembly
     assert asyncio.run(worker.run_once(database)) is False
 
     receipt = read_receipt(client, accepted)
