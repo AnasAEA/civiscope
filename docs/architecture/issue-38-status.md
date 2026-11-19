@@ -4,17 +4,24 @@ Written 18 November 2026 by Abdel (backend), updated 19 November after Anas's 38
 ([#38 comment](https://github.com/AnasAEA/civiscope/issues/38#issuecomment-6982282309)).
 Contract: [update-loop.md](update-loop.md) and
 [m2-authorization-contract.md](m2-authorization-contract.md), merged in #42 (`b974cc1`).
-Branch `feat/Abdel-investigation-versions`, based on main `fc5bf8f`.
+38a: branch `feat/Abdel-investigation-versions`, based on main `fc5bf8f`. 38b: branch
+`feat/Abdel-investigation-reassembly`, stacked on 38a.
 
-#38 is split into four parts. **Part 1 (38a) is done, including the audit fixes that belong to it
-(section 1.7).** Part 2 (38b) is on the stacked branch `feat/Abdel-investigation-reassembly`.
+#38 is split into four parts. **38a and 38b are done**: the issue's "done when" (two contributions
+give V1 then V2 with an inspectable diff in Postgres, and a rerun with no new evidence gives no V3)
+is met and tested through the real worker. 38c and 38d need principals and permissions (section 3).
 
 | Part | Delivers | State |
 |---|---|---|
 | 38a | Tables, backfill, intake, version records published with fences, worker passes `previous` | **done**, audit fixes in 1.7 |
-| 38b | Contribution and reassemble jobs, union of all evidence → V2 with a diff | stacked branch, decisions A–D approved |
-| 38c | Invitations and `POST /investigations/{id}/contributions` | after 38b and principals |
+| 38b | Contribution and reassemble jobs, union of all evidence → V2 with a diff | **done**: [investigation-reassembly.md](investigation-reassembly.md) |
+| 38c | Invitations and `POST /investigations/{id}/contributions` | after principals; calls 38b's `contribute()` |
 | 38d | `GET /investigations/{id}`, history, one version, its artifacts (for #36) | after principals |
+
+> **Since 38b, contribution jobs no longer publish.** Sections 1.5 and 1.6 describe 38a alone; with
+> 38b the reassemble job is the only publisher, and the 38a publication tests moved to
+> `test_investigation_reassembly_integration.py`. The fences described in 1.5 are the ones the
+> reassemble job uses.
 
 ## 1. What 38a implements
 
@@ -147,53 +154,39 @@ and seeing a test fail.
 ## 2. Notes for the team
 
 - **Anas (#18, #43):** the table and column names in your #43 stand-ins match 0005, so corrections
-  can reference `machine_versions (investigation_id, version_record_id)` directly. Still to agree:
-  the migration that creates `principals` and `principal_permissions` (proposal: 0006, before
-  invitations), and your two hooks (`load_attributions`, `request_reassembly`), which belong in 38b.
-- **Salah (#35, #36):** nothing changes for the web app. History reads come in 38d.
-- **Everyone running this branch:** `make dev` or `make smoke` upgrades your dev database to 0005.
-  Before going back to main: `cd apps/api && .venv/bin/alembic downgrade 0004_content_version_ids`.
+  can reference `machine_versions (investigation_id, version_record_id)` directly. Your two hooks
+  are implemented in 38b with the signatures you proposed (`load_attributions`,
+  `request_reassembly`), plus `active_rejections` for worker suppression
+  ([investigation-reassembly.md, section 8](investigation-reassembly.md#8-integration-with-18--43-anas)).
+  Still to agree: the migration (after 0006) that installs principals, permissions and corrections.
+- **Salah (#35, #36):** nothing changes for the web app: receipts still show their own run's
+  version. Investigation history reads come in 38d.
+- **Everyone running these branches:** `make dev` or `make smoke` upgrades your dev database (to
+  0005 on 38a, 0006 on 38b). Before going back to main:
+  `cd apps/api && .venv/bin/alembic downgrade 0004_content_version_ids` (loses all investigation
+  history, development data only).
   If the worker refuses to start ("checkpoint requires explicit development/test configuration"),
   your `.env` predates #33: run `apps/api/.venv/bin/python scripts/configure-local.py`.
 
-## 3. What comes next (38b), in order
+## 3. What 38b adds, and what comes next
 
-Target: Friday 20 November (M2). Goal: a second contribution produces V2 with a diff, a rerun
-produces no V3, proven in PostgreSQL.
+**38b** (details, tests and examples: [investigation-reassembly.md](investigation-reassembly.md)):
+migration 0006 (reassemble jobs, assembly manifest, frozen inputs); contribution jobs only collect
+and wake reassembly, also on terminal failure (the third audit P1); one reassemble job per
+investigation builds the deterministic union of all contributions (decision A), anchors BM25 on the
+investigation's own seed (decision B) and publishes only changed content; `contribute()` adds one
+registered page of the family at depth 0 (decision C); the gate is tested on
+`english_paraphrase.html` (decision D); hooks for #18: `load_attributions`, `request_reassembly`,
+`active_rejections`. 455 tests pass, `make lint` passes, smoke passes on the real stack.
 
-**Approved by Anas on 18 November** (audit comment on #38):
-- **A:** Abdel writes the union assembly, in the worker/store path: deterministic union of all
-  processed contribution evidence, artifact versions deduplicated but every supplying contribution
-  and attribution kept, observed relationships recomputed across the union, failed/partial
-  collection limitations kept (an incomplete collection is never called complete), union manifest
-  immutable and bound to its publication;
-- **B:** BM25 anchor = the investigation's original seed URL, resolved explicitly to its artifact
-  version (not "any artifact with `discovery_method = seed`");
-- **C:** a contribution is a depth-0 fetch of one registered, in-policy HTML document of the
-  investigation's own synthetic family: no feed crawling, no other family, no new policy, no
-  arbitrary public URL;
-- **D:** the V2 fixture is `http://global-eco.example/english_paraphrase.html` (not collected by V1,
-  so V2 has a visible diff). Fixture timestamps are synthetic.
-
-Steps:
-1. **Migration 0006:** `investigation_jobs.report_id` nullable with
-   `CHECK ((kind = 'contribution') = (report_id IS NOT NULL))`; a partial unique index allowing
-   one queued or running `reassemble` job per investigation; an `assembly_manifest` JSONB column
-   (included contribution IDs and their attribution, artifact versions and provenance).
-2. **Contribution jobs only collect:** save pages and the receipt's own result, then in the same
-   transaction create or reuse the investigation's reassemble job, also after a terminal failure,
-   so the wake-up cannot be lost.
-3. **Union input:** every successful acquisition of the investigation, deduplicated by
-   `version_id`, keeping every supplying contribution; anchor and assembly per A and B.
-4. **New claim order:** pick a candidate, lock its investigation `FOR UPDATE SKIP LOCKED`, then the
-   job; a reassemble job is claimable only while no contribution job of that investigation is
-   queued or running. Expired-lease recovery and `retry_or_fail` follow the same lock order.
-5. **Reassemble finish:** reuses this part's fences and publication; `applied_job_id` moves on
-   every finish, as now. Add `load_attributions` and `request_reassembly` for #18.
-6. **Tests:** second contribution → V2 with a diff; rerun → no V3; two concurrent contributions
-   both in the next version; crash and retry; a stale worker cannot publish; a failed contribution
-   still triggers reassembly.
-
-Then: principals in Alembic (with Anas), 38c invitations (Sun 22–Mon 23), 38d reads (Mon 23–Tue
-24), crash/flood/restore demo scripts (Wed 25). Also before the 27 November freeze: a runtime
-database role without DDL or TRIGGER rights.
+**Next, in order** (target: the 27 November freeze):
+1. **Principals, permissions and corrections in Alembic** (migration after 0006), from #43's
+   `review/schema.py`, plus the `contributions` FKs to `principals`. Proposal: Abdel writes the
+   migration and keeps the #38 hooks; Anas keeps #18's API, authorization and tests, switches #43's
+   fixtures to the real tables and turns on `active_rejections`. To confirm with Anas (audit question 4).
+2. **38c:** invitations (`invitation_capabilities`, issue/revoke by a manager principal) and
+   `POST /investigations/{id}/contributions`, which checks the invitation and calls `contribute()`.
+3. **38d:** `GET /investigations/{id}` (with `update_pending = revision > applied_revision`), version
+   history, one version and its artifacts, behind `investigation:read`.
+4. Demo operations (crash and recovery, flood script, backup/restore) and a runtime database role
+   without DDL or TRIGGER rights.
