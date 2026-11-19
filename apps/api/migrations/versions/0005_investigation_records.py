@@ -248,15 +248,17 @@ def downgrade() -> None:
         ALTER TABLE investigations
             DROP CONSTRAINT investigations_applied_job,
             DROP CONSTRAINT investigations_current_version;
+        -- IF EXISTS: these were added to 0005 after its first push (18 November); a database
+        -- upgraded with that first version lacks them and must still be able to downgrade.
         ALTER TABLE investigation_jobs
-            DROP CONSTRAINT investigation_jobs_parent_version,
-            DROP CONSTRAINT investigation_jobs_snapshot_applied_job;
+            DROP CONSTRAINT IF EXISTS investigation_jobs_parent_version,
+            DROP CONSTRAINT IF EXISTS investigation_jobs_snapshot_applied_job;
         DROP TABLE machine_versions;
         ALTER TABLE investigation_jobs
             DROP CONSTRAINT investigation_jobs_contribution,
             DROP CONSTRAINT investigation_jobs_contribution_kind,
             DROP CONSTRAINT investigation_jobs_scoped,
-            DROP COLUMN snapshot_applied_job_id,
+            DROP COLUMN IF EXISTS snapshot_applied_job_id,
             DROP COLUMN parent_version_record_id,
             DROP COLUMN snapshot_revision,
             DROP COLUMN kind,
