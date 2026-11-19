@@ -1,15 +1,18 @@
 # Issue #38 status: investigations and version history
 
-Written 18 November 2026 by Abdel (backend). Contract: [update-loop.md](update-loop.md) and
+Written 18 November 2026 by Abdel (backend), updated 19 November after Anas's 38a audit
+([#38 comment](https://github.com/AnasAEA/civiscope/issues/38#issuecomment-6982282309)).
+Contract: [update-loop.md](update-loop.md) and
 [m2-authorization-contract.md](m2-authorization-contract.md), merged in #42 (`b974cc1`).
 Branch `feat/Abdel-investigation-versions`, based on main `fc5bf8f`.
 
-#38 is split into four parts. **Part 1 (38a) is done and pushed; parts 2–4 are not started.**
+#38 is split into four parts. **Part 1 (38a) is done, including the audit fixes that belong to it
+(section 1.7).** Part 2 (38b) is on the stacked branch `feat/Abdel-investigation-reassembly`.
 
 | Part | Delivers | State |
 |---|---|---|
-| 38a | Tables, backfill, intake, version records published with fences, worker passes `previous` | **done** |
-| 38b | Contribution and reassemble jobs, union of all evidence → V2 with a diff | next, blocked on A–C below |
+| 38a | Tables, backfill, intake, version records published with fences, worker passes `previous` | **done**, audit fixes in 1.7 |
+| 38b | Contribution and reassemble jobs, union of all evidence → V2 with a diff | stacked branch, decisions A–D approved |
 | 38c | Invitations and `POST /investigations/{id}/contributions` | after 38b and principals |
 | 38d | `GET /investigations/{id}`, history, one version, its artifacts (for #36) | after principals |
 
@@ -22,14 +25,15 @@ One report still makes one investigation; a second contribution exists only in t
 
 | Commit | Step | Tests after |
 |---|---|---|
-| `b22c525` | Migration 0005: tables, constraints, triggers | 413 |
-| `f3f00e2` | Backfill of existing reports | 414 |
-| `0629e71` | Intake creates investigation and contribution | 416 |
-| `242b0c5` | `finish()` publishes records only on changed content, with fences | 427 |
-| `617951c` | The worker assembles with `previous` | 429 |
-| `5f20ab1` | "Implemented" section in `update-loop.md` | 429 |
+| `8e96760` | Migration 0005: tables, constraints, triggers | 413 |
+| `df0d96d` | Backfill of existing reports | 414 |
+| `1897c7f` | Intake creates investigation and contribution | 416 |
+| `67e9f6e` | `finish()` publishes records only on changed content, with fences | 427 |
+| `547f0cc` | The worker assembles with `previous` | 429 |
+| `3b6b503`, `316bc27` | "Implemented" section in `update-loop.md`, this status document | 429 |
+| `77a6e78` | Audit fixes (section 1.7) | 437 |
 
-Checks: 429 passed, 0 skipped, against PostgreSQL 17; `make lint` and `make smoke` pass.
+Checks: 437 passed, 0 skipped, against PostgreSQL 17; `make lint` and `make smoke` pass.
 
 ### 1.2 Schema (`apps/api/migrations/versions/0005_investigation_records.py`)
 
@@ -47,14 +51,19 @@ Checks: 429 passed, 0 skipped, against PostgreSQL 17; `make lint` and `make smok
   `previous_machine_version_id`, `input_revision`, `id_scheme` (`mv-content-1`), `created_at`,
   `version` (JSONB). Unique `(investigation_id, sequence)` and `(investigation_id, job_id)`.
 - New job columns: `investigation_id` (NOT NULL), `contribution_id`, `kind` (`contribution` |
-  `reassemble`; `contribution` ⇔ `contribution_id` set), `snapshot_revision`,
-  `parent_version_record_id`.
-- Composite foreign keys keep a job's contribution, a record's job and predecessor, the current
-  pointer and `applied_job_id` inside the same investigation.
+  `reassemble`; `contribution` ⇔ `contribution_id` set), and the claim-time snapshot
+  `snapshot_revision`, `parent_version_record_id`, `snapshot_applied_job_id`.
+- Composite foreign keys keep a job's contribution, its claim-time parent record and applied job,
+  a record's job and predecessor, the current pointer and `applied_job_id` inside the same
+  investigation.
 - The database checks each record's JSON against its row: same hash, same investigation, and
   `changes.previous_version_id` equal to `previous_machine_version_id`.
-- Triggers refuse UPDATE and DELETE on `machine_versions` and `contributions`. They do not stop the
-  database owner from disabling them; a separate runtime role is still to do (section 3).
+- Triggers refuse UPDATE, DELETE and TRUNCATE on `machine_versions` and `contributions` (a plain
+  TRUNCATE already fails on the foreign keys; the triggers stop `TRUNCATE … CASCADE`). They do not
+  stop the database owner from disabling them; a separate runtime role is still to do (section 3).
+- **Downgrade loses data.** `alembic downgrade 0004_content_version_ids` drops investigations,
+  contributions and every record. Each job keeps its own run and version, so receipts still work,
+  but versions after the first and all attributions are gone. Back up first.
 
 ### 1.3 Backfill (inside the same migration)
 
@@ -65,23 +74,32 @@ worker then finishes it normally). `applied_job_id` is set for finished jobs.
 
 ### 1.4 Intake (`checkpoint_store.intake` / `submit`)
 
-- `intake(conn, report, signing_key)` writes report, investigation (revision 1, applied 0),
-  contribution, job and receipt, and **never commits**. `submit(settings, report)` opens the
-  transaction, calls it and commits; `POST /reports` uses `submit`. #18's bootstrap can call
-  `intake` inside its own transaction.
-- A retry with the same idempotency key returns the first receipt and writes nothing.
+- `intake(conn, report, signing_key, *, attribution=None)` writes report, investigation (revision
+  1, applied 0), contribution, job and receipt, and **never commits**. `submit(settings, report)`
+  opens the transaction, calls it and commits; `POST /reports` uses `submit`. #18's bootstrap can
+  call `intake` inside its own transaction.
+- `attribution=BootstrapAttribution(contributor_principal_id, attributed_by_principal_id)` is for
+  that bootstrap only. It is written in the contribution's INSERT (`development_bootstrap`, with
+  `attributed_at = now()`), never patched later: contributions are append-only. HTTP reports never
+  pass it and stay anonymous.
+- A retry with the same idempotency key returns the first receipt and writes nothing. A trusted
+  retry naming a different attribution raises `IdempotencyConflict`.
 
 ### 1.5 Publication (`checkpoint_store.claim`, `finish`, `previous_version`; `worker.py`)
 
-1. `claim()` leases a job as before and also records `snapshot_revision` and
-   `parent_version_record_id` (the investigation's revision and current record at that moment).
+1. `claim()` scans the oldest available jobs, locks the job's **investigation first**
+   (`FOR UPDATE SKIP LOCKED`), then leases the job and records `snapshot_revision`,
+   `parent_version_record_id` and `snapshot_applied_job_id`, all read under that lock. A busy
+   investigation is skipped, never waited for. Expired-lease recovery and `retry_or_fail()` use the
+   same order.
 2. The worker calls `previous_version(settings, job)`: the record current at claim time, validated
    again (hash recomputed, `id_scheme` checked), or `None`. It passes it to assembly as `previous`,
    on the normal and the fallback paths, so the new version's `changes` describe the difference.
 3. `finish()` locks the investigation, then the job (this order everywhere), then:
    - **lease fence** (unchanged): lease lost → nothing saved, returns `False`;
-   - **staleness fence**: revision or current record changed since the claim → nothing saved, job
-     re-queued with its attempt given back, returns `False`; the retry starts from the new state;
+   - **staleness fence**: revision, current record or applied job changed since the claim →
+     nothing saved, job re-queued with its attempt given back, returns `False`; the retry starts
+     from the new state;
    - saves artifacts, run pages and the job's result as before (this is what receipts read);
    - if the hash differs from the current record's: appends the next record, moves the pointer,
      `revision + 1`. If equal: no record. A version whose `changes` don't name the current hash
@@ -100,6 +118,28 @@ the lease test now checks that a fenced worker adds no record.
 `add_contribution()` in that file is a **test-only stand-in** for 38b/38c: it attaches one more
 report, contribution and job to an investigation and increments the revision. It is not product code.
 
+### 1.7 Audit fixes (Anas's 38a audit, 18 November)
+
+The audit found no P0 defect and accepted 38a as the base for 38b, subject to four fixes. Where
+each one lands:
+
+| Fix | Where | How |
+|---|---|---|
+| P1: investigation-before-job lock order | **38a** (`77a6e78`) | `claim()`, expired-lease recovery and `retry_or_fail()` lock the investigation first. `claim()` uses `SKIP LOCKED` on both rows, so it never waits and can't deadlock with `finish()` or intake |
+| P1: a stale assembly must not overwrite `applied_job_id` after another job finished unchanged | **38a** (`77a6e78`) | The staleness fence also compares `applied_job_id` with `snapshot_applied_job_id`. An unchanged finish moves neither revision nor pointer, but it does move `applied_job_id`, so the stale job is now re-queued |
+| P1: terminal contribution failures must not leave `update_pending` stuck | **38b** | Needs reassemble jobs: a contribution's terminal failure wakes the investigation's reassemble job in the same transaction. See the 38b documentation |
+| Bootstrap attribution at intake, not patched afterwards | **38a** (`77a6e78`) | `intake(..., attribution=BootstrapAttribution(...))` (section 1.4) |
+| Parent-version composite FK, TRUNCATE protection, downgrade data loss documented | **38a** (`77a6e78`) | Section 1.2 and the migration's docstring |
+
+Migration 0005 was changed in place because it is not merged. **If you ran this branch before
+19 November, rebuild it:** `cd apps/api && .venv/bin/alembic downgrade 0004_content_version_ids
+&& .venv/bin/alembic upgrade head` (development data only: see the downgrade warning in 1.2).
+
+New tests: TRUNCATE refused (3 cases), parent FK across investigations, stale job after an
+unchanged finish, claim skips a locked investigation, expired-lease recovery waits for the
+investigation lock, bootstrap attribution at intake. Each fix was checked by breaking it on purpose
+and seeing a test fail.
+
 ## 2. Notes for the team
 
 - **Anas (#18, #43):** the table and column names in your #43 stand-ins match 0005, so corrections
@@ -117,13 +157,19 @@ report, contribution and job to an investigation and increments the revision. It
 Target: Friday 20 November (M2). Goal: a second contribution produces V2 with a diff, a rerun
 produces no V3, proven in PostgreSQL.
 
-**Blocked on answers from Anas** (from the #42 review):
-- **A:** who writes the union assembly (all of an investigation's evidence → one version), and the
-  rule for `run_status`, `stop_reason` and coverage limitations of a union;
-- **B:** the BM25 anchor in a union (proposal: the investigation's `seed_url`);
-- **C:** collecting a contributed page that is not a registered seed (proposal: a variant bound to
-  the investigation's family and policy, `max_depth = 0`, in `checkpoint_corpus.py`);
-- **D:** the demo page for V2 (proposal: `http://global-eco.example/english_paraphrase.html`).
+**Approved by Anas on 18 November** (audit comment on #38):
+- **A:** Abdel writes the union assembly, in the worker/store path: deterministic union of all
+  processed contribution evidence, artifact versions deduplicated but every supplying contribution
+  and attribution kept, observed relationships recomputed across the union, failed/partial
+  collection limitations kept (an incomplete collection is never called complete), union manifest
+  immutable and bound to its publication;
+- **B:** BM25 anchor = the investigation's original seed URL, resolved explicitly to its artifact
+  version (not "any artifact with `discovery_method = seed`");
+- **C:** a contribution is a depth-0 fetch of one registered, in-policy HTML document of the
+  investigation's own synthetic family: no feed crawling, no other family, no new policy, no
+  arbitrary public URL;
+- **D:** the V2 fixture is `http://global-eco.example/english_paraphrase.html` (not collected by V1,
+  so V2 has a visible diff). Fixture timestamps are synthetic.
 
 Steps:
 1. **Migration 0006:** `investigation_jobs.report_id` nullable with
