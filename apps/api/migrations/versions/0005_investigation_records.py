@@ -7,13 +7,19 @@ A -> B -> A gives three records.
 
 The database checks that a record's JSON names its investigation, its own hash and, in
 ``changes.previous_version_id``, exactly the hash of the record it follows. Triggers refuse any
-UPDATE or DELETE on records and contributions. Foreign keys to principals and invitations are
-added by the migrations that create those tables.
+UPDATE, DELETE or TRUNCATE on records and contributions. Foreign keys to principals and
+invitations are added by the migrations that create those tables.
 
 Existing reports are backfilled: each becomes an investigation with the same ID, its first
 anonymous contribution and, if the worker stored a version, record 1.
 
-See docs/architecture/update-loop.md.
+DOWNGRADE LOSES DATA. It drops investigations, contributions and every version record. What
+survives is what main already had: each job keeps its own run and version (``result``,
+``investigation``), so receipts still work. Versions after the first, which exist only as
+records, and every contribution attribution are lost for good. Back up before downgrading a
+database you care about.
+
+See docs/architecture/update-loop.md and docs/architecture/issue-38-status.md.
 """
 
 from alembic import op
@@ -87,11 +93,17 @@ def upgrade() -> None:
             -- What the worker saw at claim time; finish() compares them before saving.
             ADD COLUMN snapshot_revision bigint,
             ADD COLUMN parent_version_record_id uuid,
+            ADD COLUMN snapshot_applied_job_id uuid,
             -- Target of composite FKs ("this job of this investigation").
             ADD CONSTRAINT investigation_jobs_scoped UNIQUE (investigation_id, id),
             ADD CONSTRAINT investigation_jobs_contribution
                 FOREIGN KEY (contribution_id, investigation_id)
                 REFERENCES contributions (id, investigation_id);
+        -- The applied job seen at claim time is a job of the same investigation.
+        ALTER TABLE investigation_jobs
+            ADD CONSTRAINT investigation_jobs_snapshot_applied_job
+                FOREIGN KEY (investigation_id, snapshot_applied_job_id)
+                REFERENCES investigation_jobs (investigation_id, id);
 
         -- The history: one row per publication, append-only.
         CREATE TABLE machine_versions (
@@ -140,8 +152,9 @@ def upgrade() -> None:
                        IS NOT DISTINCT FROM previous_machine_version_id)
         );
 
-        -- Added last because investigations and machine_versions point at each other.
-        -- Composite keys keep the pointer and applied job inside the same investigation.
+        -- Added last because investigations, jobs and machine_versions point at each other.
+        -- Composite keys keep the pointer, the applied job and the version a job was claimed
+        -- against inside the same investigation.
         ALTER TABLE investigations
             ADD CONSTRAINT investigations_current_version
                 FOREIGN KEY (id, current_version_record_id)
@@ -149,16 +162,25 @@ def upgrade() -> None:
             ADD CONSTRAINT investigations_applied_job
                 FOREIGN KEY (id, applied_job_id)
                 REFERENCES investigation_jobs (investigation_id, id);
+        ALTER TABLE investigation_jobs
+            ADD CONSTRAINT investigation_jobs_parent_version
+                FOREIGN KEY (investigation_id, parent_version_record_id)
+                REFERENCES machine_versions (investigation_id, version_record_id);
 
-        -- History is enforced by the database: any UPDATE or DELETE raises an error.
+        -- History is enforced by the database: any UPDATE, DELETE or TRUNCATE raises an error.
+        -- (TRUNCATE skips row triggers, so it needs its own statement trigger.)
         CREATE FUNCTION refuse_history_change() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
         END $$;
         CREATE TRIGGER machine_versions_append_only BEFORE UPDATE OR DELETE ON machine_versions
             FOR EACH ROW EXECUTE FUNCTION refuse_history_change();
+        CREATE TRIGGER machine_versions_no_truncate BEFORE TRUNCATE ON machine_versions
+            FOR EACH STATEMENT EXECUTE FUNCTION refuse_history_change();
         CREATE TRIGGER contributions_immutable BEFORE UPDATE OR DELETE ON contributions
             FOR EACH ROW EXECUTE FUNCTION refuse_history_change();
+        CREATE TRIGGER contributions_no_truncate BEFORE TRUNCATE ON contributions
+            FOR EACH STATEMENT EXECUTE FUNCTION refuse_history_change();
     """)
     _backfill()
     # Checked against existing rows, so only once the backfill has linked them.
@@ -219,17 +241,22 @@ def _backfill() -> None:
 
 
 def downgrade() -> None:
-    # Row triggers do not fire on DROP TABLE, so the history tables can be removed as a whole.
+    # LOSES DATA (see the module docstring): every investigation, contribution and record.
+    # Triggers do not fire on DROP TABLE, so the history tables can be removed as a whole.
     # Reverse order of upgrade(): break the circular FKs first, then drop dependents first.
     op.execute("""
         ALTER TABLE investigations
             DROP CONSTRAINT investigations_applied_job,
             DROP CONSTRAINT investigations_current_version;
+        ALTER TABLE investigation_jobs
+            DROP CONSTRAINT investigation_jobs_parent_version,
+            DROP CONSTRAINT investigation_jobs_snapshot_applied_job;
         DROP TABLE machine_versions;
         ALTER TABLE investigation_jobs
             DROP CONSTRAINT investigation_jobs_contribution,
             DROP CONSTRAINT investigation_jobs_contribution_kind,
             DROP CONSTRAINT investigation_jobs_scoped,
+            DROP COLUMN snapshot_applied_job_id,
             DROP COLUMN parent_version_record_id,
             DROP COLUMN snapshot_revision,
             DROP COLUMN kind,
