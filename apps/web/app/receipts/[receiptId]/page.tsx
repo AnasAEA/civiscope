@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { getReceipt, isTerminalStatus, type JobStatus } from "@/lib/api";
 import { getReceiptToken } from "@/lib/cookies";
+import { UUID_RE } from "@/lib/ids";
 import { ReceiptPoller } from "./poller";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,6 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Private receipt | Civiscope",
 };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUS_COPY: Record<JobStatus, { label: string; badge: string; detail: string }> = {
   queued: {

@@ -3,11 +3,10 @@ import "server-only";
 
 import { cookies, headers } from "next/headers";
 
+import { TOKEN_RE, UUID_RE } from "./ids";
+
 // Receipt tokens never expire on the backend, so this 24-hour cookie sets browser access life.
 export const RECEIPT_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24;
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOKEN_RE = /^[0-9a-f]{64}$/;
 
 export function receiptCookieName(receiptId: string): string {
   return `civiscope_receipt_${receiptId.toLowerCase()}`;
