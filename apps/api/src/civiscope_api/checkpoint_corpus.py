@@ -392,6 +392,53 @@ def is_seed(url: str | None) -> bool:
     return family_for_seed(url) is not None
 
 
+# A contribution adds exactly one page: the document itself, with no link following and no feed
+# request (#38 decision C).
+CONTRIBUTION_BUDGET = BUDGET.model_copy(update={"max_page_fetches": 1, "max_discovery_requests": 0})
+
+
+def contributable(family: FixtureFamily, url: str | None) -> bool:
+    """True for a registered, in-policy HTML document of ``family``: never a feed, a control, a
+    page of another family or an arbitrary URL."""
+    manifest = load_corpus(family)
+    return any(
+        document.url == url
+        and document.content_type == "text/html"
+        and document.role not in CONTROL_ROLES
+        and manifest.policy.permits(document.url)
+        for document in manifest.documents
+    )
+
+
+def contribution_request(
+    job_id: str, investigation_id: str, url: str, family: FixtureFamily
+) -> AcquisitionRequest:
+    """Depth-0 collection of one contributed page, bound to the investigation's own family."""
+    if not contributable(family, url):
+        raise ValueError("not a registered in-policy HTML document of the investigation's family")
+    return AcquisitionRequest(
+        run_id=job_id,
+        investigation_id=investigation_id,
+        seed_url=url,
+        source_policy=load_corpus(family).policy.ref,
+        max_depth=0,
+        budget=CONTRIBUTION_BUDGET,
+    )
+
+
+def _trusted(request: AcquisitionRequest, family: FixtureFamily) -> bool:
+    """The request is exactly what trusted configuration builds: a seed run or a contribution."""
+    if request.max_depth == 0:
+        if not contributable(family, request.seed_url):
+            return False
+        return request == contribution_request(
+            request.run_id, request.investigation_id, request.seed_url, family
+        )
+    return request.seed_url in load_corpus(family).seed_urls and request == acquisition_request(
+        request.run_id, request.investigation_id, request.seed_url, family
+    )
+
+
 def acquisition_request(
     job_id: str, report_id: str, seed_url: str, family: FixtureFamily | None = None
 ) -> AcquisitionRequest:
@@ -454,12 +501,7 @@ async def collect_corpus(
     if environment not in ("development", "test"):
         raise ValueError("checkpoint fixtures are unavailable in hosted environments")
     family = family or family_for_policy(request.source_policy)
-    if (
-        family is None
-        or request.seed_url not in load_corpus(family).seed_urls
-        or request
-        != acquisition_request(request.run_id, request.investigation_id, request.seed_url, family)
-    ):
+    if family is None or not _trusted(request, family):
         raise ValueError("checkpoint request differs from trusted fixture configuration")
     policy = load_corpus(family).policy
     async with corpus_server(requested, family) as port:
