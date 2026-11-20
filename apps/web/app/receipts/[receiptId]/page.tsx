@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { getReceipt, isTerminalStatus, type JobStatus, type Receipt } from "@/lib/api";
+import {
+  getDossierArtifactTexts,
+  getReceipt,
+  isTerminalStatus,
+  type ArtifactTextLookup,
+  type JobStatus,
+  type Receipt,
+} from "@/lib/api";
 import { getReceiptToken } from "@/lib/cookies";
 import { UUID_RE } from "@/lib/ids";
 import { InvestigationDossier } from "./investigation-dossier";
@@ -66,6 +73,10 @@ export default async function ReceiptPage({
 
   const token = await getReceiptToken(normalizedId);
   const result = await getReceipt(normalizedId, token);
+  const artifactTexts: ArtifactTextLookup =
+    result.ok && isTerminalStatus(result.data.status) && result.data.investigation.kind === "ok"
+      ? await getDossierArtifactTexts(normalizedId, result.data.investigation.version, token)
+      : new Map();
 
   return (
     <main>
@@ -95,7 +106,11 @@ export default async function ReceiptPage({
           <p>{result.error}</p>
         </section>
       ) : (
-        <ReceiptContent receiptId={normalizedId} receipt={result.data} />
+        <ReceiptContent
+          receiptId={normalizedId}
+          receipt={result.data}
+          artifactTexts={artifactTexts}
+        />
       )}
     </main>
   );
@@ -104,9 +119,11 @@ export default async function ReceiptPage({
 function ReceiptContent({
   receiptId,
   receipt,
+  artifactTexts,
 }: {
   receiptId: string;
   receipt: Receipt;
+  artifactTexts: ArtifactTextLookup;
 }) {
   const { status, failure_reason: failureReason, investigation, machineVersion } = receipt;
   const copy = STATUS_COPY[status];
@@ -155,6 +172,7 @@ function ReceiptContent({
               version={investigation.version}
               dropped={investigation.dropped}
               machineVersion={machineVersion}
+              artifactTexts={artifactTexts}
             />
           ) : investigation.kind === "unreadable" ? (
             <section aria-labelledby="dossier-heading" className="dossier-block">

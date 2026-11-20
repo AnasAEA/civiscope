@@ -14,6 +14,8 @@ import {
   resolvePage,
   sourceFieldLabel,
   validLanguage,
+  verifyDossierEvidence,
+  verifyEvidenceSpan,
 } from "./investigation.ts";
 import type {
   ChronologyEntry,
@@ -429,4 +431,124 @@ test("15. placeLimitations routes unknown codes to sources, cardLimitations dedu
   assert.equal(validLanguage("en-US"), "en-US");
   assert.equal(validLanguage("invalid_lang!"), undefined);
   assert.equal(validLanguage(null), undefined);
+});
+
+test("16. verifyEvidenceSpan and verifyDossierEvidence detect equal-length quote mismatches against stored artifact text", () => {
+  const storedText = "Préfecture: aucun rejet bleu signalé.";
+
+  // Exact match (including non-ASCII é)
+  assert.deepEqual(
+    verifyEvidenceSpan(
+      { artifact_version_id: "av_1", start: 0, end: 10, quote: "Préfecture" },
+      storedText
+    ),
+    { kind: "verified" }
+  );
+
+  // Equal-length mismatch: "aucun rejet" (11 code points) vs "autre texte" (11 code points)
+  assert.deepEqual(
+    verifyEvidenceSpan(
+      { artifact_version_id: "av_1", start: 12, end: 23, quote: "autre texte" },
+      storedText
+    ),
+    { kind: "mismatch", storedQuote: "aucun rejet" }
+  );
+
+  // Out-of-bounds range against stored text
+  assert.deepEqual(
+    verifyEvidenceSpan(
+      { artifact_version_id: "av_1", start: 30, end: 50, quote: "01234567890123456789" },
+      storedText
+    ),
+    { kind: "out_of_range" }
+  );
+
+  // Missing stored artifact text
+  assert.deepEqual(
+    verifyEvidenceSpan(
+      { artifact_version_id: "av_missing", start: 0, end: 4, quote: "Note" },
+      null
+    ),
+    { kind: "unverified" }
+  );
+
+  const relationships: Relationship[] = [
+    {
+      basis: "observed",
+      source_version_id: "av_1",
+      target_version_id: "av_2",
+      relationship_type: "explicit_hyperlink",
+      supporting_spans: [
+        { artifact_version_id: "av_1", start: 0, end: 10, quote: "Préfecture" },
+        { artifact_version_id: "av_1", start: 12, end: 23, quote: "autre texte" },
+        { artifact_version_id: "av_2", start: 0, end: 4, quote: "Lien" },
+      ],
+      method: { name: "civiscope-link-extractor", version: "1" },
+      limitations: [],
+    },
+  ];
+  const lookup = new Map<string, string | null>([
+    ["av_1", storedText],
+    ["av_2", null],
+  ]);
+
+  assert.deepEqual(verifyDossierEvidence(relationships, lookup), {
+    mismatchCount: 1,
+    unverifiedCount: 1,
+  });
+});
+
+test("17. buildHighlightedPassages highlights a valid in-bounds range inside a whitespace-only gap and preserves repeated passage_ids", () => {
+  // Two passages separated by a 2-character whitespace gap "\n\n" at [5, 7),
+  // plus a trailing newline at [12, 13), and repeated passage_id "p0000".
+  const text = "Hello\n\nWorld\n";
+  const passages = [
+    { passage_id: "p0000", start: 0, end: 5 },
+    { passage_id: "p0000", start: 7, end: 12 },
+  ];
+
+  // Without a span targeting the whitespace gap, the whitespace-only gap is not emitted as a separate block
+  const unhighlighted = buildHighlightedPassages(text, passages, null);
+  assert.equal(unhighlighted.blocks.length, 2);
+  assert.equal(unhighlighted.blocks[0]?.passageId, "p0000");
+  assert.equal(unhighlighted.blocks[1]?.passageId, "p0000");
+
+  // A valid in-bounds span [5, 7) that falls entirely inside the whitespace-only gap must still be highlighted
+  const gapHighlighted = buildHighlightedPassages(text, passages, { start: 5, end: 7 });
+  assert.equal(gapHighlighted.highlightApplied, true);
+  assert.equal(gapHighlighted.highlightedText, "\n\n");
+  assert.equal(gapHighlighted.blocks.length, 3);
+  assert.equal(gapHighlighted.blocks[1]?.passageId, null);
+  assert.deepEqual(gapHighlighted.blocks[1]?.segments, [
+    { text: "\n\n", highlighted: true, anchor: true },
+  ]);
+
+  // A valid in-bounds span [12, 13) in the trailing whitespace gap is also highlighted
+  const trailingHighlighted = buildHighlightedPassages(text, passages, { start: 12, end: 13 });
+  assert.equal(trailingHighlighted.highlightApplied, true);
+  assert.equal(trailingHighlighted.highlightedText, "\n");
+});
+
+test("18. explicit_hyperlink without source-side anchor spans yields empty anchorSpans", () => {
+  // Target-side span only (valid in _RelationshipBase when parsed tolerantly, no source-side anchor span)
+  const relationships: Relationship[] = [
+    {
+      basis: "observed",
+      source_version_id: "av_source",
+      target_version_id: "av_target",
+      relationship_type: "explicit_hyperlink",
+      supporting_spans: [
+        { artifact_version_id: "av_target", start: 0, end: 6, quote: "Target" },
+      ],
+      method: { name: "civiscope-link-extractor", version: "1" },
+      limitations: [],
+    },
+  ];
+
+  const { observed } = partitionRelationships(relationships, "av_source");
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0]?.kind, "explicit_hyperlink");
+  if (observed[0]?.kind === "explicit_hyperlink") {
+    assert.equal(observed[0].anchorSpans.length, 0);
+  }
 });

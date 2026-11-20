@@ -2,6 +2,7 @@
 // Zero value imports so Node's native test runner can execute this file with type stripping.
 
 import type {
+  ArtifactTextLookup,
   ChronologyEntry,
   CoverageCode,
   DeclaredDate,
@@ -484,6 +485,61 @@ export function cardLimitations(
   return relationship.limitations.filter((item) => !headerSet.has(item));
 }
 
+export type SpanVerification =
+  | { readonly kind: "verified" }
+  | { readonly kind: "unverified" }
+  | { readonly kind: "out_of_range" }
+  | { readonly kind: "mismatch"; readonly storedQuote: string };
+
+export function verifyEvidenceSpan(
+  span: EvidenceSpan,
+  artifactText: string | null | undefined
+): SpanVerification {
+  if (typeof artifactText !== "string") {
+    return { kind: "unverified" };
+  }
+  const cps = Array.from(artifactText);
+  if (
+    !Number.isInteger(span.start) ||
+    !Number.isInteger(span.end) ||
+    span.start < 0 ||
+    span.start >= span.end ||
+    span.end > cps.length
+  ) {
+    return { kind: "out_of_range" };
+  }
+  const storedQuote = cps.slice(span.start, span.end).join("");
+  if (storedQuote !== span.quote) {
+    return { kind: "mismatch", storedQuote };
+  }
+  return { kind: "verified" };
+}
+
+export function verifyDossierEvidence(
+  relationships: readonly Relationship[],
+  artifactTexts: ArtifactTextLookup
+): {
+  readonly mismatchCount: number;
+  readonly unverifiedCount: number;
+} {
+  let mismatchCount = 0;
+  let unverifiedCount = 0;
+  for (const rel of relationships) {
+    for (const span of rel.supporting_spans) {
+      const result = verifyEvidenceSpan(
+        span,
+        artifactTexts.get(span.artifact_version_id)
+      );
+      if (result.kind === "mismatch" || result.kind === "out_of_range") {
+        mismatchCount += 1;
+      } else if (result.kind === "unverified") {
+        unverifiedCount += 1;
+      }
+    }
+  }
+  return { mismatchCount, unverifiedCount };
+}
+
 export function parseSpanQuery(
   start: string | string[] | undefined,
   end: string | string[] | undefined
@@ -531,6 +587,9 @@ export function buildHighlightedPassages(
     readonly end: number;
   };
 
+  const overlapsActiveSpan = (start: number, end: number): boolean =>
+    activeSpan !== null && Math.max(start, activeSpan.start) < Math.min(end, activeSpan.end);
+
   const rawBlocks: RawBlock[] = [];
   let cursor = 0;
   let usablePassages = 0;
@@ -549,7 +608,7 @@ export function buildHighlightedPassages(
 
     if (passage.start > cursor) {
       const gapText = cps.slice(cursor, passage.start).join("");
-      if (gapText.trim().length > 0) {
+      if (gapText.trim().length > 0 || overlapsActiveSpan(cursor, passage.start)) {
         rawBlocks.push({ passageId: null, start: cursor, end: passage.start });
       }
     }
@@ -567,7 +626,7 @@ export function buildHighlightedPassages(
     rawBlocks.push({ passageId: null, start: 0, end: n });
   } else if (cursor < n) {
     const trailingGap = cps.slice(cursor, n).join("");
-    if (trailingGap.trim().length > 0) {
+    if (trailingGap.trim().length > 0 || overlapsActiveSpan(cursor, n)) {
       rawBlocks.push({ passageId: null, start: cursor, end: n });
     }
   }

@@ -5,8 +5,10 @@ import { readServerEnv } from "./env";
 import { IDENTIFIER_RE, TOKEN_RE, UUID_RE } from "./ids";
 import { parseArtifact, parseReceipt } from "./receipt-parse";
 import type {
+  ArtifactTextLookup,
   ArtifactVersion,
   JobStatus,
+  MachineInvestigationVersion,
   Receipt,
   ReportAccepted,
   ReportSubmission,
@@ -14,6 +16,7 @@ import type {
 
 export type {
   ArtifactRef,
+  ArtifactTextLookup,
   ArtifactVersion,
   ChronologyEntry,
   CoverageCode,
@@ -362,4 +365,26 @@ export async function getReceiptArtifact(
   }
 
   return { ok: true, data: parsed };
+}
+
+export async function getDossierArtifactTexts(
+  receiptId: string,
+  version: MachineInvestigationVersion,
+  token: string | null
+): Promise<ArtifactTextLookup> {
+  const versionIds = new Set<string>();
+  for (const rel of version.relationships) {
+    for (const span of rel.supporting_spans) {
+      versionIds.add(span.artifact_version_id);
+    }
+  }
+
+  const lookup = new Map<string, string | null>();
+  await Promise.all(
+    Array.from(versionIds).map(async (versionId) => {
+      const result = await getReceiptArtifact(receiptId, versionId, token);
+      lookup.set(versionId, result.ok ? result.data.text : null);
+    })
+  );
+  return lookup;
 }

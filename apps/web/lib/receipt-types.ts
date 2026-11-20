@@ -72,13 +72,15 @@ export type EvidenceSpan = {
   readonly quote: string;
 };
 
-type RelationshipBase = {
+export type RelationshipBase = {
   readonly source_version_id: string;
   readonly target_version_id: string;
   readonly supporting_spans: readonly EvidenceSpan[];
   readonly method: MethodRef;
   readonly limitations: readonly string[];
 };
+
+export type ArtifactTextLookup = ReadonlyMap<string, string | null>;
 
 export type ObservedRelationship = RelationshipBase & {
   readonly basis: "observed";

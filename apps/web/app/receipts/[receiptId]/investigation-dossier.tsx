@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type {
+  ArtifactTextLookup,
   DroppedCounts,
   EvidenceSpan,
   MachineInvestigationVersion,
@@ -19,6 +20,8 @@ import {
   placeLimitations,
   resolvePage,
   sourceFieldLabel,
+  verifyDossierEvidence,
+  verifyEvidenceSpan,
   type ResolvedPage,
 } from "@/lib/investigation";
 import { PageLabel } from "./page-label";
@@ -28,6 +31,7 @@ type InvestigationDossierProps = {
   version: MachineInvestigationVersion;
   dropped: DroppedCounts;
   machineVersion: MachineSummary | null;
+  artifactTexts: ArtifactTextLookup;
 };
 
 const RUN_STATUS_LABELS: Record<string, string> = {
@@ -126,11 +130,70 @@ function readerSpanHref(
   return `/receipts/${receiptId}/artifacts/${encodeURIComponent(versionId)}?start=${span.start}&end=${span.end}#evidence-highlight`;
 }
 
+function readerPageHref(receiptId: string, versionId: string): string {
+  return `/receipts/${receiptId}/artifacts/${encodeURIComponent(versionId)}`;
+}
+
+function VerifiedQuoteLine({
+  receiptId,
+  versionId,
+  span,
+  artifactTexts,
+}: {
+  receiptId: string;
+  versionId: string;
+  span: EvidenceSpan;
+  artifactTexts: ArtifactTextLookup;
+}) {
+  const verification = verifyEvidenceSpan(span, artifactTexts.get(versionId));
+  if (verification.kind === "verified") {
+    return (
+      <p className="quote-line">
+        <Link href={readerSpanHref(receiptId, versionId, span)} className="quote-link">
+          «{span.quote}»
+        </Link>
+      </p>
+    );
+  }
+  if (verification.kind === "unverified") {
+    return (
+      <p className="quote-line quote-line-warning" data-quote-integrity="unverified">
+        <span className="quote-integrity-badge">Quote could not be verified</span>{" "}
+        <span>«{span.quote}»</span>{" "}
+        <span className="quote-integrity-detail">
+          (stored page text unavailable;{" "}
+          <Link href={readerPageHref(receiptId, versionId)} className="quote-link">
+            open stored page
+          </Link>
+          )
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="quote-line quote-line-warning" role="alert" data-quote-integrity={verification.kind}>
+      <span className="quote-integrity-badge">Evidence quote mismatch</span>{" "}
+      <span className="quote-integrity-detail">
+        Recorded quote «{span.quote}» does not match stored page characters {span.start}–{span.end}
+        {verification.kind === "mismatch"
+          ? ` (stored text: «${verification.storedQuote}»)`
+          : " (range outside stored text)"}
+        . Highlight link suppressed;{" "}
+        <Link href={readerPageHref(receiptId, versionId)} className="quote-link">
+          open stored page without highlight
+        </Link>
+        .
+      </span>
+    </p>
+  );
+}
+
 export function InvestigationDossier({
   receiptId,
   version,
   dropped,
   machineVersion,
+  artifactTexts,
 }: InvestigationDossierProps) {
   const { pages, submittedVersionId } = buildPageLookup(version, machineVersion);
   const pageList = Array.from(pages.values());
@@ -149,6 +212,10 @@ export function InvestigationDossier({
   const chronology = partitionChronology(version.chronology);
   const limitations = placeLimitations(version);
   const droppedWarnings = formatDroppedWarnings(dropped);
+  const { mismatchCount, unverifiedCount } = verifyDossierEvidence(
+    version.relationships,
+    artifactTexts
+  );
   const isFixture = machineVersion?.fixture !== false;
 
   return (
@@ -186,8 +253,23 @@ export function InvestigationDossier({
 
         {version.suppressed_by_correction.length > 0 ||
         droppedWarnings.length > 0 ||
+        mismatchCount > 0 ||
+        unverifiedCount > 0 ||
         version.hasChanges ? (
           <ul className="dossier-warnings" aria-label="Dossier notices">
+            {mismatchCount > 0 ? (
+              <li>
+                {mismatchCount} evidence {mismatchCount === 1 ? "quote does" : "quotes do"} not
+                match the stored page text at the recorded character offsets; highlight{" "}
+                {mismatchCount === 1 ? "link is" : "links are"} suppressed.
+              </li>
+            ) : null}
+            {unverifiedCount > 0 ? (
+              <li>
+                {unverifiedCount} evidence {unverifiedCount === 1 ? "quote" : "quotes"} could not
+                be verified against stored page text.
+              </li>
+            ) : null}
             {version.suppressed_by_correction.length > 0 ? (
               <li>
                 {version.suppressed_by_correction.length}{" "}
@@ -313,19 +395,20 @@ export function InvestigationDossier({
                       </div>
                     </div>
 
-                    <div className="quote-block">
-                      <p className="quote-caption">Link text on the linking page:</p>
-                      {item.anchorSpans.map((span, spanIdx) => (
-                        <p key={`anchor-${spanIdx}`} className="quote-line">
-                          <Link
-                            href={readerSpanHref(receiptId, item.fromVersionId, span)}
-                            className="quote-link"
-                          >
-                            «{span.quote}»
-                          </Link>
-                        </p>
-                      ))}
-                    </div>
+                    {item.anchorSpans.length > 0 ? (
+                      <div className="quote-block">
+                        <p className="quote-caption">Link text on the linking page:</p>
+                        {item.anchorSpans.map((span, spanIdx) => (
+                          <VerifiedQuoteLine
+                            key={`anchor-${spanIdx}`}
+                            receiptId={receiptId}
+                            versionId={item.fromVersionId}
+                            span={span}
+                            artifactTexts={artifactTexts}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
 
                     {extraLimits.length > 0 ? (
                       <ul className="card-limitations">
@@ -341,13 +424,25 @@ export function InvestigationDossier({
               const leftPage = resolvePage(pages, item.leftVersionId);
               const rightPage = resolvePage(pages, item.rightVersionId);
               const isSharedText = item.relationship.relationship_type === "shared_text";
-              const sharedQuote =
-                item.leftSpans[0]?.quote ??
-                item.rightSpans[0]?.quote ??
-                item.relationship.supporting_spans[0]?.quote ??
-                "";
               const leftSpan = item.leftSpans[0];
               const rightSpan = item.rightSpans[0];
+              const leftVerification = leftSpan
+                ? verifyEvidenceSpan(leftSpan, artifactTexts.get(item.leftVersionId))
+                : null;
+              const rightVerification = rightSpan
+                ? verifyEvidenceSpan(rightSpan, artifactTexts.get(item.rightVersionId))
+                : null;
+              const sharedVerified =
+                leftVerification !== null &&
+                rightVerification !== null &&
+                leftVerification.kind === "verified" &&
+                rightVerification.kind === "verified" &&
+                leftSpan?.quote === rightSpan?.quote;
+              const sharedQuote =
+                leftSpan?.quote ??
+                rightSpan?.quote ??
+                item.relationship.supporting_spans[0]?.quote ??
+                "";
 
               return (
                 <li
@@ -364,38 +459,69 @@ export function InvestigationDossier({
                     <span className="basis-chip basis-chip-observed">Observed</span>
                   </p>
 
-                  <div className="span-comparison-grid">
-                    <div className="comparison-col">
-                      <PageLabel page={leftPage} receiptId={receiptId} compact />
-                    </div>
-                    <div className="comparison-col">
-                      <PageLabel page={rightPage} receiptId={receiptId} compact />
-                    </div>
-                  </div>
+                  {sharedVerified ? (
+                    <>
+                      <div className="span-comparison-grid">
+                        <div className="comparison-col">
+                          <PageLabel page={leftPage} receiptId={receiptId} compact />
+                        </div>
+                        <div className="comparison-col">
+                          <PageLabel page={rightPage} receiptId={receiptId} compact />
+                        </div>
+                      </div>
 
-                  {sharedQuote ? (
-                    <blockquote className="shared-quote">«{sharedQuote}»</blockquote>
-                  ) : null}
+                      {sharedQuote ? (
+                        <blockquote className="shared-quote">«{sharedQuote}»</blockquote>
+                      ) : null}
 
-                  <p className="shared-open-links">
-                    {leftSpan ? (
-                      <Link
-                        href={readerSpanHref(receiptId, item.leftVersionId, leftSpan)}
-                        className="quote-link"
-                      >
-                        Open in {leftPage.hostAndPath}
-                      </Link>
-                    ) : null}
-                    {leftSpan && rightSpan ? <span aria-hidden="true"> · </span> : null}
-                    {rightSpan ? (
-                      <Link
-                        href={readerSpanHref(receiptId, item.rightVersionId, rightSpan)}
-                        className="quote-link"
-                      >
-                        Open in {rightPage.hostAndPath}
-                      </Link>
-                    ) : null}
-                  </p>
+                      <p className="shared-open-links">
+                        {leftSpan ? (
+                          <Link
+                            href={readerSpanHref(receiptId, item.leftVersionId, leftSpan)}
+                            className="quote-link"
+                          >
+                            Open in {leftPage.hostAndPath}
+                          </Link>
+                        ) : null}
+                        {leftSpan && rightSpan ? <span aria-hidden="true"> · </span> : null}
+                        {rightSpan ? (
+                          <Link
+                            href={readerSpanHref(receiptId, item.rightVersionId, rightSpan)}
+                            className="quote-link"
+                          >
+                            Open in {rightPage.hostAndPath}
+                          </Link>
+                        ) : null}
+                      </p>
+                    </>
+                  ) : (
+                    <div className="span-comparison-grid">
+                      <div className="comparison-col">
+                        <PageLabel page={leftPage} receiptId={receiptId} compact />
+                        {item.leftSpans.map((span, spanIdx) => (
+                          <VerifiedQuoteLine
+                            key={`obs-left-${spanIdx}`}
+                            receiptId={receiptId}
+                            versionId={item.leftVersionId}
+                            span={span}
+                            artifactTexts={artifactTexts}
+                          />
+                        ))}
+                      </div>
+                      <div className="comparison-col">
+                        <PageLabel page={rightPage} receiptId={receiptId} compact />
+                        {item.rightSpans.map((span, spanIdx) => (
+                          <VerifiedQuoteLine
+                            key={`obs-right-${spanIdx}`}
+                            receiptId={receiptId}
+                            versionId={item.rightVersionId}
+                            span={span}
+                            artifactTexts={artifactTexts}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {extraLimits.length > 0 ? (
                     <ul className="card-limitations">
@@ -465,14 +591,13 @@ export function InvestigationDossier({
                       <p className="comparison-col-heading">{leftHeading}</p>
                       <PageLabel page={leftPage} receiptId={receiptId} compact />
                       {item.leftSpans.map((span, spanIdx) => (
-                        <p key={`left-span-${spanIdx}`} className="quote-line">
-                          <Link
-                            href={readerSpanHref(receiptId, item.leftVersionId, span)}
-                            className="quote-link"
-                          >
-                            «{span.quote}»
-                          </Link>
-                        </p>
+                        <VerifiedQuoteLine
+                          key={`left-span-${spanIdx}`}
+                          receiptId={receiptId}
+                          versionId={item.leftVersionId}
+                          span={span}
+                          artifactTexts={artifactTexts}
+                        />
                       ))}
                     </div>
 
@@ -480,14 +605,13 @@ export function InvestigationDossier({
                       <p className="comparison-col-heading">{rightHeading}</p>
                       <PageLabel page={rightPage} receiptId={receiptId} compact />
                       {item.rightSpans.map((span, spanIdx) => (
-                        <p key={`right-span-${spanIdx}`} className="quote-line">
-                          <Link
-                            href={readerSpanHref(receiptId, item.rightVersionId, span)}
-                            className="quote-link"
-                          >
-                            «{span.quote}»
-                          </Link>
-                        </p>
+                        <VerifiedQuoteLine
+                          key={`right-span-${spanIdx}`}
+                          receiptId={receiptId}
+                          versionId={item.rightVersionId}
+                          span={span}
+                          artifactTexts={artifactTexts}
+                        />
                       ))}
                     </div>
                   </div>

@@ -72,6 +72,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm test
       - run: corepack pnpm lint
       - run: corepack pnpm typecheck
       - run: corepack pnpm build

@@ -287,7 +287,10 @@ function EvidenceReaderContent({
       <section className="reader-body-card" aria-label="Extracted page text">
         <div className="evidence-text" lang={langAttr}>
           {blocks.map((block, blockIdx) => (
-            <p key={block.passageId ?? `gap-${blockIdx}`} className="evidence-passage">
+            <p
+              key={`${block.passageId ?? "gap"}-${blockIdx}`}
+              className="evidence-passage"
+            >
               {block.passageId !== null ? (
                 <span className="passage-id" aria-hidden="true">
                   {block.passageId}
