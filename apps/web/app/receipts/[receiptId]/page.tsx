@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { SiteHeader } from "@/components/ui";
 import {
   getDossierArtifactTexts,
   getReceipt,
@@ -79,40 +80,34 @@ export default async function ReceiptPage({
       : new Map();
 
   return (
-    <main>
-      <header className="masthead">
-        <p className="wordmark">
-          <Link href="/" className="wordmark-link">
-            Civi<span>scope</span>
+    <div className="page-shell">
+      <SiteHeader linkedLogo contextLabel="Private receipt" contextTone="neutral" />
+      <main className="receipt-main">
+        <nav className="page-nav" aria-label="Breadcrumb">
+          <Link href="/" className="back-link">
+            ← Submit another report
           </Link>
+        </nav>
+
+        <h1>Investigation receipt</h1>
+        <p className="receipt-id-line">
+          Receipt ID: <code>{normalizedId}</code>
         </p>
-        <p className="badge">Private receipt</p>
-      </header>
 
-      <nav className="page-nav" aria-label="Breadcrumb">
-        <Link href="/" className="back-link">
-          ← Submit another report
-        </Link>
-      </nav>
-
-      <h1>Investigation receipt</h1>
-      <p className="receipt-id-line">
-        Receipt ID: <code>{normalizedId}</code>
-      </p>
-
-      {!result.ok ? (
-        <section className="receipt-error" role="alert" data-error-status={result.status}>
-          <h2>Unable to open this receipt</h2>
-          <p>{result.error}</p>
-        </section>
-      ) : (
-        <ReceiptContent
-          receiptId={normalizedId}
-          receipt={result.data}
-          artifactTexts={artifactTexts}
-        />
-      )}
-    </main>
+        {!result.ok ? (
+          <section className="receipt-error" role="alert" data-error-status={result.status}>
+            <h2>Unable to open this receipt</h2>
+            <p>{result.error}</p>
+          </section>
+        ) : (
+          <ReceiptContent
+            receiptId={normalizedId}
+            receipt={result.data}
+            artifactTexts={artifactTexts}
+          />
+        )}
+      </main>
+    </div>
   );
 }
 
