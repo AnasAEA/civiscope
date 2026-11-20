@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SiteHeader } from "@/components/ui";
 import { getReceipt, isTerminalStatus, type JobStatus } from "@/lib/api";
 import { getReceiptToken } from "@/lib/cookies";
 import { ReceiptPoller } from "./poller";
@@ -64,15 +65,9 @@ export default async function ReceiptPage({
   const result = await getReceipt(normalizedId, token);
 
   return (
-    <main>
-      <header className="masthead">
-        <p className="wordmark">
-          <Link href="/" className="wordmark-link">
-            Civi<span>scope</span>
-          </Link>
-        </p>
-        <p className="badge">Private receipt</p>
-      </header>
+    <div className="page-shell">
+      <SiteHeader linkedLogo contextLabel="Private receipt" contextTone="neutral" />
+      <main className="receipt-main">
 
       <nav className="page-nav" aria-label="Breadcrumb">
         <Link href="/" className="back-link">
@@ -93,7 +88,8 @@ export default async function ReceiptPage({
       ) : (
         <ReceiptContent status={result.data.status} failureReason={result.data.failure_reason} />
       )}
-    </main>
+      </main>
+    </div>
   );
 }
 
