@@ -293,14 +293,20 @@ export function InvestigationDossier({
 
         {limitations.sources.length > 0 ? (
           <div className="limitations-box">
-            <p className="limitations-title">What this collection did not cover</p>
-            <ul className="limitations-list">
-              {limitations.sources.map((lim) => (
-                <li key={lim.key}>
-                  <code>{lim.code}</code> {lim.detail}
-                </li>
-              ))}
-            </ul>
+            <p className="limitations-title">Collection coverage is incomplete</p>
+            <p className="limitations-summary">
+              The run searched a limited set of sources. Other relevant pages may be missing.
+            </p>
+            <details className="metadata-disclosure">
+              <summary>Collection limits and URLs</summary>
+              <ul className="limitations-list">
+                {limitations.sources.map((lim) => (
+                  <li key={lim.key}>
+                    <code>{lim.code}</code> {lim.detail}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         ) : null}
 

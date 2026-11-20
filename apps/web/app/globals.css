@@ -1651,11 +1651,32 @@ html {
   font-weight: 600;
 }
 
+.limitations-summary,
 .limitations-list {
   margin: 0;
-  padding-left: 1.15rem;
   color: var(--text-secondary);
   font-size: 0.88rem;
+}
+
+.limitations-list {
+  padding-left: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.metadata-disclosure {
+  margin-top: 0.65rem;
+}
+
+.metadata-disclosure > summary {
+  width: fit-content;
+  color: var(--brand-teal);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.metadata-disclosure > .limitations-list {
+  margin-top: 0.5rem;
 }
 
 .limitations-list li + li {
@@ -2103,7 +2124,7 @@ html {
 
 .reader-provenance-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem 1.5rem;
   margin: 1.25rem 0 0;
   padding: 1rem 0 0;
@@ -2246,10 +2267,6 @@ html {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }
-
-  .reader-provenance-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 640px) {
@@ -2342,7 +2359,13 @@ html {
   }
 
   .reader-provenance-grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem 0.9rem;
+    margin-top: 0.8rem;
+    padding-top: 0.75rem;
+  }
+
+  .reader-article {
+    gap: 1rem;
   }
 
   .reader-body-card {

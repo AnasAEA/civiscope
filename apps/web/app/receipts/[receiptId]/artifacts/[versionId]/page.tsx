@@ -209,48 +209,53 @@ function EvidenceReaderContent({
                 : "unknown"}
             </dd>
           </div>
-
-          <div className="provenance-item">
-            <dt>Discovery method</dt>
-            <dd>{formatDiscoveryMethod(artifact.provenance.discovery_method)}</dd>
-          </div>
-
-          <div className="provenance-item provenance-item-wide">
-            <dt>Requested URL</dt>
-            <dd>
-              {artifact.provenance.requested_url !== null ? (
-                <code>{artifact.provenance.requested_url}</code>
-              ) : (
-                "unknown"
-              )}
-            </dd>
-          </div>
-
-          <div className="provenance-item">
-            <dt>Source policy</dt>
-            <dd>
-              {artifact.provenance.source_policy !== null
-                ? `${artifact.provenance.source_policy.policy_id} (${artifact.provenance.source_policy.version})`
-                : "unknown"}
-            </dd>
-          </div>
-
-          <div className="provenance-item">
-            <dt>Extraction method</dt>
-            <dd>
-              {artifact.extraction !== null
-                ? `${artifact.extraction.name} (${artifact.extraction.version})`
-                : "unknown"}
-            </dd>
-          </div>
-
-          <div className="provenance-item provenance-item-wide">
-            <dt>Text digest</dt>
-            <dd className="dossier-small-print">
-              {artifact.text_digest !== null ? <code>{artifact.text_digest}</code> : "unknown"}
-            </dd>
-          </div>
         </dl>
+
+        <details className="metadata-disclosure">
+          <summary>More about this stored page</summary>
+          <dl className="reader-provenance-grid">
+            <div className="provenance-item">
+              <dt>Discovery method</dt>
+              <dd>{formatDiscoveryMethod(artifact.provenance.discovery_method)}</dd>
+            </div>
+
+            <div className="provenance-item provenance-item-wide">
+              <dt>Requested URL</dt>
+              <dd>
+                {artifact.provenance.requested_url !== null ? (
+                  <code>{artifact.provenance.requested_url}</code>
+                ) : (
+                  "unknown"
+                )}
+              </dd>
+            </div>
+
+            <div className="provenance-item">
+              <dt>Source policy</dt>
+              <dd>
+                {artifact.provenance.source_policy !== null
+                  ? `${artifact.provenance.source_policy.policy_id} (${artifact.provenance.source_policy.version})`
+                  : "unknown"}
+              </dd>
+            </div>
+
+            <div className="provenance-item">
+              <dt>Extraction method</dt>
+              <dd>
+                {artifact.extraction !== null
+                  ? `${artifact.extraction.name} (${artifact.extraction.version})`
+                  : "unknown"}
+              </dd>
+            </div>
+
+            <div className="provenance-item provenance-item-wide">
+              <dt>Text digest</dt>
+              <dd className="dossier-small-print">
+                {artifact.text_digest !== null ? <code>{artifact.text_digest}</code> : "unknown"}
+              </dd>
+            </div>
+          </dl>
+        </details>
       </div>
 
       {highlightApplied && span !== null && highlightedText !== null ? (

@@ -29,17 +29,17 @@ const STEPS = [
   },
   {
     number: "02",
-    status: "In progress",
-    statusTone: "progress",
+    status: "Available in demo",
+    statusTone: "live",
     title: "Gather and compare sources",
-    body: "Collect permitted linked pages, keep observed links separate from machine suggestions, and surface date conflicts or skipped pages in the evidence dossier.",
+    body: "Collect linked pages within the supported fictional cases, compare their text and dates, and see which sources the run could not cover.",
   },
   {
     number: "03",
     status: "Planned",
     statusTone: "planned",
     title: "Update with human review",
-    body: "Track new evidence through versioned diffs and let reviewers reject wrong connections. Volume and similarity never decide truth.",
+    body: "A future workflow would let reviewers inspect changes between versions and correct mistaken connections.",
   },
 ] as const;
 
@@ -72,8 +72,8 @@ export default async function HomePage() {
               Go beyond the headline. Follow the evidence.
             </h1>
             <p className="hero-lead">
-              Explore how sources connect, compare what they actually say, and see how new evidence
-              changes an investigation.
+              Explore a fictional case. Compare collected sources, see observed links separately
+              from machine suggestions, and check the limits of the evidence.
             </p>
             <div className="hero-actions">
               <a href="#try-sample" className="button-primary">
@@ -175,7 +175,7 @@ export default async function HomePage() {
               How Civiscope works
             </h2>
             <p className="section-body">
-              Observations, machine suggestions, and human assessments stay separate at every step.
+              The demo keeps observed links separate from machine suggestions.
             </p>
           </div>
 
