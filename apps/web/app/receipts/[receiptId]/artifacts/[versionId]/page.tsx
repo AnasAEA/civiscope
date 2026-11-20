@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { SiteHeader } from "@/components/ui";
 import {
   getReceiptArtifact,
   type ArtifactVersion,
@@ -121,39 +122,33 @@ export default async function EvidenceReaderPage(
   const result = await getReceiptArtifact(normalizedId, versionId, token);
 
   return (
-    <main>
-      <header className="masthead">
-        <p className="wordmark">
-          <Link href="/" className="wordmark-link">
-            Civi<span>scope</span>
+    <div className="page-shell">
+      <SiteHeader linkedLogo contextLabel="Evidence reader" contextTone="neutral" />
+      <main className="receipt-main">
+        <nav className="page-nav" aria-label="Breadcrumb">
+          <Link href={`/receipts/${normalizedId}`} className="back-link">
+            ← Back to the receipt
           </Link>
-        </p>
-        <p className="badge">Evidence reader</p>
-      </header>
+        </nav>
 
-      <nav className="page-nav" aria-label="Breadcrumb">
-        <Link href={`/receipts/${normalizedId}`} className="back-link">
-          ← Back to the receipt
-        </Link>
-      </nav>
-
-      {!result.ok ? (
-        <>
-          <h1>Evidence reader</h1>
-          <section className="receipt-error" role="alert" data-error-status={result.status}>
-            <h2>Unable to open this stored page</h2>
-            <p>{result.error}</p>
-          </section>
-        </>
-      ) : (
-        <EvidenceReaderContent
-          artifact={result.data}
-          baseReaderHref={baseReaderHref}
-          span={span}
-          requested={requested}
-        />
-      )}
-    </main>
+        {!result.ok ? (
+          <>
+            <h1>Evidence reader</h1>
+            <section className="receipt-error" role="alert" data-error-status={result.status}>
+              <h2>Unable to open this stored page</h2>
+              <p>{result.error}</p>
+            </section>
+          </>
+        ) : (
+          <EvidenceReaderContent
+            artifact={result.data}
+            baseReaderHref={baseReaderHref}
+            span={span}
+            requested={requested}
+          />
+        )}
+      </main>
+    </div>
   );
 }
 
@@ -220,7 +215,7 @@ function EvidenceReaderContent({
             <dd>{formatDiscoveryMethod(artifact.provenance.discovery_method)}</dd>
           </div>
 
-          <div className="provenance-item">
+          <div className="provenance-item provenance-item-wide">
             <dt>Requested URL</dt>
             <dd>
               {artifact.provenance.requested_url !== null ? (

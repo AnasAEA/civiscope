@@ -172,21 +172,21 @@ function ReceiptContent({
           ) : investigation.kind === "unreadable" ? (
             <section aria-labelledby="dossier-heading" className="dossier-block">
               <h2 id="dossier-heading">Investigation dossier</h2>
-              <p className="note">
+              <p className="empty-state">
                 The machine investigation for this receipt could not be displayed.
               </p>
             </section>
           ) : status === "blocked" || status === "failed" ? (
             <section aria-labelledby="dossier-heading" className="dossier-block">
               <h2 id="dossier-heading">Investigation dossier</h2>
-              <p className="note">
+              <p className="empty-state">
                 Nothing was collected, so there is no machine investigation.
               </p>
             </section>
           ) : (
             <section aria-labelledby="dossier-heading" className="dossier-block">
               <h2 id="dossier-heading">Investigation dossier</h2>
-              <p className="note">
+              <p className="empty-state">
                 No machine investigation is stored for this receipt.
               </p>
             </section>
