@@ -4,13 +4,15 @@ from ipaddress import ip_address
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from civiscope_api.review import store
+from civiscope_api.checkpoint_store import ContributionAccepted
+from civiscope_api.contracts import ArtifactVersion
+from civiscope_api.review import access, store
 from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
 from civiscope_api.review.store import CorrectionIntegration, ReviewError
 from civiscope_api.settings import Settings
@@ -18,9 +20,8 @@ from civiscope_api.settings import Settings
 Credential = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 
 
-def _correction_path(path: str) -> bool:
-    parts = path.split("/")
-    return len(parts) >= 4 and parts[1] == "investigations" and parts[3] == "corrections"
+def _private_path(path: str) -> bool:
+    return path == "/reports" or path.startswith(("/investigations/", "/receipts/"))
 
 
 def install_review_api(
@@ -35,14 +36,14 @@ def install_review_api(
     @app.middleware("http")
     async def private_investigation_response(request: Request, call_next):
         response = await call_next(request)
-        if _correction_path(request.url.path):
+        if _private_path(request.url.path):
             response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(RequestValidationError)
     async def safe_review_validation(request: Request, error: RequestValidationError):
-        if _correction_path(request.url.path):
-            return JSONResponse(status_code=422, content={"detail": "Invalid correction request"})
+        if _private_path(request.url.path):
+            return JSONResponse(status_code=422, content={"detail": "Invalid checkpoint request"})
         return await request_validation_exception_handler(request, error)
 
     @app.exception_handler(ReviewError)
@@ -59,9 +60,9 @@ def install_review_api(
             "development",
             "test",
         ):
-            raise HTTPException(503, "Development reviewer identity is disabled")
+            raise HTTPException(503, "Development identity is disabled")
         if any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-real-ip")):
-            raise HTTPException(403, "Development reviewer identity requires a direct local client")
+            raise HTTPException(403, "Development identity requires a direct local client")
         if settings.receipt_signing_key is None:
             raise HTTPException(503, "Receipt credentials are not configured")
         try:
@@ -69,7 +70,7 @@ def install_review_api(
         except ValueError:
             local = False
         if not local:
-            raise HTTPException(403, "Development reviewer identity requires a loopback client")
+            raise HTTPException(403, "Development identity requires a loopback client")
 
     def token(credentials: HTTPAuthorizationCredentials | None) -> str:
         if credentials is None:
@@ -107,5 +108,69 @@ def install_review_api(
         investigation_id: UUID, correction_id: UUID, credentials: Credential
     ) -> CorrectionEvent:
         return store.read_correction(settings, token(credentials), investigation_id, correction_id)
+
+    @router.post("/invitations", status_code=201)
+    def issue_invitation(
+        investigation_id: UUID,
+        body: access.InvitationRequest,
+        credentials: Credential,
+        response: Response,
+    ) -> access.InvitationIssued:
+        issued = access.issue_invitation(settings, token(credentials), investigation_id, body)
+        response.headers["Location"] = (
+            f"/investigations/{investigation_id}/invitations/{issued.invitation_id}"
+        )
+        return issued
+
+    @router.delete("/invitations/{invitation_id}", status_code=204)
+    def revoke_invitation(
+        investigation_id: UUID, invitation_id: UUID, credentials: Credential
+    ) -> None:
+        access.revoke_invitation(settings, token(credentials), investigation_id, invitation_id)
+
+    @router.post("/contributions", status_code=202)
+    def submit_contribution(
+        investigation_id: UUID,
+        body: access.ContributionRequest,
+        credentials: Credential,
+        response: Response,
+    ) -> ContributionAccepted:
+        accepted = access.submit_contribution(settings, token(credentials), investigation_id, body)
+        response.headers["Location"] = f"/receipts/{accepted.receipt_id}"
+        return accepted
+
+    @router.get("")
+    def investigation(investigation_id: UUID, credentials: Credential) -> access.InvestigationState:
+        return access.read_state(settings, token(credentials), investigation_id)
+
+    @router.get("/versions")
+    def versions(
+        investigation_id: UUID,
+        credentials: Credential,
+        after_sequence: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> access.VersionHistory:
+        return access.read_history(
+            settings, token(credentials), investigation_id, after_sequence, limit
+        )
+
+    @router.get("/versions/{version_record_id}")
+    def version(
+        investigation_id: UUID, version_record_id: UUID, credentials: Credential
+    ) -> access.VersionRecord:
+        return access.read_version(
+            settings, token(credentials), investigation_id, version_record_id
+        )
+
+    @router.get("/versions/{version_record_id}/artifacts/{artifact_version_id}")
+    def artifact(
+        investigation_id: UUID,
+        version_record_id: UUID,
+        artifact_version_id: str,
+        credentials: Credential,
+    ) -> ArtifactVersion:
+        return access.read_artifact(
+            settings, token(credentials), investigation_id, version_record_id, artifact_version_id
+        )
 
     app.include_router(router)

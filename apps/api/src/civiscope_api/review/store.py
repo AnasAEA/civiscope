@@ -2,26 +2,17 @@
 
 import hmac
 import re
-from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID, uuid4
 
 import psycopg
 from pydantic import ValidationError
 
-from civiscope_api.checkpoint_store import connection
+from civiscope_api.checkpoint_store import ID_SCHEME, AppliedAttributions, connection
 from civiscope_api.contracts import MachineInvestigationVersion
 from civiscope_api.receipts import token_digest
 from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
 from civiscope_api.settings import Settings
-
-
-@dataclass(frozen=True)
-class AppliedAttributions:
-    investigation_id: UUID
-    applied_job_id: UUID
-    contribution_ids: frozenset[UUID]
-    artifact_contributors: dict[str, frozenset[UUID | None]]
 
 
 class CorrectionIntegration(Protocol):
@@ -52,12 +43,12 @@ EVENT_SELECT = """
 """
 
 
-def active_rejected_relationship_ids(conn: psycopg.Connection, investigation_id: UUID) -> set[str]:
-    """Load during #38's locked input snapshot; its finish must fence that snapshot revision."""
+def active_rejection_events(conn: psycopg.Connection, investigation_id: UUID) -> dict[str, UUID]:
+    """Read inside the investigation lock when snapshotting or changing active corrections."""
     return {
-        row["relationship_id"]
+        row["relationship_id"]: row["id"]
         for row in conn.execute(
-            """SELECT c.relationship_id FROM corrections c
+            """SELECT c.relationship_id, c.id FROM corrections c
                WHERE c.investigation_id = %s AND c.action IN ('reject', 'supersede')
                  AND NOT EXISTS (SELECT 1 FROM corrections s WHERE s.prior_correction_id = c.id)
             """,
@@ -66,7 +57,11 @@ def active_rejected_relationship_ids(conn: psycopg.Connection, investigation_id:
     }
 
 
-def _authenticate(conn, token: str, *, lock: bool = False) -> dict:
+def active_rejected_relationship_ids(conn: psycopg.Connection, investigation_id: UUID) -> set[str]:
+    return set(active_rejection_events(conn, investigation_id))
+
+
+def require_principal(conn, token: str, *, lock: bool = False) -> dict:
     digest = token_digest(token)
     if re.fullmatch(r"prn_[A-Za-z0-9_-]{43}", token):
         row = conn.execute(
@@ -90,20 +85,23 @@ def _authenticate(conn, token: str, *, lock: bool = False) -> dict:
             (digest,),
         ).fetchone()
         if hmac.compare_digest(digest, row["token_digest"] if row else "0" * 64) and row:
-            raise ReviewError(403, "Invitation credentials cannot review")
+            raise ReviewError(403, "Invitation credentials only allow contributions")
     raise ReviewError(401, "Valid bearer credential required")
 
 
-def _scope(conn, token: str, investigation_id: UUID, *, write: bool) -> tuple[dict, dict, set[str]]:
+def authorize_scope(
+    conn, token: str, investigation_id: UUID, *, permission: str | None = None
+) -> tuple[dict, dict, set[str]]:
     # Authenticate before resource lookup; acquire mutable authority locks AFTER the investigation.
-    _authenticate(conn, token)
+    require_principal(conn, token)
     investigation = conn.execute(
-        "SELECT * FROM investigations WHERE id = %s" + (" FOR UPDATE" if write else " FOR SHARE"),
+        "SELECT * FROM investigations WHERE id = %s"
+        + (" FOR UPDATE" if permission else " FOR SHARE"),
         (investigation_id,),
     ).fetchone()
     if investigation is None:
         raise ReviewError(404, "Resource not found")
-    principal = _authenticate(conn, token, lock=True)
+    principal = require_principal(conn, token, lock=True)
     permissions = {
         row["permission"]
         for row in conn.execute(
@@ -116,8 +114,8 @@ def _scope(conn, token: str, investigation_id: UUID, *, write: bool) -> tuple[di
         raise ReviewError(404, "Resource not found")
     if principal["kind"] != "human" or not principal["identity_verified"]:
         raise ReviewError(403, "Verified human identity required")
-    if write and "correction:write" not in permissions:
-        raise ReviewError(403, "Correction permission required")
+    if permission and permission not in permissions:
+        raise ReviewError(403, "Operation permission required")
     return investigation, principal, permissions
 
 
@@ -131,13 +129,14 @@ def _event(conn, investigation_id: UUID, correction_id: UUID) -> CorrectionEvent
     return CorrectionEvent.model_validate(row)
 
 
-def _validated_version(row: dict, investigation_id: UUID) -> MachineInvestigationVersion:
+def validated_version(row: dict, investigation_id: UUID) -> MachineInvestigationVersion:
     try:
         version = MachineInvestigationVersion.model_validate(row["version"])
     except ValidationError:
         raise ReviewError(503, "Stored investigation failed validation") from None
     if (
-        version.investigation_id != str(investigation_id)
+        row.get("id_scheme", ID_SCHEME) != ID_SCHEME
+        or version.investigation_id != str(investigation_id)
         or version.machine_version_id != row["machine_version_id"]
     ):
         raise ReviewError(503, "Stored investigation failed validation")
@@ -185,7 +184,9 @@ def submit_correction(
     request: CorrectionRequest,
 ) -> CorrectionAccepted:
     with connection(settings) as conn:
-        investigation, principal, permissions = _scope(conn, token, investigation_id, write=True)
+        investigation, principal, permissions = authorize_scope(
+            conn, token, investigation_id, permission="correction:write"
+        )
         replay = conn.execute(
             """SELECT id, payload_fingerprint FROM corrections WHERE investigation_id = %s
                AND author_id = %s AND idempotency_key = %s""",
@@ -198,14 +199,14 @@ def submit_correction(
         if integration is None:
             raise ReviewError(503, "Investigation persistence integration is not configured")
         target = conn.execute(
-            """SELECT machine_version_id, version FROM machine_versions
+            """SELECT * FROM machine_versions
                WHERE investigation_id = %s AND version_record_id = %s""",
             (investigation_id, request.target_version_record_id),
         ).fetchone()
         if target is None:
             raise ReviewError(404, "Resource not found")
         current = conn.execute(
-            """SELECT machine_version_id, version FROM machine_versions
+            """SELECT * FROM machine_versions
                WHERE investigation_id = %s AND version_record_id = %s""",
             (investigation_id, investigation["current_version_record_id"]),
         ).fetchone()
@@ -215,8 +216,8 @@ def submit_correction(
             or investigation["revision"] != request.expected_revision
         ):
             raise ReviewError(409, "Stale investigation version")
-        _validated_version(current, investigation_id)
-        version = _validated_version(target, investigation_id)
+        validated_version(current, investigation_id)
+        version = validated_version(target, investigation_id)
         relationship = next(
             (r for r in version.relationships if r.relationship_id == request.relationship_id), None
         )
@@ -272,7 +273,7 @@ def read_corrections(
     settings: Settings, token: str, investigation_id: UUID, *, state="active"
 ) -> list[CorrectionEvent]:
     with connection(settings) as conn:
-        _scope(conn, token, investigation_id, write=False)
+        authorize_scope(conn, token, investigation_id)
         rows = conn.execute(
             EVENT_SELECT + " WHERE c.investigation_id = %s ORDER BY c.accepted_revision, c.id",
             (investigation_id,),
@@ -286,5 +287,5 @@ def read_correction(
     settings: Settings, token: str, investigation_id: UUID, correction_id: UUID
 ) -> CorrectionEvent:
     with connection(settings) as conn:
-        _scope(conn, token, investigation_id, write=False)
+        authorize_scope(conn, token, investigation_id)
         return _event(conn, investigation_id, correction_id)

@@ -139,7 +139,7 @@ def test_post_worker_receipt_real_stack(database):
             conn.execute(
                 "SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()"
             ).fetchone()["n"]
-            == 9
+            == 13
         )
 
 
@@ -242,7 +242,7 @@ def test_a_hung_provider_does_not_block_the_next_job(database, monkeypatch):
     monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 1.0)
     try:
         assert asyncio.run(worker.run_once(database, NeverReturns())) is True
-        assert asyncio.run(worker.run_once(database, FirstPassages())) is True
+        assert drain(database, FirstPassages()) == 3
     finally:
         worker._ANALYSIS.stop()
 
@@ -275,7 +275,8 @@ def test_a_lease_that_expires_before_finish_stores_nothing_and_is_recovered(data
         assert asyncio.run(worker.run_once(database, FirstPassages())) is True
         with checkpoint_store.connection(database) as conn:
             job = conn.execute(
-                "SELECT status, attempts, result, investigation FROM investigation_jobs"
+                "SELECT status, attempts, result, investigation FROM investigation_jobs "
+                "WHERE kind = 'contribution'"
             ).fetchone()
             assert job == {
                 "status": "running",

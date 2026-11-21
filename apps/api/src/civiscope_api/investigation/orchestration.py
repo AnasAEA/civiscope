@@ -166,31 +166,7 @@ def assemble_investigation(
         chronology=chronology,
     )
 
-    current = {r.relationship_id: r.content_fingerprint for r in relationships}
-    changes = None
-    if previous is not None:
-        before_versions = {artifact.version_id for artifact in previous.artifacts}
-        before = {r.relationship_id: r.content_fingerprint for r in previous.relationships}
-        before_material = previous.own_id_material()
-        # The relationship and artifact parts are listed above in detail; name the rest.
-        detailed = {"investigation_id", "artifact_versions", "relationships"}
-        changes = ChangeSummary(
-            previous_version_id=previous.machine_version_id,
-            added_artifact_versions=tuple(v for v in version_ids if v not in before_versions),
-            removed_artifact_versions=tuple(sorted(before_versions - set(version_ids))),
-            added_relationships=tuple(r for r in current if r not in before),
-            removed_relationships=tuple(sorted(set(before) - set(current))),
-            changed_relationships=tuple(
-                sorted(r for r in current if r in before and before[r] != current[r])
-            ),
-            other_changes=tuple(
-                sorted(
-                    part
-                    for part in material
-                    if part not in detailed and material[part] != before_material[part]
-                )
-            ),
-        )
+    changes = version_changes(previous, version_ids, relationships, material)
 
     return MachineInvestigationVersion(
         machine_version_id=content_fingerprint("mv", material),
@@ -215,4 +191,36 @@ def assemble_investigation(
         analysis_limitations=analysis.limitations,
         suppressed_by_correction=suppressed,
         changes=changes,
+    )
+
+
+def version_changes(
+    previous: MachineInvestigationVersion | None,
+    version_ids: Sequence[str],
+    relationships: Sequence[RelationshipCandidate],
+    material: dict,
+) -> ChangeSummary | None:
+    if previous is None:
+        return None
+    before_versions = {artifact.version_id for artifact in previous.artifacts}
+    before = {r.relationship_id: r.content_fingerprint for r in previous.relationships}
+    current = {r.relationship_id: r.content_fingerprint for r in relationships}
+    before_material = previous.own_id_material()
+    detailed = {"investigation_id", "artifact_versions", "relationships"}
+    return ChangeSummary(
+        previous_version_id=previous.machine_version_id,
+        added_artifact_versions=tuple(v for v in version_ids if v not in before_versions),
+        removed_artifact_versions=tuple(sorted(before_versions - set(version_ids))),
+        added_relationships=tuple(r for r in current if r not in before),
+        removed_relationships=tuple(sorted(set(before) - set(current))),
+        changed_relationships=tuple(
+            sorted(r for r in current if r in before and before[r] != current[r])
+        ),
+        other_changes=tuple(
+            sorted(
+                part
+                for part in material
+                if part not in detailed and material[part] != before_material[part]
+            )
+        ),
     )

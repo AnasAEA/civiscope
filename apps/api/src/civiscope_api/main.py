@@ -34,7 +34,9 @@ class ReadinessResponse(BaseModel):
 
 
 def create_app(
-    settings: Settings | None = None, *, correction_integration: CorrectionIntegration | None = None
+    settings: Settings | None = None,
+    *,
+    correction_integration: CorrectionIntegration | None = checkpoint_store,
 ) -> FastAPI:
     config = settings or get_settings()
     app = FastAPI(title="Civiscope API", version=__version__)
