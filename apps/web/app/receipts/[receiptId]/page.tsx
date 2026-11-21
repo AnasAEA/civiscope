@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { getReceipt, isTerminalStatus, type JobStatus } from "@/lib/api";
+import {
+  getDossierArtifactTexts,
+  getReceipt,
+  isTerminalStatus,
+  type ArtifactTextLookup,
+  type JobStatus,
+  type Receipt,
+} from "@/lib/api";
 import { getReceiptToken } from "@/lib/cookies";
+import { UUID_RE } from "@/lib/ids";
+import { InvestigationDossier } from "./investigation-dossier";
 import { ReceiptPoller } from "./poller";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +20,6 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Private receipt | Civiscope",
 };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUS_COPY: Record<JobStatus, { label: string; badge: string; detail: string }> = {
   queued: {
@@ -60,8 +67,16 @@ export default async function ReceiptPage({
   }
 
   const normalizedId = receiptId.toLowerCase();
+  if (receiptId !== normalizedId) {
+    redirect(`/receipts/${normalizedId}`);
+  }
+
   const token = await getReceiptToken(normalizedId);
   const result = await getReceipt(normalizedId, token);
+  const artifactTexts: ArtifactTextLookup =
+    result.ok && isTerminalStatus(result.data.status) && result.data.investigation.kind === "ok"
+      ? await getDossierArtifactTexts(normalizedId, result.data.investigation.version, token)
+      : new Map();
 
   return (
     <main>
@@ -91,19 +106,26 @@ export default async function ReceiptPage({
           <p>{result.error}</p>
         </section>
       ) : (
-        <ReceiptContent status={result.data.status} failureReason={result.data.failure_reason} />
+        <ReceiptContent
+          receiptId={normalizedId}
+          receipt={result.data}
+          artifactTexts={artifactTexts}
+        />
       )}
     </main>
   );
 }
 
 function ReceiptContent({
-  status,
-  failureReason,
+  receiptId,
+  receipt,
+  artifactTexts,
 }: {
-  status: JobStatus;
-  failureReason: string | null;
+  receiptId: string;
+  receipt: Receipt;
+  artifactTexts: ArtifactTextLookup;
 }) {
+  const { status, failure_reason: failureReason, investigation, machineVersion } = receipt;
   const copy = STATUS_COPY[status];
   const terminal = isTerminalStatus(status);
   const showFailureCode = (status === "blocked" || status === "failed") && failureReason;
@@ -142,15 +164,39 @@ function ReceiptContent({
         </p>
       </section>
 
-      {/* Reserved slot for issue #36: machine investigation dossier and in-app evidence reader. */}
       {terminal ? (
-        <section aria-labelledby="dossier-heading" data-slot="issue-36-investigation">
-          <h2 id="dossier-heading">Investigation dossier</h2>
-          <p className="note">
-            Collected sources, relationship links, chronology, and the in-app evidence reader will
-            appear here in issue #36.
-          </p>
-        </section>
+        <div data-section="dossier">
+          {investigation.kind === "ok" ? (
+            <InvestigationDossier
+              receiptId={receiptId}
+              version={investigation.version}
+              dropped={investigation.dropped}
+              machineVersion={machineVersion}
+              artifactTexts={artifactTexts}
+            />
+          ) : investigation.kind === "unreadable" ? (
+            <section aria-labelledby="dossier-heading" className="dossier-block">
+              <h2 id="dossier-heading">Investigation dossier</h2>
+              <p className="note">
+                The machine investigation for this receipt could not be displayed.
+              </p>
+            </section>
+          ) : status === "blocked" || status === "failed" ? (
+            <section aria-labelledby="dossier-heading" className="dossier-block">
+              <h2 id="dossier-heading">Investigation dossier</h2>
+              <p className="note">
+                Nothing was collected, so there is no machine investigation.
+              </p>
+            </section>
+          ) : (
+            <section aria-labelledby="dossier-heading" className="dossier-block">
+              <h2 id="dossier-heading">Investigation dossier</h2>
+              <p className="note">
+                No machine investigation is stored for this receipt.
+              </p>
+            </section>
+          )}
+        </div>
       ) : null}
     </>
   );

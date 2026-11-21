@@ -2,11 +2,50 @@
 import "server-only";
 
 import { readServerEnv } from "./env";
+import { IDENTIFIER_RE, TOKEN_RE, UUID_RE } from "./ids";
+import { parseArtifact, parseReceipt } from "./receipt-parse";
+import type {
+  ArtifactTextLookup,
+  ArtifactVersion,
+  JobStatus,
+  MachineInvestigationVersion,
+  Receipt,
+  ReportAccepted,
+  ReportSubmission,
+} from "./receipt-types";
+
+export type {
+  ArtifactRef,
+  ArtifactTextLookup,
+  ArtifactVersion,
+  ChronologyEntry,
+  CoverageCode,
+  CoverageLimitation,
+  DeclaredDate,
+  DeclaredField,
+  DiscoveryMethod,
+  DroppedCounts,
+  EvidenceSpan,
+  InferredRelationship,
+  InvestigationState,
+  JobStatus,
+  MachineInvestigationVersion,
+  MachineSummary,
+  MethodRef,
+  ObservedRelationship,
+  Open,
+  Passage,
+  Receipt,
+  Relationship,
+  ReportAccepted,
+  ReportSubmission,
+  RunStatus,
+  ScoreSemantics,
+  StopReason,
+  StoredPage,
+} from "./receipt-types";
 
 const REQUEST_TIMEOUT_MS = 5000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Receipt bearer tokens from FastAPI are 64-character lowercase hex HMAC digests.
-const TOKEN_RE = /^[0-9a-f]{64}$/;
 const SAFE_FIELD_RE = /^[a-z][a-z0-9_]*$/i;
 
 // Keep in sync with FIXTURE_FAMILIES in apps/api/src/civiscope_api/checkpoint_corpus.py.
@@ -27,17 +66,6 @@ export const FIXTURE_SEEDS = [
   },
 ] as const;
 
-export type JobStatus = "queued" | "running" | "succeeded" | "partial" | "blocked" | "failed";
-
-const ALL_STATUSES: ReadonlySet<string> = new Set([
-  "queued",
-  "running",
-  "succeeded",
-  "partial",
-  "blocked",
-  "failed",
-]);
-
 // Only these statuses stop polling; retried jobs can move from "running" back to "queued".
 export const TERMINAL_STATUSES: ReadonlySet<JobStatus> = new Set<JobStatus>([
   "succeeded",
@@ -49,30 +77,6 @@ export const TERMINAL_STATUSES: ReadonlySet<JobStatus> = new Set<JobStatus>([
 export function isTerminalStatus(status: JobStatus): boolean {
   return TERMINAL_STATUSES.has(status);
 }
-
-export type ReportSubmission = {
-  collection_id: "checkpoint-fixture";
-  submitted_url: string;
-  contributor: {
-    session_ref: string;
-    note: string | null;
-  };
-  idempotency_key: string;
-};
-
-export type ReportAccepted = {
-  receipt_id: string;
-  private_token: string;
-};
-
-export type Receipt = {
-  receipt_id: string;
-  status: JobStatus;
-  failure_reason: string | null;
-  // Kept unparsed until #36 adds the investigation dossier and evidence reader.
-  machine_version?: unknown;
-  investigation?: unknown;
-};
 
 export type InvalidField = "submitted_url" | "note";
 
@@ -105,14 +109,14 @@ const ERROR_MESSAGES = {
     "This browser has no access key for this receipt. A receipt can only be opened in the browser that submitted it.",
   receiptNotFound:
     "Receipt not found, or this browser's access key does not match it.",
+  artifactNotFound:
+    "This page version was not collected in this receipt, or this browser's access key does not match it.",
+  artifactUnreadable:
+    "The stored page could not be displayed.",
 } as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function isJobStatus(value: unknown): value is JobStatus {
-  return typeof value === "string" && ALL_STATUSES.has(value);
 }
 
 async function readJsonSafely(response: Response): Promise<unknown> {
@@ -227,6 +231,19 @@ function mapReceiptError(status: number, body: unknown): ApiResult<never> {
   return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
 }
 
+function mapArtifactError(status: number, body: unknown): ApiResult<never> {
+  if (isCheckpointDisabled(status, body)) {
+    return { ok: false, status: 404, error: ERROR_MESSAGES.checkpointDisabled };
+  }
+  if (status === 401) {
+    return { ok: false, status, error: ERROR_MESSAGES.missingToken };
+  }
+  if (status === 404) {
+    return { ok: false, status, error: ERROR_MESSAGES.artifactNotFound };
+  }
+  return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
+}
+
 export async function submitReport(payload: ReportSubmission): Promise<ApiResult<ReportAccepted>> {
   const outcome = await callApi("/reports", {
     method: "POST",
@@ -298,25 +315,76 @@ export async function getReceipt(
     return mapReceiptError(outcome.response.status, body);
   }
 
-  if (
-    !isRecord(body) ||
-    typeof body.receipt_id !== "string" ||
-    !isJobStatus(body.status) ||
-    (body.failure_reason !== null &&
-      body.failure_reason !== undefined &&
-      typeof body.failure_reason !== "string")
-  ) {
+  const parsed = parseReceipt(body);
+  if (!parsed) {
     return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
   }
 
-  return {
-    ok: true,
-    data: {
-      receipt_id: body.receipt_id,
-      status: body.status,
-      failure_reason: body.failure_reason ?? null,
-      machine_version: body.machine_version,
-      investigation: body.investigation,
-    },
-  };
+  return { ok: true, data: parsed };
+}
+
+export async function getReceiptArtifact(
+  receiptId: string,
+  versionId: string,
+  token: string | null
+): Promise<ApiResult<ArtifactVersion>> {
+  // Missing cookie or malformed parameters fail fast locally without calling FastAPI.
+  const trimmedToken = token?.trim() ?? "";
+  if (!trimmedToken) {
+    return { ok: false, status: 401, error: ERROR_MESSAGES.missingToken };
+  }
+  if (!UUID_RE.test(receiptId) || !IDENTIFIER_RE.test(versionId)) {
+    return { ok: false, status: 404, error: ERROR_MESSAGES.artifactNotFound };
+  }
+
+  const outcome = await callApi(
+    `/receipts/${receiptId}/artifacts/${encodeURIComponent(versionId)}`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${trimmedToken}`,
+      },
+    }
+  );
+
+  if (outcome.kind === "misconfigured") {
+    return { ok: false, status: 503, error: outcome.message };
+  }
+  if (outcome.kind === "network_error") {
+    return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
+  }
+
+  const body = await readJsonSafely(outcome.response);
+  if (!outcome.response.ok) {
+    return mapArtifactError(outcome.response.status, body);
+  }
+
+  const parsed = parseArtifact(body);
+  if (!parsed) {
+    return { ok: false, status: 503, error: ERROR_MESSAGES.artifactUnreadable };
+  }
+
+  return { ok: true, data: parsed };
+}
+
+export async function getDossierArtifactTexts(
+  receiptId: string,
+  version: MachineInvestigationVersion,
+  token: string | null
+): Promise<ArtifactTextLookup> {
+  const versionIds = new Set<string>();
+  for (const rel of version.relationships) {
+    for (const span of rel.supporting_spans) {
+      versionIds.add(span.artifact_version_id);
+    }
+  }
+
+  const lookup = new Map<string, string | null>();
+  await Promise.all(
+    Array.from(versionIds).map(async (versionId) => {
+      const result = await getReceiptArtifact(receiptId, versionId, token);
+      lookup.set(versionId, result.ok ? result.data.text : null);
+    })
+  );
+  return lookup;
 }
