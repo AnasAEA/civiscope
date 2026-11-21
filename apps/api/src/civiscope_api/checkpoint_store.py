@@ -10,6 +10,12 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from civiscope_api.acquisition.govuk import (
+    GOVUK_PILOT_COLLECTION_ID,
+    GOVUK_POLICY,
+    govuk_pilot_request,
+    is_isolated_live_pilot_schema,
+)
 from civiscope_api.checkpoint_corpus import (
     BUDGET,
     MAX_DEPTH,
@@ -39,6 +45,9 @@ from civiscope_api.receipts import (
 from civiscope_api.settings import Settings
 
 LEASE_SECONDS = 30
+# Live GOV.UK collection can take up to 20s (18s budget + 1s host rate limit), plus 10s analysis
+# and finish margin. Synthetic jobs stay on LEASE_SECONDS.
+LIVE_LEASE_SECONDS = 40
 MAX_ATTEMPTS = 3
 # How machine_version_id is computed today. Stored on each record, so a future scheme never
 # has to rewrite old IDs.
@@ -47,6 +56,79 @@ ID_SCHEME = "mv-content-1"
 
 class IdempotencyConflict(Exception):
     pass
+
+
+class SchemaIsolationError(Exception):
+    """Refused write or claim because synthetic and live-pilot schemas may never mix."""
+
+
+def _is_live_pilot_request(request: object) -> bool:
+    if not isinstance(request, dict):
+        return False
+    policy = request.get("source_policy")
+    return (
+        isinstance(policy, dict)
+        and policy.get("policy_id") == GOVUK_POLICY.policy_id
+        and policy.get("version") == GOVUK_POLICY.version
+    )
+
+
+def lease_seconds_for(job: dict) -> int:
+    """Lease duration: 40s for live GOV.UK collection jobs, LEASE_SECONDS otherwise."""
+    if job.get("kind") == "contribution" and _is_live_pilot_request(job.get("request")):
+        return LIVE_LEASE_SECONDS
+    return LEASE_SECONDS
+
+
+_CORE_TABLES = ("reports", "investigations", "investigation_jobs", "machine_versions")
+
+
+def _resolved_table_schemas(conn: psycopg.Connection) -> dict[str, str | None]:
+    """Return the actual schema each core table resolves to on the connection's search_path."""
+    rows = conn.execute(
+        """SELECT t.name, n.nspname AS schema_name
+           FROM unnest(%s::text[]) AS t(name)
+           LEFT JOIN pg_class c ON c.oid = to_regclass(t.name)
+           LEFT JOIN pg_namespace n ON n.oid = c.relnamespace""",
+        (list(_CORE_TABLES),),
+    ).fetchall()
+    return {row["name"]: row["schema_name"] for row in rows}
+
+
+def _require_schema_isolation(
+    conn: psycopg.Connection, *, for_live_pilot: bool, expected_pilot_schema: str | None
+) -> None:
+    """Keep live-pilot runs in their own operator-owned disposable schema, never in public or a
+    schema holding synthetic history. Checks full search_path and actual table resolution."""
+    schemas = conn.execute("SELECT current_schemas(false) AS schemas").fetchone()["schemas"] or []
+    resolved = _resolved_table_schemas(conn)
+    if for_live_pilot:
+        if not is_isolated_live_pilot_schema(expected_pilot_schema) or (
+            list(schemas) != [expected_pilot_schema]
+        ):
+            raise SchemaIsolationError(
+                "live pilot requires an isolated single-schema search_path matching configuration"
+            )
+        if any(schema_name != expected_pilot_schema for schema_name in resolved.values()):
+            raise SchemaIsolationError(
+                "live pilot tables must resolve exclusively inside the isolated pilot schema"
+            )
+        mixed = conn.execute(
+            """SELECT EXISTS (SELECT 1 FROM investigations WHERE collection_id <> %s)
+                      OR EXISTS (SELECT 1 FROM reports WHERE collection_id <> %s) AS mixed""",
+            (GOVUK_PILOT_COLLECTION_ID, GOVUK_PILOT_COLLECTION_ID),
+        ).fetchone()["mixed"]
+        if mixed:
+            raise SchemaIsolationError(
+                "live pilot schema contains non-pilot history; refusing to mix profiles"
+            )
+        return
+    if any(is_isolated_live_pilot_schema(name) for name in schemas) or any(
+        is_isolated_live_pilot_schema(name) for name in resolved.values() if name is not None
+    ):
+        raise SchemaIsolationError(
+            "synthetic operations are refused against a disposable live-pilot schema"
+        )
 
 
 @dataclass(frozen=True)
@@ -88,7 +170,13 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
     """Accept a report in its own transaction (POST /reports)."""
     assert settings.receipt_signing_key is not None
     with connection(settings) as conn:  # commits when the block ends without an error
-        return intake(conn, report, settings.receipt_signing_key.get_secret_value())
+        return intake(
+            conn,
+            report,
+            settings.receipt_signing_key.get_secret_value(),
+            live_pilot_enabled=settings.live_pilot_enabled,
+            live_pilot_schema=settings.live_pilot_schema,
+        )
 
 
 def intake(
@@ -97,6 +185,8 @@ def intake(
     signing_key: str,
     *,
     attribution: BootstrapAttribution | None = None,
+    live_pilot_enabled: bool = False,
+    live_pilot_schema: str | None = None,
 ) -> ReportAccepted:
     """Store a new report with its investigation, contribution, job and receipt.
 
@@ -106,6 +196,23 @@ def intake(
     trusted bootstrap only; ``POST /reports`` never passes it, so HTTP reports stay anonymous.
     """
     report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    is_pilot = report.collection_id == GOVUK_PILOT_COLLECTION_ID
+    if is_pilot:
+        if not live_pilot_enabled:
+            raise ValueError("the GOV.UK live pilot is disabled")
+        if attribution is not None:
+            raise ValueError("the GOV.UK live pilot does not accept bootstrap attribution")
+        _require_schema_isolation(
+            conn, for_live_pilot=True, expected_pilot_schema=live_pilot_schema
+        )
+        request = govuk_pilot_request(str(job_id), str(report_id), report.submitted_url)
+    else:
+        if live_pilot_enabled:
+            raise ValueError("live pilot mode only accepts the GOV.UK pilot collection")
+        _require_schema_isolation(conn, for_live_pilot=False, expected_pilot_schema=None)
+        # Family, policy and seed come from the server's registry, never from the payload.
+        request = acquisition_request(str(job_id), str(report_id), report.submitted_url)
+
     inserted = conn.execute(
         """INSERT INTO reports
            (id, collection_id, idempotency_key, payload_fingerprint, submission)
@@ -124,8 +231,6 @@ def intake(
             conn, report.collection_id, report.idempotency_key, report, attribution
         )
     else:
-        # Family, policy and seed come from the server's registry, never from the payload.
-        request = acquisition_request(str(job_id), str(report_id), report.submitted_url)
         # Investigation ID = report ID, as for backfilled reports. Revision 1 = report accepted;
         # applied 0 = no version yet.
         conn.execute(
@@ -223,6 +328,11 @@ def _authorized(row: dict | None, token: str) -> bool:
 
 def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResponse | None:
     with connection(settings) as conn:
+        _require_schema_isolation(
+            conn,
+            for_live_pilot=settings.live_pilot_enabled,
+            expected_pilot_schema=settings.live_pilot_schema,
+        )
         row = conn.execute(
             """SELECT c.token_digest, j.status, j.failure_reason, j.result, j.investigation
                FROM receipts c JOIN investigation_jobs j ON j.id = c.job_id WHERE c.id = %s""",
@@ -251,6 +361,11 @@ def get_receipt_artifact(
     first by another run carries that run's provenance, which this receipt must not see.
     """
     with connection(settings) as conn:
+        _require_schema_isolation(
+            conn,
+            for_live_pilot=settings.live_pilot_enabled,
+            expected_pilot_schema=settings.live_pilot_schema,
+        )
         row = conn.execute(
             """SELECT c.token_digest, jsonb_path_query_first(
                    j.result, '$.artifacts[*] ? (@.version_id == $v)',
@@ -300,17 +415,21 @@ def _wake_reassembly(conn: psycopg.Connection, investigation_id) -> None:
         (investigation_id,),
     ).fetchone()
     job_id = uuid4()
-    # Nominal: a reassemble job collects nothing. It identifies the union run (run_id = job).
-    request = AcquisitionRequest(
-        run_id=str(job_id),
-        investigation_id=str(investigation_id),
-        seed_url=row["seed_url"],
-        source_policy=SourcePolicyRef(
-            policy_id=row["source_policy_id"], version=row["source_policy_version"]
-        ),
-        max_depth=MAX_DEPTH,
-        budget=BUDGET,
+    policy_ref = SourcePolicyRef(
+        policy_id=row["source_policy_id"], version=row["source_policy_version"]
     )
+    # Nominal: a reassemble job collects nothing. It identifies the union run (run_id = job).
+    if policy_ref == GOVUK_POLICY.ref:
+        request = govuk_pilot_request(str(job_id), str(investigation_id), row["seed_url"])
+    else:
+        request = AcquisitionRequest(
+            run_id=str(job_id),
+            investigation_id=str(investigation_id),
+            seed_url=row["seed_url"],
+            source_policy=policy_ref,
+            max_depth=MAX_DEPTH,
+            budget=BUDGET,
+        )
     conn.execute(
         """INSERT INTO investigation_jobs (id, request, investigation_id, kind)
            VALUES (%s, %s, %s, 'reassemble')
@@ -437,14 +556,22 @@ def claim(settings: Settings) -> dict | None:
     inputs are frozen in ``assembly_manifest`` at the same moment.
     """
     with connection(settings) as conn:
+        _require_schema_isolation(
+            conn,
+            for_live_pilot=settings.live_pilot_enabled,
+            expected_pilot_schema=settings.live_pilot_schema,
+        )
         _fail_exhausted_leases(conn)
         candidates = conn.execute(
-            f"""SELECT id, investigation_id, kind FROM investigation_jobs j
+            f"""SELECT id, investigation_id, kind, request FROM investigation_jobs j
                 WHERE {CLAIMABLE} AND NOT {DEFERRED}
                 ORDER BY created_at, id LIMIT %(scan)s""",
             {"max": MAX_ATTEMPTS, "scan": CLAIM_SCAN},
         ).fetchall()
         for candidate in candidates:
+            is_pilot_job = _is_live_pilot_request(candidate["request"])
+            if is_pilot_job != settings.live_pilot_enabled:
+                continue
             state = _lock_investigation(conn, candidate["investigation_id"], wait=False)
             if state is None:
                 continue
@@ -463,7 +590,7 @@ def claim(settings: Settings) -> dict | None:
                     snapshot_applied_job_id = %(applied)s, assembly_manifest = %(manifest)s
                     WHERE id = %(id)s AND {CLAIMABLE} RETURNING *""",
                 {
-                    "lease": LEASE_SECONDS,
+                    "lease": lease_seconds_for(candidate),
                     "token": uuid4(),
                     "revision": state["revision"],
                     "parent": state["current_version_record_id"],
@@ -549,6 +676,11 @@ def finish(
     if investigation is not None and investigation.run_id != result.run_id:
         raise ValueError("machine investigation version belongs to a different run")
     with connection(settings) as conn:
+        _require_schema_isolation(
+            conn,
+            for_live_pilot=settings.live_pilot_enabled,
+            expected_pilot_schema=settings.live_pilot_schema,
+        )
         # Lock order everywhere: investigation, then job, so two workers can't deadlock.
         # Holding the investigation also makes publications on it one at a time.
         state = _lock_investigation(conn, job["investigation_id"], wait=True)
@@ -801,6 +933,11 @@ def _publish(
 
 def retry_or_fail(settings: Settings, job: dict) -> None:
     with connection(settings) as conn:
+        _require_schema_isolation(
+            conn,
+            for_live_pilot=settings.live_pilot_enabled,
+            expected_pilot_schema=settings.live_pilot_schema,
+        )
         state = _lock_investigation(conn, job["investigation_id"], wait=True)
         failed = conn.execute(
             """UPDATE investigation_jobs SET
@@ -838,6 +975,7 @@ def contribute(
     The caller holds the investigation and invitation locks when passing a verified invitation.
     Trusted local callers retain investigation-scoped keys; invited keys are scoped to the invite.
     """
+    _require_schema_isolation(conn, for_live_pilot=False, expected_pilot_schema=None)
     row = conn.execute(
         """SELECT collection_id, source_policy_id, source_policy_version FROM investigations
            WHERE id = %s FOR UPDATE""",

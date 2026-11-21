@@ -177,10 +177,34 @@ give two versions with different IDs over the same artifact versions.
 default is disabled/hosted. Hosted mode refuses the checkpoint and the fixture collector. No request
 field can choose a connector, host map, source policy or budget.
 
-Only the collection above and a seed URL listed in the corpus manifest are accepted; other
-collections, live/private URLs, corpus pages that are not seeds and excerpt-only reports receive 422
-before persistence or fetching. The worker checks the persisted acquisition request against trusted
-configuration again: seed, policy reference, depth and budget must all match.
+Only the collection above and a seed URL listed in the corpus manifest are accepted by default;
+other collections, live/private URLs, corpus pages that are not seeds and excerpt-only reports
+receive 422 before persistence or fetching. The worker checks the persisted acquisition request
+against trusted configuration again: seed, policy reference, depth and budget must all match.
+
+A separate, opt-in live acquisition profile (`collection_id: "govuk-live-pilot"`) exists for the
+controlled GOV.UK pilot (`acquisition/govuk.py`). It is disabled by default
+(`LIVE_PILOT_ENABLED=false`). When explicitly enabled in `development` or `test` mode, it also
+requires an operator-provisioned disposable PostgreSQL schema matching `govuk_live_pilot_*`
+(`LIVE_PILOT_SCHEMA`), and cannot share a process with `DEVELOPMENT_IDENTITY_ENABLED=true`.
+It accepts only the single server-approved GOV.UK seed URL, runs over `public_boundary()` with
+`PlannedSource(GOVUK_POLICY, GOVUK_INDEX, GapQueryPlanner())`, and marks the receipt summary
+`fixture: false`. Synthetic and live profiles never accept each other's seeds or share a schema:
+the store verifies `current_schema()` and refuses mixed history.
+
+**Timeout and lease budget.** Synthetic fixture jobs (`max_elapsed_seconds=10`) run under
+`COLLECTION_TIMEOUT_SECONDS = 15.0` inside `LEASE_SECONDS = 30`. Because `GOVUK_POLICY` enforces a
+`1.0 s` minimum interval between requests to `www.gov.uk`, live GOV.UK contribution jobs use
+`GOVUK_PILOT_BUDGET.max_elapsed_seconds = 18`, `LIVE_COLLECTION_TIMEOUT_SECONDS = 20.0` and
+`LIVE_LEASE_SECONDS = 40` (`20 s` collection + `10 s` analysis + finish margin), while reassembly
+jobs build the union from stored runs without re-fetching and stay on `LEASE_SECONDS = 30`.
+
+**Live-data retention and immutable history.** Live-pilot cleanup does not delete rows at runtime.
+The append-only triggers on `machine_versions` and `contributions` and the non-owner
+`checkpoint_runtime` database role (which has no `DELETE` and no schema-drop privileges) remain
+unchanged. Instead, the operator creates and migrates a dedicated `govuk_live_pilot_*` schema via
+`provision_pilot_schema` and drops that isolated schema via `drop_pilot_schema` when the pilot run
+ends, leaving `public` and all synthetic/immutable history untouched.
 
 ## Discovery over the authored corpus
 

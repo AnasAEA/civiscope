@@ -8,6 +8,11 @@ import time
 import psycopg
 
 from civiscope_api import checkpoint_store, reassembly
+from civiscope_api.acquisition.govuk import (
+    GOVUK_POLICY,
+    collect_govuk_pilot,
+    is_isolated_live_pilot_schema,
+)
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
 from civiscope_api.investigation import RetrievalProvider
@@ -26,6 +31,7 @@ from civiscope_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 COLLECTION_TIMEOUT_SECONDS = 15.0
+LIVE_COLLECTION_TIMEOUT_SECONDS = 20.0
 ANALYSIS_TIMEOUT_SECONDS = 10.0
 FINISH_MARGIN_SECONDS = 5.0
 # Starting the analysis process and loading a model happen before a job is claimed, so this
@@ -52,6 +58,11 @@ def require_checkpoint(settings: Settings) -> None:
         "test",
     ):
         raise ValueError("checkpoint requires explicit development/test configuration")
+    if settings.live_pilot_enabled:
+        if not is_isolated_live_pilot_schema(settings.live_pilot_schema):
+            raise ValueError("live pilot worker requires an isolated live_pilot_schema")
+        if settings.development_identity_enabled:
+            raise ValueError("live pilot worker cannot share a process with development identity")
 
 
 def _fallback_investigation(
@@ -158,6 +169,24 @@ def _log_metrics(job, result, investigation, timings: dict[str, float], fallback
     )
 
 
+async def _collect_job(request: AcquisitionRequest, settings: Settings):
+    if request.source_policy == GOVUK_POLICY.ref:
+        if not settings.live_pilot_enabled or not is_isolated_live_pilot_schema(
+            settings.live_pilot_schema
+        ):
+            raise ValueError("the GOV.UK live pilot requires opt-in and an isolated schema")
+        async with asyncio.timeout(LIVE_COLLECTION_TIMEOUT_SECONDS):
+            return await collect_govuk_pilot(
+                request,
+                settings.checkpoint_environment,
+                live_pilot_enabled=settings.live_pilot_enabled,
+            )
+    if settings.live_pilot_enabled:
+        raise ValueError("live pilot worker refuses non-GOV.UK acquisition requests")
+    async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
+        return await collect_corpus(request, settings.checkpoint_environment)
+
+
 async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
     require_checkpoint(settings)
     provider = retrieval or provider_for_mode(settings.retrieval_mode)
@@ -173,11 +202,11 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
             result = checkpoint_store.union_for(settings, job)
         else:
             request = AcquisitionRequest.model_validate(job["request"])
-            # Keep collection + analysis + finish margin inside the 30-second database lease.
-            async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
-                result = await collect_corpus(request, settings.checkpoint_environment)
+            # Keep collection + analysis + finish margin inside the job's database lease.
+            result = await _collect_job(request, settings)
         collected_at = time.monotonic()
-        remaining = checkpoint_store.LEASE_SECONDS - (collected_at - claimed_at)
+        lease_seconds = checkpoint_store.lease_seconds_for(job)
+        remaining = lease_seconds - (collected_at - claimed_at)
         if reassemble:
             investigation, fallback = await _reassembled(result, provider, remaining, job, settings)
         else:
@@ -190,7 +219,7 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
                 "acquisition": collected_at - claimed_at,
                 "analysis": analysed_at - collected_at,
                 "total": finished_at - claimed_at,
-                "lease_left": checkpoint_store.LEASE_SECONDS - (finished_at - claimed_at),
+                "lease_left": lease_seconds - (finished_at - claimed_at),
             }
             _log_metrics(job, result, investigation, timings, fallback)
         else:
