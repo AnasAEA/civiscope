@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 
 import type {
   ArtifactTextLookup,
@@ -296,6 +297,14 @@ export function InvestigationDossier({
             <p className="limitations-title">Collection coverage is incomplete</p>
             <p className="limitations-summary">
               The run searched a limited set of sources. Other relevant pages may be missing.
+              Recorded {limitations.sources.length === 1 ? "limit" : "limits"}:{" "}
+              {limitations.sources.map((lim, idx) => (
+                <Fragment key={lim.key}>
+                  {idx > 0 ? ", " : null}
+                  <code>{lim.code}</code>
+                </Fragment>
+              ))}
+              .
             </p>
             <details className="metadata-disclosure">
               <summary>Collection limits and URLs</summary>

@@ -169,10 +169,21 @@ type CallOutcome =
   | { kind: "misconfigured" }
   | { kind: "network_error" };
 
+// Users only see the generic message; the reason goes to the server log for whoever runs it.
+// Log the route shape only: NEVER headers (the bearer token) or receipt and version IDs.
+function logApiProblem(method: string, path: string, problem: string): void {
+  const route = path
+    .replace(/\/receipts\/[^/?]+/, "/receipts/:receipt")
+    .replace(/\/artifacts\/[^/?]+/, "/artifacts/:version");
+  console.error(`[civiscope-web] ${method} ${route}: ${problem}`);
+}
+
 // Single HTTP entry point: guarantees no-store caching and a 5s timeout across all calls.
 async function callApi(path: string, init: RequestInit): Promise<CallOutcome> {
+  const method = init.method ?? "GET";
   const env = readServerEnv();
   if (!env.ok) {
+    logApiProblem(method, path, env.error);
     return { kind: "misconfigured" };
   }
 
@@ -182,8 +193,12 @@ async function callApi(path: string, init: RequestInit): Promise<CallOutcome> {
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+    if (response.status >= 500) {
+      logApiProblem(method, path, `API answered ${response.status}`);
+    }
     return { kind: "response", response };
-  } catch {
+  } catch (error) {
+    logApiProblem(method, path, `no answer (${error instanceof Error ? error.name : "unknown error"})`);
     return { kind: "network_error" };
   }
 }
