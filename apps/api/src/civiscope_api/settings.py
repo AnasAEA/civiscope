@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
     # Server configuration only. No request field can choose or override it.
     retrieval_mode: RetrievalMode = "bm25"
+    live_pilot_enabled: bool = False
+    # Operator-provisioned disposable schema for the GOV.UK live pilot (max 63 bytes, never public).
+    live_pilot_schema: str | None = Field(
+        default=None, pattern=r"^govuk_live_pilot_[a-z0-9_]{6,46}$"
+    )
 
 
 @lru_cache

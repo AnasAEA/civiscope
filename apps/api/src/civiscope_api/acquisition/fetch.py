@@ -29,6 +29,7 @@ FEED_TYPES = frozenset(
     {"application/rss+xml", "application/atom+xml", "application/xml", "text/xml"}
 )
 TEXT_TYPES = frozenset({"text/plain"})
+JSON_TYPES = frozenset({"application/json"})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _RETRYABLE_HTTP = frozenset({429, 500, 502, 503, 504})
 _CHUNK = 65_536

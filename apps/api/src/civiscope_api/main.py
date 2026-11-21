@@ -10,6 +10,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from civiscope_api import __version__, checkpoint_store
+from civiscope_api.acquisition.govuk import (
+    GOVUK_PILOT_COLLECTION_ID,
+    is_govuk_pilot_seed,
+    is_isolated_live_pilot_schema,
+)
 from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
@@ -39,12 +44,30 @@ def create_app(
     correction_integration: CorrectionIntegration | None = checkpoint_store,
 ) -> FastAPI:
     config = settings or get_settings()
+    if config.live_pilot_enabled:
+        if (
+            not config.checkpoint_enabled
+            or config.checkpoint_environment not in ("development", "test")
+            or not is_isolated_live_pilot_schema(config.live_pilot_schema)
+        ):
+            raise ValueError(
+                "GOV.UK live pilot requires an enabled development/test checkpoint and an "
+                "isolated live_pilot_schema"
+            )
+        if config.development_identity_enabled:
+            raise ValueError("GOV.UK live pilot cannot share a process with development identity")
     app = FastAPI(title="Civiscope API", version=__version__)
     install_review_api(app, config, correction_integration)
 
     @app.exception_handler(psycopg.Error)
     async def database_unavailable(_request, _error) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
+
+    @app.exception_handler(checkpoint_store.SchemaIsolationError)
+    async def schema_isolation_error(_request, _error) -> JSONResponse:
+        return JSONResponse(
+            status_code=503, content={"detail": "Live pilot requires an isolated database schema"}
+        )
 
     def checkpoint_available() -> None:
         if not config.checkpoint_enabled:
@@ -54,13 +77,25 @@ def create_app(
         if config.receipt_signing_key is None:
             raise HTTPException(status_code=503, detail="Receipt credentials are not configured")
 
+    def _permitted_submission(report: ReportSubmission) -> bool:
+        # Strict profile separation: a live-pilot instance only writes to its isolated pilot
+        # schema, and a synthetic instance only accepts registered synthetic seeds.
+        if config.live_pilot_enabled:
+            return report.collection_id == GOVUK_PILOT_COLLECTION_ID and is_govuk_pilot_seed(
+                report.submitted_url
+            )
+        return report.collection_id == COLLECTION_ID and is_seed(report.submitted_url)
+
     @app.post("/reports", status_code=202, dependencies=[Depends(checkpoint_available)])
     def submit_report(report: ReportSubmission, response: Response) -> ReportAccepted:
-        if report.collection_id != COLLECTION_ID or not is_seed(report.submitted_url):
-            raise HTTPException(
-                status_code=422,
-                detail=f"Checkpoint requires collection {COLLECTION_ID} and a corpus seed URL",
+        if not _permitted_submission(report):
+            detail = (
+                f"Live pilot requires collection {GOVUK_PILOT_COLLECTION_ID} "
+                "and the approved GOV.UK pilot seed URL"
+                if config.live_pilot_enabled
+                else f"Checkpoint requires collection {COLLECTION_ID} and a corpus seed URL"
             )
+            raise HTTPException(status_code=422, detail=detail)
         try:
             accepted = checkpoint_store.submit(config, report)
         except checkpoint_store.IdempotencyConflict:
