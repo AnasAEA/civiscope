@@ -97,7 +97,7 @@ def test_the_migration_backfills_existing_reports(database):
 def test_a_report_creates_one_bound_investigation(database):
     client = TestClient(create_app(database))
     payload = submission()
-    # Two concurrent retries of one report: one investigation, one contribution, one job.
+    # Two concurrent retries of one report: one investigation and one contribution.
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: client.post("/reports", json=payload), range(2)))
     assert [response.status_code for response in responses] == [202, 202]
@@ -106,8 +106,14 @@ def test_a_report_creates_one_bound_investigation(database):
     with checkpoint_store.connection(database) as conn:
         [investigation] = conn.execute("SELECT * FROM investigations").fetchall()
         [contribution] = conn.execute("SELECT * FROM contributions").fetchall()
-        # Only the collection job: reassembly is queued once the collection has finished.
-        [job] = conn.execute("SELECT * FROM investigation_jobs").fetchall()
+        [job] = conn.execute(
+            "SELECT * FROM investigation_jobs WHERE kind = 'contribution'"
+        ).fetchall()
+        [assembly] = conn.execute(
+            "SELECT * FROM investigation_jobs WHERE kind = 'reassemble'"
+        ).fetchall()
+        assert assembly["investigation_id"] == investigation["id"]
+        assert assembly["status"] == "queued"
 
     # Same ID as the report, bound to what the server built for the job.
     assert investigation["id"] == job["report_id"] == contribution["report_id"]
@@ -250,6 +256,11 @@ def test_the_bootstrap_attribution_is_written_at_intake(database):
     key = database.receipt_signing_key.get_secret_value()
     reporter, operator = uuid4(), uuid4()
     trusted = checkpoint_store.BootstrapAttribution(reporter, operator)
+    with checkpoint_store.connection(database) as conn:
+        conn.cursor().executemany(
+            "INSERT INTO principals (id, kind, credential_digest) VALUES (%s, 'human', %s)",
+            [(principal, str(principal)) for principal in (reporter, operator)],
+        )
     with checkpoint_store.connection(database) as conn:
         accepted = checkpoint_store.intake(conn, report, key, attribution=trusted)
     with checkpoint_store.connection(database) as conn:

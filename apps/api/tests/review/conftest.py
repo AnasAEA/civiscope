@@ -23,7 +23,7 @@ from civiscope_api.contracts import ReportSubmission
 from civiscope_api.investigation import analyze_evidence, assemble_investigation
 from civiscope_api.investigation.retrieval import SeedAnchoredBM25
 from civiscope_api.main import create_app
-from civiscope_api.receipts import token_digest
+from civiscope_api.receipts import ReportAccepted, receipt_token, token_digest
 from civiscope_api.review.schema import create_correction_tables, create_principals
 from civiscope_api.review.store import AppliedAttributions
 
@@ -82,7 +82,7 @@ def review_database():
 
     get_settings.cache_clear()
     try:
-        command.upgrade(migration, "head")
+        command.upgrade(migration, "0004_content_version_ids")
         with checkpoint_store.connection(config) as conn:
             create_principals(conn)
             # Only the shared columns #18 reads. Replace with #38's migration when published.
@@ -133,17 +133,38 @@ def review_database():
 def case(review_database):
     config = review_database
     report = submission(submitted_url="http://eco-lanceur.example/scandale_boue_bleue.html")
-    accepted = checkpoint_store.submit(config, ReportSubmission.model_validate(report))
+    validated = ReportSubmission.model_validate(report)
+    investigation_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    accepted = ReportAccepted(
+        receipt_id=receipt_id,
+        private_token=receipt_token(receipt_id, config.receipt_signing_key.get_secret_value()),
+    )
     actors = {
         name: uuid4()
         for name in ("reporter", "contributor", "manager", "reviewer", "reader", "service")
     }
     tokens = {name: "prn_" + secrets.token_urlsafe(32) for name in actors}
     with checkpoint_store.connection(config) as conn:
-        row = conn.execute(
-            "SELECT report_id, job_id FROM receipts WHERE id = %s", (accepted.receipt_id,)
-        ).fetchone()
-        investigation_id, job_id = row["report_id"], row["job_id"]
+        conn.execute(
+            """INSERT INTO reports
+               (id, collection_id, idempotency_key, payload_fingerprint, submission)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (
+                investigation_id,
+                validated.collection_id,
+                validated.idempotency_key,
+                validated.payload_fingerprint(),
+                Jsonb(report),
+            ),
+        )
+        conn.execute(
+            "INSERT INTO investigation_jobs (id, report_id, request) VALUES (%s, %s, '{}')",
+            (job_id, investigation_id),
+        )
+        conn.execute(
+            "INSERT INTO receipts (id, report_id, job_id, token_digest) VALUES (%s, %s, %s, %s)",
+            (receipt_id, investigation_id, job_id, token_digest(accepted.private_token)),
+        )
         conn.execute(
             """INSERT INTO investigations(id, collection_id, applied_job_id)
                VALUES (%s, 'checkpoint-fixture', %s)""",
