@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -65,12 +66,14 @@ class CorpusDocument(ContractModel):
     declared_published_at: str | None = None
     sha256: Sha256Digest
     expected_links: tuple[HttpUrlStr, ...] = ()
+    fixture_http_status: Literal[401] | None = None
 
 
 class CorpusManifest(ContractModel):
     synthetic: bool
     corpus_id: Identifier
     version: Identifier
+    corpus_revision: Identifier | None = None
     description: ShortText
     reuse: ShortText
     family_id: Identifier
@@ -164,7 +167,10 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
     """Adapt the evaluation dataset manifest (issue #3) to CorpusManifest when needed."""
     if "corpus_id" in raw:
         return raw
+    if raw.get("replay_mode", "static_snapshot") != "static_snapshot":
+        raise ValueError("checkpoint fixtures only support static_snapshot replay")
     family_id = raw.get("family_id", "synthetic-family")
+    revision = raw.get("corpus_revision")
     docs_in = raw.get("documents", ())
     documents: list[dict] = []
     seed_urls: list[str] = list(raw.get("seed_urls", ()))
@@ -184,9 +190,11 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
         role = _served_role(item.get("role") or item.get("intended_evidence_role", "document"))
         declared = item.get("declared_published_at") or item.get("declared_publication_date")
         expected = item.get("expected_links") or item.get("expected_explicit_links", ())
-        digest = item.get("sha256") or sha256_digest(
-            _contained_file(directory, filename).read_bytes()
-        )
+        digest = item.get("sha256")
+        if digest is None:
+            if revision is not None:
+                raise ValueError(f"versioned corpus document {doc_id} needs a sha256 digest")
+            digest = sha256_digest(_contained_file(directory, filename).read_bytes())
         if item.get("reuse_permission"):
             reuses.append(item["reuse_permission"])
         if role == "seed" and url not in seed_urls:
@@ -203,10 +211,19 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
                 "declared_published_at": declared,
                 "sha256": digest,
                 "expected_links": tuple(expected),
+                "fixture_http_status": item.get("fixture_http_status"),
             }
         )
 
-    if not any(d["role"] == "feed" for d in documents) and (directory / "feed.xml").is_file():
+    has_default_feed = (directory / "feed.xml").is_file()
+    feed_digest = raw.get("feed_sha256")
+    if feed_digest is not None and not has_default_feed:
+        raise ValueError("feed_sha256 requires a feed.xml file")
+    if not any(d["role"] == "feed" for d in documents) and has_default_feed:
+        if feed_digest is None:
+            if revision is not None:
+                raise ValueError("versioned corpus feed.xml needs a feed_sha256 digest")
+            feed_digest = sha256_digest(_contained_file(directory, "feed.xml").read_bytes())
         seed_parts = urlsplit(seed_urls[0]) if seed_urls else None
         feed_url = (
             feed_urls[0]
@@ -226,7 +243,7 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
                     "content_type": "application/rss+xml",
                     "role": "feed",
                     "declared_published_at": None,
-                    "sha256": sha256_digest(_contained_file(directory, "feed.xml").read_bytes()),
+                    "sha256": feed_digest,
                     "expected_links": (),
                 }
             )
@@ -237,6 +254,7 @@ def _adapt_manifest(raw: dict, directory: Path) -> dict:
         "synthetic": raw.get("synthetic", False),
         "corpus_id": raw.get("corpus_id", f"corpus-{family_id}"),
         "version": raw.get("version", "2026-11-16"),
+        "corpus_revision": revision,
         "description": raw.get("description", f"Synthetic evaluation corpus family {family_id}."),
         "reuse": raw.get("reuse") or (reuses[0] if reuses else "synthetic_eval_only"),
         "family_id": family_id,
@@ -386,6 +404,13 @@ def _check_unambiguous(manifest: CorpusManifest, name: str) -> None:
                 f"{name}: out-of-policy control {document.id} is permitted by allowed_origins "
                 f"({document.url}); narrow the origin paths"
             )
+        if document.fixture_http_status is not None and (
+            document.url in manifest.seed_urls
+            or document.url in manifest.feed_urls
+            or document.content_type != "text/html"
+            or not policy.permits(document.url)
+        ):
+            raise ValueError(f"{name}: HTTP 401 requires an in-policy, non-seed HTML document")
 
 
 def is_seed(url: str | None) -> bool:
@@ -414,6 +439,10 @@ async def corpus_server(
 ) -> AsyncIterator[int]:
     """Serve the corpus on an ephemeral loopback port. ``requested`` records every URL asked for."""
     manifest = load_corpus(family)
+    if manifest.split in SCORING_ONLY_SPLITS:
+        raise ValueError(
+            "held-out families are for scoring only and cannot be served by the checkpoint"
+        )
     documents = {
         (urlsplit(document.url).hostname, urlsplit(document.url).path): document
         for document in manifest.documents
@@ -428,6 +457,8 @@ async def corpus_server(
         document = documents.get((host, request.path))
         if document is None:
             raise web.HTTPNotFound
+        if document.fixture_http_status == 401:
+            return web.Response(status=401, headers={"WWW-Authenticate": 'Basic realm="fixture"'})
         return web.Response(
             body=_contained_file(family.directory, document.file).read_bytes(),
             content_type=document.content_type,
