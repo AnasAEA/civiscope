@@ -17,6 +17,8 @@ from civiscope_api.checkpoint_corpus import (
     family_for_seed,
     load_corpus,
 )
+from civiscope_api.contracts import ExtractionStatus, FetchStatus
+from civiscope_api.contracts.common import sha256_digest
 from civiscope_api.corpus_check import check_family
 
 SELECTED = "boue_bleue_toxique"
@@ -123,6 +125,66 @@ def test_a_consistent_family_passes(tmp_path):
     assert check_family(build(tmp_path), tmp_path) == []
 
 
+@pytest.mark.parametrize("file", ["linked.html", "feed.xml"])
+def test_versioned_fixtures_require_and_verify_digests(tmp_path, file):
+    path = build(tmp_path)
+    family = FixtureFamily(tmp_path / "fam", path)
+    manifest = json.loads(path.read_text())
+    manifest["corpus_revision"] = "test-r1"
+    for document in manifest["documents"]:
+        fixture = family.directory / Path(document["fixture_path"]).name
+        document["sha256"] = sha256_digest(fixture.read_bytes())
+    manifest["feed_sha256"] = sha256_digest((family.directory / "feed.xml").read_bytes())
+    owner, key = (
+        (manifest, "feed_sha256")
+        if file == "feed.xml"
+        else (
+            manifest["documents"][1],
+            "sha256",
+        )
+    )
+    digest = owner.pop(key)
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="needs a .* digest"):
+        load_corpus(family)
+
+    owner[key] = digest
+    path.write_text(json.dumps(manifest))
+    with (family.directory / file).open("a") as changed:
+        changed.write("\n")
+    with pytest.raises(ValueError, match=f"does not match its manifest digest: {file}"):
+        load_corpus(family)
+
+
+def test_fixture_loader_rejects_temporal_replay(tmp_path):
+    def mutate(manifest, _directory):
+        manifest["replay_mode"] = "as_of"
+
+    family = FixtureFamily(tmp_path / "fam", build(tmp_path, mutate))
+    with pytest.raises(ValueError, match="only support static_snapshot replay"):
+        load_corpus(family)
+
+
+def test_login_control_records_failure_and_no_evidence(tmp_path):
+    def mutate(manifest, _directory):
+        manifest["documents"][1]["fixture_http_status"] = 401
+
+    family = FixtureFamily(tmp_path / "fam", build(tmp_path, mutate))
+    seed = "http://town.example/seed.html"
+    locked = "http://other.example/linked.html"
+    request = acquisition_request("login-control", "fixture-test", seed, family)
+    requested = []
+    run = asyncio.run(collect_corpus(request, "test", requested, family))
+    blocked = next(page for page in run.acquisitions if page.requested_url == locked)
+    assert requested.count(locked) == 1
+    assert blocked.fetch_status is FetchStatus.LOGIN_REQUIRED
+    assert blocked.response.http_status == 401
+    assert blocked.response.body_bytes == 0
+    assert blocked.extraction_status is ExtractionStatus.NOT_ATTEMPTED
+    assert blocked.artifact_version_id is None
+    assert [artifact.source_url for artifact in run.artifacts] == [seed]
+
+
 def test_an_empty_manifest_is_reported(tmp_path):
     path = tmp_path / "dataset_fam.json"
     path.write_text("")
@@ -198,8 +260,11 @@ def test_a_non_reserved_domain_and_an_unknown_split_are_reported(tmp_path):
 # --- registry and label isolation -----------------------------------------------------------
 
 
-def test_a_held_out_family_cannot_be_registered(monkeypatch):
-    held_out = FixtureFamily(DATA_DIR / "ville_a", DATA_DIR / "dataset_ville_a.json")
+def test_a_held_out_family_cannot_be_served(tmp_path, monkeypatch):
+    def mutate(manifest, _directory):
+        manifest["split"] = "held-out"
+
+    held_out = FixtureFamily(tmp_path / "fam", build(tmp_path, mutate))
     assert load_corpus(held_out).split == "held-out"
     monkeypatch.setattr(
         checkpoint_corpus, "FIXTURE_FAMILIES", (checkpoint_corpus.INTERNAL_FAMILY, held_out)
@@ -208,6 +273,10 @@ def test_a_held_out_family_cannot_be_registered(monkeypatch):
     try:
         with pytest.raises(ValueError, match="held-out families are for scoring only"):
             checkpoint_corpus.registered_families()
+        seed = "http://town.example/seed.html"
+        request = acquisition_request("held-out", "fixture-test", seed, held_out)
+        with pytest.raises(ValueError, match="held-out families are for scoring only"):
+            asyncio.run(collect_corpus(request, "test", family=held_out))
     finally:
         monkeypatch.undo()
         checkpoint_corpus.registered_families.cache_clear()
