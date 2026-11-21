@@ -1,6 +1,6 @@
 {
   "family_id": "tgv_sismique",
-  "split": "train",
+  "split": "held-out",
   "synthetic": true,
   "documents": [
     {
