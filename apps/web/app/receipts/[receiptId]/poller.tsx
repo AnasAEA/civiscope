@@ -7,7 +7,14 @@ const POLL_INTERVAL_MS = 750;
 const POLL_TIMEOUT_MS = 120_000;
 
 type ReceiptPollerProps = {
-  status: "queued" | "running";
+  // "unavailable": the last read of the receipt failed, so the status is not known.
+  status: "queued" | "running" | "unavailable";
+};
+
+const TIMED_OUT_COPY: Record<ReceiptPollerProps["status"], string> = {
+  queued: "Still queued. The background worker might not be running — reload the page to check again.",
+  running: "Still collecting. Reload the page to check again.",
+  unavailable: "The service still did not answer. Reload the page to try again.",
 };
 
 export function ReceiptPoller({ status }: ReceiptPollerProps) {
@@ -54,9 +61,7 @@ export function ReceiptPoller({ status }: ReceiptPollerProps) {
 
   return (
     <p className="note" role="alert">
-      {status === "queued"
-        ? "Still queued. The background worker might not be running — reload the page to check again."
-        : "Still collecting. Reload the page to check again."}
+      {TIMED_OUT_COPY[status]}
     </p>
   );
 }
