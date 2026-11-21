@@ -101,8 +101,7 @@ const ERROR_MESSAGES = {
     "This form was already sent with different content. Submit again to create a new report.",
   checkpointDisabled:
     "Report intake is turned off on this server (CHECKPOINT_ENABLED).",
-  unavailable:
-    "The checkpoint service or its database is unavailable. Check that make dev is running, then try again.",
+  unavailable: "The service could not complete your request. Please try again in a moment.",
   submitTimeout:
     "The API did not answer, so your report may or may not have been saved. Submitting again with the same content is safe and will not create a duplicate.",
   missingToken:
@@ -167,14 +166,25 @@ function parsePydanticFields(body: unknown): { labels: string[]; invalidField?: 
 
 type CallOutcome =
   | { kind: "response"; response: Response }
-  | { kind: "misconfigured"; message: string }
+  | { kind: "misconfigured" }
   | { kind: "network_error" };
+
+// Users only see the generic message; the reason goes to the server log for whoever runs it.
+// Log the route shape only: NEVER headers (the bearer token) or receipt and version IDs.
+function logApiProblem(method: string, path: string, problem: string): void {
+  const route = path
+    .replace(/\/receipts\/[^/?]+/, "/receipts/:receipt")
+    .replace(/\/artifacts\/[^/?]+/, "/artifacts/:version");
+  console.error(`[civiscope-web] ${method} ${route}: ${problem}`);
+}
 
 // Single HTTP entry point: guarantees no-store caching and a 5s timeout across all calls.
 async function callApi(path: string, init: RequestInit): Promise<CallOutcome> {
+  const method = init.method ?? "GET";
   const env = readServerEnv();
   if (!env.ok) {
-    return { kind: "misconfigured", message: env.error };
+    logApiProblem(method, path, env.error);
+    return { kind: "misconfigured" };
   }
 
   try {
@@ -183,8 +193,12 @@ async function callApi(path: string, init: RequestInit): Promise<CallOutcome> {
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+    if (response.status >= 500) {
+      logApiProblem(method, path, `API answered ${response.status}`);
+    }
     return { kind: "response", response };
-  } catch {
+  } catch (error) {
+    logApiProblem(method, path, `no answer (${error instanceof Error ? error.name : "unknown error"})`);
     return { kind: "network_error" };
   }
 }
@@ -252,7 +266,7 @@ export async function submitReport(payload: ReportSubmission): Promise<ApiResult
   });
 
   if (outcome.kind === "misconfigured") {
-    return { ok: false, status: 503, error: outcome.message };
+    return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
   }
   if (outcome.kind === "network_error") {
     return { ok: false, status: 503, error: ERROR_MESSAGES.submitTimeout };
@@ -303,10 +317,7 @@ export async function getReceipt(
     },
   });
 
-  if (outcome.kind === "misconfigured") {
-    return { ok: false, status: 503, error: outcome.message };
-  }
-  if (outcome.kind === "network_error") {
+  if (outcome.kind !== "response") {
     return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
   }
 
@@ -347,10 +358,7 @@ export async function getReceiptArtifact(
     }
   );
 
-  if (outcome.kind === "misconfigured") {
-    return { ok: false, status: 503, error: outcome.message };
-  }
-  if (outcome.kind === "network_error") {
+  if (outcome.kind !== "response") {
     return { ok: false, status: 503, error: ERROR_MESSAGES.unavailable };
   }
 

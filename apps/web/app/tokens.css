@@ -1,0 +1,112 @@
+/* Civiscope Editorial Dark Navy Design Tokens
+ * Deep navy editorial canvas (#0a131f) matching the official Civiscope brand,
+ * elevated slate-navy document surfaces, warm archival sepia-tint for 2024 archive
+ * contrast, warm ivory ink (#f1f0eb), muted archival amber (#e5a95c), and signal teal (#3ddcc4).
+ * All foreground/background pairs exceed WCAG 2.2 AA contrast (>= 4.5:1).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-canvas: #0a131f;
+  --bg-surface: #101d2d;
+  --bg-surface-raised: #142437;
+  --bg-surface-subtle: #0d1826;
+  --bg-archive: #18212b;
+  --bg-input: #08101a;
+  --bg-nav: rgba(10, 19, 31, 0.94);
+
+  /* Borders & Hairlines */
+  --border-subtle: rgba(176, 198, 218, 0.13);
+  --border-default: rgba(176, 198, 218, 0.22);
+  --border-strong: rgba(176, 198, 218, 0.4);
+  --border-ink: #3ddcc4;
+  --border-accent: rgba(61, 220, 196, 0.55);
+
+  /* Typography (self-hosted IBM Plex Sans + IBM Plex Mono via next/font/local) */
+  --font-sans: var(--font-ibm-plex-sans), system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-primary: #f1f0eb;
+  --text-secondary: #cad6e2;
+  --text-muted: #9eb0c2;
+  --text-on-dark: #f1f0eb;
+  --text-on-accent: #071520;
+
+  /* Brand */
+  --brand-ink: #3ddcc4;
+  --brand-teal: #3ddcc4;
+  --brand-teal-hover: #5ce8d2;
+  --brand-teal-bright: #3ddcc4;
+  --brand-teal-soft: rgba(61, 220, 196, 0.11);
+  --brand-amber: #e5a95c;
+  --brand-amber-soft: rgba(229, 169, 92, 0.14);
+  --focus-ring: #7cf7ed;
+
+  /* Semantic Statuses */
+  --status-ok: #4ade80;
+  --status-ok-bg: rgba(74, 222, 128, 0.11);
+  --status-ok-border: rgba(74, 222, 128, 0.34);
+
+  --status-info: #3ddcc4;
+  --status-info-bg: rgba(61, 220, 196, 0.11);
+  --status-info-border: rgba(61, 220, 196, 0.34);
+
+  --status-warn: #e5a95c;
+  --status-warn-bg: rgba(229, 169, 92, 0.12);
+  --status-warn-border: rgba(229, 169, 92, 0.36);
+
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(248, 113, 113, 0.11);
+  --status-danger-border: rgba(248, 113, 113, 0.38);
+
+  --status-observed: #7dd3fc;
+  --status-observed-bg: rgba(125, 211, 252, 0.11);
+  --status-observed-border: rgba(125, 211, 252, 0.34);
+
+  --status-inferred: #e5a95c;
+  --status-inferred-bg: rgba(229, 169, 92, 0.12);
+  --status-inferred-border: rgba(229, 169, 92, 0.36);
+
+  /* Spacing & Layout */
+  --container-max: 72rem;
+  --container-narrow: 56rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Radii (crisp, editorial) */
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 9999px;
+
+  /* Elevation (restrained dark depth) */
+  --shadow-card: 0 2px 4px rgba(0, 0, 0, 0.28), 0 12px 32px rgba(2, 7, 14, 0.42);
+  --shadow-raised: 0 4px 10px rgba(0, 0, 0, 0.32), 0 18px 40px rgba(2, 7, 14, 0.48);
+
+  /* Backwards-compatible aliases */
+  --background: var(--bg-canvas);
+  --surface-card: var(--bg-surface);
+  --surface-input: var(--bg-input);
+  --surface-nav: var(--bg-nav);
+  --border: var(--border-default);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --subtle: var(--text-muted);
+  --primary-bg: var(--brand-teal);
+  --primary-ink: var(--text-on-accent);
+  --violet-accent: var(--brand-teal);
+  --focus: var(--focus-ring);
+  --ok: var(--status-ok);
+  --failed: var(--status-danger);
+  --unknown: var(--status-warn);
+  --card-shadow: var(--shadow-card);
+}
