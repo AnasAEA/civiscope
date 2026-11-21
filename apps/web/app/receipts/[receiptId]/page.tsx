@@ -95,10 +95,16 @@ export default async function ReceiptPage({
         </p>
 
         {!result.ok ? (
-          <section className="receipt-error" role="alert" data-error-status={result.status}>
-            <h2>Unable to open this receipt</h2>
-            <p>{result.error}</p>
-          </section>
+          <>
+            <section className="receipt-error" role="alert" data-error-status={result.status}>
+              <h2>Unable to open this receipt</h2>
+              <p>{result.error}</p>
+            </section>
+            {/* 503 means the API gave no usable answer this time (down, 5xx, unreadable body).
+                Keep polling, otherwise one blip during a run stops the page for good. 401 and
+                404 will not change by waiting. */}
+            {result.status === 503 ? <ReceiptPoller status="unavailable" /> : null}
+          </>
         ) : (
           <ReceiptContent
             receiptId={normalizedId}
