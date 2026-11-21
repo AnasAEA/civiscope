@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
     # Server configuration only. No request field can choose or override it.
     retrieval_mode: RetrievalMode = "bm25"
+    live_pilot_enabled: bool = False
+    live_pilot_retention_seconds: int = Field(default=3600, ge=60, le=86400)
 
 
 @lru_cache

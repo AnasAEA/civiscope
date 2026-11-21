@@ -177,10 +177,45 @@ give two versions with different IDs over the same artifact versions.
 default is disabled/hosted. Hosted mode refuses the checkpoint and the fixture collector. No request
 field can choose a connector, host map, source policy or budget.
 
-Only the collection above and a seed URL listed in the corpus manifest are accepted; other
+Only the collection above and a seed URL listed in the corpus manifest are accepted by default; other
 collections, live/private URLs, corpus pages that are not seeds and excerpt-only reports receive 422
 before persistence or fetching. The worker checks the persisted acquisition request against trusted
 configuration again: seed, policy reference, depth and budget must all match.
+
+A separate, opt-in live acquisition profile (`collection_id: "govuk-live-pilot"`) exists for the
+controlled GOV.UK pilot (`acquisition/govuk.py`). It is disabled by default (`LIVE_PILOT_ENABLED=false`).
+When explicitly enabled in `development` or `test` mode, it accepts only the single server-approved
+GOV.UK seed URL, runs over `public_boundary()` with `PlannedSource(GOVUK_POLICY, GOVUK_INDEX, GapQueryPlanner())`,
+marks the receipt summary `fixture: false`, and enforces finite retention (`LIVE_PILOT_RETENTION_SECONDS`,
+default 3600 seconds) by purging expired live-pilot reports, jobs, receipts, `run_artifacts` and
+unreferenced `govuk-news` artifact versions. Synthetic and live collections never accept each
+other's seeds.
+
+**Timeout and lease budget interaction.** Synthetic fixture jobs (`max_elapsed_seconds=10`) run
+under `COLLECTION_TIMEOUT_SECONDS = 15.0` (`15 s` collection + `10 s` analysis + `5 s` finish margin
+inside the `30 s` database lease). Because `GOVUK_POLICY` enforces a `1.0 s` minimum interval
+between requests to `www.gov.uk`, an 8-page live collection makes up to 12 HTTP requests (~11–12 s)
+and uses `GOVUK_PILOT_BUDGET.max_elapsed_seconds = 18.0`. If a live run were wrapped in the
+15-second synthetic worker timeout, any run lasting between 15 s and 18 s would be cancelled by the
+worker's outer `asyncio.timeout(15.0)` before the collector's 18-second deadline could return a
+`partial` result (`stop_reason="time_budget_exhausted"`). That outer `TimeoutError` is caught by
+`worker.run_once`, which discards the in-memory pages and calls `checkpoint_store.retry_or_fail`
+(re-queueing up to `MAX_ATTEMPTS = 3` times and repeating the live HTTP requests before failing
+terminally with `status="failed"` and `failure_reason="collector_execution_error"`). To let the
+collector's own 18-second deadline fire first and persist partial evidence in a single attempt,
+`_collect_job` uses `LIVE_COLLECTION_TIMEOUT_SECONDS = 20.0` for `govuk-news` jobs. Within the
+30-second job lease, a collection taking 18–20 s leaves 10–12 s of lease, so `_run_investigation`
+tightens the retrieval timeout to `min(10.0, remaining_lease - 5.0) = 5.0–7.0 s` (and if an
+unresponsive socket hits the 20-second outer cutoff, it still falls back to `retry_or_fail` ->
+`collector_execution_error`).
+
+**Integration note for PR #57 (citizen update loop).** The in-schema row deletion in
+`purge_live_pilot` works on `main`'s five-table checkpoint schema (`0001`–`0004`), but conflicts
+with PR #57's migrations `0005`–`0007`, which add restrictive foreign keys from `contributions`,
+`machine_versions` and `investigations`, install `BEFORE UPDATE OR DELETE` append-only triggers on
+`contributions` and `machine_versions`, and run the application under a `checkpoint_runtime` database
+role without `DELETE` privileges. See the [live-source experiment and pilot report](../research/2026-11-13-live-source-experiment.md)
+for the full conflict matrix across `checkpoint_store.py`, `worker.py`, `main.py` and retention.
 
 ## Discovery over the authored corpus
 

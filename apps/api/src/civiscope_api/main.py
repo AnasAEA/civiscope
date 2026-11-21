@@ -10,6 +10,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from civiscope_api import __version__, checkpoint_store
+from civiscope_api.acquisition.govuk import (
+    GOVUK_PILOT_COLLECTION_ID,
+    is_govuk_pilot_seed,
+)
 from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
@@ -47,9 +51,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if config.receipt_signing_key is None:
             raise HTTPException(status_code=503, detail="Receipt credentials are not configured")
 
+    def _permitted_submission(report: ReportSubmission) -> bool:
+        if report.collection_id == COLLECTION_ID:
+            return is_seed(report.submitted_url)
+        if config.live_pilot_enabled and report.collection_id == GOVUK_PILOT_COLLECTION_ID:
+            return is_govuk_pilot_seed(report.submitted_url)
+        return False
+
     @app.post("/reports", status_code=202, dependencies=[Depends(checkpoint_available)])
     def submit_report(report: ReportSubmission, response: Response) -> ReportAccepted:
-        if report.collection_id != COLLECTION_ID or not is_seed(report.submitted_url):
+        if not _permitted_submission(report):
             raise HTTPException(
                 status_code=422,
                 detail=f"Checkpoint requires collection {COLLECTION_ID} and a corpus seed URL",

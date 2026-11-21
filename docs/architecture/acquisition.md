@@ -35,6 +35,12 @@ connection, so a worker can call it and persist the result.
 A source adapter implements `discover(context) -> list[Candidate]`. It can only reach the network
 through `context.fetch`, which applies the policy, `robots.txt`, the boundary and the discovery budget.
 
+`PlannedSource` (`acquisition/planner.py`) runs feed discovery first and then allows up to two
+searches of one approved JSON search index chosen by a restricted planner (`GapQueryPlanner`) whose
+only actions are `search_index(query)` or `stop`. One reviewed live source configuration, GOV.UK
+news and speeches (`acquisition/govuk.py`), uses this adapter when the controlled live pilot is
+explicitly enabled; see the [live-source experiment and pilot report](../research/2026-11-13-live-source-experiment.md).
+
 ## Security boundary
 
 | Control | Where it is enforced |

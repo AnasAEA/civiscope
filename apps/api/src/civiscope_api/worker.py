@@ -8,6 +8,7 @@ import time
 import psycopg
 
 from civiscope_api import checkpoint_store
+from civiscope_api.acquisition.govuk import GOVUK_POLICY, collect_govuk_pilot
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
 from civiscope_api.investigation import RetrievalProvider
@@ -22,6 +23,7 @@ from civiscope_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 COLLECTION_TIMEOUT_SECONDS = 15.0
+LIVE_COLLECTION_TIMEOUT_SECONDS = 20.0
 ANALYSIS_TIMEOUT_SECONDS = 10.0
 FINISH_MARGIN_SECONDS = 5.0
 # Starting the analysis process and loading a model happen before a job is claimed, so this
@@ -119,6 +121,18 @@ def _log_metrics(job, result, investigation, timings: dict[str, float], fallback
     )
 
 
+async def _collect_job(request: AcquisitionRequest, settings: Settings):
+    if request.source_policy == GOVUK_POLICY.ref:
+        async with asyncio.timeout(LIVE_COLLECTION_TIMEOUT_SECONDS):
+            return await collect_govuk_pilot(
+                request,
+                settings.checkpoint_environment,
+                live_pilot_enabled=settings.live_pilot_enabled,
+            )
+    async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
+        return await collect_corpus(request, settings.checkpoint_environment)
+
+
 async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
     require_checkpoint(settings)
     provider = retrieval or provider_for_mode(settings.retrieval_mode)
@@ -130,8 +144,7 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
     try:
         request = AcquisitionRequest.model_validate(job["request"])
         # Keep collection + analysis + finish margin inside the 30-second database lease.
-        async with asyncio.timeout(COLLECTION_TIMEOUT_SECONDS):
-            result = await collect_corpus(request, settings.checkpoint_environment)
+        result = await _collect_job(request, settings)
         collected_at = time.monotonic()
         remaining = checkpoint_store.LEASE_SECONDS - (collected_at - claimed_at)
         investigation, fallback = await _run_investigation(result, provider, remaining)

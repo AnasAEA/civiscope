@@ -8,8 +8,14 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from civiscope_api.acquisition.govuk import (
+    GOVUK_PILOT_COLLECTION_ID,
+    GOVUK_POLICY,
+    govuk_pilot_request,
+)
 from civiscope_api.checkpoint_corpus import acquisition_request
 from civiscope_api.contracts import (
+    AcquisitionRequest,
     ArtifactVersion,
     InvestigationRunResult,
     MachineInvestigationVersion,
@@ -43,11 +49,60 @@ def connection(settings: Settings):
         yield conn
 
 
+def _build_request(
+    settings: Settings, job_id: UUID, report_id: UUID, report: ReportSubmission
+) -> AcquisitionRequest:
+    if report.collection_id == GOVUK_PILOT_COLLECTION_ID:
+        if not settings.live_pilot_enabled:
+            raise ValueError("the GOV.UK live pilot is disabled")
+        return govuk_pilot_request(str(job_id), str(report_id), report.submitted_url)
+    return acquisition_request(str(job_id), str(report_id), report.submitted_url)
+
+
+def _purge_expired_live_pilot_rows(conn: psycopg.Connection, max_age_seconds: int) -> int:
+    expired = conn.execute(
+        """SELECT r.id AS report_id, j.id AS job_id
+           FROM reports r JOIN investigation_jobs j ON j.report_id = r.id
+           WHERE r.collection_id = %s
+             AND r.created_at <= now() - %s * interval '1 second'
+             AND NOT (j.status = 'running' AND j.lease_until > now())
+           FOR UPDATE OF r, j SKIP LOCKED""",
+        (GOVUK_PILOT_COLLECTION_ID, max_age_seconds),
+    ).fetchall()
+    if not expired:
+        return 0
+    report_ids = [row["report_id"] for row in expired]
+    job_ids = [row["job_id"] for row in expired]
+    conn.execute("DELETE FROM run_artifacts WHERE job_id = ANY(%s)", (job_ids,))
+    conn.execute("DELETE FROM receipts WHERE report_id = ANY(%s)", (report_ids,))
+    conn.execute("DELETE FROM investigation_jobs WHERE id = ANY(%s)", (job_ids,))
+    conn.execute("DELETE FROM reports WHERE id = ANY(%s)", (report_ids,))
+    conn.execute(
+        """DELETE FROM artifact_versions a
+           WHERE a.artifact->'provenance'->'source_policy'->>'policy_id' = %s
+             AND NOT EXISTS (
+                 SELECT 1 FROM run_artifacts ra WHERE ra.version_id = a.version_id
+             )""",
+        (GOVUK_POLICY.policy_id,),
+    )
+    return len(report_ids)
+
+
+def purge_live_pilot(settings: Settings, *, max_age_seconds: int | None = None) -> int:
+    """Delete live-pilot reports, jobs, receipts and orphaned artifacts past max_age_seconds."""
+    age = settings.live_pilot_retention_seconds if max_age_seconds is None else max_age_seconds
+    with connection(settings) as conn:
+        return _purge_expired_live_pilot_rows(conn, age)
+
+
 def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
     report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
     assert settings.receipt_signing_key is not None
     signing_key = settings.receipt_signing_key.get_secret_value()
+    request = _build_request(settings, job_id, report_id, report)
     with connection(settings) as conn:
+        if settings.live_pilot_enabled:
+            _purge_expired_live_pilot_rows(conn, settings.live_pilot_retention_seconds)
         inserted = conn.execute(
             """INSERT INTO reports
                (id, collection_id, idempotency_key, payload_fingerprint, submission)
@@ -77,11 +132,7 @@ def submit(settings: Settings, report: ReportSubmission) -> ReportAccepted:
                 (
                     job_id,
                     report_id,
-                    Jsonb(
-                        acquisition_request(
-                            str(job_id), str(report_id), report.submitted_url
-                        ).model_dump(mode="json")
-                    ),
+                    Jsonb(request.model_dump(mode="json")),
                 ),
             )
             conn.execute(
@@ -107,6 +158,7 @@ def _authorized(row: dict | None, token: str) -> bool:
 
 def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResponse | None:
     with connection(settings) as conn:
+        _purge_expired_live_pilot_rows(conn, settings.live_pilot_retention_seconds)
         row = conn.execute(
             """SELECT c.token_digest, j.status, j.failure_reason, j.result, j.investigation
                FROM receipts c JOIN investigation_jobs j ON j.id = c.job_id WHERE c.id = %s""",
@@ -135,6 +187,7 @@ def get_receipt_artifact(
     first by another run carries that run's provenance, which this receipt must not see.
     """
     with connection(settings) as conn:
+        _purge_expired_live_pilot_rows(conn, settings.live_pilot_retention_seconds)
         row = conn.execute(
             """SELECT c.token_digest, jsonb_path_query_first(
                    j.result, '$.artifacts[*] ? (@.version_id == $v)',
@@ -150,6 +203,7 @@ def get_receipt_artifact(
 
 def claim(settings: Settings) -> dict | None:
     with connection(settings) as conn:
+        _purge_expired_live_pilot_rows(conn, settings.live_pilot_retention_seconds)
         # A third crashed attempt is terminal; a stale worker cannot commit after recovery.
         conn.execute(
             """UPDATE investigation_jobs SET status = 'failed', finished_at = now(),
