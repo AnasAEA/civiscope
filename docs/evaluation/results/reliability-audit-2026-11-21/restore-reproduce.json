@@ -1,0 +1,24 @@
+{
+ "town_a": {
+  "status": "succeeded",
+  "seconds": 0.13,
+  "same_artifact_version_ids": true,
+  "same_relationships_and_spans": true,
+  "same_machine_version_id": false,
+  "spans": "9/9"
+ },
+ "boue": {
+  "status": "succeeded",
+  "seconds": 0.5,
+  "same_artifact_version_ids": true,
+  "same_relationships_and_spans": true,
+  "same_machine_version_id": false,
+  "spans": "21/21"
+ },
+ "artifact_versions_before_after_on_restore": [
+  "10",
+  "10"
+ ],
+ "source_db_jobs": "365",
+ "restore_db_jobs": "368"
+}

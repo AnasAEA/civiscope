@@ -1,0 +1,13 @@
+{
+ "receipts_compared": 59,
+ "identical_responses": 59,
+ "different": 0,
+ "not_in_this_db(online run)": 12,
+ "artifacts_read_from_restore": 292,
+ "spans_checked_on_restore": 881,
+ "spans_resolving": 881,
+ "tampered_receipt_status_original_vs_restore": [
+  500,
+  500
+ ]
+}

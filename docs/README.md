@@ -13,6 +13,8 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Typed contracts teammates can import (draft) | [Integration contracts](architecture/integration-contracts.md) |
 | Collector behaviour, security boundary and limits | [Bounded source acquisition](architecture/acquisition.md) |
 | Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
+| Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
+| Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |

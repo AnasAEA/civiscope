@@ -1,0 +1,61 @@
+{
+ "same key same payload": [
+  202,
+  202,
+  true
+ ],
+ "same key different payload": 409,
+ "20 concurrent identical": {
+  "statuses": [
+   202
+  ],
+  "distinct receipts": 1
+ },
+ "invalid json": [
+  422,
+  0.0
+ ],
+ "wrong content type": [
+  422,
+  0.0
+ ],
+ "empty body": [
+  422,
+  0.0
+ ],
+ "extra field": [
+  422,
+  0.0
+ ],
+ "note 2001 chars": [
+  422,
+  0.0
+ ],
+ "url 5000 chars": [
+  422,
+  0.0
+ ],
+ "url: non-seed corpus page": 422,
+ "url: out-of-policy control": 422,
+ "url: loopback": 422,
+ "url: metadata ip": 422,
+ "url: file url": 422,
+ "url: javascript url": 422,
+ "url: public site": 422,
+ "url: seed with query": 422,
+ "url: seed with fragment": 422,
+ "url: seed uppercase host": 422,
+ "50 MB body": [
+  422,
+  0.29
+ ],
+ "api rss MB before/after 50 MB body": [
+  46,
+  295
+ ],
+ "deeply nested json": [
+  400,
+  0.0
+ ],
+ "api alive": 200
+}

@@ -1,0 +1,13 @@
+{
+ "flood_reports": 300,
+ "accepted": 300,
+ "flood_submit_wall_s": 1.1,
+ "submit_latency_p50_s": 0.056,
+ "submit_latency_p95_s": 0.105,
+ "submit_latency_max_s": 0.111,
+ "fresh_case_wait_to_terminal_s": 15.9,
+ "fresh_case_status": "succeeded",
+ "jobs_added": 301,
+ "artifact_versions_added": 0,
+ "statuses": "succeeded:357\nfailed:1"
+}
