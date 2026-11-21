@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+; No external network: every outbound connection is refused unless it goes to loopback.
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+; Unix sockets stay usable (multiprocessing, local IPC) except the system DNS resolver.
+(allow network-outbound (remote unix-socket))
+(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))

@@ -1,0 +1,258 @@
+{
+ "status": "partial",
+ "stop_reason": "page_budget_exhausted",
+ "requested_by_collector": [
+  "http://adv-agency.test/robots.txt",
+  "http://adv-agency.test/wire.html",
+  "http://adv-archive.test/old.html",
+  "http://adv-archive.test/robots.txt",
+  "http://adv-authority.test/denial.html",
+  "http://adv-authority.test/robots.txt",
+  "http://adv-news.test/feed.xml",
+  "http://adv-news.test/redirect-ok",
+  "http://adv-news.test/redirect-to-loopback",
+  "http://adv-news.test/robots.txt",
+  "http://adv-news.test/seed.html",
+  "http://adv-syndic-a.test/copy.html",
+  "http://adv-syndic-a.test/robots.txt",
+  "http://adv-syndic-b.test/copy.html",
+  "http://adv-syndic-b.test/robots.txt"
+ ],
+ "acquisition_decisions": {
+  "fetched": 7,
+  "blocked_by_policy": 1
+ },
+ "not_fetched_examples": [
+  "http://adv-news.test/redirect-to-loopback -> blocked_by_policy"
+ ],
+ "stored_pages": [
+  "http://adv-agency.test/wire.html",
+  "http://adv-authority.test/denial.html",
+  "http://adv-news.test/redirect-ok",
+  "http://adv-news.test/seed.html",
+  "http://adv-syndic-a.test/copy.html",
+  "http://adv-syndic-b.test/copy.html"
+ ],
+ "relationships": [
+  {
+   "basis": "observed",
+   "type": "explicit_hyperlink",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-authority.test/denial.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "explicit_hyperlink",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-syndic-a.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "explicit_hyperlink",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "explicit_hyperlink",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-news.test/redirect-ok",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "explicit_hyperlink",
+   "from": "adv-authority.test/denial.html",
+   "to": "adv-news.test/seed.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-syndic-a.test/copy.html",
+   "to": "adv-agency.test/wire.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-syndic-a.test/copy.html",
+   "to": "adv-news.test/redirect-ok",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-syndic-a.test/copy.html",
+   "to": "adv-news.test/seed.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-syndic-a.test/copy.html",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-agency.test/wire.html",
+   "to": "adv-news.test/redirect-ok",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-agency.test/wire.html",
+   "to": "adv-news.test/seed.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-agency.test/wire.html",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-news.test/redirect-ok",
+   "to": "adv-news.test/seed.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-news.test/redirect-ok",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "observed",
+   "type": "shared_text",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": null,
+   "spans_ok": true
+  },
+  {
+   "basis": "machine_inferred",
+   "type": "topical_similarity",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-authority.test/denial.html",
+   "score_semantics": "lexical_bm25",
+   "spans_ok": true
+  },
+  {
+   "basis": "machine_inferred",
+   "type": "topical_similarity",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-news.test/redirect-ok",
+   "score_semantics": "lexical_bm25",
+   "spans_ok": true
+  },
+  {
+   "basis": "machine_inferred",
+   "type": "topical_similarity",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-syndic-b.test/copy.html",
+   "score_semantics": "lexical_bm25",
+   "spans_ok": true
+  },
+  {
+   "basis": "machine_inferred",
+   "type": "topical_similarity",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-syndic-a.test/copy.html",
+   "score_semantics": "lexical_bm25",
+   "spans_ok": true
+  },
+  {
+   "basis": "machine_inferred",
+   "type": "topical_similarity",
+   "from": "adv-news.test/seed.html",
+   "to": "adv-agency.test/wire.html",
+   "score_semantics": "lexical_bm25",
+   "spans_ok": true
+  }
+ ],
+ "relationship_types": {
+  "observed:explicit_hyperlink": 5,
+  "observed:shared_text": 10,
+  "machine_inferred:topical_similarity": 5
+ },
+ "all_spans_resolve": true,
+ "injection_stored_verbatim_as_text": true,
+ "script_text_stored_as_text": true,
+ "analysis_limitations": [
+  "Suggested relationships come from an automatic method. They indicate material worth reading together, not agreement, coordination, origin or truth.",
+  "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, paraphrase, or date/place changes.",
+  "BM25 scores are unnormalised lexical match strengths against the submitted page. They are comparable only within one run, are not probabilities, and say nothing about agreement."
+ ],
+ "coverage_limitations": [
+  "Collection was limited to policy audit-adversarial (2026-11-21): http://adv-news.test/seed.html, http://adv-news.test/feed.xml, http://adv-n",
+  "Stopped on page_budget_exhausted; 1 known candidate URL(s) were not fetched.",
+  "4 linked URL(s) are outside the source policy and were not fetched. They may hold relevant material.",
+  "1 permitted URL(s) could not be fetched. A failed fetch does not show that the page does not exist."
+ ],
+ "chronology": [
+  {
+   "page": "adv-archive.test/old.html",
+   "declared": "2019-09-02 07:00:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.573734+00:00"
+  },
+  {
+   "page": "adv-agency.test/wire.html",
+   "declared": "2026-11-20 07:00:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.573723+00:00"
+  },
+  {
+   "page": "adv-news.test/seed.html",
+   "declared": "2026-11-20 08:00:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.569669+00:00"
+  },
+  {
+   "page": "adv-syndic-a.test/copy.html",
+   "declared": "2026-11-20 09:00:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.576181+00:00"
+  },
+  {
+   "page": "adv-syndic-b.test/copy.html",
+   "declared": "2026-11-20 09:05:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.578304+00:00"
+  },
+  {
+   "page": "adv-authority.test/denial.html",
+   "declared": "2026-11-20 12:00:00+00:00",
+   "declared_from": "meta:article:published_time",
+   "collected_at": "2026-11-21 21:31:25.576171+00:00"
+  }
+ ],
+ "words_outside_injection_found_in_version": [
+  "origin"
+ ]
+}

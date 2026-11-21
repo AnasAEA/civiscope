@@ -1,0 +1,70 @@
+{
+ "date": "2026-11-21",
+ "commit": "afceec5d8c2470caddb057083d73ad6ae1a162d8",
+ "machine": {
+  "cpu": "Apple M1 Pro, 10 cores",
+  "memory_gb": 16,
+  "os": "macOS (Darwin 27.0.0)",
+  "note": "other applications were running; 9.3 GB of swap was already in use during the audit"
+ },
+ "docker": {
+  "version": "29.9.3",
+  "vm_memory_gb": 7.7,
+  "vm_cpus": 10,
+  "postgres_image": "postgres:17.11-alpine (415 MB, already pulled)"
+ },
+ "tools": {
+  "uv": "0.10.6",
+  "python": "3.13.12",
+  "node": "22.23.0",
+  "corepack": "0.34.6",
+  "pnpm": "10.34.9",
+  "next": "16.4.5",
+  "host_pg_dump": "14.19 (cannot dump a 17 server, use the container's pg_dump)"
+ },
+ "isolation": {
+  "compose_project": "civiscope-reliability-audit",
+  "postgres_port": 55642,
+  "api_port": 18642,
+  "web_port": 13642,
+  "restore_project": "civiscope-reliability-restore",
+  "restore_port": 55643,
+  "shared_volume_civiscope_db-data": "not touched"
+ },
+ "offline_method": "app processes, migrations, builds and tests run under sandbox-exec with harness/offline.sb (no non-loopback connections, no DNS); Docker daemon and browser not sandboxed",
+ "timings_seconds": {
+  "make_setup_empty_caches_online": 25.7,
+  "make_setup_warm_caches_offline": 4.0,
+  "postgres_fresh_volume_healthy": 3.0,
+  "alembic_0001_to_0004_first_run": 4.4,
+  "alembic_second_cold_start": 0.7,
+  "api_ready_after_launch": 2.9,
+  "worker_analysis_ready_after_launch": 3.2,
+  "bm25_prepare": 0.26,
+  "next_build": 8.3,
+  "next_build_offline_rerun": 5.4,
+  "next_start_first_page": 0.56,
+  "offline_cold_start_total_db_to_all_ready": 10.0,
+  "make_dev_fresh_volume_to_api_ready": 4.6,
+  "make_dev_first_home_page_dev_compile": 7.7,
+  "dev_first_receipt_page_compile": 0.84,
+  "dev_first_evidence_reader_compile": 0.56,
+  "checkpoint_smoke_against_running_stack": 1.5,
+  "make_dev_relaunch_after_crash": 2.9,
+  "first_report_town_a": 0.99,
+  "first_report_boue": 0.53,
+  "e5_prepare_offline": 7.1,
+  "e5_report_boue": 1.12,
+  "backend_test_suite_offline_413_tests": 25.2
+ },
+ "memory_rss_mb": {
+  "worker": 51,
+  "analysis_child_bm25": 52,
+  "multiprocessing_tracker": 8,
+  "api": 47,
+  "web_next_start": 44,
+  "postgres_container": 30,
+  "analysis_child_e5": 576,
+  "api_after_50mb_request_body": 295
+ }
+}
