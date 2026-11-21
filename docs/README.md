@@ -15,6 +15,8 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
 | Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
 | Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
+| Investigations and version history: what is implemented, what comes next | [Issue #38 status](architecture/issue-38-status.md) |
+| How a contribution becomes the next version: reassembly of all the evidence | [Investigation reassembly](architecture/investigation-reassembly.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |

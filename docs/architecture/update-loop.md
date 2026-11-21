@@ -5,7 +5,6 @@ Proposed for independent review, 17 November 2026. This and the
 for #38 and #18. Approval is still required. This PR adds no tables, handlers or credentials.
 
 M2 (20 November) covers the product loop in #18 and #35–#38. The
-[latest #18 decision](https://github.com/AnasAEA/civiscope/issues/18#issuecomment-6943281149)
 restores both corrections and endorsements to M2, immediately after #38. Keep #18 open until its
 implementation and acceptance tests land. #39 (multilingual discovery), #40 (passage filtering)
 and #41 (evidence-gap requests) remain M3 research/enhancement work. The audit's 7/8 and
@@ -30,6 +29,54 @@ run's artifacts. They never authorize contributions or reviewer actions.
 
 Tests named above live in `apps/api/tests/` or its `investigation/` subdirectory. Their existence
 does not prove the proposed API or persistence behavior below.
+
+### Implemented by #38, first part (one contribution per investigation)
+
+Details, commits and next steps: [issue-38-status.md](issue-38-status.md).
+
+Migration `0005_investigation_records` adds `investigations`, `contributions` and
+`machine_versions`, plus `investigation_id`, `contribution_id`, `kind`, `snapshot_revision` and
+`parent_version_record_id` on jobs. Tests: `test_investigation_records_integration.py`.
+
+- Backfill as specified: investigation ID = report ID, anonymous first contribution, a stored
+  version becomes sequence 1, revisions 2/2 (version), 1/1 (finished without one) or 1/0 (pending).
+- `POST /reports` creates investigation, contribution, job and receipt in one transaction through
+  `checkpoint_store.intake(conn, …)`, which never commits, so a caller can own the transaction.
+- `claim()` locks the investigation, then the job (`SKIP LOCKED`, never waiting), and records the
+  revision, current record and applied job. Expired-lease recovery and `retry_or_fail()` use the
+  same order. `finish()` locks the investigation, then the job; checks the lease; re-queues without
+  using an attempt if the revision, pointer or applied job moved; appends a record only when the
+  hash differs from the current one; then sets `applied_revision` and `applied_job_id`, including
+  on unchanged reruns. The worker assembles with `previous`.
+- `intake(..., attribution=BootstrapAttribution(...))` writes the bootstrap's trusted attribution
+  in the contribution's own INSERT; HTTP reports never pass one.
+- The database checks each record's JSON against its row, including that
+  `changes.previous_version_id` equals the extra column `previous_machine_version_id`.
+- History is protected by triggers refusing UPDATE/DELETE/TRUNCATE on `machine_versions` and
+  `contributions`. A separate runtime database role without DDL rights is still to do. Downgrading
+  0005 drops all investigations, contributions and records (documented data loss).
+- Not yet in this first part: reassembly of the union, invitations, principals, read endpoints.
+  `contributions` has no foreign keys to principals or invitations until those tables exist.
+
+### Implemented by #38, second part (reassembly)
+
+Details: [investigation-reassembly.md](investigation-reassembly.md). Migration
+`0006_investigation_reassembly`; tests: `test_investigation_reassembly_integration.py`.
+
+- Contribution jobs only collect; their finish (also a terminal failure) wakes the investigation's
+  reassemble job in the same transaction. At most one reassemble job is queued or running per
+  investigation; it is claimed only when no contribution is collecting.
+- At claim, under the investigation lock, the job freezes its input manifest: every contribution
+  with its attribution and outcome, every supplier of each artifact version, the BM25 anchor (the
+  investigation's seed URL resolved to its version) and active rejections. A finished job's
+  manifest and snapshot cannot change (trigger).
+- The union of the contributions' own stored runs is deduplicated by `version_id`, observed
+  relationships are recomputed across it, every coverage limitation is kept and a missing
+  contribution makes it partial. Finish applies the lease, staleness (revision, pointer, applied
+  job) and membership fences, then publishes only a changed hash.
+- `contribute()` adds one registered, in-policy HTML page of the investigation's family at depth 0
+  (no HTTP route until invitations). `request_reassembly`, `load_attributions` and
+  `active_rejections` are the #18 hooks.
 
 ## Minimum schema for #38 and #18 (all proposed)
 

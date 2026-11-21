@@ -16,6 +16,7 @@ import json
 import multiprocessing
 import pickle
 import time
+from collections.abc import Collection
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 
@@ -137,11 +138,20 @@ class AnalysisProcess:
         await self._request(provider, None, timeout)
 
     async def investigate(
-        self, run: InvestigationRunResult, provider: RetrievalProvider, *, timeout: float
+        self,
+        run: InvestigationRunResult,
+        provider: RetrievalProvider,
+        *,
+        timeout: float,
+        previous: MachineInvestigationVersion | None = None,
+        rejected_relationship_ids: Collection[str] = frozenset(),
     ) -> MachineInvestigationVersion | None:
         """Analyse ``run`` in the child, assemble here. Raises AnalysisTimeout or AnalysisFailed.
 
         The provider is pickled to the child, so it must be importable there (module level).
+        ``previous`` is the investigation's current version, used only to describe what changed;
+        it stays in this process, like ``rejected_relationship_ids`` (reviewer rejections, applied
+        to the candidates after analysis).
         """
         if not run.artifacts:
             return None
@@ -151,7 +161,9 @@ class AnalysisProcess:
         except ValueError:
             raise AnalysisFailed("invalid_analysis") from None
         _check_analysis(analysis, run)
-        return assemble_investigation(run, analysis)
+        return assemble_investigation(
+            run, analysis, previous=previous, rejected_relationship_ids=rejected_relationship_ids
+        )
 
     async def _request(
         self, provider: RetrievalProvider, run_json: str | None, timeout: float

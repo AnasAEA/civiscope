@@ -87,14 +87,23 @@ def test_post_worker_receipt_real_stack(database):
     # Different reports keep separate receipts but reuse the immutable artifact version.
     second = client.post("/reports", json=submission()).json()
     assert second["receipt_id"] != accepted["receipt_id"]
-    assert asyncio.run(worker.run_once(database)) is True
-    assert asyncio.run(worker.run_once(database)) is False
+    # The first investigation's reassembly, then the second report's collection and reassembly.
+    assert drain(database) == 3
     with checkpoint_store.connection(database) as conn:
         assert conn.execute("SELECT count(*) AS n FROM reports").fetchone()["n"] == 2
-        assert conn.execute("SELECT count(*) AS n FROM investigation_jobs").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM receipts").fetchone()["n"] == 2
+        kinds = conn.execute(
+            "SELECT kind, count(*) AS n FROM investigation_jobs GROUP BY kind ORDER BY kind"
+        ).fetchall()
+        assert [(row["kind"], row["n"]) for row in kinds] == [
+            ("contribution", 2),
+            ("reassemble", 2),
+        ]
+        # Each investigation published its first version record.
+        assert conn.execute("SELECT count(*) AS n FROM machine_versions").fetchone()["n"] == 2
         versions = conn.execute(
-            "SELECT report_id, machine_version_id, investigation FROM investigation_jobs"
+            """SELECT report_id, machine_version_id, investigation FROM investigation_jobs
+               WHERE kind = 'contribution'"""
         ).fetchall()
         # Each report is its own investigation, so the same evidence gives two version IDs.
         assert len({row["machine_version_id"] for row in versions}) == 2
@@ -108,7 +117,9 @@ def test_post_worker_receipt_real_stack(database):
         assert len(artifacts) == 4
         stored = {ArtifactVersion.model_validate(row["artifact"]).version_id for row in artifacts}
         assert stored == set(machine["artifact_version_ids"])
-        for row in conn.execute("SELECT result FROM investigation_jobs"):
+        for row in conn.execute(
+            "SELECT result FROM investigation_jobs WHERE kind = 'contribution'"
+        ):
             result = InvestigationRunResult.model_validate(row["result"])
             assert {artifact.version_id for artifact in result.artifacts} == stored
         links = conn.execute(
@@ -128,7 +139,7 @@ def test_post_worker_receipt_real_stack(database):
             conn.execute(
                 "SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()"
             ).fetchone()["n"]
-            == 6
+            == 13
         )
 
 
@@ -151,12 +162,18 @@ def test_leases_fence_stale_workers_and_recover_crashes(database):
     with checkpoint_store.connection(database) as conn:
         row = conn.execute("SELECT machine_version_id, investigation FROM investigation_jobs")
         assert row.fetchone() == {"machine_version_id": None, "investigation": None}
+        assert conn.execute("SELECT count(*) AS n FROM machine_versions").fetchone()["n"] == 0
     assert checkpoint_store.finish(database, recovered, result, version) is True
     assert checkpoint_store.finish(database, recovered, result, version) is False
     # The fenced stale worker stored nothing; the recovered run stored each page exactly once.
+    # A contribution job never publishes: it woke the investigation's reassemble job.
     with checkpoint_store.connection(database) as conn:
         assert conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"] == 4
         assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 4
+        assert conn.execute("SELECT count(*) AS n FROM machine_versions").fetchone()["n"] == 0
+        assert conn.execute(
+            "SELECT status FROM investigation_jobs WHERE kind = 'reassemble'"
+        ).fetchall() == [{"status": "queued"}]
     auth = {"Authorization": f"Bearer {accepted['private_token']}"}
     assert (
         client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()["status"]
@@ -176,6 +193,9 @@ def test_execution_failures_are_bounded_and_private(database, monkeypatch):
         assert asyncio.run(worker.run_once(database)) is True
         with checkpoint_store.connection(database) as conn:
             conn.execute("UPDATE investigation_jobs SET available_at = now()")
+    # The failure is terminal, so the investigation's reassembly runs and records it (nothing
+    # was collected, so no version) instead of waiting forever.
+    assert asyncio.run(worker.run_once(database)) is True
     assert asyncio.run(worker.run_once(database)) is False
     auth = {"Authorization": f"Bearer {accepted['private_token']}"}
     receipt = client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()
@@ -192,11 +212,23 @@ def test_final_expired_lease_becomes_failed(database):
         assert checkpoint_store.claim(database)["attempts"] == attempt
         with checkpoint_store.connection(database) as conn:
             conn.execute("UPDATE investigation_jobs SET lease_until = now() - interval '1 second'")
-    assert checkpoint_store.claim(database) is None
+    # The terminal failure woke the investigation's reassembly, which is claimed next.
+    assert checkpoint_store.claim(database)["kind"] == "reassemble"
     auth = {"Authorization": f"Bearer {accepted['private_token']}"}
     receipt = client.get(f"/receipts/{accepted['receipt_id']}", headers=auth).json()
     assert receipt["status"] == "failed"
     assert receipt["failure_reason"] == "worker_lease_expired"
+
+
+def drain(database, retrieval=None) -> int:
+    """Run the worker until the queue is empty; how many jobs it processed."""
+    processed = 0
+    try:
+        while asyncio.run(worker.run_once(database, retrieval)):
+            processed += 1
+    finally:
+        worker._ANALYSIS.stop()
+    return processed
 
 
 def receipt_of(client, accepted):
@@ -210,7 +242,7 @@ def test_a_hung_provider_does_not_block_the_next_job(database, monkeypatch):
     monkeypatch.setattr(worker, "ANALYSIS_TIMEOUT_SECONDS", 1.0)
     try:
         assert asyncio.run(worker.run_once(database, NeverReturns())) is True
-        assert asyncio.run(worker.run_once(database, FirstPassages())) is True
+        assert drain(database, FirstPassages()) == 3
     finally:
         worker._ANALYSIS.stop()
 
@@ -243,7 +275,8 @@ def test_a_lease_that_expires_before_finish_stores_nothing_and_is_recovered(data
         assert asyncio.run(worker.run_once(database, FirstPassages())) is True
         with checkpoint_store.connection(database) as conn:
             job = conn.execute(
-                "SELECT status, attempts, result, investigation FROM investigation_jobs"
+                "SELECT status, attempts, result, investigation FROM investigation_jobs "
+                "WHERE kind = 'contribution'"
             ).fetchone()
             assert job == {
                 "status": "running",
@@ -261,7 +294,10 @@ def test_a_lease_that_expires_before_finish_stores_nothing_and_is_recovered(data
     receipt = receipt_of(client, accepted)
     assert receipt["status"] == "succeeded"
     with checkpoint_store.connection(database) as conn:
-        assert conn.execute("SELECT attempts FROM investigation_jobs").fetchone()["attempts"] == 2
+        attempts = conn.execute(
+            "SELECT attempts FROM investigation_jobs WHERE kind = 'contribution'"
+        ).fetchone()["attempts"]
+        assert attempts == 2
         assert conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"] == 4
 
 
@@ -274,8 +310,9 @@ def test_stored_versions_are_rederived_by_the_migration_in_both_directions(datab
 
     def stored():
         with checkpoint_store.connection(database) as conn:
-            return conn.execute(
-                "SELECT machine_version_id, investigation FROM investigation_jobs"
+            return conn.execute(  # the report's own job (a reassemble job has no report)
+                """SELECT machine_version_id, investigation FROM investigation_jobs
+                   WHERE report_id IS NOT NULL"""
             ).fetchone()
 
     current = stored()

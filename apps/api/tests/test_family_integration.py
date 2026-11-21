@@ -83,6 +83,7 @@ def test_a_training_family_report_gets_bm25_suggestions_in_its_private_receipt(d
     # A retry with the same idempotency key is the same report.
     assert client.post("/reports", json=payload).json() == accepted
     assert asyncio.run(worker.run_once(database)) is True
+    assert asyncio.run(worker.run_once(database)) is True  # the investigation's reassembly
     assert asyncio.run(worker.run_once(database)) is False
 
     receipt = read_receipt(client, accepted)
@@ -190,7 +191,10 @@ def test_finish_stores_everything_or_nothing(database, monkeypatch):
             return (
                 conn.execute("SELECT count(*) AS n FROM artifact_versions").fetchone()["n"],
                 conn.execute("SELECT count(*) AS n FROM run_artifacts").fetchone()["n"],
-                conn.execute("SELECT status, investigation FROM investigation_jobs").fetchone(),
+                conn.execute(
+                    "SELECT status, investigation FROM investigation_jobs "
+                    "WHERE kind = 'contribution'"
+                ).fetchone(),
             )
 
     assert counts() == (0, 0, {"status": "running", "investigation": None})
@@ -205,8 +209,8 @@ def test_receipts_and_their_evidence_need_their_own_token(database):
     client = TestClient(create_app(database))
     family = submit(client)
     town = client.post("/reports", json=submission()).json()  # the internal Town A seed
-    assert asyncio.run(worker.run_once(database)) is True
-    assert asyncio.run(worker.run_once(database)) is True
+    for _ in range(4):
+        assert asyncio.run(worker.run_once(database)) is True
     family_versions = [
         ref["version_id"] for ref in read_receipt(client, family)["investigation"]["artifacts"]
     ]
