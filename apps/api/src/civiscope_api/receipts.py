@@ -8,7 +8,11 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
+from civiscope_api.contracts import (
+    ConnectorKind,
+    InvestigationRunResult,
+    MachineInvestigationVersion,
+)
 
 JobStatus = Literal["queued", "running", "succeeded", "partial", "blocked", "failed"]
 
@@ -79,6 +83,9 @@ def stored_pages(result: InvestigationRunResult) -> list[StoredPage]:
 def machine_summary(result: InvestigationRunResult) -> MachineSummary:
     return MachineSummary(
         version_id=result.run_id,
+        fixture=not any(
+            artifact.provenance.connector == ConnectorKind.PUBLIC for artifact in result.artifacts
+        ),
         artifact_version_ids=[artifact.version_id for artifact in result.artifacts],
         pages=stored_pages(result),
         titles=[artifact.title for artifact in result.artifacts],
