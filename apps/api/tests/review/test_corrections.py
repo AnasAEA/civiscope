@@ -12,7 +12,6 @@ from psycopg.types.json import Jsonb
 
 from civiscope_api import checkpoint_store
 from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus
-from civiscope_api.contracts import ReportSubmission
 from civiscope_api.investigation import analyze_evidence, assemble_investigation
 from civiscope_api.investigation.retrieval import SeedAnchoredBM25
 from civiscope_api.main import create_app
@@ -106,19 +105,18 @@ def test_self_review_or_missing_human_authority_is_denied(case, name):
 
 
 def test_duplicate_contribution_with_no_new_version_still_prevents_self_review(case):
-    with checkpoint_store.connection(case.settings) as conn:
-        source = conn.execute("SELECT submission FROM reports WHERE id = %s", (case.id,)).fetchone()
-    report = {**source["submission"], "idempotency_key": "duplicate-source-0001"}
-    accepted = checkpoint_store.submit(case.settings, ReportSubmission.model_validate(report))
-    contribution_id = uuid4()
+    contribution_id, report_id = uuid4(), uuid4()
     case.manifest["contribution_ids"].append(str(contribution_id))
     case.manifest["artifact_contributors"][case.target.target_version_id].append(
         str(case.actors["contributor"])
     )
     with checkpoint_store.connection(case.settings) as conn:
-        report_id = conn.execute(
-            "SELECT report_id FROM receipts WHERE id = %s", (accepted.receipt_id,)
-        ).fetchone()["report_id"]
+        conn.execute(
+            """INSERT INTO reports (id, collection_id, idempotency_key, payload_fingerprint,
+                   submission) VALUES (%s, 'checkpoint-fixture', 'duplicate-source-0001',
+                   'fixture-fingerprint', '{}')""",
+            (report_id,),
+        )
         conn.execute(
             "INSERT INTO contributions VALUES (%s, %s, %s, %s)",
             (contribution_id, case.id, report_id, case.actors["contributor"]),
@@ -289,7 +287,9 @@ def test_missing_invalid_disabled_or_out_of_scope_credentials_fail(case):
 
 
 def test_pending_inputs_and_unwired_integration_fail_closed(case):
-    client = TestClient(create_app(case.settings), client=("127.0.0.1", 50000))
+    client = TestClient(
+        create_app(case.settings, correction_integration=None), client=("127.0.0.1", 50000)
+    )
     assert client.post(case.path, json=payload(case), headers=headers(case)).status_code == 503
     with checkpoint_store.connection(case.settings) as conn:
         conn.execute(

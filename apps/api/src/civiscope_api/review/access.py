@@ -1,0 +1,316 @@
+"""Invitation writes and private reads over the investigation store."""
+
+import hmac
+import re
+from datetime import datetime
+from secrets import token_urlsafe
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import Field, StringConstraints, ValidationError
+
+from civiscope_api import checkpoint_store
+from civiscope_api.contracts import ArtifactVersion, MachineInvestigationVersion, ReportSubmission
+from civiscope_api.contracts.common import ContractModel, HttpUrlStr
+from civiscope_api.receipts import token_digest
+from civiscope_api.review.contracts import IdempotencyKey
+from civiscope_api.review.store import (
+    ReviewError,
+    authorize_scope,
+    require_principal,
+    validated_version,
+)
+from civiscope_api.settings import Settings
+
+
+class InvitationRequest(ContractModel):
+    invitation_id: UUID
+    recipient_principal_id: UUID | None = None
+    expires_in_seconds: Annotated[int, Field(strict=True, ge=60, le=86400)] = 86400
+
+
+class InvitationIssued(ContractModel):
+    invitation_id: UUID
+    investigation_id: UUID
+    token: str
+    permission: Literal["contribution:create"] = "contribution:create"
+    expires_at: datetime
+
+
+class ContributionRequest(ContractModel):
+    submitted_url: HttpUrlStr
+    note: Annotated[str, StringConstraints(max_length=2000)] | None = None
+    idempotency_key: IdempotencyKey
+
+
+class RelationshipRef(ContractModel):
+    relationship_id: str
+    content_fingerprint: str
+    relationship_index: int
+
+
+class VersionRecord(ContractModel):
+    version_record_id: UUID
+    investigation_id: UUID
+    sequence: int
+    machine_version_id: str
+    previous_version_record_id: UUID | None
+    input_revision: int
+    created_at: datetime
+    version: MachineInvestigationVersion
+    relationship_refs: list[RelationshipRef]
+
+
+class VersionHistory(ContractModel):
+    items: list[VersionRecord]
+    next_after_sequence: int | None
+
+
+class InvestigationState(ContractModel):
+    investigation_id: UUID
+    revision: int
+    applied_revision: int
+    update_pending: bool
+    current_version: VersionRecord | None
+    active_correction_ids: list[UUID]
+    endorsements: tuple[()] = ()
+
+
+def issue_invitation(
+    settings: Settings, token: str, investigation_id: UUID, body: InvitationRequest
+):
+    with checkpoint_store.connection(settings) as conn:
+        _, manager, _ = authorize_scope(
+            conn, token, investigation_id, permission="invitation:manage"
+        )
+        if (
+            body.recipient_principal_id is not None
+            and not conn.execute(
+                """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
+               AND kind = 'human' FOR SHARE""",
+                (body.recipient_principal_id,),
+            ).fetchone()
+        ):
+            raise ReviewError(422, "Invitation recipient is unavailable")
+
+        secret = "inv_" + token_urlsafe(32)
+        row = conn.execute(
+            """INSERT INTO invitation_capabilities
+                   (id, investigation_id, issued_by_principal_id, recipient_principal_id,
+                    token_digest, created_at, expires_at)
+               SELECT %s, %s, %s, %s, %s, t, t + %s * interval '1 second'
+               FROM (SELECT clock_timestamp() AS t) now
+               ON CONFLICT (id) DO NOTHING RETURNING expires_at""",
+            (
+                body.invitation_id,
+                investigation_id,
+                manager["id"],
+                body.recipient_principal_id,
+                token_digest(secret),
+                body.expires_in_seconds,
+            ),
+        ).fetchone()
+        if row is None:
+            raise ReviewError(409, "Invitation ID already used")
+        return InvitationIssued(
+            invitation_id=body.invitation_id,
+            investigation_id=investigation_id,
+            token=secret,
+            expires_at=row["expires_at"],
+        )
+
+
+def revoke_invitation(settings: Settings, token: str, investigation_id: UUID, invitation_id: UUID):
+    with checkpoint_store.connection(settings) as conn:
+        authorize_scope(conn, token, investigation_id, permission="invitation:manage")
+        row = conn.execute(
+            """UPDATE invitation_capabilities
+               SET revoked_at = COALESCE(revoked_at, clock_timestamp())
+               WHERE investigation_id = %s AND id = %s RETURNING id""",
+            (investigation_id, invitation_id),
+        ).fetchone()
+        if row is None:
+            raise ReviewError(404, "Resource not found")
+
+
+def submit_contribution(
+    settings: Settings, token: str, investigation_id: UUID, body: ContributionRequest
+) -> checkpoint_store.ContributionAccepted:
+    with checkpoint_store.connection(settings) as conn:
+        if not re.fullmatch(r"inv_[A-Za-z0-9_-]{43}", token):
+            require_principal(conn, token)
+            raise ReviewError(403, "Invitation credential required")
+        digest = token_digest(token)
+        invitation = conn.execute(
+            """SELECT id, investigation_id, token_digest FROM invitation_capabilities
+               WHERE token_digest = %s AND revoked_at IS NULL AND expires_at > clock_timestamp()""",
+            (digest,),
+        ).fetchone()
+        expected = invitation["token_digest"] if invitation else "0" * 64
+        if not hmac.compare_digest(digest, expected) or invitation is None:
+            raise ReviewError(401, "Valid invitation required")
+        if invitation["investigation_id"] != investigation_id:
+            raise ReviewError(404, "Resource not found")
+
+        investigation = conn.execute(
+            "SELECT collection_id FROM investigations WHERE id = %s FOR UPDATE",
+            (investigation_id,),
+        ).fetchone()
+        invitation = conn.execute(
+            """SELECT * FROM invitation_capabilities WHERE id = %s AND investigation_id = %s
+               FOR UPDATE""",
+            (invitation["id"], investigation_id),
+        ).fetchone()
+        if (
+            invitation is None
+            or invitation["revoked_at"] is not None
+            or invitation["expires_at"]
+            <= conn.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
+        ):
+            raise ReviewError(401, "Valid invitation required")
+        recipient = invitation["recipient_principal_id"]
+        if (
+            recipient is not None
+            and not conn.execute(
+                """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
+               AND kind = 'human' FOR SHARE""",
+                (recipient,),
+            ).fetchone()
+        ):
+            raise ReviewError(401, "Valid invitation required")
+        report = ReportSubmission(
+            collection_id=investigation["collection_id"],
+            submitted_url=body.submitted_url,
+            contributor={"session_ref": "invited", "note": body.note},
+            idempotency_key=body.idempotency_key,
+        )
+        assert settings.receipt_signing_key is not None
+        try:
+            accepted = checkpoint_store.contribute(
+                conn,
+                investigation_id,
+                report,
+                settings.receipt_signing_key.get_secret_value(),
+                invitation=checkpoint_store.ContributionInvitation(
+                    invitation["id"], recipient, invitation["issued_by_principal_id"]
+                ),
+            )
+        except checkpoint_store.IdempotencyConflict:
+            raise ReviewError(409, "Idempotency key payload conflict") from None
+        except ValueError:
+            raise ReviewError(422, "URL is outside the investigation's source policy") from None
+        assert isinstance(accepted, checkpoint_store.ContributionAccepted)
+        return accepted
+
+
+def _version_record(row: dict, investigation_id: UUID) -> VersionRecord:
+    version = validated_version(row, investigation_id)
+    return VersionRecord(
+        version_record_id=row["version_record_id"],
+        investigation_id=investigation_id,
+        sequence=row["sequence"],
+        machine_version_id=row["machine_version_id"],
+        previous_version_record_id=row["previous_version_record_id"],
+        input_revision=row["input_revision"],
+        created_at=row["created_at"],
+        version=version,
+        relationship_refs=[
+            RelationshipRef(
+                relationship_id=relationship.relationship_id,
+                content_fingerprint=relationship.content_fingerprint,
+                relationship_index=index,
+            )
+            for index, relationship in enumerate(version.relationships)
+        ],
+    )
+
+
+def _stored_record(conn, investigation_id: UUID, version_record_id: UUID) -> dict:
+    row = conn.execute(
+        "SELECT * FROM machine_versions WHERE investigation_id = %s AND version_record_id = %s",
+        (investigation_id, version_record_id),
+    ).fetchone()
+    if row is None:
+        raise ReviewError(404, "Resource not found")
+    return row
+
+
+def read_state(settings: Settings, token: str, investigation_id: UUID) -> InvestigationState:
+    with checkpoint_store.connection(settings) as conn:
+        investigation, _, _ = authorize_scope(conn, token, investigation_id)
+        pointer = investigation["current_version_record_id"]
+        row = _stored_record(conn, investigation_id, pointer) if pointer is not None else None
+        active = conn.execute(
+            """SELECT c.id FROM corrections c WHERE c.investigation_id = %s
+               AND c.action IN ('reject', 'supersede')
+               AND NOT EXISTS (SELECT 1 FROM corrections s WHERE s.prior_correction_id = c.id)
+               ORDER BY c.accepted_revision, c.id""",
+            (investigation_id,),
+        )
+        return InvestigationState(
+            investigation_id=investigation_id,
+            revision=investigation["revision"],
+            applied_revision=investigation["applied_revision"],
+            update_pending=investigation["revision"] != investigation["applied_revision"],
+            current_version=_version_record(row, investigation_id) if row is not None else None,
+            active_correction_ids=[event["id"] for event in active],
+        )
+
+
+def read_history(
+    settings: Settings, token: str, investigation_id: UUID, after_sequence: int, limit: int
+) -> VersionHistory:
+    with checkpoint_store.connection(settings) as conn:
+        authorize_scope(conn, token, investigation_id)
+        rows = conn.execute(
+            """SELECT * FROM machine_versions WHERE investigation_id = %s AND sequence > %s
+               ORDER BY sequence LIMIT %s""",
+            (investigation_id, after_sequence, limit + 1),
+        ).fetchall()
+        return VersionHistory(
+            items=[_version_record(row, investigation_id) for row in rows[:limit]],
+            next_after_sequence=rows[limit - 1]["sequence"] if len(rows) > limit else None,
+        )
+
+
+def read_version(
+    settings: Settings, token: str, investigation_id: UUID, version_record_id: UUID
+) -> VersionRecord:
+    with checkpoint_store.connection(settings) as conn:
+        authorize_scope(conn, token, investigation_id)
+        return _version_record(
+            _stored_record(conn, investigation_id, version_record_id), investigation_id
+        )
+
+
+def read_artifact(
+    settings: Settings, token: str, investigation_id: UUID, version_record_id: UUID, version_id: str
+) -> ArtifactVersion:
+    with checkpoint_store.connection(settings) as conn:
+        authorize_scope(conn, token, investigation_id)
+        row = _stored_record(conn, investigation_id, version_record_id)
+        version = validated_version(row, investigation_id)
+        ref = next((a for a in version.artifacts if a.version_id == version_id), None)
+        if ref is None:
+            raise ReviewError(404, "Resource not found")
+        # Each publication's run has the exact acquisition provenance used in its assembly.
+        stored = conn.execute(
+            """SELECT jsonb_path_query_first(j.result, '$.artifacts[*] ? (@.version_id == $v)',
+                      jsonb_build_object('v', %s::text)) AS artifact
+               FROM investigation_jobs j WHERE j.id = %s AND j.investigation_id = %s""",
+            (version_id, row["job_id"], investigation_id),
+        ).fetchone()
+        if not stored or stored["artifact"] is None:
+            raise ReviewError(503, "Stored evidence is unavailable")
+        try:
+            artifact = ArtifactVersion.model_validate(stored["artifact"])
+        except ValidationError:
+            raise ReviewError(503, "Stored evidence failed validation") from None
+        if (
+            artifact.version_id != ref.version_id
+            or artifact.artifact_id != ref.artifact_id
+            or artifact.text_digest != ref.text_digest
+            or artifact.source_url != ref.source_url
+        ):
+            raise ReviewError(503, "Stored evidence failed validation")
+        return artifact

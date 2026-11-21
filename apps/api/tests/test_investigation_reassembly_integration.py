@@ -517,6 +517,11 @@ def test_a_contribution_request_is_one_page_at_depth_zero():
 
 def test_attribution_of_every_supplier_is_kept_through_deduplication(database):
     reporter, contributor, operator = uuid4(), uuid4(), uuid4()
+    with checkpoint_store.connection(database) as conn:
+        conn.cursor().executemany(
+            "INSERT INTO principals (id, kind, credential_digest) VALUES (%s, 'human', %s)",
+            [(principal, str(principal)) for principal in (reporter, contributor, operator)],
+        )
     report = ReportSubmission.model_validate(submission())
     with checkpoint_store.connection(database) as conn:
         accepted = checkpoint_store.intake(
@@ -574,7 +579,8 @@ def test_rejections_are_frozen_in_the_manifest_and_a_withdrawal_restores_the_con
     rejected = inferred.relationship_id
 
     def rerun(rejections):
-        monkeypatch.setattr(checkpoint_store, "active_rejections", lambda conn, i: rejections)
+        events = dict.fromkeys(rejections, uuid4())
+        monkeypatch.setattr(checkpoint_store, "active_rejections", lambda conn, i: events)
         with checkpoint_store.connection(database) as conn:
             revision = conn.execute(
                 "SELECT revision FROM investigations WHERE id = %s FOR UPDATE", (investigation_id,)

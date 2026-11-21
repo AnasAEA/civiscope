@@ -1,7 +1,6 @@
-"""Issue #18 DDL hooks for the pending #38 migration, never executed by the API.
+"""Principal and correction DDL used by migration 0007.
 
-Create principals before #38 invitation FKs; create the remaining tables after its investigation
-and version keys. Alembic ordering and runtime database grants remain integration work with #38.
+Keep these definitions fixed so a fresh migration and an existing schema install the same tables.
 """
 
 import psycopg
