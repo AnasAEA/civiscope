@@ -2,6 +2,9 @@
   "family_id": "ia_education",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:f6504cc2616c4e8845d83cbbdd1695bf256422fa87376393306dbf103b97eb42",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -14,7 +17,8 @@
         "http://parents-furieux.example/algorithme_secret.html",
         "http://ministere-education.example/communique_ia.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3063779faf03871a5380482b7698d463c24a9de1283bd86e2c5281e0a432a4ac"
     },
     {
       "item_id": "doc_02_dementi",
@@ -27,7 +31,8 @@
         "http://educ-investigation.example/scandale_ia.html",
         "http://premium.educ-investigation.example/code_source.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:1e8b23fcde2151c63ecf34073702e87694a94d0ca5a48bd33f1e6e77c8dbaf27"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -39,7 +44,8 @@
       "expected_explicit_links": [
         "http://educ-investigation.example/scandale_ia.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5ab1dd94a18606ac00a9985b5e7c71d444bbbdefb6278ddd094fbff8703a2bdd"
     },
     {
       "item_id": "doc_04_copie",
@@ -51,7 +57,8 @@
       "expected_explicit_links": [
         "http://ministere-education.example/communique_ia.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:848eb70bcb8e38ce17b21243c15dafd9e190c781c2dbad2566028eb2fb295015"
     },
     {
       "item_id": "doc_05_date",
@@ -64,7 +71,8 @@
         "http://parents-furieux.example/algorithme_secret.html",
         "http://ministere-education.example/communique_ia.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3cbea635ae874025df1a3330c9edc59dd8778a845e58bdc5cea1d201f67d8a90"
     },
     {
       "item_id": "doc_06_cassee",
@@ -76,7 +84,9 @@
       "expected_explicit_links": [
         "http://ministere-education.example/communique_ia.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:206cd4bc2ace1300d1e7c9f29dbff3f86881b64b8ae865fb73572fb9e4f2d283"
     },
     {
       "item_id": "doc_07_en_para",
@@ -89,7 +99,8 @@
         "http://educ-investigation.example/scandale_ia.html",
         "http://uk-school-news.example/english_different_ai.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:c9d56ac7336851c27da79f981e590140cede77630136136fb11832997e02b12d"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -99,7 +110,8 @@
       "scenario_availability_time": "2026-11-05T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:32473e0a9c329572c3ff71aeb77f4dc277288760fddd0f04828e18635a06ac29"
     }
   ],
   "ground_truth_relations": [

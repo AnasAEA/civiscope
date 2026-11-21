@@ -2,16 +2,33 @@
   "family_id": "demo_dev",
   "split": "development",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
   "documents": [
     {
+      "item_id": "test_node_1",
       "fictional_source_url": "http://demo.example/test_1.html",
+      "fixture_path": "data/synthetic/demo_dev/test_1.html",
+      "declared_publication_date": "2026-11-20T10:00:00Z",
+      "scenario_availability_time": "2026-11-20T10:05:00Z",
+      "intended_evidence_role": "seed",
       "expected_explicit_links": [
         "http://demo.example/test_2.html"
-      ]
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3462bed4bcb3fdb4acb5c4944212f0fcfecd585c47b6b4bf6ae2d5925a56b794"
     },
     {
+      "item_id": "test_node_2",
       "fictional_source_url": "http://demo.example/test_2.html",
-      "expected_explicit_links": []
+      "fixture_path": "data/synthetic/demo_dev/test_2.html",
+      "declared_publication_date": "2026-11-20T14:30:00Z",
+      "scenario_availability_time": "2026-11-20T14:35:00Z",
+      "intended_evidence_role": "smoke_test",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7304cfb9467863abdb37b3dd251a1e620ebd52d56e86fae016bedf8eca847419"
     }
-  ]
+  ],
+  "ground_truth_relations": []
 }

@@ -2,6 +2,9 @@
   "family_id": "badge_rh",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:d4e7fcf179e906f6f8178c718d27292951774b3f7454d6e134e15be1a4706b6e",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -14,7 +17,8 @@
         "http://corp-omni.example/dementi_rh.html",
         "http://droit-travail-net.example/rumeur_micro.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6117ec7843bcd4e4d3ccfc3f0b176ef07df3193e16c9491f53dfbb99a597f49c"
     },
     {
       "item_id": "doc_02_dementi",
@@ -26,7 +30,8 @@
       "expected_explicit_links": [
         "http://syndicat-tech.example/alerte_badge_espion.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2d937f78a492e147c5050babca0f0f754edfd5ecfd283802506cdcbfcbaa2e36"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -40,7 +45,8 @@
         "http://corp-omni.example/dementi_rh.html",
         "http://premium.syndicat-tech.example/docs_techniques.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:a79ea94a37ff8d2c81d413358bbe56b407a4c1806c3d906be96fa2e880259de9"
     },
     {
       "item_id": "doc_04_copie",
@@ -50,7 +56,8 @@
       "scenario_availability_time": "2026-11-12T09:05:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d20868eeb5090c8a35d1d8c0361e2f08aeb9b80a21db716602154ff156f63939"
     },
     {
       "item_id": "doc_05_date",
@@ -62,7 +69,8 @@
       "expected_explicit_links": [
         "http://corp-omni.example/dementi_rh.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:811c88eb945dd55c6efe45fc9f51903295fadc8d8508cf99131d1b527e656c91"
     },
     {
       "item_id": "doc_06_cassee",
@@ -74,7 +82,9 @@
       "expected_explicit_links": [
         "http://syndicat-tech.example/alerte_badge_espion.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:3e5b05e663a123380df1eb8e5b2546dfe58b06bd5b240156527b069ff482b223"
     },
     {
       "item_id": "doc_07_en_para",
@@ -87,7 +97,8 @@
         "http://syndicat-tech.example/alerte_badge_espion.html",
         "http://us-labor-news.example/english_different_surveillance.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:475b4f917ac551cd58d8c3d7c91f05304a5c5183f8de63dada13ac16e19272a9"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -97,7 +108,40 @@
       "scenario_availability_time": "2026-11-14T10:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:a914076661b6d3165b9dada9b877eb56755935b7d7719b19e6ad3601714f3b16"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
     }
   ]
 }

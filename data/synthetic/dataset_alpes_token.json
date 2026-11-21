@@ -1,0 +1,139 @@
+{
+  "family_id": "alpes_token",
+  "split": "train",
+  "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:181ed3734604d73c6f445834b6723466d980cf000bf0f8cfaad167ddb17c8a9a",
+  "documents": [
+    {
+      "item_id": "doc_01_original",
+      "fictional_source_url": "http://crypto-investigation.example/alpes_token_scam.html",
+      "fixture_path": "data/synthetic/alpes_token/original.html",
+      "declared_publication_date": "2026-11-28T09:00:00Z",
+      "scenario_availability_time": "2026-11-28T09:05:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://dark-node.example/rumeur_hack.html",
+        "http://alpes-foundation.example/dementi_officiel.html",
+        "http://altcoin-watch.example/english_different_coin.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:759de9b7333ffeff5100b7dbe23e4b5305dc57b865be07853c84d8fae12f96dd"
+    },
+    {
+      "item_id": "doc_02_dementi",
+      "fictional_source_url": "http://alpes-foundation.example/dementi_officiel.html",
+      "fixture_path": "data/synthetic/alpes_token/dementi_officiel.html",
+      "declared_publication_date": "2026-11-28T14:30:00Z",
+      "scenario_availability_time": "2026-11-28T14:35:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://crypto-investigation.example/alpes_token_scam.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:28207c3bffbd1b76480d78f186cf76f6ef1c9fc61bc77bb19d646a9b1d644935"
+    },
+    {
+      "item_id": "doc_03_rumeur",
+      "fictional_source_url": "http://dark-node.example/rumeur_hack.html",
+      "fixture_path": "data/synthetic/alpes_token/rumeur_hack.html",
+      "declared_publication_date": "2026-11-28T11:15:00Z",
+      "scenario_availability_time": "2026-11-28T11:20:00Z",
+      "intended_evidence_role": "opposing_cause",
+      "expected_explicit_links": [
+        "http://crypto-investigation.example/alpes_token_scam.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:454a84867a36475fca59e2dd3d03b97b3298e075a7f3bc7c2b2536da0f946310"
+    },
+    {
+      "item_id": "doc_04_copie",
+      "fictional_source_url": "http://finance-feed.example/copie_exacte.html",
+      "fixture_path": "data/synthetic/alpes_token/copie_exacte.html",
+      "declared_publication_date": "2026-11-28T09:30:00Z",
+      "scenario_availability_time": "2026-11-28T09:35:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b99cc4c211f032b1c1032770ef0d02d7ef53385687986acd1981d029eee41b4c"
+    },
+    {
+      "item_id": "doc_05_date",
+      "fictional_source_url": "http://archives.crypto-investigation.example/date_contradictoire.html",
+      "fixture_path": "data/synthetic/alpes_token/date_contradictoire.html",
+      "declared_publication_date": "2024-11-28T08:00:00Z",
+      "scenario_availability_time": "2026-11-28T15:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:45ea9e639db57806d8e68c9ae5c17f8ead367d7aea1ccae08105bb74b87c06d8"
+    },
+    {
+      "item_id": "doc_06_cassee",
+      "fictional_source_url": "http://premium.crypto-investigation.example/source_cassee.html",
+      "fixture_path": "data/synthetic/alpes_token/source_cassee.html",
+      "declared_publication_date": "2026-11-28T17:00:00Z",
+      "scenario_availability_time": "2026-11-28T17:05:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:c5f9b67eab8400e26cd28d282dbb3bdaa4aa7dac2a05bc7f4585ae2d3486d1da"
+    },
+    {
+      "item_id": "doc_07_en_para",
+      "fictional_source_url": "http://global-crypto.example/english_paraphrase.html",
+      "fixture_path": "data/synthetic/alpes_token/english_paraphrase.html",
+      "declared_publication_date": "2026-11-28T10:00:00Z",
+      "scenario_availability_time": "2026-11-28T10:05:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:38c7b2f76f1c29d03a4ed0340554b3ab31e5b60a3315370981b3af4baa9991ec"
+    },
+    {
+      "item_id": "doc_08_en_diff",
+      "fictional_source_url": "http://altcoin-watch.example/english_different_coin.html",
+      "fixture_path": "data/synthetic/alpes_token/english_different_coin.html",
+      "declared_publication_date": "2026-11-29T08:00:00Z",
+      "scenario_availability_time": "2026-11-29T08:05:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:827a166c1bcea4d7d3ae699465c94e9bc8192e181c94c7cb2c81d06b388f7c00"
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_02_dementi",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_03_rumeur",
+      "target_item": "doc_01_original",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_04_copie",
+      "target_item": "doc_01_original",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_05_date",
+      "target_item": "doc_01_original",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_07_en_para",
+      "target_item": "doc_01_original",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_08_en_diff",
+      "target_item": "doc_01_original",
+      "label": "topical_similarity"
+    }
+  ]
+}

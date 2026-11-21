@@ -2,6 +2,9 @@
   "family_id": "pluie_oiseaux",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:390e038b6365830aaf03d9bb226ca04ac539c0d808c7f5267e305ab10b2f902b",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -14,7 +17,8 @@
         "http://prefecture-val-de-mont.example/communique_veterinaire.html",
         "http://verite-cachee.example/rumeur_haarp.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:c37b36348c6d620e19615579a30423682d35d26ac5aff08d1ece4f95e5e08bae"
     },
     {
       "item_id": "doc_02_dementi",
@@ -26,7 +30,8 @@
       "expected_explicit_links": [
         "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b4a2a87f418b321ff9df7b651896ae769ac3402ec575ee27874ad20493b8070e"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -40,7 +45,8 @@
         "http://prefecture-val-de-mont.example/communique_veterinaire.html",
         "http://premium.mystere-investigation.example/rapport_labo.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:569fb909ec4d5c175df906eda6cb3c14fa0d6c74640796e70531118d007df6ab"
     },
     {
       "item_id": "doc_04_copie",
@@ -50,7 +56,8 @@
       "scenario_availability_time": "2026-11-07T09:20:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8028c77900f2a98b4f03697e39d8db94f057ad98f20eec09a2934a532a359474"
     },
     {
       "item_id": "doc_05_date",
@@ -62,7 +69,8 @@
       "expected_explicit_links": [
         "http://prefecture-val-de-mont.example/communique_veterinaire.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:fe9a08acd6c5376c778f046f3733aa4f0c7f2bffeff31dac2015d837ac9c7184"
     },
     {
       "item_id": "doc_06_cassee",
@@ -74,7 +82,9 @@
       "expected_explicit_links": [
         "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:faa4323c99155ffab9153d06f85fd9988a31e38cdc8d8b97adebdf2a42271d18"
     },
     {
       "item_id": "doc_07_en_para",
@@ -87,7 +97,8 @@
         "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
         "http://wales-wildlife.example/english_different_birds.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:003d57b16df1c41cbf02386b879e885d1ffba2f7cb610d450053fb83dbe5eba4"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -97,7 +108,8 @@
       "scenario_availability_time": "2026-11-09T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8cc35537a7efe0c199287a4e1364392de42dd0fe4363e81e32e890c348d7c5c6"
     }
   ],
   "ground_truth_relations": [
