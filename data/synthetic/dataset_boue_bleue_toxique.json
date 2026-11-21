@@ -2,6 +2,9 @@
   "family_id": "boue_bleue_toxique",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:e354fd8bd0b015643a6693037b896e76e65f08000748c0dfdbba385471d755c8",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -15,7 +18,8 @@
         "http://chem-industrie.example/dementi_officiel.html",
         "http://green-watch.example/english_different_spill.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:37b3473c3f8f19bbbb3b63bd415b2819f89990cc9d1ce44b91720f631b0d4da5"
     },
     {
       "item_id": "doc_02_dementi",
@@ -27,7 +31,8 @@
       "expected_explicit_links": [
         "http://eco-lanceur.example/scandale_boue_bleue.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:c632817ecba543b569aa90d4414b3878507aa6d728919d06c0e503f9c4f32381"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -39,7 +44,8 @@
       "expected_explicit_links": [
         "http://eco-lanceur.example/scandale_boue_bleue.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f2f907278cb2b26ef54540e128cb95db2396837f266f315fc606b243ffd2de52"
     },
     {
       "item_id": "doc_04_copie",
@@ -49,7 +55,8 @@
       "scenario_availability_time": "2026-12-02T09:35:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5eb5e9fe4dc62618465ce366f840a3d414ac6d74dd892d2710bed3abbaf6d90b"
     },
     {
       "item_id": "doc_05_date",
@@ -59,7 +66,8 @@
       "scenario_availability_time": "2026-12-02T14:00:00Z",
       "intended_evidence_role": "temporal_conflict",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:04053beb7ff471077419204e12498986d42272cb50bf50cd7986ba54c0e798eb"
     },
     {
       "item_id": "doc_06_cassee",
@@ -69,7 +77,9 @@
       "scenario_availability_time": "2026-12-02T16:05:00Z",
       "intended_evidence_role": "broken_login_wall",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:12268aa1ac8dafe643a2f393af9d603be975b1ea571414e262bf32559f7a2b3a"
     },
     {
       "item_id": "doc_07_en_para",
@@ -79,7 +89,8 @@
       "scenario_availability_time": "2026-12-02T11:05:00Z",
       "intended_evidence_role": "multilingual_paraphrase",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f7a164256d7dd8a6c7e73cea63a62d87deaf1d5f866e0ab87c5b466a1add0912"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -89,7 +100,8 @@
       "scenario_availability_time": "2026-12-03T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b4b2851a067f852573bb9c12960cafae3ae70f4a225e2dcbccd3e04ee60285b3"
     }
   ],
   "ground_truth_relations": [

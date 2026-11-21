@@ -2,6 +2,9 @@
   "family_id": "maxiburger_insectes",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:d5f64194dc1622693920280673fa69b4f97e3d1e56ac01ec0e58fed1ecc55df1",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -15,7 +18,8 @@
         "http://maxiburger-corporate.example/dementi_officiel.html",
         "http://global-fastfood.example/english_different_chain.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d42f95b56a660900a204fcb7499358f5c1205370c43d95b43a6c1c06ec2ffc99"
     },
     {
       "item_id": "doc_02_dementi",
@@ -27,7 +31,8 @@
       "expected_explicit_links": [
         "http://food-investigation.example/scandale_maxiburger_cafards.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:97c4a6e2ab09b25d75ca925e1659999d1eaac435299a99737f648e2f79e82373"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -39,7 +44,8 @@
       "expected_explicit_links": [
         "http://food-investigation.example/scandale_maxiburger_cafards.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8272e0a1617809d78919a7b56725bd3090e97f4015ec91f167691d7392253875"
     },
     {
       "item_id": "doc_04_copie",
@@ -49,7 +55,8 @@
       "scenario_availability_time": "2026-11-25T13:20:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3b15e877d4446968de73629c0b1358001314592601e5feda80c00e38dd7d931c"
     },
     {
       "item_id": "doc_05_date",
@@ -59,7 +66,8 @@
       "scenario_availability_time": "2026-11-25T15:00:00Z",
       "intended_evidence_role": "temporal_conflict",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:1effee92e6eba4009b8fccc51442c4110fa6afb992004f3c73744809ddc27c83"
     },
     {
       "item_id": "doc_06_cassee",
@@ -69,7 +77,9 @@
       "scenario_availability_time": "2026-11-25T18:05:00Z",
       "intended_evidence_role": "broken_login_wall",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:64eb474eb34409d33a991d114e473fddf76b2bcc49c719b77618f7daae0d9917"
     },
     {
       "item_id": "doc_07_en_para",
@@ -79,7 +89,8 @@
       "scenario_availability_time": "2026-11-25T13:05:00Z",
       "intended_evidence_role": "multilingual_paraphrase",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:07904ad2aabfac0fc57dde3332398069b393ae023c2c2605301bdf9d23b48b05"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -89,7 +100,8 @@
       "scenario_availability_time": "2026-11-26T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3f4b75f14ff1799ac9601231158208f6fa511641e4d17c6c3cb7af46a3a41c6d"
     }
   ],
   "ground_truth_relations": [

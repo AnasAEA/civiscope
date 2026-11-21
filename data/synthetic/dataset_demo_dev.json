@@ -2,6 +2,8 @@
   "family_id": "demo_dev",
   "split": "development",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
   "documents": [
     {
       "item_id": "test_node_1",
@@ -13,7 +15,8 @@
       "expected_explicit_links": [
         "http://demo.example/test_2.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3d1fa36d7cb8c2719cdcc43d1ba7cab64074d6f15743c758824c30395c33e197"
     },
     {
       "item_id": "test_node_2",
@@ -21,16 +24,11 @@
       "fixture_path": "data/synthetic/demo_dev/test_2.html",
       "declared_publication_date": "2026-11-20T14:30:00Z",
       "scenario_availability_time": "2026-11-20T14:35:00Z",
-      "intended_evidence_role": "denial",
+      "intended_evidence_role": "smoke_test",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:240194610299fbbfe1a9fcbc03d58675129736ab569a0b1c1ba09bd36a2f60db"
     }
   ],
-  "ground_truth_relations": [
-    {
-      "source_item": "test_node_1",
-      "target_item": "test_node_2",
-      "label": "opposing_stance"
-    }
-  ]
+  "ground_truth_relations": []
 }

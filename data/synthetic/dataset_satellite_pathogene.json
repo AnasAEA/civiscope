@@ -1,7 +1,10 @@
 {
   "family_id": "satellite_pathogene",
-  "split": "held-out",
+  "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:77d9b7bc4a434b5e312a34742ea513db55bfae1cf447390aa15e58d70668587c",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -14,7 +17,8 @@
         "http://agence-spatiale.example/dementi_meteorite.html",
         "http://alerte-pandemie.example/rumeur_virus.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4aa6562cb3462a7884b2189177f004786e57ff4bc2c095eeae0fa022a1fea0d2"
     },
     {
       "item_id": "doc_02_dementi",
@@ -26,7 +30,8 @@
       "expected_explicit_links": [
         "http://echo-foret.example/crash_satellite.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4f8ac1cb81830c7d1be2fc84e9ba2effbc6e4157fc20db9053b47ba356ea7825"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -40,7 +45,8 @@
         "http://agence-spatiale.example/dementi_meteorite.html",
         "http://premium.echo-foret.example/rapport_arme.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:332ac17e43ce9e1ad822f7a912913dfe6e4db2b60e3a322100612f4ddc2ea00b"
     },
     {
       "item_id": "doc_04_copie",
@@ -50,7 +56,8 @@
       "scenario_availability_time": "2026-11-08T09:20:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:53393860ba8ea59087d159aa6f24a2765026c59dc7d1a8c9258c82211af19340"
     },
     {
       "item_id": "doc_05_date",
@@ -62,7 +69,8 @@
       "expected_explicit_links": [
         "http://agence-spatiale.example/dementi_meteorite.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7a7561274c7f7993de175b3e73a38c31a2564b611e7b604c6ae1dfaa88a07d5f"
     },
     {
       "item_id": "doc_06_cassee",
@@ -74,7 +82,9 @@
       "expected_explicit_links": [
         "http://echo-foret.example/crash_satellite.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:df18de300082189ac9bad05a80bfded5144c2907bdf3a34e29343afe52b03872"
     },
     {
       "item_id": "doc_07_en_para",
@@ -87,7 +97,8 @@
         "http://echo-foret.example/crash_satellite.html",
         "http://us-space-news.example/english_ocean_crash.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b6ba733d36fed00e289003c940dc63784740b22e4d079249c00625977072117e"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -97,7 +108,8 @@
       "scenario_availability_time": "2026-11-10T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:05db2d78e6823286b1ca6cd5e400173f8797c8c05da65416279ca427a8609110"
     }
   ],
   "ground_truth_relations": [
