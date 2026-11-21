@@ -1,7 +1,10 @@
 {
   "family_id": "tgv_sismique",
-  "split": "held-out",
+  "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:c3a08ab1ddc859165cb0803bede825ff2f7c0f8a17188da06319844d4ae93b93",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -15,7 +18,8 @@
         "http://infra-reseau.example/dementi_officiel.html",
         "http://japan-rail-news.example/english_different_train.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:454083fe4c235edaad9807a6997fa0a3d728efbcb74cb66f3572d7354c31df63"
     },
     {
       "item_id": "doc_02_dementi",
@@ -27,7 +31,8 @@
       "expected_explicit_links": [
         "http://rail-investigation.example/scandale_tgv_sismique.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:aa62ed819daf0cb0b0503cbe287df7eccf55142d220d5d1134c8e6022f9f72ff"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -39,7 +44,8 @@
       "expected_explicit_links": [
         "http://rail-investigation.example/scandale_tgv_sismique.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7a4bf8fe286273adefba88947483028306f019671bd5727b18eac91fe62758aa"
     },
     {
       "item_id": "doc_04_copie",
@@ -49,7 +55,8 @@
       "scenario_availability_time": "2026-11-10T09:35:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:a394d726fd63cf26ebb8f18ffc6e7be557b114efce55df73d338cf80ac80364d"
     },
     {
       "item_id": "doc_05_date",
@@ -59,7 +66,8 @@
       "scenario_availability_time": "2026-11-10T15:00:00Z",
       "intended_evidence_role": "temporal_conflict",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5deb01a730f47c93fb268375d4560e53047b3ecda087bea71398b3ec08702544"
     },
     {
       "item_id": "doc_06_cassee",
@@ -69,7 +77,9 @@
       "scenario_availability_time": "2026-11-11T07:05:00Z",
       "intended_evidence_role": "broken_login_wall",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:5316a03c8433cc03c4cf0b44ca6ec1dba7b1bc6ef71e12faff64ddeaf388f023"
     },
     {
       "item_id": "doc_07_en_para",
@@ -79,7 +89,8 @@
       "scenario_availability_time": "2026-11-10T16:05:00Z",
       "intended_evidence_role": "multilingual_paraphrase",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3c433496dd770706633e5a0a585c0a59ec6980e0be9bda00ca4746350443ee81"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -89,7 +100,8 @@
       "scenario_availability_time": "2026-11-12T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3a867f3cf39e4fa99ea549a55d75c62bd991b5254e68f732bdfadf7de0e2db00"
     }
   ],
   "ground_truth_relations": [

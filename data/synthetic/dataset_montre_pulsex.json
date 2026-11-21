@@ -2,6 +2,9 @@
   "family_id": "montre_pulsex",
   "split": "train",
   "synthetic": true,
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "replay_mode": "static_snapshot",
+  "feed_sha256": "sha256:028905827a07438f0d98147e90c4dd9636546a9ae6fccc98e2ee9b69586818bb",
   "documents": [
     {
       "item_id": "doc_01_original",
@@ -15,7 +18,8 @@
         "http://pulsex-officiel.example/dementi_officiel.html",
         "http://wearable-review.example/english_different_device.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2a285709a74be1dd5b1f02bc80a76f3e86c3d92d6d5094f15fb3ef8b3f59f389"
     },
     {
       "item_id": "doc_02_dementi",
@@ -27,7 +31,8 @@
       "expected_explicit_links": [
         "http://tech-alert.example/pulsex_brule_peau.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4b2ed1c19108f4ee662a868cb42eab382d31306d89a5243ccd8b67adb00d0af1"
     },
     {
       "item_id": "doc_03_rumeur",
@@ -39,7 +44,8 @@
       "expected_explicit_links": [
         "http://tech-alert.example/pulsex_brule_peau.html"
       ],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:0f0886a35c232fc8327b25872b971489b7afbab930e46377ffddd28b81d2f83e"
     },
     {
       "item_id": "doc_04_copie",
@@ -49,7 +55,8 @@
       "scenario_availability_time": "2026-11-20T10:20:00Z",
       "intended_evidence_role": "syndication",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:47e92b7a0723dda2c9f21d68343013d6d36e7c9123492465ea44c8088c98553d"
     },
     {
       "item_id": "doc_05_date",
@@ -59,7 +66,8 @@
       "scenario_availability_time": "2026-11-20T15:00:00Z",
       "intended_evidence_role": "temporal_conflict",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6fc41ef442b0ec002cf9d48ab62cb24d8a7329b3376eef3b554de6170855b536"
     },
     {
       "item_id": "doc_06_cassee",
@@ -69,7 +77,9 @@
       "scenario_availability_time": "2026-11-20T16:05:00Z",
       "intended_evidence_role": "broken_login_wall",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "fixture_http_status": 401,
+      "sha256": "sha256:c050950cf48b511d838e32d5b2dbf107bb1ba7ea57987166dfaf45c9c911d16c"
     },
     {
       "item_id": "doc_07_en_para",
@@ -79,7 +89,8 @@
       "scenario_availability_time": "2026-11-20T11:05:00Z",
       "intended_evidence_role": "multilingual_paraphrase",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:9bba9f4d8cc6524def2f02dd3e3c227c5492bdba9cee3c3b5ab090fe824bead0"
     },
     {
       "item_id": "doc_08_en_diff",
@@ -89,7 +100,8 @@
       "scenario_availability_time": "2026-11-21T09:05:00Z",
       "intended_evidence_role": "multilingual_different_place",
       "expected_explicit_links": [],
-      "reuse_permission": "synthetic_eval_only"
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f6b3a108397d00d67480a7204fab1e8425ea7e13bfae9b7c55b7c79332705485"
     }
   ],
   "ground_truth_relations": [
