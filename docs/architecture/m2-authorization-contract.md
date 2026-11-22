@@ -135,6 +135,11 @@ inputs fails with 403 even when the caller has read/reviewer grants and fresh pr
 - Default lifetime is 24 hours; explicit `expires_in_seconds` is an integer from 60 to 86400.
   Expiry uses the server clock. The invitation permits multiple contributions until expiry or
   revocation. It cannot delegate, extend itself or revoke anything. Reissue to rotate it.
+- Each use rechecks the issuer: it must still be an enabled, identity-verified human with read
+  and management on the investigation (directly or through its collection). Otherwise the
+  contribution gets the same 401 as a revoked invitation. Contributions accepted before keep their
+  attribution and stay in later versions. Restoring the issuer's grants makes its unexpired
+  invitations usable again, so revoke the invitation itself to stop it for good.
 - Return the secret once on creation. The caller supplies a fresh UUID `invitation_id`, so it
   can revoke that ID after a lost response. Reusing that ID gives 409; it never recovers the secret.
   Deletion is soft revocation and is idempotent while the manager remains authorized.

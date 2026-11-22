@@ -492,6 +492,48 @@ def test_invitation_authority_and_expiry(demo):
         assert conn.execute("SELECT count(*) AS n FROM contributions").fetchone()["n"] == 1
 
 
+@pytest.mark.parametrize(
+    "lose_authority",
+    [
+        "UPDATE principals SET enabled = false WHERE id = %(issuer)s",
+        "UPDATE principals SET identity_verified = false WHERE id = %(issuer)s",
+        """DELETE FROM principal_permissions
+           WHERE principal_id = %(issuer)s AND permission = 'invitation:manage'""",
+        """DELETE FROM principal_permissions
+           WHERE principal_id = %(issuer)s AND permission = 'investigation:read'""",
+    ],
+    ids=["disabled", "unverified", "management_revoked", "read_revoked"],
+)
+def test_invitation_stops_when_its_issuer_loses_authority(demo, lose_authority):
+    settings, client, bundle = demo
+    work(settings)
+    invitation = invite(client, bundle)
+    accepted = contribution(client, bundle, invitation, ENGLISH, idempotency_key="issuer-key-001")
+    assert accepted.status_code == 202, accepted.text
+    contribution_id = accepted.json()["contribution_id"]
+    with checkpoint_store.connection(settings) as conn:
+        before = conn.execute(
+            "SELECT * FROM contributions WHERE id = %s", (contribution_id,)
+        ).fetchone()
+        conn.execute(lose_authority, {"issuer": bundle["principals"]["manager"]["id"]})
+
+    refused = contribution(client, bundle, invitation, ARCHIVE, idempotency_key="issuer-key-002")
+    assert refused.status_code == 401 and refused.headers["WWW-Authenticate"] == "Bearer"
+    assert refused.json() == {"detail": "Valid invitation required"}
+
+    # The contribution accepted before keeps its attribution and still becomes V2.
+    work(settings)
+    with checkpoint_store.connection(settings) as conn:
+        after = conn.execute(
+            "SELECT * FROM contributions WHERE id = %s", (contribution_id,)
+        ).fetchone()
+        assert conn.execute("SELECT count(*) AS n FROM contributions").fetchone()["n"] == 2
+    assert after == before
+    state = get(client, path_of(bundle), as_actor(bundle, "reviewer"))
+    assert state["current_version"]["sequence"] == 2
+    assert len(state["current_version"]["version"]["changes"]["added_artifact_versions"]) == 1
+
+
 def test_worker_process_crash_and_restart_preserve_the_pointer(demo):
     settings, client, bundle = demo
     path = path_of(bundle)
