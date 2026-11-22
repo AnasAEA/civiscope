@@ -70,8 +70,9 @@ GOVUK_POLICY = SourcePolicy(
     version="2026-11-13",
     description="GOV.UK news stories and speeches, with the news Atom feed and search API.",
     reuse_purpose=(
-        "Open Government Licence v3.0 with attribution. Controlled live pilot: isolated storage "
-        "with finite retention; no page text is committed to the repository."
+        "Open Government Licence v3.0 with attribution. Controlled live pilot: stored only in a "
+        "disposable schema the operator drops after the run; no page text is committed to the "
+        "repository."
     ),
     allowed_origins=(
         OriginRule(
