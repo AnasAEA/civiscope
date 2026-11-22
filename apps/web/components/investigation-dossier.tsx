@@ -28,11 +28,12 @@ import {
 import { PageLabel } from "./page-label";
 
 type InvestigationDossierProps = {
-  receiptId: string;
+  readerBaseHref: string;
   version: MachineInvestigationVersion;
   dropped: DroppedCounts;
   machineVersion: MachineSummary | null;
   artifactTexts: ArtifactTextLookup;
+  historyAvailable?: boolean;
 };
 
 const RUN_STATUS_LABELS: Record<string, string> = {
@@ -124,24 +125,24 @@ function formatScoreBasis(semantics: ScoreSemantics): string {
 }
 
 function readerSpanHref(
-  receiptId: string,
+  readerBaseHref: string,
   versionId: string,
   span: Pick<EvidenceSpan, "start" | "end">
 ): string {
-  return `/receipts/${receiptId}/artifacts/${encodeURIComponent(versionId)}?start=${span.start}&end=${span.end}#evidence-highlight`;
+  return `${readerBaseHref}/${encodeURIComponent(versionId)}?start=${span.start}&end=${span.end}#evidence-highlight`;
 }
 
-function readerPageHref(receiptId: string, versionId: string): string {
-  return `/receipts/${receiptId}/artifacts/${encodeURIComponent(versionId)}`;
+function readerPageHref(readerBaseHref: string, versionId: string): string {
+  return `${readerBaseHref}/${encodeURIComponent(versionId)}`;
 }
 
 function VerifiedQuoteLine({
-  receiptId,
+  readerBaseHref,
   versionId,
   span,
   artifactTexts,
 }: {
-  receiptId: string;
+  readerBaseHref: string;
   versionId: string;
   span: EvidenceSpan;
   artifactTexts: ArtifactTextLookup;
@@ -150,7 +151,7 @@ function VerifiedQuoteLine({
   if (verification.kind === "verified") {
     return (
       <p className="quote-line">
-        <Link href={readerSpanHref(receiptId, versionId, span)} className="quote-link">
+        <Link href={readerSpanHref(readerBaseHref, versionId, span)} className="quote-link">
           «{span.quote}»
         </Link>
       </p>
@@ -163,7 +164,7 @@ function VerifiedQuoteLine({
         <span>«{span.quote}»</span>{" "}
         <span className="quote-integrity-detail">
           (stored page text unavailable;{" "}
-          <Link href={readerPageHref(receiptId, versionId)} className="quote-link">
+          <Link href={readerPageHref(readerBaseHref, versionId)} className="quote-link">
             open stored page
           </Link>
           )
@@ -180,7 +181,7 @@ function VerifiedQuoteLine({
           ? ` (stored text: «${verification.storedQuote}»)`
           : " (range outside stored text)"}
         . Highlight link suppressed;{" "}
-        <Link href={readerPageHref(receiptId, versionId)} className="quote-link">
+        <Link href={readerPageHref(readerBaseHref, versionId)} className="quote-link">
           open stored page without highlight
         </Link>
         .
@@ -190,11 +191,12 @@ function VerifiedQuoteLine({
 }
 
 export function InvestigationDossier({
-  receiptId,
+  readerBaseHref,
   version,
   dropped,
   machineVersion,
   artifactTexts,
+  historyAvailable = false,
 }: InvestigationDossierProps) {
   const { pages, submittedVersionId } = buildPageLookup(version, machineVersion);
   const pageList = Array.from(pages.values());
@@ -218,6 +220,7 @@ export function InvestigationDossier({
     artifactTexts
   );
   const isFixture = machineVersion?.fixture !== false;
+  const showHistoryNotice = version.hasChanges && !historyAvailable;
 
   return (
     <div className="dossier-stack">
@@ -227,7 +230,9 @@ export function InvestigationDossier({
           <h2 id="dossier-heading">Investigation dossier</h2>
           <p className="dossier-trust-badges">
             <span className="meta-badge">Machine-generated</span>
-            <span className="meta-badge">Not reviewed or endorsed by a person</span>
+            <span className="meta-badge">
+              {historyAvailable ? "No human endorsement" : "Not reviewed or endorsed by a person"}
+            </span>
             {isFixture ? (
               <span className="meta-badge meta-badge-fixture">Synthetic fixture data</span>
             ) : null}
@@ -256,7 +261,7 @@ export function InvestigationDossier({
         droppedWarnings.length > 0 ||
         mismatchCount > 0 ||
         unverifiedCount > 0 ||
-        version.hasChanges ? (
+        showHistoryNotice ? (
           <ul className="dossier-warnings" aria-label="Dossier notices">
             {mismatchCount > 0 ? (
               <li>
@@ -281,7 +286,7 @@ export function InvestigationDossier({
             {droppedWarnings.map((warning, idx) => (
               <li key={`drop-${idx}`}>{warning}</li>
             ))}
-            {version.hasChanges ? (
+            {showHistoryNotice ? (
               <li>This version records changes from an earlier version; history is not shown yet.</li>
             ) : null}
           </ul>
@@ -332,14 +337,14 @@ export function InvestigationDossier({
 
               return (
                 <li key={page.versionId} className="source-card">
-                  <PageLabel page={page} receiptId={receiptId} />
+                  <PageLabel page={page} readerBaseHref={readerBaseHref} />
 
                   {parentUrl !== null ? (
                     <div className="source-parent-row">
                       {parentPage ? (
                         <>
                           <span className="source-parent-prefix">Linked from:</span>
-                          <PageLabel page={parentPage} receiptId={receiptId} compact />
+                          <PageLabel page={parentPage} readerBaseHref={readerBaseHref} compact />
                         </>
                       ) : isFeedDiscovery ? (
                         <p className="source-parent-inline">
@@ -399,14 +404,14 @@ export function InvestigationDossier({
                     <div className="hyperlink-endpoints">
                       <div className="endpoint-cell">
                         <span className="endpoint-role">Linking page</span>
-                        <PageLabel page={fromPage} receiptId={receiptId} compact />
+                        <PageLabel page={fromPage} readerBaseHref={readerBaseHref} compact />
                       </div>
                       <span className="hyperlink-verb" aria-hidden="true">
                         links to →
                       </span>
                       <div className="endpoint-cell">
                         <span className="endpoint-role">Linked page</span>
-                        <PageLabel page={toPage} receiptId={receiptId} compact />
+                        <PageLabel page={toPage} readerBaseHref={readerBaseHref} compact />
                       </div>
                     </div>
 
@@ -416,7 +421,7 @@ export function InvestigationDossier({
                         {item.anchorSpans.map((span, spanIdx) => (
                           <VerifiedQuoteLine
                             key={`anchor-${spanIdx}`}
-                            receiptId={receiptId}
+                            readerBaseHref={readerBaseHref}
                             versionId={item.fromVersionId}
                             span={span}
                             artifactTexts={artifactTexts}
@@ -478,10 +483,10 @@ export function InvestigationDossier({
                     <>
                       <div className="span-comparison-grid">
                         <div className="comparison-col">
-                          <PageLabel page={leftPage} receiptId={receiptId} compact />
+                          <PageLabel page={leftPage} readerBaseHref={readerBaseHref} compact />
                         </div>
                         <div className="comparison-col">
-                          <PageLabel page={rightPage} receiptId={receiptId} compact />
+                          <PageLabel page={rightPage} readerBaseHref={readerBaseHref} compact />
                         </div>
                       </div>
 
@@ -492,7 +497,7 @@ export function InvestigationDossier({
                       <p className="shared-open-links">
                         {leftSpan ? (
                           <Link
-                            href={readerSpanHref(receiptId, item.leftVersionId, leftSpan)}
+                            href={readerSpanHref(readerBaseHref, item.leftVersionId, leftSpan)}
                             className="quote-link"
                           >
                             Open in {leftPage.hostAndPath}
@@ -501,7 +506,7 @@ export function InvestigationDossier({
                         {leftSpan && rightSpan ? <span aria-hidden="true"> · </span> : null}
                         {rightSpan ? (
                           <Link
-                            href={readerSpanHref(receiptId, item.rightVersionId, rightSpan)}
+                            href={readerSpanHref(readerBaseHref, item.rightVersionId, rightSpan)}
                             className="quote-link"
                           >
                             Open in {rightPage.hostAndPath}
@@ -512,11 +517,11 @@ export function InvestigationDossier({
                   ) : (
                     <div className="span-comparison-grid">
                       <div className="comparison-col">
-                        <PageLabel page={leftPage} receiptId={receiptId} compact />
+                        <PageLabel page={leftPage} readerBaseHref={readerBaseHref} compact />
                         {item.leftSpans.map((span, spanIdx) => (
                           <VerifiedQuoteLine
                             key={`obs-left-${spanIdx}`}
-                            receiptId={receiptId}
+                            readerBaseHref={readerBaseHref}
                             versionId={item.leftVersionId}
                             span={span}
                             artifactTexts={artifactTexts}
@@ -524,11 +529,11 @@ export function InvestigationDossier({
                         ))}
                       </div>
                       <div className="comparison-col">
-                        <PageLabel page={rightPage} receiptId={receiptId} compact />
+                        <PageLabel page={rightPage} readerBaseHref={readerBaseHref} compact />
                         {item.rightSpans.map((span, spanIdx) => (
                           <VerifiedQuoteLine
                             key={`obs-right-${spanIdx}`}
-                            receiptId={receiptId}
+                            readerBaseHref={readerBaseHref}
                             versionId={item.rightVersionId}
                             span={span}
                             artifactTexts={artifactTexts}
@@ -604,11 +609,11 @@ export function InvestigationDossier({
                   <div className="span-comparison-grid">
                     <div className="comparison-col">
                       <p className="comparison-col-heading">{leftHeading}</p>
-                      <PageLabel page={leftPage} receiptId={receiptId} compact />
+                      <PageLabel page={leftPage} readerBaseHref={readerBaseHref} compact />
                       {item.leftSpans.map((span, spanIdx) => (
                         <VerifiedQuoteLine
                           key={`left-span-${spanIdx}`}
-                          receiptId={receiptId}
+                          readerBaseHref={readerBaseHref}
                           versionId={item.leftVersionId}
                           span={span}
                           artifactTexts={artifactTexts}
@@ -618,11 +623,11 @@ export function InvestigationDossier({
 
                     <div className="comparison-col">
                       <p className="comparison-col-heading">{rightHeading}</p>
-                      <PageLabel page={rightPage} receiptId={receiptId} compact />
+                      <PageLabel page={rightPage} readerBaseHref={readerBaseHref} compact />
                       {item.rightSpans.map((span, spanIdx) => (
                         <VerifiedQuoteLine
                           key={`right-span-${spanIdx}`}
-                          receiptId={receiptId}
+                          readerBaseHref={readerBaseHref}
                           versionId={item.rightVersionId}
                           span={span}
                           artifactTexts={artifactTexts}
@@ -698,7 +703,7 @@ export function InvestigationDossier({
                       <td>
                         <PageLabel
                           page={resolvePage(pages, item.entry.version_id)}
-                          receiptId={receiptId}
+                          readerBaseHref={readerBaseHref}
                           compact
                         />
                       </td>
@@ -735,7 +740,7 @@ export function InvestigationDossier({
                       <td>
                         <PageLabel
                           page={resolvePage(pages, item.entry.version_id)}
-                          receiptId={receiptId}
+                          readerBaseHref={readerBaseHref}
                           compact
                         />
                       </td>
@@ -769,7 +774,7 @@ export function InvestigationDossier({
                       <td>
                         <PageLabel
                           page={resolvePage(pages, item.entry.version_id)}
-                          receiptId={receiptId}
+                          readerBaseHref={readerBaseHref}
                           compact
                         />
                       </td>

@@ -2377,3 +2377,130 @@ html {
     padding: 0.6rem 0.65rem;
   }
 }
+
+.demo-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.demo-main > .page-nav {
+  margin-bottom: 0;
+}
+
+.demo-main > p,
+.demo-title p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.demo-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem 1.5rem;
+}
+
+.demo-title h1:not(:first-child) {
+  margin-top: var(--space-2);
+}
+
+.demo-title time,
+.demo-history time {
+  color: var(--text-muted);
+}
+
+.demo-section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: clamp(0.9rem, 3vw, 1.4rem);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.demo-section > :is(h2, p),
+.demo-title h2 {
+  margin: 0;
+}
+
+.demo-section > .quote-link {
+  justify-self: start;
+}
+
+.demo-main .cs-action-bar {
+  align-items: flex-start;
+}
+
+.demo-main .cs-action-bar-controls {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.demo-form,
+.demo-refresh {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.demo-refresh {
+  width: auto;
+  max-width: 20rem;
+}
+
+.demo-form .field-group {
+  width: 100%;
+  min-width: 0;
+}
+
+.demo-form select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.demo-form .form-error {
+  margin: 0;
+  color: var(--status-danger);
+}
+
+.demo-history {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.demo-history li {
+  display: grid;
+  gap: 0.35rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.75rem;
+}
+
+.demo-history li > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.demo-history li p {
+  margin: 0;
+}
+
+.demo-review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.demo-review[open] > summary {
+  margin-bottom: 0.65rem;
+}

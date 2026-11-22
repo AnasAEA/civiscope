@@ -4,7 +4,7 @@ import { formatUtc, type ResolvedPage } from "@/lib/investigation";
 
 type PageLabelProps = {
   page: ResolvedPage;
-  receiptId: string;
+  readerBaseHref: string;
   compact?: boolean;
 };
 
@@ -42,9 +42,9 @@ function formatDeclaredBadge(page: ResolvedPage): string {
   return "Declared date unknown";
 }
 
-export function PageLabel({ page, receiptId, compact = false }: PageLabelProps) {
+export function PageLabel({ page, readerBaseHref, compact = false }: PageLabelProps) {
   const displayTitle = page.title ?? page.hostAndPath;
-  const readerHref = `/receipts/${receiptId}/artifacts/${encodeURIComponent(page.versionId)}`;
+  const readerHref = `${readerBaseHref}/${encodeURIComponent(page.versionId)}`;
   const discoveryText = !compact ? formatDiscoveryBadge(page) : null;
   const declaredText = !compact ? formatDeclaredBadge(page) : null;
 

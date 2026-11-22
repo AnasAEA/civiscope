@@ -1,8 +1,11 @@
+import Link from "next/link";
+
 import { StatusBadge } from "./status-badge";
 
 export type VersionDiffItem = {
-  kind: "added" | "removed" | "suppressed";
+  kind: "added" | "removed" | "suppressed" | "changed";
   summary: string;
+  href?: string;
 };
 
 export type VersionDiffCardProps = {
@@ -15,7 +18,8 @@ export type VersionDiffCardProps = {
 const DIFF_PREFIX: Record<VersionDiffItem["kind"], string> = {
   added: "+",
   removed: "-",
-  suppressed: "x",
+  suppressed: "×",
+  changed: "·",
 };
 
 /**
@@ -47,7 +51,9 @@ export function VersionDiffCard({
               <span className="cs-diff-marker" aria-hidden="true">
                 {DIFF_PREFIX[item.kind]}
               </span>
-              <span>{item.summary}</span>
+              {item.href ? (
+                <Link className="quote-link" href={item.href}>{item.summary}</Link>
+              ) : <span>{item.summary}</span>}
             </li>
           ))}
         </ul>

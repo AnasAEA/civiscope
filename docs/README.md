@@ -15,6 +15,7 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Measured live-source run, planner comparison and controlled pilot | [Live-source experiment](research/2026-11-13-live-source-experiment.md) |
 | Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
 | Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
+| Local browser contribution, comparison and correction | [Citizen update demo](project/citizen-update-demo.md) |
 | Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
 | Investigations and version history: what is implemented, what comes next | [Issue #38 status](architecture/issue-38-status.md) |
 | How a contribution becomes the next version: reassembly of all the evidence | [Investigation reassembly](architecture/investigation-reassembly.md) |
