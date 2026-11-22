@@ -6,6 +6,7 @@ import { getDemoVersion } from "@/lib/demo-api";
 import { demoRole, requireLocalDemo } from "@/lib/demo-session";
 import { formatUtc } from "@/lib/investigation";
 
+import { EvidenceNeeded } from "../../evidence-needed";
 import { DemoError, PublicationDiff, PublishedDossier } from "../../presentation";
 
 export default async function PublicationPage({ params }: PageProps<"/demo/version/[recordId]">) {
@@ -40,6 +41,7 @@ export default async function PublicationPage({ params }: PageProps<"/demo/versi
               ? <PublicationDiff record={result.data} previous={previous.data} />
               : <DemoError {...previous} />
           ) : null}
+          <EvidenceNeeded record={result.data} />
           <PublishedDossier config={config} token={token} record={result.data} />
         </>
       )}

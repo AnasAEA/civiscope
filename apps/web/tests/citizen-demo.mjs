@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import { chromium } from "playwright";
 
 const apiDir = fileURLToPath(new URL("../../api/", import.meta.url));
 const webDir = fileURLToPath(new URL("../", import.meta.url));
+const evidenceFixtures = process.argv.includes("--evidence-fixtures");
 const python = join(apiDir, ".venv/bin/python");
 const { API_BASE_URL: api, CIVISCOPE_DEMO_ORIGIN: web,
   CIVISCOPE_DEMO_MANAGER_CODE: managerCode, CIVISCOPE_DEMO_REVIEWER_CODE: reviewerCode,
@@ -34,6 +36,19 @@ function service(executable, args, cwd, log, env = process.env) {
   const child = spawn(executable, args, { cwd, env, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   return child;
+}
+
+function buildFixtureApp(directory) {
+  for (const name of ["app", "components", "lib", "public", "next.config.ts", "tsconfig.json",
+    "package.json", "pnpm-lock.yaml"]) {
+    cpSync(join(webDir, name), join(directory, name), { recursive: true });
+  }
+  symlinkSync(join(webDir, "node_modules"), join(directory, "node_modules"), "dir");
+  copyFileSync(join(webDir, "tests/fixtures/evidence-requests.ts"), join(directory, "lib/read-evidence-requests.ts"));
+  const result = spawnSync(process.execPath, [
+    "node_modules/next/dist/bin/next", "build", "--webpack",
+  ], { cwd: directory, stdio: "inherit", timeout: 180_000 });
+  assert.equal(result.status, 0, "The isolated evidence fixture build failed.");
 }
 
 function launchApi(developmentIdentity) {
@@ -114,12 +129,17 @@ async function shot(page, name, options = {}) {
 let backend;
 let frontend;
 let browser;
+let fixtureDir;
 try {
+  if (evidenceFixtures) {
+    fixtureDir = mkdtempSync(join(tmpdir(), "civiscope-evidence-fixtures-"));
+    buildFixtureApp(fixtureDir);
+  }
   backend = launchApi(true);
   frontend = service(process.execPath, [
     "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1",
     "--port", new URL(web).port,
-  ], webDir, logs[1]);
+  ], fixtureDir ?? webDir, logs[1]);
   await Promise.all([ready(api + "/ready", backend), ready(web + "/", frontend)]);
   browser = await chromium.launch(process.env.CIVISCOPE_BROWSER_CHANNEL
     ? { channel: process.env.CIVISCOPE_BROWSER_CHANNEL } : {});
@@ -139,6 +159,51 @@ try {
   await visible(manager.getByRole("heading", { name: "V1 published" }));
   assert.match(await manager.locator("[data-section=dossier-summary]").innerText(), /6 pages/);
   await shot(manager, "01-v1.png");
+  const evidence = manager.getByRole("region", { name: "Evidence needed" });
+  const requestCard = (section, title) => section.getByRole("article").filter({
+    has: manager.getByRole("heading", { name: title, exact: true }),
+  });
+  const dateTitle = "Find the original publication date";
+  const dateRequest = requestCard(evidence, dateTitle);
+  const primary = requestCard(evidence, "Find the original sample analysis");
+  const corroboration = requestCard(evidence, "Find an independently sourced account");
+  let contextPath;
+  if (evidenceFixtures) {
+    await visible(evidence.getByText("Synthetic examples for UI testing."));
+    await visible(dateRequest.getByText("Gap open", { exact: true }));
+    await visible(primary.getByText("Gap open", { exact: true }));
+    const inaccessible = requestCard(evidence, "Find a public copy of the premium article");
+    await visible(inaccessible.getByText("Gap not evaluated", { exact: true }));
+    await visible(inaccessible.getByText("No stored source is available for this request."));
+    const resolved = requestCard(evidence, "Find the company’s published response");
+    await visible(resolved.getByText("Gap resolved", { exact: true }));
+    assert.equal(await resolved.getByRole("link", { name: /Contribute a source/ }).count(), 0);
+    assert.equal(await corroboration.getByText("Candidate evidence received").count(), 0);
+    await evidence.screenshot({ path: join(screenshots, "07-evidence-v1.png"), animations: "disabled" });
+    await manager.setViewportSize({ width: 390, height: 844 });
+    assert(await manager.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "The evidence requests overflow the mobile viewport.");
+    await dateRequest.screenshot({ path: join(screenshots, "08-evidence-mobile.png"), animations: "disabled" });
+    await dateRequest.getByRole("link", { name: "Archived copy" }).focus();
+    await manager.keyboard.press("Tab");
+    const action = dateRequest.getByRole("link", { name: `Contribute a source for “${dateTitle}”` });
+    assert(await action.evaluate((link) => link === document.activeElement));
+    contextPath = await action.getAttribute("href");
+    await manager.keyboard.press("Enter");
+    await visible(manager.getByRole("heading", { name: dateTitle }));
+    assert.equal(await manager.getByLabel("Contributor note").inputValue(), dateTitle);
+    assert.equal(await manager.getByLabel("Source URL").inputValue(), "");
+    await manager.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await shot(manager, "11-contextual-contribution.png", { fullPage: true });
+    await manager.setViewportSize({ width: 1200, height: 1100 });
+    await manager.goto(web + "/demo");
+    await dateRequest.getByRole("link", { name: "Archived copy" }).click();
+    await visible(manager.locator("[data-section=evidence-reader]"));
+    await manager.goto(web + "/demo");
+  } else {
+    await visible(evidence.getByText("Evidence requests are unavailable for V1."));
+    assert.equal(await evidence.getByRole("article").count(), 0);
+  }
 
   await signIn(reviewer, reviewerCode);
   await visible(reviewer.getByText("Local reviewer", { exact: true }));
@@ -147,6 +212,13 @@ try {
   await citizen.waitForURL(web + "/demo");
   await visible(citizen.getByLabel("Local operator code"));
   assert.equal(await citizen.getByRole("heading", { name: "Investigation dossier" }).count(), 0);
+  assert.equal(await citizen.getByRole("heading", { name: "Evidence needed" }).count(), 0);
+  if (contextPath) {
+    await citizen.goto(web + contextPath);
+    assert.equal(await citizen.getByRole("heading", { name: dateTitle }).count(), 0);
+    assert.equal(await citizen.getByLabel("Contributor note").inputValue(), "");
+    await citizen.goto(web + "/demo");
+  }
 
   const stale = await openTab(reviewerContext);
   await stale.goto(web + "/demo");
@@ -201,6 +273,10 @@ try {
 
   await check(manager);
   await visible(manager.getByText("V1 remains current while the worker processes the update."));
+  if (evidenceFixtures) {
+    await visible(corroboration.getByText("Gap open", { exact: true }));
+    assert.equal(await corroboration.getByText("Candidate evidence received").count(), 0);
+  }
   assert.equal(await manager.getByRole("link", { name: "Open V2", exact: true }).count(), 0);
   await shot(manager, "03-processing.png");
 
@@ -216,6 +292,15 @@ try {
   await check(manager);
   await visible(manager.getByRole("heading", { name: "V2 published" }));
   assert.match(await manager.locator("[data-section=dossier-summary]").innerText(), /7 pages/);
+  if (evidenceFixtures) {
+    await visible(corroboration.getByRole("heading", { name: "Candidate evidence received" }));
+    await visible(corroboration.getByRole("link", { name: "Global Eco News article" }));
+    await visible(corroboration.getByText("Gap open", { exact: true }));
+    await visible(primary.getByText("Gap open", { exact: true }));
+    await visible(dateRequest.getByText("Gap open", { exact: true }));
+    assert.equal(await primary.getByText("Candidate evidence received").count(), 0);
+    await evidence.screenshot({ path: join(screenshots, "09-evidence-v2.png"), animations: "disabled" });
+  }
   await manager.getByRole("link", { name: "Compare V1 ↔ V2" }).click();
   await visible(manager.getByRole("heading", { name: "V1 ↔ V2 changes" }));
   await visible(manager.getByRole("link", { name: /Source added/ }));
@@ -278,14 +363,45 @@ try {
   await reviewer.getByRole("link", { name: "Open V1 dossier" }).click();
   await visible(reviewer.getByRole("heading", { name: "Boue bleue toxique · V1" }));
   assert.match(await reviewer.locator("[data-section=dossier-summary]").innerText(), /6 pages/);
+  if (evidenceFixtures) {
+    const snapshot = reviewer.getByRole("region", { name: "Evidence needed" });
+    await visible(snapshot.getByRole("heading", { name: dateTitle }));
+    assert.equal(await snapshot.getByText("Candidate evidence received").count(), 0);
+    assert.equal(await snapshot.getByRole("link", { name: /Contribute a source/ }).count(), 0);
+    await manager.goto(web + contextPath);
+    await visible(manager.getByText("Request details are unavailable."));
+    assert.equal(await manager.getByLabel("Contributor note").inputValue(), "");
+  }
   await reviewer.locator('a[href*="start="]').first().click();
   await visible(reviewer.locator("mark#evidence-highlight"));
 
   await reviewer.goto(web + "/demo/version/00000000-0000-0000-0000-000000000001");
   await error(reviewer, 404, /outside your access/);
   await visible(citizen.locator("[data-receipt-status=succeeded]"));
+  const receipt = (await citizenContext.cookies()).find((cookie) => cookie.name.startsWith("civiscope_receipt_"));
+  assert(receipt?.httpOnly);
+  const deniedHistory = await citizenContext.request.get(investigationPath + "/versions", {
+    headers: { Authorization: `Bearer ${receipt.value}` },
+  });
+  assert([401, 403].includes(deniedHistory.status()));
   await citizen.locator("[data-section=sources] a").first().click();
   await visible(citizen.locator("[data-section=evidence-reader]"));
+
+  if (evidenceFixtures) {
+    await citizen.goto(web + "/demo/contribute");
+    await inviteField.fill(invitation);
+    await url.fill("http://premium.eco-lanceur.example/source_cassee.html");
+    await citizen.getByRole("button", { name: "Submit source" }).click();
+    await citizen.waitForURL(/\/receipts\/[0-9a-f-]+$/);
+    await visible(citizen.locator("[data-receipt-status=queued]"));
+    work(2);
+    await visible(citizen.locator("[data-receipt-status=failed]").getByText("seed_unavailable"));
+    assert.equal(await citizen.locator("[data-section=sources]").count(), 0);
+    await manager.goto(web + "/demo");
+    await visible(primary.getByText("Gap open", { exact: true }));
+    await visible(dateRequest.getByText("Gap open", { exact: true }));
+    await shot(citizen, "10-contribution-failed.png");
+  }
 
   const report = await openTab(await browser.newContext());
   await report.goto(web + "/");
@@ -320,7 +436,11 @@ try {
     "A privileged credential leaked into a service log.");
   assert.deepEqual(scriptErrors, []);
   console.log("Passed V1 → V2 → V3, bounded polling, mobile and keyboard checks, preserved evidence, receipt regression, 401/403/404/409/422/503 and credential checks.");
+  if (evidenceFixtures) {
+    console.log("Passed synthetic evidence request states, contextual submission setup, private receipt scope and a terminal collection failure.");
+  }
 } finally {
   await browser?.close();
   await Promise.all([stop(backend), stop(frontend)]);
+  if (fixtureDir) rmSync(fixtureDir, { recursive: true, force: true });
 }

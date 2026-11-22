@@ -55,11 +55,15 @@ export function InvitationForm() {
   );
 }
 
-export function ContributionForm({ initialKey, source }: { initialKey: string; source: string }) {
+export function ContributionForm({ initialKey, source, initialNote }: {
+  initialKey: string;
+  source: string;
+  initialNote: string;
+}) {
   const [state, action, busy] = useActionState(contribute, {});
   const [invitation, setInvitation] = useState("");
   const [url, setUrl] = useState(source);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initialNote);
   const [key] = useState(initialKey);
 
   return (
@@ -73,8 +77,12 @@ export function ContributionForm({ initialKey, source }: { initialKey: string; s
       <div className="field-group">
         <label className="field-label" htmlFor="source-url">Source URL</label>
         <input id="source-url" name="submitted_url" type="url" className="text-input"
-          maxLength={2048} required value={url} onChange={(event) => setUrl(event.target.value)} />
-        <p className="field-hint">The suggested URL is a fictional page outside the initial collection run.</p>
+          aria-describedby="source-url-hint" maxLength={2048} required
+          value={url} onChange={(event) => setUrl(event.target.value)} />
+        <p className="field-hint" id="source-url-hint">
+          {source ? "The suggested URL is a fictional page outside the initial collection run."
+            : "Enter the URL of the permitted source you want the collector to check."}
+        </p>
       </div>
       <div className="field-group">
         <label className="field-label" htmlFor="note">Contributor note <span className="optional">(optional)</span></label>

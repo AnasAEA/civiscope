@@ -7,6 +7,7 @@ import { demoRole, requireLocalDemo } from "@/lib/demo-session";
 import { formatUtc } from "@/lib/investigation";
 
 import { signOut } from "./actions";
+import { EvidenceNeeded } from "./evidence-needed";
 import { InvitationForm, ReviewForm, SignInForm } from "./forms";
 import { PollPublication } from "./poll-publication";
 import { DemoError, PublishedDossier, relationshipLabel, versionHref } from "./presentation";
@@ -146,10 +147,11 @@ export default async function DemoPage({ searchParams }: PageProps<"/demo">) {
                   : "The worker is collecting the initial fictional report and preparing the dossier."} />
             ) : null}
           </section>
+          {state.data.record ? <EvidenceNeeded record={state.data.record} canPrepare={role === "manager"} /> : null}
           {role === "manager" && state.data.record ? (
             <ActionBar heading="Invite a second citizen"
               note="The invitation is bound to the demo’s second citizen. A person holding the code can submit under that attribution. Check for updates after they send a source.">
-              <InvitationForm />
+              <div id="contribution-invitation"><InvitationForm /></div>
             </ActionBar>
           ) : null}
           {history.ok ? (
