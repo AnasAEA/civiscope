@@ -1,0 +1,196 @@
+{
+  "test_anonymous_intake_has_an_admission_bound": {
+    "queued_jobs": 82,
+    "statuses": {
+      "202": 40
+    }
+  },
+  "test_anonymous_invitation_cannot_freeze_review": {
+    "contribution_status": null,
+    "invitation_status": 422,
+    "reviewer_after": {
+      "machine_inferred: reviewable": 5,
+      "observed: reviewable": 8
+    },
+    "reviewer_before": {
+      "machine_inferred: reviewable": 5,
+      "observed: reviewable": 8
+    }
+  },
+  "test_contribution_stream_cannot_hold_back_the_update": {
+    "accepted": 8,
+    "correction_after_stream": 202,
+    "corrections": {
+      "409 Contribution attribution is not processed": 8
+    },
+    "machine_versions_after_stream": 2,
+    "machine_versions_during_stream": 1,
+    "reassemblies_finished": 1,
+    "rounds": 16
+  },
+  "test_copied_text_is_shared_wording_not_agreement": {
+    "relationship_types": {
+      "explicit_hyperlink": 5,
+      "shared_text": 3,
+      "topical_similarity": 5
+    },
+    "seed_and_copy": [
+      [
+        "machine_inferred",
+        "topical_similarity"
+      ],
+      [
+        "observed",
+        "shared_text"
+      ]
+    ]
+  },
+  "test_invitation_replay_revocation_and_scope": {
+    "contribution_jobs": 2,
+    "first": 202,
+    "new_key_after_revoke": 401,
+    "other_investigation": 404,
+    "read_with_invitation": 403,
+    "replay_after_revoke": 401,
+    "replays_identical": true,
+    "revoke": 204
+  },
+  "test_limit_one_reviewer_can_reject_every_suggestion_but_not_erase_history": {
+    "artifacts_v1_v2": [
+      6,
+      6
+    ],
+    "events_with_author": 5,
+    "statuses": [
+      202,
+      202,
+      202,
+      202,
+      202
+    ],
+    "suggestions_in_v1": 5,
+    "suggestions_left": 0
+  },
+  "test_limit_revoked_reviewer_rejections_stay_until_someone_withdraws_them": {
+    "manager_with_grant": 202,
+    "manager_without_correction_grant": [
+      403,
+      "Operation permission required"
+    ],
+    "restored": true,
+    "revoked_reviewer": 401,
+    "still_active_after_revoke": true
+  },
+  "test_limit_shared_invitation_attributes_every_holder_to_the_named_recipient": {
+    "recorded_contributors": [
+      "e749e7fe-26d2-4398-ad7b-c095e517bde0"
+    ],
+    "statuses": [
+      202,
+      202
+    ]
+  },
+  "test_manager_cannot_attribute_evidence_to_the_reviewer": {
+    "contribution_status": null,
+    "contributions_recorded_as_reviewer": 0,
+    "invitation_status": [
+      422,
+      "Invitation recipient is unavailable"
+    ],
+    "reviewer_after": {
+      "machine_inferred: reviewable": 5,
+      "observed: reviewable": 8
+    },
+    "reviewer_before": {
+      "machine_inferred: reviewable": 5,
+      "observed: reviewable": 8
+    }
+  },
+  "test_one_invitation_admits_a_bounded_number_of_contributions": {
+    "accepted": 8,
+    "artifacts_in_current": 7,
+    "attempts": 24,
+    "contribution_jobs_queued": 8,
+    "investigation_jobs_bytes_added": 106496,
+    "machine_versions": 2,
+    "revision_increase": 8,
+    "statuses": {
+      "202": 8,
+      "401": 16
+    }
+  },
+  "test_private_contributor_data_stays_out_of_investigation_reads": {
+    "contributor_receipt_artifacts": 1,
+    "investigation_read_with_receipt": 403,
+    "leaks": {
+      "corrections": [],
+      "state": [],
+      "version": [],
+      "versions": []
+    }
+  },
+  "test_repeated_pages_add_no_evidence_and_no_new_finding": {
+    "artifacts": [
+      6,
+      6
+    ],
+    "machine_versions": 2,
+    "other_changes": [
+      "coverage_limitations"
+    ],
+    "relationships": [
+      13,
+      13
+    ],
+    "statuses": [
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202
+    ]
+  },
+  "test_replayed_report_returns_one_receipt": {
+    "changed_payload_status": 409,
+    "distinct_receipts": 1,
+    "investigations": 2,
+    "statuses": {
+      "202": 20
+    }
+  },
+  "test_report_volume_does_not_merge_or_strengthen_a_finding": {
+    "contributions_per_investigation": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "distinct_finding_sets": 1,
+    "investigations": 6
+  },
+  "test_reviewer_cannot_correct_from_a_stale_view": {
+    "accepted": 202,
+    "changed_replay": 409,
+    "events": 1,
+    "old_view_again": 409,
+    "replay_same_event": true,
+    "stale_hash": 409,
+    "stale_revision": 409,
+    "suppressed": [
+      "rel_0d45f32780d031ebf2aa512d43911af6"
+    ]
+  },
+  "test_reviewer_cannot_suppress_an_observed_link": {
+    "artifacts_kept": 6,
+    "relationship_type": "explicit_hyperlink",
+    "status": 202,
+    "suppressed_in_next_version": true
+  }
+}
