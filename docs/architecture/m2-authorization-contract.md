@@ -101,9 +101,11 @@ provisioning authority, not an evidence contributor merely because it creates th
 5. M authenticates normally and issues an invitation with `recipient_principal_id=C`, then hands
    that secret privately to C. On submission, the server copies C from the stored invitation,
    records `attribution_kind=invitation`, issuer M and the database time. The contributor body
-   cannot supply/replace that attribution. An invitation without a bound recipient keeps null
-   contributor attribution. For this controlled demo, do not forward a bound invitation to another
-   participant; bearer possession alone still does not verify who uses a shared token.
+   cannot supply/replace that attribution. Every invitation names its recipient: one without it
+   would add an unknown supplier to each page it submits, including pages already in evidence,
+   and the fail-closed self-review check would then block review of those pages for good. For this
+   controlled demo, do not forward a bound invitation to another participant; bearer possession
+   alone still does not verify who uses a shared token.
    The stored recipient is who M said should use the token, not proof that C submitted: M receives
    the secret and nothing records who presented it. So self-review counts both C and M as possible
    suppliers of every page admitted by that invitation (C could not review it, and neither could M
@@ -179,7 +181,7 @@ contributions and invitation management do not use machine-version preconditions
 
 | Method/path | Required credential | Request JSON | Success JSON/status |
 |---|---|---|---|
-| `POST I/invitations` | management + read | `{invitation_id: UUID, expires_in_seconds?: int=86400, recipient_principal_id?: UUID}` | 201 `InvitationIssued`; `Location: I/invitations/{id}` |
+| `POST I/invitations` | management + read | `{invitation_id: UUID, recipient_principal_id: UUID, expires_in_seconds?: int=86400}` | 201 `InvitationIssued`; `Location: I/invitations/{id}` |
 | `DELETE I/invitations/{id}` | management + read | none | 204, empty; already revoked is also 204 |
 | `POST I/contributions` | active invitation bound to I | `{submitted_url: string, note?: string<=2000, idempotency_key: string}` | 202 `ContributionAccepted`; `Location: /receipts/{receipt_id}` |
 | `GET I` | investigation read | none | 200 `InvestigationState` |
@@ -193,9 +195,17 @@ contributions and invitation management do not use machine-version preconditions
 | `GET I/versions/{V}/endorsements` | investigation read | none | 200 `{items: Endorsement[]}` |
 | `GET I/versions/{V}/endorsements/{id}` | investigation read | none | 200 `Endorsement` |
 
-`recipient_principal_id`, when provided by the authorized issuer, must reference an enabled,
-operator-provisioned contributor identity; it does not grant that identity any permission.
-The submission cannot change it. It is the issuer's statement, not an authenticated submitter. Missing attribution is allowed for contribution, not reviewer writes.
+`recipient_principal_id` is required. It must reference an enabled, identity-verified human with
+no `correction:write`, `endorsement:write` or `invitation:manage` grant on the investigation or its
+collection (`investigation:read` is fine); otherwise 422 "Invitation recipient is unavailable" and
+nothing is stored. This stops an issuer from naming a reviewer, or itself, and so barring that
+reviewer through attribution it never agreed to. Each use checks the recipient again, like the
+issuer: a recipient that gained such a grant, or was disabled or unverified, gets the same 401 as
+a revoked invitation, and its accepted contributions keep their attribution. An invitation row
+without a recipient (only possible from before this rule) is refused at use. Naming a recipient
+does not grant it any permission. The submission cannot change it. It is the issuer's statement,
+not an authenticated submitter. Anonymous `POST /reports` keeps null attribution; such a report is
+its own investigation and is never reviewable.
 
 Response records (all listed fields required unless `?`; `| null` means explicitly nullable):
 
@@ -322,7 +332,8 @@ POST /investigations/10000000-0000-4000-8000-000000000001/invitations
 Authorization: Bearer <manager-credential>
 Content-Type: application/json
 
-{"invitation_id":"20000000-0000-4000-8000-000000000001","expires_in_seconds":3600}
+{"invitation_id":"20000000-0000-4000-8000-000000000001",
+ "recipient_principal_id":"50000000-0000-4000-8000-000000000003","expires_in_seconds":3600}
 ```
 
 Submit with that invitation (this URL still must pass the configured family policy):
