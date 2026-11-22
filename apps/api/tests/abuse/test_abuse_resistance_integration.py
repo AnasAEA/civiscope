@@ -315,37 +315,42 @@ def test_one_invitation_admits_a_bounded_number_of_contributions(demo, observed)
     assert accepted < attempts
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GAP-5: one contribution through an invitation without a recipient makes every "
-    "relationship touching that page unreviewable, and revoking the invitation does not undo it",
-)
+def request_invitation(client, bundle, recipient):
+    """The manager asks for an invitation; the response, whatever the server decides."""
+    body = {"invitation_id": str(uuid4())}
+    if recipient is not None:
+        body["recipient_principal_id"] = bundle["principals"][recipient]["id"]
+    return client.post(
+        path_of(bundle) + "/invitations", json=body, headers=as_actor(bundle, "manager")
+    )
+
+
+def resubmit_seed_through(settings, client, bundle, issued, key):
+    """The attack itself, if the server issued the invitation: re-submit the seed, then let the
+    worker publish. Returns the contribution status, or None when there was no invitation."""
+    if issued.status_code != 201:
+        return None
+    status = contribution(client, bundle, issued.json(), SEED_URL, idempotency_key=key).status_code
+    work(settings)
+    return status
+
+
 def test_anonymous_invitation_cannot_freeze_review(demo, observed):
+    """GAP-5, open at 53e9284: an invitation naming nobody re-submitted the seed and left 1 of 13
+    relationships reviewable, also after revocation. Now such an invitation is never issued; a
+    recipient-less row left from before is refused at use (test_invitation_limits_integration).
+    """
     settings, client, bundle = demo
-    path = path_of(bundle)
-    reviewer = as_actor(bundle, "reviewer")
     work(settings)
     before = review_outcomes(settings, bundle)
-    anonymous = invite(client, bundle, None)
-    response = contribution(client, bundle, anonymous, SEED_URL, idempotency_key="freeze-0001")
-    work(settings)
+    issued = request_invitation(client, bundle, recipient=None)
+    contributed = resubmit_seed_through(settings, client, bundle, issued, "freeze-0001")
     after = review_outcomes(settings, bundle)
-    revoke = client.delete(
-        f"{path}/invitations/{anonymous['invitation_id']}", headers=as_actor(bundle, "manager")
-    )
-    after_revoke = review_outcomes(settings, bundle)
-    http = client.post(
-        path + "/corrections", json=correction_for(get(client, path, reviewer)), headers=reviewer
-    )
-    _, records = history(settings, bundle["investigation_id"])
     observed.update(
-        contribution_status=response.status_code,
-        new_machine_versions=len(records) - 1,
+        invitation_status=issued.status_code,
+        contribution_status=contributed,
         reviewer_before=before,
         reviewer_after=after,
-        revoke_status=revoke.status_code,
-        reviewer_after_revoke=after_revoke,
-        http_correction=[http.status_code, http.json().get("detail")],
     )
     assert after == before
 
@@ -353,40 +358,30 @@ def test_anonymous_invitation_cannot_freeze_review(demo, observed):
 # --- 3. Evidence attributed to someone who never took part ---------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GAP-2: an issuer can name any verified human as recipient, including the reviewer, "
-    "and so exclude that reviewer by attribution it never agreed to",
-)
 def test_manager_cannot_attribute_evidence_to_the_reviewer(demo, observed):
+    """GAP-2, open at 53e9284: the manager named the reviewer, re-submitted the seed with the
+    token and the reviewer lost 12 of 13 reviews to "Self-review is not permitted". A recipient
+    now can't hold review or management rights on the investigation.
+    """
     settings, client, bundle = demo
     work(settings)
     before = review_outcomes(settings, bundle)
-    # The manager names the reviewer, keeps the token and re-submits the seed page itself.
-    invitation = invite(client, bundle, recipient="reviewer")
-    response = contribution(client, bundle, invitation, SEED_URL, idempotency_key="framed-0001")
-    work(settings)
+    issued = request_invitation(client, bundle, recipient="reviewer")
+    contributed = resubmit_seed_through(settings, client, bundle, issued, "framed-0001")
     after = review_outcomes(settings, bundle)
-    with checkpoint_store.connection(settings) as conn:
-        named = conn.execute(
-            "SELECT contributor_principal_id FROM contributions WHERE id = %s",
-            (response.json()["contribution_id"],),
-        ).fetchone()["contributor_principal_id"]
-    state = get(client, path_of(bundle), as_actor(bundle, "reviewer"))
-    http = client.post(
-        path_of(bundle) + "/corrections",
-        json=correction_for(state),
-        headers=as_actor(bundle, "reviewer"),
+    framed = scalar(
+        settings,
+        "SELECT count(*) AS n FROM contributions WHERE contributor_principal_id = %s",
+        bundle["principals"]["reviewer"]["id"],
     )
     observed.update(
-        invitation_status=201,
-        contribution_status=response.status_code,
-        recorded_contributor_is_reviewer=str(named) == bundle["principals"]["reviewer"]["id"],
+        invitation_status=[issued.status_code, issued.json().get("detail")],
+        contribution_status=contributed,
+        contributions_recorded_as_reviewer=framed,
         reviewer_before=before,
         reviewer_after=after,
-        http_correction=[http.status_code, http.json().get("detail")],
     )
-    assert after == before
+    assert after == before and framed == 0
 
 
 # --- 4. A malicious or compromised reviewer ------------------------------------------------------

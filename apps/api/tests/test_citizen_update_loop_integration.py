@@ -388,11 +388,11 @@ def test_concurrent_invitations_preserve_all_suppliers_and_reviewer_scope(demo):
     )
 
     named = invite(client, bundle)
-    anonymous = invite(client, bundle, None)
+    second = invite(client, bundle)
     with ThreadPoolExecutor(3) as pool:
         new = pool.submit(contribution, client, bundle, named, ENGLISH)
         replay = pool.submit(contribution, client, bundle, named, ENGLISH)
-        repeated_page = pool.submit(contribution, client, bundle, anonymous, duplicate_url)
+        repeated_page = pool.submit(contribution, client, bundle, second, duplicate_url)
         responses = [job.result() for job in (new, replay, repeated_page)]
     assert [r.status_code for r in responses] == [202, 202, 202]
     assert responses[0].json() == responses[1].json()
@@ -428,18 +428,20 @@ def test_concurrent_invitations_preserve_all_suppliers_and_reviewer_scope(demo):
         assert len(target_entry["contribution_ids"]) == 2
         assert set(target_entry["contributor_principal_ids"]) == {
             bundle["principals"]["reporter"]["id"],
-            None,
+            bundle["principals"]["contributor"]["id"],
         }
     target_index = next(
         r["relationship_index"]
         for r in state["current_version"]["relationship_refs"]
         if r["relationship_id"] == correction["relationship_id"]
     )
-    response = client.post(
-        path + "/corrections", json=correction_for(state, target_index), headers=reviewer
-    )
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Affected input attribution is unknown"
+    body = correction_for(state, target_index)
+    # Both suppliers of the repeated page are still known, so the reporter stays excluded and
+    # a reviewer who supplied nothing can review it.
+    response = client.post(path + "/corrections", json=body, headers=as_actor(bundle, "reporter"))
+    assert response.json() == {"detail": "Self-review is not permitted"}
+    response = client.post(path + "/corrections", json=body, headers=reviewer)
+    assert response.status_code == 202, response.text
 
 
 def test_invitation_authority_and_expiry(demo):
@@ -448,7 +450,10 @@ def test_invitation_authority_and_expiry(demo):
     manager = as_actor(bundle, "manager")
     invitation = invite(client, bundle)
     invitation_path = f"{path}/invitations/{invitation['invitation_id']}"
-    create = {"invitation_id": invitation["invitation_id"]}
+    create = {
+        "invitation_id": invitation["invitation_id"],
+        "recipient_principal_id": bundle["principals"]["contributor"]["id"],
+    }
     receipt = auth(bundle["receipt"]["private_token"])
     valid = {"submitted_url": ENGLISH, "idempotency_key": "scope-test-001"}
     assert client.post(path + "/invitations", json=create, headers=manager).status_code == 409
@@ -553,25 +558,32 @@ def reject_relationship_touching(state, artifact_version_id):
     }
 
 
-def test_issuer_cannot_review_evidence_from_its_own_invitation(demo):
-    settings, client, bundle = demo
-    path = path_of(bundle)
+def grant(settings, bundle, *grants):
     with checkpoint_store.connection(settings) as conn:
-        # The fixture keeps managing and reviewing apart; let the issuer and the named recipient
-        # review too, so only the self-review rule can refuse them.
-        for name, permission in (
-            ("manager", "correction:write"),
-            ("independent_reviewer", "investigation:read"),
-            ("independent_reviewer", "correction:write"),
-        ):
+        for name, permission in grants:
             conn.execute(
                 """INSERT INTO principal_permissions
                    (id, principal_id, permission, investigation_id) VALUES (%s, %s, %s, %s)""",
                 (uuid4(), bundle["principals"][name]["id"], permission, bundle["investigation_id"]),
             )
+
+
+def test_issuer_cannot_review_evidence_from_its_own_invitation(demo):
+    settings, client, bundle = demo
+    path = path_of(bundle)
+    # The fixture keeps managing and reviewing apart; let the issuer and the named recipient
+    # review too, so only the self-review rule can refuse them. A recipient can't hold review
+    # rights when it is named, so it only gets them once its page is in.
+    grant(settings, bundle, ("manager", "correction:write"))
     work(settings)
     invitation = invite(client, bundle, recipient="independent_reviewer")
     assert contribution(client, bundle, invitation, ENGLISH).status_code == 202
+    grant(
+        settings,
+        bundle,
+        ("independent_reviewer", "investigation:read"),
+        ("independent_reviewer", "correction:write"),
+    )
     work(settings)
     state = get(client, path, as_actor(bundle, "reviewer"))
     added = state["current_version"]["version"]["changes"]["added_artifact_versions"]

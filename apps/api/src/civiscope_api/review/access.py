@@ -25,7 +25,9 @@ from civiscope_api.settings import Settings
 
 class InvitationRequest(ContractModel):
     invitation_id: UUID
-    recipient_principal_id: UUID | None = None
+    # Required: without a named contributor, every page the token submits gets an unknown
+    # supplier, and the self-review check then refuses review of those pages for good.
+    recipient_principal_id: UUID
     expires_in_seconds: Annotated[int, Field(strict=True, ge=60, le=86400)] = 86400
 
 
@@ -76,21 +78,46 @@ class InvestigationState(ContractModel):
     endorsements: tuple[()] = ()
 
 
+# Any of these makes a principal a reviewer or a manager of the investigation. Such a principal
+# can't be the contributor an invitation names: the issuer would record it as the supplier of
+# pages it never saw, and the self-review check would then bar it from reviewing them.
+REVIEW_OR_MANAGE_PERMISSIONS = ("correction:write", "endorsement:write", "invitation:manage")
+
+
+def _contributor_only(conn, recipient_id: UUID, investigation: dict) -> bool:
+    """True if the recipient is an enabled verified human with no review or management grant on
+    this investigation or its collection. Checked at issue and again at each use, so a grant
+    added later stops the invitation like a lost issuer authority does.
+    """
+    recipient = conn.execute(
+        """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
+           AND kind = 'human' FOR SHARE""",
+        (recipient_id,),
+    ).fetchone()
+    if recipient is None:
+        return False
+    grant = conn.execute(
+        """SELECT permission FROM principal_permissions WHERE principal_id = %s
+           AND (investigation_id = %s OR collection_id = %s) AND permission = ANY(%s)
+           FOR SHARE""",
+        (
+            recipient_id,
+            investigation["id"],
+            investigation["collection_id"],
+            list(REVIEW_OR_MANAGE_PERMISSIONS),
+        ),
+    ).fetchone()
+    return grant is None
+
+
 def issue_invitation(
     settings: Settings, token: str, investigation_id: UUID, body: InvitationRequest
 ):
     with checkpoint_store.connection(settings) as conn:
-        _, manager, _ = authorize_scope(
+        investigation, manager, _ = authorize_scope(
             conn, token, investigation_id, permission="invitation:manage"
         )
-        if (
-            body.recipient_principal_id is not None
-            and not conn.execute(
-                """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
-               AND kind = 'human' FOR SHARE""",
-                (body.recipient_principal_id,),
-            ).fetchone()
-        ):
+        if not _contributor_only(conn, body.recipient_principal_id, investigation):
             raise ReviewError(422, "Invitation recipient is unavailable")
 
         secret = "inv_" + token_urlsafe(32)
@@ -197,14 +224,8 @@ def submit_contribution(
         ):
             raise ReviewError(401, "Valid invitation required")
         recipient = invitation["recipient_principal_id"]
-        if (
-            recipient is not None
-            and not conn.execute(
-                """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
-               AND kind = 'human' FOR SHARE""",
-                (recipient,),
-            ).fetchone()
-        ):
+        # A recipient-less row can only predate the required recipient; it stays unusable.
+        if recipient is None or not _contributor_only(conn, recipient, investigation):
             raise ReviewError(401, "Valid invitation required")
         if not _issuer_still_authorized(conn, invitation["issued_by_principal_id"], investigation):
             raise ReviewError(401, "Valid invitation required")
