@@ -133,6 +133,34 @@ def revoke_invitation(settings: Settings, token: str, investigation_id: UUID, in
             raise ReviewError(404, "Resource not found")
 
 
+ISSUER_PERMISSIONS = frozenset({"investigation:read", "invitation:manage"})
+
+
+def _issuer_still_authorized(conn, issuer_id: UUID, investigation: dict) -> bool:
+    """An invitation never outlives its issuer's authority: the issuer must still be able to
+    issue it now (enabled verified human with read and management on this investigation).
+
+    Locks the principal and grant rows like authorize_scope, after the investigation, so a
+    revocation committed first is always seen. Contributions already accepted are not touched.
+    """
+    issuer = conn.execute(
+        """SELECT id FROM principals WHERE id = %s AND enabled AND identity_verified
+           AND kind = 'human' FOR SHARE""",
+        (issuer_id,),
+    ).fetchone()
+    if issuer is None:
+        return False
+    granted = {
+        row["permission"]
+        for row in conn.execute(
+            """SELECT permission FROM principal_permissions WHERE principal_id = %s
+               AND (investigation_id = %s OR collection_id = %s) FOR SHARE""",
+            (issuer_id, investigation["id"], investigation["collection_id"]),
+        )
+    }
+    return granted >= ISSUER_PERMISSIONS
+
+
 def submit_contribution(
     settings: Settings, token: str, investigation_id: UUID, body: ContributionRequest
 ) -> checkpoint_store.ContributionAccepted:
@@ -153,7 +181,7 @@ def submit_contribution(
             raise ReviewError(404, "Resource not found")
 
         investigation = conn.execute(
-            "SELECT collection_id FROM investigations WHERE id = %s FOR UPDATE",
+            "SELECT id, collection_id FROM investigations WHERE id = %s FOR UPDATE",
             (investigation_id,),
         ).fetchone()
         invitation = conn.execute(
@@ -177,6 +205,8 @@ def submit_contribution(
                 (recipient,),
             ).fetchone()
         ):
+            raise ReviewError(401, "Valid invitation required")
+        if not _issuer_still_authorized(conn, invitation["issued_by_principal_id"], investigation):
             raise ReviewError(401, "Valid invitation required")
         report = ReportSubmission(
             collection_id=investigation["collection_id"],
