@@ -233,7 +233,7 @@ function parseRelationship(raw: unknown): Relationship | null {
   };
 }
 
-function parseInvestigation(raw: unknown, droppedPages: number): InvestigationState {
+export function parseInvestigation(raw: unknown, droppedPages = 0): InvestigationState {
   if (raw === null || raw === undefined) {
     return { kind: "absent" };
   }

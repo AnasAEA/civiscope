@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import { getReceiptToken } from "@/lib/cookies";
 import { UUID_RE } from "@/lib/ids";
-import { InvestigationDossier } from "./investigation-dossier";
+import { InvestigationDossier } from "@/components/investigation-dossier";
 import { ReceiptPoller } from "./poller";
 
 export const dynamic = "force-dynamic";
@@ -169,7 +169,7 @@ function ReceiptContent({
         <div data-section="dossier">
           {investigation.kind === "ok" ? (
             <InvestigationDossier
-              receiptId={receiptId}
+              readerBaseHref={`/receipts/${receiptId}/artifacts`}
               version={investigation.version}
               dropped={investigation.dropped}
               machineVersion={machineVersion}
