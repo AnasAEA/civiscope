@@ -22,7 +22,7 @@ automated fact-checking accuracy.
 | Reuse conditions | Crown copyright licensed under the Open Government Licence (OGL) v3.0 unless otherwise stated. Requires source attribution, no implied official endorsement, no misrepresentation, and excludes departmental logos, third-party copyright and personal-data misuse |
 | Selected pilot seed | `https://www.gov.uk/government/speeches/russia-prioritises-disinformation-over-energy-ceasefire-uk-statement-to-the-osce` (delivered February 4, 2026) |
 | Why this seed fits a limited pilot | Official institutional communication on disinformation and energy-infrastructure strikes at the OSCE; Crown copyright text under OGL v3.0; contains no allegations against private citizens; older than the 20-item Atom feed window, so it exercises both the Atom feed and the restricted search-index planner reproducibly |
-| Storage and retention | Separate collection `govuk-live-pilot`; finite retention (`LIVE_PILOT_RETENTION_SECONDS=3600`, max 86400) purging expired reports, jobs, receipts, `run_artifacts` and orphaned `govuk-news` `artifact_versions`. The validation script runs inside an ephemeral PostgreSQL schema (`govuk_live_pilot_<id>`) and drops the schema on exit. No article text or personal information is committed to Git |
+| Storage and retention | Separate collection `govuk-live-pilot`, stored in a disposable PostgreSQL schema (`govuk_live_pilot_<id>`). Deletion is owned by the operator: `provision_pilot_schema` creates and migrates the schema before the run, and `drop_pilot_schema` (`DROP SCHEMA ... CASCADE`, owner connection) deletes everything in it when the run ends. Nothing is purged automatically and no row is deleted at runtime, so a schema that is not dropped keeps its live records. The validation script does both steps and checks the schema is gone on exit. No article text or personal information is committed to Git |
 
 ## Architecture and separation of profiles
 
@@ -101,7 +101,8 @@ both this branch and PR #57 will require resolving four concrete integration poi
    - PR #57 adds `install_review_api(app, config, correction_integration)` in `create_app` and
      `development_identity_enabled: bool = False` in `Settings`, adjacent to our
      `_permitted_submission` helper in `main.py` and `live_pilot_enabled` /
-     `live_pilot_retention_seconds` in `Settings`.
+     `live_pilot_retention_seconds` in `Settings`. The integration (#62) removed
+     `live_pilot_retention_seconds` together with the purge (point 4).
 4. **Database references, append-only triggers and live-data retention (`purge_live_pilot`)**:
    - On `main`'s 5-table schema (`0001`–`0004`), `_purge_expired_live_pilot_rows` deletes expired
      rows in FK order (`run_artifacts` -> `receipts` -> `investigation_jobs` -> `reports` ->
@@ -118,6 +119,10 @@ both this branch and PR #57 will require resolving four concrete integration poi
      separate disposable PostgreSQL schema dropped by the operator/migration role (`DROP SCHEMA ... CASCADE`,
      as `experiments/live_govuk.py` does) or use an operator-executed redaction/purge procedure that
      accounts for the append-only triggers.
+   - Resolution in the integration (#62): the first option. `purge_live_pilot`,
+     `_purge_expired_live_pilot_rows` and `LIVE_PILOT_RETENTION_SECONDS` are gone. There is no
+     time-based retention any more: the live records last until the operator drops the pilot
+     schema with `drop_pilot_schema`.
 
 ## End-to-end live validation (November 21, 2026)
 
@@ -244,7 +249,7 @@ to `apps/web/`) verified:
 | Single approved seed | Another in-policy URL (`https://www.gov.uk/government/news/unapproved-article`) and an external URL (`https://example.org/news/article`) submitted under `govuk-live-pilot` | Both refused with HTTP `422` |
 | Hosted environment guard | `POST /reports` and `collect_govuk_pilot` with `checkpoint_environment="hosted"` and `live_pilot_enabled=True` | Refused with HTTP `503` / `ValueError` |
 | Non-public DNS resolution | `collect_govuk_pilot` with `public_boundary` resolving `www.gov.uk` to `127.0.0.1`, `10.0.0.1`, `192.168.1.1`, `169.254.169.254`, `::1`, `::ffff:127.0.0.1`, `64:ff9b::127.0.0.1` | All blocked before opening a socket (`status="blocked"`, `stop_reason="seed_not_permitted"`, `page_fetch_attempts=0`, `bytes_received=0`) |
-| Finite retention purge | `checkpoint_store.purge_live_pilot(settings, max_age_seconds=0)` after completion | Purged report, job, receipt, `run_artifacts` and `govuk-news` `artifact_versions` (`0` rows left; `GET /receipts/{id}` and artifact URLs return HTTP `404`; synthetic fixture records in the same schema untouched) |
+| Finite retention purge (superseded) | `checkpoint_store.purge_live_pilot(settings, max_age_seconds=0)` after completion, measured on `d1aeca7` before the integration | Purged report, job, receipt, `run_artifacts` and `govuk-news` `artifact_versions` (`0` rows left; `GET /receipts/{id}` and artifact URLs return HTTP `404`; synthetic fixture records in the same schema untouched). This function no longer exists after #62: cleanup is the operator dropping the pilot schema, covered offline by `test_govuk_pilot_isolated_schema_runtime_role_and_operator_cleanup` |
 
 ## Demonstrated mechanism functionality vs investigation capability
 
@@ -254,7 +259,8 @@ What this pilot demonstrates:
   enforcement, Atom feed and JSON search-index discovery, restricted rule-based gap planning, HTML
   text/passage/JSON-LD date extraction, deterministic artifact and machine version hashing, isolated
   BM25 passage retrieval, exact character-offset evidence citations, private bearer-token receipt
-  storage, finite-retention cleanup and unmodified Next.js dossier/reader rendering all work
+  storage, operator-owned cleanup of the disposable pilot schema and unmodified Next.js
+  dossier/reader rendering all work
   together on live public web pages.
 
 What this pilot does **not** demonstrate:
@@ -293,8 +299,9 @@ Reasons:
    pages that exercise the citizen update and reviewer correction loop (#38/#18). A single-publisher
    GOV.UK speech collection has no opposing source or date manipulation to correct.
 3. **Respects legal, privacy and safety boundaries**: locking the live path to one reviewed OGL v3.0
-   institutional seed with 1-hour finite retention avoids unreviewed personal data, third-party
-   copyright, bot challenges and public defamation risks during the event.
+   institutional seed, stored only in a disposable schema the operator drops after the run, avoids
+   unreviewed personal data, third-party copyright, bot challenges and public defamation risks
+   during the event.
 
 ## Reproduce
 
@@ -304,4 +311,6 @@ uv run python experiments/live_govuk.py
 ```
 
 The script creates a temporary PostgreSQL schema, runs the full API + worker + frontend parser
-validation, purges the live records and drops the schema on exit. CI remains completely offline.
+validation, then drops the schema on exit, which deletes the live records (there is no separate
+purge). If the process is killed before its `finally` block runs, the schema stays and the operator
+has to drop it with `drop_pilot_schema`. CI remains completely offline.
