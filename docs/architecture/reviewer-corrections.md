@@ -26,7 +26,9 @@ input attribution return 403. Latest applied input attribution includes all cont
 deduplicated artifact, even when no new machine version was created. For a page admitted by an
 invitation, the issuer counts as a contributor next to the recipient it named. Unprocessed input attribution
 returns 409. Foreign resources are concealed with 404. Correction responses and errors have
-`Cache-Control: no-store`; validation errors omit request values.
+`Cache-Control: no-store`; validation errors omit request values. On `/investigations/...` they
+are one generic message; on `POST /reports` they keep FastAPI's list shape with only `type` and the
+field location, so the web form can still say which field is wrong.
 
 ## Integration with Abdel's #38 work
 

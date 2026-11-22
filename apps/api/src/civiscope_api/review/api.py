@@ -9,9 +9,10 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 
 from civiscope_api.checkpoint_store import ContributionAccepted
-from civiscope_api.contracts import ArtifactVersion
+from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.review import access, store
 from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
 from civiscope_api.review.store import CorrectionIntegration, ReviewError
@@ -22,6 +23,32 @@ Credential = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(a
 
 def _private_path(path: str) -> bool:
     return path == "/reports" or path.startswith(("/investigations/", "/receipts/"))
+
+
+def _model_fields(model, seen: set[str]) -> set[str]:
+    for name, field in model.model_fields.items():
+        seen.add(name)
+        nested = field.annotation
+        if isinstance(nested, type) and issubclass(nested, BaseModel):
+            _model_fields(nested, seen)
+    return seen
+
+
+# Names a report location may show. Any other part (an unknown key someone sent, a validator tag)
+# is dropped, so the error never repeats what was submitted.
+REPORT_FIELDS = frozenset(_model_fields(ReportSubmission, {"body"}))
+
+
+def _report_validation_detail(error: RequestValidationError) -> list[dict]:
+    """FastAPI's list shape with only the error type and the field location. The web form maps
+    the last location part to its own label; msg, input and ctx can echo the submitted values."""
+    return [
+        {
+            "type": item["type"],
+            "loc": [part for part in item["loc"] if isinstance(part, int) or part in REPORT_FIELDS],
+        }
+        for item in error.errors()
+    ]
 
 
 def install_review_api(
@@ -42,6 +69,10 @@ def install_review_api(
 
     @app.exception_handler(RequestValidationError)
     async def safe_review_validation(request: Request, error: RequestValidationError):
+        if request.url.path == "/reports":
+            return JSONResponse(
+                status_code=422, content={"detail": _report_validation_detail(error)}
+            )
         if _private_path(request.url.path):
             return JSONResponse(status_code=422, content={"detail": "Invalid checkpoint request"})
         return await request_validation_exception_handler(request, error)

@@ -88,6 +88,53 @@ def test_invalid_or_out_of_scope_report_never_reaches_persistence(monkeypatch, c
     assert client.post("/reports", json=submission(**changes)).status_code == 422
 
 
+def test_report_validation_error_lists_fields_without_submitted_values(monkeypatch):
+    monkeypatch.setattr(checkpoint_store, "submit", lambda *_: pytest.fail("reached intake"))
+    client = TestClient(create_app(settings()))
+    response = client.post(
+        "/reports",
+        json=submission(
+            submitted_url="javascript:private-value-1",
+            contributor={"session_ref": "synthetic-session", "note": "private-value-2" * 400},
+            private_key_name="private-value-3",
+        ),
+    )
+    assert response.status_code == 422
+    assert response.headers["Cache-Control"] == "no-store"
+    # A list, like FastAPI's default, so the web form still names the field (#62 had a string).
+    assert response.json() == {
+        "detail": [
+            {"type": "value_error", "loc": ["body", "submitted_url"]},
+            {"type": "string_too_long", "loc": ["body", "contributor", "note"]},
+            {"type": "extra_forbidden", "loc": ["body"]},
+        ]
+    }
+    assert "private" not in response.text
+
+    broken = client.post(
+        "/reports",
+        content=b'{"note": "private-value-4',
+        headers={"content-type": "application/json"},
+    )
+    assert broken.status_code == 422
+    assert broken.json()["detail"][0]["type"] == "json_invalid"
+    assert "private" not in broken.text
+
+
+def test_investigation_validation_error_stays_generic():
+    client = TestClient(
+        create_app(settings(development_identity_enabled=True)), client=("127.0.0.1", 50100)
+    )
+    response = client.post(
+        f"/investigations/{uuid4()}/contributions",
+        json={"submitted_url": "private-value-5", "unexpected": "private-value-6"},
+        headers={"Authorization": "Bearer inv_" + "a" * 43},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid checkpoint request"}
+    assert response.headers["Cache-Control"] == "no-store"
+
+
 def test_intake_returns_202_and_safe_errors(monkeypatch):
     client = TestClient(create_app(settings()))
     accepted = ReportAccepted(receipt_id=uuid4(), private_token="synthetic-private-token")
