@@ -205,6 +205,10 @@ nothing to seed: the fixtures are files, and the smoke check in 2.4 creates the 
 
 `make down` stops Postgres and keeps the data.
 
+Never downgrade a demo database below migration `0005` (`alembic downgrade 0004_content_version_ids`
+or lower). It drops investigations, contributions and version records, and once contributions exist
+the upgrade back to head can fail. To go back to an earlier state, restore a backup or reset as above.
+
 ## 7. Go/no-go checklist
 
 Go only if every line is true on the presenting laptop, on the day:
