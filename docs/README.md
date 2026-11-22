@@ -17,6 +17,8 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
 | Local browser contribution, comparison and correction | [Citizen update demo](project/citizen-update-demo.md) |
 | Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
+| Abuse and reviewer-manipulation attacks, what is blocked and the invitation limits | [Abuse resistance audit, 22 November](evaluation/abuse-resistance-2026-11-22.md) |
+| How contributions, review, conflicts and revocation work, for the pitch and jury | [Governance and abuse](project/governance-and-abuse.md) |
 | Investigations and version history: what is implemented, what comes next | [Issue #38 status](architecture/issue-38-status.md) |
 | How a contribution becomes the next version: reassembly of all the evidence | [Investigation reassembly](architecture/investigation-reassembly.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |

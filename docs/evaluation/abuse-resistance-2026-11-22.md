@@ -1,8 +1,11 @@
 # Abuse resistance and governance audit, 22 November 2026
 
-Tested commit: `53e9284` (tip of draft PR #64, the integration candidate). The attacks are
-deterministic tests in [`apps/api/tests/abuse/`](../../apps/api/tests/abuse/test_abuse_resistance_integration.py),
-and what each one observed is in [results/abuse-resistance-2026-11-22/](results/abuse-resistance-2026-11-22/).
+Tested commit: `53e9284` (tip of draft PR #64, the integration candidate), then `0346eb4` with the
+two invitation limits from this branch. The attacks are deterministic tests in
+[`apps/api/tests/abuse/`](../../apps/api/tests/abuse/test_abuse_resistance_integration.py), and what
+each one observed is in [results/abuse-resistance-2026-11-22/](results/abuse-resistance-2026-11-22/)
+(one file per commit). The answers for the pitch are in
+[project/governance-and-abuse.md](../project/governance-and-abuse.md).
 
 Short answer: most of what the pitch claims holds. Report volume, repeated pages and copied text do
 not make a finding stronger, private records stay out of shared reads, stale or replayed reviewer
@@ -21,6 +24,9 @@ The third problem is availability: one invitation accepts any number of contribu
 expires, and while contributions keep arriving every correction gets 409 and no new version is
 published.
 
+This branch closes the first two and bounds the third (see [Mitigation](#mitigation)). The tables
+below describe `53e9284`.
+
 The five bootstrap principals are local fixture aliases, not verified citizens. So everything here
 is about what the mechanism does with those identities. It says nothing about how hard it would be
 to get such an identity in a real deployment.
@@ -38,7 +44,8 @@ to get such an identity in a real deployment.
 - No queue timing was measured, since the queue scalability measurements are Ilias's. The
   starvation case goes step by step, so its result does not depend on timing.
 
-Baseline before adding anything: `uv run --locked pytest -q` gave 553 passed on `53e9284`.
+Baseline before adding anything: `uv run --locked pytest -q` gave 553 passed on `53e9284`. With
+the harness only: 563 passed, 6 xfailed. With both limits (`0346eb4`): 583 passed, 2 xfailed.
 
 ## Findings, most severe first
 
@@ -123,16 +130,55 @@ but the history shows an update for a no-op. This belongs to the #38 reassembly.
 
 ## Mitigation
 
-Agreed on 22 November: both of these, as separate commits on this branch, so either one can be
-dropped in review.
+Agreed on 22 November: both of these, as separate commits on this branch. The use limit applies
+cleanly without the recipient rule (checked by cherry-picking it onto the harness commit alone), so
+either one can be dropped in review.
 
-1. Invitations must name a contributor. `recipient_principal_id` becomes required, and a recipient
-   holding `correction:write`, `endorsement:write` or `invitation:manage` on the investigation or
-   its collection is refused. Each use checks it again. This closes GAP-5 and GAP-2.
-2. One invitation admits at most 8 contributions (every page of the family once). Replays of keys
-   already accepted still work. This closes GAP-1 and bounds GAP-4 per token.
+1. **Invitations must name a contributor** (`review/access.py`). `recipient_principal_id` is
+   required. A recipient holding `correction:write`, `endorsement:write` or `invitation:manage` on
+   the investigation or its collection gets 422 "Invitation recipient is unavailable", which also
+   stops a manager naming itself. Each use checks the recipient again, like the issuer: if it gained
+   such a grant, was disabled or lost verification, the invitation gives 401. A recipient-less row
+   left from before is refused at use. No migration: the column stays nullable.
+2. **One invitation admits 8 contributions** (`MAX_CONTRIBUTIONS_PER_INVITATION`, every page of the
+   bootstrap family once). A ninth key gets the same 401 as a revoked invitation. A retry of an
+   accepted key still returns its original 202. The count runs under the invitation row lock that
+   the contribution path already holds, so 12 concurrent uses gave exactly 8 accepted.
 
-GAP-3 (rejecting observed links) and GAP-6 (intake quota) are left for a team decision.
+Same attacks, before and after (both runs are in the results folder):
+
+| Gap | At `53e9284` | At `0346eb4` (this branch) |
+|---|---|---|
+| GAP-5 | Invitation issued, seed re-submitted, 1 of 13 relationships still reviewable | Invitation refused (422), 13 of 13 reviewable |
+| GAP-2 | Reviewer recorded as supplier, 1 of 13 reviewable | Invitation refused (422), 0 contributions recorded as the reviewer, 13 of 13 reviewable |
+| GAP-1 | 24 of 24 accepted from one token | 8 accepted, 16 refused (401) |
+| GAP-4 | All 16 rounds held the update and refused the correction | Held for 8 rounds, then V2 is published and the correction is accepted (202) |
+| GAP-3 | Open | Open |
+| GAP-6 | Open | Open |
+
+What these limits do not do:
+
+- The named recipient is still only the issuer's statement. A manager who hands the token to
+  someone else, or uses it itself, is not detected (the issuer already counts as a supplier, so it
+  cannot review those pages).
+- A manager can name a contributor who later becomes a reviewer. Once the grant exists the
+  invitation stops, but pages accepted before stay attributed to that person, so it cannot review
+  them. Granting review rights to past contributors should be a deliberate operator decision.
+- The bound is per token. A manager who issues 5 invitations allows 40 contributions. The queue
+  has no per-investigation fairness, which is the queue measurements' topic.
+- 8 is a fixture number. A family with more pages, or a real deployment, needs its own value.
+
+GAP-3 (rejecting observed links) and GAP-6 (intake quota) are left for a team decision: the first
+changes what a correction means, and the second only matters once the API is reachable by more
+than one browser.
+
+### Recommendation for the final demo
+
+Include both. The #63 flow already names the contributor, who has no grants, and submits one or
+two sources per invitation, so nothing visible changes. What changes is the answer to "can one
+citizen block your reviewers?", which goes from yes to no. One thing for the runbook: a rehearsal
+that keeps reusing the same invitation will get "invalid or expired" after 8 sources. Issue a fresh
+invitation.
 
 ## Reproduce
 
