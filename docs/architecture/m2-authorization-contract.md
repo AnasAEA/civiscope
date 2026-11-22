@@ -140,8 +140,14 @@ inputs fails with 403 even when the caller has read/reviewer grants and fresh pr
   ID, investigation, issuer and expiry, never the secret. Compare digests in constant time.
   Use a separate token namespace from receipt and principal credentials.
 - Default lifetime is 24 hours; explicit `expires_in_seconds` is an integer from 60 to 86400.
-  Expiry uses the server clock. The invitation permits multiple contributions until expiry or
-  revocation. It cannot delegate, extend itself or revoke anything. Reissue to rotate it.
+  Expiry uses the server clock. The invitation permits up to 8 contributions (8 distinct
+  idempotency keys, enough for every page of the bootstrap family once) until expiry or
+  revocation. A ninth key gets the same 401 as a revoked invitation; a retry of a key already
+  accepted still returns its original 202, and a changed body under it still gets 409. The count
+  is taken under the invitation's row lock, so concurrent uses cannot go past it. Without a bound,
+  one token could keep a contribution collecting until it expired, and while one is collecting the
+  investigation is not republished and every correction gets 409. It cannot delegate, extend
+  itself or revoke anything. Reissue to rotate it, or to allow more contributions.
 - Each use rechecks the issuer: it must still be an enabled, identity-verified human with read
   and management on the investigation (directly or through its collection). Otherwise the
   contribution gets the same 401 as a revoked invitation. Contributions accepted before keep their
@@ -302,7 +308,7 @@ existing server HMAC mechanism, never recovered from the invitation digest.
 |---|---|
 | 400 | Malformed HTTP framing; JSON/body validation uses FastAPI's 422 |
 | 422 | Invalid JSON, schema/type/range failure, unknown fields, unsupported URL/excerpt, bad reason/span or invalid action/target combination; never fetch unsupported evidence |
-| 401 | Missing, malformed, unknown, expired, revoked or disabled credential; `WWW-Authenticate: Bearer` |
+| 401 | Missing, malformed, unknown, expired, revoked, used-up or disabled credential, and an invitation whose issuer or recipient no longer qualifies; `WWW-Authenticate: Bearer` |
 | 403 | Recognized receipt/invitation used for a forbidden action; or readable scope but missing management/reviewer permission, self-review or unknown affected-input attribution |
 | 404 | Unknown resource or valid credential outside its authorized investigation/read scope; identical generic response before any resource data. V/artifact/correction must belong to I |
 | 409 | Same scoped key with changed payload, reused invitation ID, stale expected hash/revision/target, unprocessed contribution attribution for correction, pending endorsement inputs, conflicting active correction or concurrent state change |

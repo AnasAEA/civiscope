@@ -35,6 +35,7 @@ from test_citizen_update_loop_integration import (
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_corpus import COLLECTION_ID
 from civiscope_api.contracts import MachineInvestigationVersion
+from civiscope_api.review.access import MAX_CONTRIBUTIONS_PER_INVITATION
 from civiscope_api.review.bootstrap import SEED_URL
 from civiscope_api.review.store import ReviewError, _check_input_authority
 
@@ -269,11 +270,9 @@ def test_limit_shared_invitation_attributes_every_holder_to_the_named_recipient(
     assert recorded == {bundle["principals"]["contributor"]["id"]}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GAP-1: an invitation admits any number of contributions until it expires (24 h max)",
-)
 def test_one_invitation_admits_a_bounded_number_of_contributions(demo, observed):
+    """GAP-1, open at 53e9284: one leaked token got 24 of 24 contributions in. Now it stops at
+    MAX_CONTRIBUTIONS_PER_INVITATION; a manager can still issue more invitations."""
     settings, client, bundle = demo
     work(settings)
     revision_before = get(client, path_of(bundle), as_actor(bundle, "reviewer"))["revision"]
@@ -313,6 +312,8 @@ def test_one_invitation_admits_a_bounded_number_of_contributions(demo, observed)
         - jobs_size_before,
     )
     assert accepted < attempts
+    assert accepted <= MAX_CONTRIBUTIONS_PER_INVITATION
+    assert observed["statuses"] == {202: accepted, 401: attempts - accepted}
 
 
 def request_invitation(client, bundle, recipient):
@@ -577,12 +578,13 @@ def test_repeated_pages_add_no_evidence_and_no_new_finding(demo, observed):
     work(settings)
     first = current_version(settings, bundle["investigation_id"])
     known_urls = [a.source_url for a in first.artifacts]
-    invitation = invite(client, bundle)
+    # Two tokens, as a small coordinated group would have, each within its use limit.
+    invitations = [invite(client, bundle), invite(client, bundle)]
     statuses = [
         contribution(
             client,
             bundle,
-            invitation,
+            invitations[i % 2],
             known_urls[i % len(known_urls)],
             idempotency_key=f"repeat-{i:04d}",
         ).status_code
@@ -689,12 +691,12 @@ def test_private_contributor_data_stays_out_of_investigation_reads(demo, observe
 # --- 7. Worker starvation and unbounded growth ---------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GAP-4: while any contribution is collecting, reassembly waits and every correction "
-    "gets 409, so one invitation used in a loop can hold the update back until it expires",
-)
 def test_contribution_stream_cannot_hold_back_the_update(demo, observed):
+    """GAP-4, open at 53e9284: while any contribution is collecting, reassembly waits and every
+    correction gets 409, and one token in a loop kept that up for all 16 rounds. The use limit
+    bounds it to MAX_CONTRIBUTIONS_PER_INVITATION rounds per token. Several invitations still add
+    up, so this is a bound per token, not a fair queue.
+    """
     settings, client, bundle = demo
     path = path_of(bundle)
     reviewer = as_actor(bundle, "reviewer")
@@ -742,5 +744,17 @@ def test_contribution_stream_cannot_hold_back_the_update(demo, observed):
     # Once the stream stops, the worker catches up; the question is how long it can be held.
     work(settings, 1)
     _, records = history(settings, bundle["investigation_id"])
-    observed["machine_versions_after_stream"] = len(records)
-    assert accepted < rounds
+    after = client.post(
+        path + "/corrections",
+        json={
+            **correction_for(get(client, path, reviewer)),
+            "idempotency_key": "stream-review-after",
+        },
+        headers=reviewer,
+    )
+    observed.update(
+        machine_versions_after_stream=len(records), correction_after_stream=after.status_code
+    )
+    assert accepted < rounds and accepted <= MAX_CONTRIBUTIONS_PER_INVITATION
+    assert refused == {"409 Contribution attribution is not processed": accepted}
+    assert after.status_code == 202, after.text
