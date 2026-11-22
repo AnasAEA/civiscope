@@ -104,11 +104,16 @@ provisioning authority, not an evidence contributor merely because it creates th
    cannot supply/replace that attribution. An invitation without a bound recipient keeps null
    contributor attribution. For this controlled demo, do not forward a bound invitation to another
    participant; bearer possession alone still does not verify who uses a shared token.
+   The stored recipient is who M said should use the token, not proof that C submitted: M receives
+   the secret and nothing records who presented it. So self-review counts both C and M as possible
+   suppliers of every page admitted by that invitation (C could not review it, and neither could M
+   with a reviewer grant).
 6. Wait for V1, then choose a permitted fixture document absent from V1's manifest for C's update
    (confirm one is available without changing corpus/policy/retrieval defaults). Wait until V2 is
    current and `applied_revision == revision`. Q reads its relationship references and submits a
-   reasoned reject against the current hash/revision: 202. Both affected inputs have trusted R/C
-   attribution and neither belongs to Q, so normal correction succeeds. Wait for the new current
+   reasoned reject against the current hash/revision: 202. Both affected inputs have known
+   attribution (R from the bootstrap, C and M from the invitation) and none of them is Q, so normal
+   correction succeeds. Wait for the new current
    record with that relationship suppressed; a rerun must retain suppression. E then reads fresh
    preconditions and endorses that exact clean record: 201. It has no contributed inputs or authored
    correction events. Nothing is publicly released.
@@ -190,7 +195,7 @@ contributions and invitation management do not use machine-version preconditions
 
 `recipient_principal_id`, when provided by the authorized issuer, must reference an enabled,
 operator-provisioned contributor identity; it does not grant that identity any permission.
-The submission cannot change it. Missing attribution is allowed for contribution, not reviewer writes.
+The submission cannot change it. It is the issuer's statement, not an authenticated submitter. Missing attribution is allowed for contribution, not reviewer writes.
 
 Response records (all listed fields required unless `?`; `| null` means explicitly nullable):
 

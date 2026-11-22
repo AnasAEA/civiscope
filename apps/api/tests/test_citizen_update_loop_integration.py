@@ -534,6 +534,59 @@ def test_invitation_stops_when_its_issuer_loses_authority(demo, lose_authority):
     assert len(state["current_version"]["version"]["changes"]["added_artifact_versions"]) == 1
 
 
+def reject_relationship_touching(state, artifact_version_id):
+    record = state["current_version"]
+    index = next(
+        index
+        for index, relationship in enumerate(record["version"]["relationships"])
+        if artifact_version_id
+        in (relationship["source_version_id"], relationship["target_version_id"])
+    )
+    return {
+        "action": "reject",
+        "relationship_id": record["relationship_refs"][index]["relationship_id"],
+        "target_version_record_id": record["version_record_id"],
+        "expected_machine_version_id": record["machine_version_id"],
+        "expected_revision": state["revision"],
+        "reason": "The passages overlap but the suggested connection is incorrect.",
+        "idempotency_key": "issuer-review-01",
+    }
+
+
+def test_issuer_cannot_review_evidence_from_its_own_invitation(demo):
+    settings, client, bundle = demo
+    path = path_of(bundle)
+    with checkpoint_store.connection(settings) as conn:
+        # The fixture keeps managing and reviewing apart; let the issuer and the named recipient
+        # review too, so only the self-review rule can refuse them.
+        for name, permission in (
+            ("manager", "correction:write"),
+            ("independent_reviewer", "investigation:read"),
+            ("independent_reviewer", "correction:write"),
+        ):
+            conn.execute(
+                """INSERT INTO principal_permissions
+                   (id, principal_id, permission, investigation_id) VALUES (%s, %s, %s, %s)""",
+                (uuid4(), bundle["principals"][name]["id"], permission, bundle["investigation_id"]),
+            )
+    work(settings)
+    invitation = invite(client, bundle, recipient="independent_reviewer")
+    assert contribution(client, bundle, invitation, ENGLISH).status_code == 202
+    work(settings)
+    state = get(client, path, as_actor(bundle, "reviewer"))
+    added = state["current_version"]["version"]["changes"]["added_artifact_versions"]
+    body = reject_relationship_touching(state, added[0])
+
+    # The issuer held the token, so it may have supplied the page whoever it named.
+    for name in ("manager", "independent_reviewer"):
+        response = client.post(path + "/corrections", json=body, headers=as_actor(bundle, name))
+        assert response.status_code == 403
+        assert response.json() == {"detail": "Self-review is not permitted"}
+    # Someone who neither issued nor received the invitation can still review it.
+    response = client.post(path + "/corrections", json=body, headers=as_actor(bundle, "reviewer"))
+    assert response.status_code == 202, response.text
+
+
 def test_worker_process_crash_and_restart_preserve_the_pointer(demo):
     settings, client, bundle = demo
     path = path_of(bundle)

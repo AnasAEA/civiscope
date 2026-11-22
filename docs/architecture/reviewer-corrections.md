@@ -23,7 +23,8 @@ The existing receipt/report endpoints and acquisition/retrieval defaults are unc
 Only server-stored `prn_` credential digests, enabled verified human principals and scoped grants
 authorize correction. Receipt/invitation credentials cannot review. Self-review and unknown affected
 input attribution return 403. Latest applied input attribution includes all contributors to a
-deduplicated artifact, even when no new machine version was created. Unprocessed input attribution
+deduplicated artifact, even when no new machine version was created. For a page admitted by an
+invitation, the issuer counts as a contributor next to the recipient it named. Unprocessed input attribution
 returns 409. Foreign resources are concealed with 404. Correction responses and errors have
 `Cache-Control: no-store`; validation errors omit request values.
 

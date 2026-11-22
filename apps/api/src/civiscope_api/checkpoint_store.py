@@ -497,8 +497,10 @@ def _assembly_manifest(conn: psycopg.Connection, job_id, investigation_id, state
             seed_versions.setdefault(page["job_id"], page["version_id"])
     contributions, artifacts = [], {}
     for row in rows:
+        # None: anonymous, explicitly unknown. For an invitation this is the recipient the issuer
+        # named, NOT an authenticated submitter (load_attributions adds the issuer).
         principal = row["contributor_principal_id"]
-        principal = str(principal) if principal else None  # None: anonymous, explicitly unknown
+        principal = str(principal) if principal else None
         collected = sorted(versions.get(row["job_id"], ()))
         contributions.append(
             {
@@ -1116,7 +1118,8 @@ class AppliedAttributions:
     investigation_id: UUID
     applied_job_id: UUID
     contribution_ids: frozenset[UUID]
-    # Every principal that supplied each artifact version; None = anonymous (unknown).
+    # Every principal that supplied, or may have supplied, each artifact version; None =
+    # anonymous (unknown). For an invitation this is the named recipient and the issuer.
     artifact_contributors: dict[str, frozenset[UUID | None]]
 
 
@@ -1152,14 +1155,22 @@ def load_attributions(
             frozenset({contribution["id"]}),
             {v["version_id"]: supplier for v in versions},
         )
+    suppliers = {
+        version_id: {UUID(p) if p else None for p in entry["contributor_principal_ids"]}
+        for version_id, entry in manifest["artifacts"].items()
+    }
+    # The recipient of an invitation is only who the issuer named. The token is handed to the
+    # issuer, and nothing shows who used it, so the issuer may have supplied the page too. Read
+    # from the contribution entries, which every manifest has, so older manifests get this too.
+    for contribution in manifest["contributions"]:
+        attribution = contribution["attribution"]
+        if attribution["kind"] == "invitation":
+            issuer = UUID(attribution["attributed_by_principal_id"])
+            for version_id in contribution["artifact_version_ids"]:
+                suppliers.setdefault(version_id, set()).add(issuer)
     return AppliedAttributions(
         investigation_id,
         applied_job_id,
         frozenset(UUID(c["contribution_id"]) for c in manifest["contributions"]),
-        {
-            version_id: frozenset(
-                UUID(p) if p else None for p in entry["contributor_principal_ids"]
-            )
-            for version_id, entry in manifest["artifacts"].items()
-        },
+        {version_id: frozenset(principals) for version_id, principals in suppliers.items()},
     )
