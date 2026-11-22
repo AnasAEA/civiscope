@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -28,3 +30,24 @@ def test_database_url_is_hidden_from_repr() -> None:
 def test_out_of_range_timeout_is_rejected(timeout: int) -> None:
     with pytest.raises(ValidationError, match="db_connect_timeout_seconds"):
         Settings(_env_file=None, database_url=VALID_URL, db_connect_timeout_seconds=timeout)
+
+
+def test_identity_and_live_pilot_stay_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("DEVELOPMENT_IDENTITY_ENABLED", "LIVE_PILOT_ENABLED", "LIVE_PILOT_SCHEMA"):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None, database_url=VALID_URL)
+
+    assert settings.development_identity_enabled is False
+    assert settings.live_pilot_enabled is False
+    example = (Path(__file__).resolve().parents[3] / ".env.example").read_text().splitlines()
+    assert "DEVELOPMENT_IDENTITY_ENABLED=false" in example
+    assert not any(line.startswith("LIVE_PILOT_ENABLED=") and "true" in line for line in example)
+
+
+@pytest.mark.parametrize(
+    "migration", ["0005_investigation_records", "0006_investigation_reassembly"]
+)
+def test_lossy_downgrade_warning_is_kept(migration: str) -> None:
+    # Operators read this before running alembic downgrade; the runbook repeats it.
+    versions = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    assert "DOWNGRADE LOSES DATA" in (versions / f"{migration}.py").read_text()
