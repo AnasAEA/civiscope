@@ -162,6 +162,24 @@ def revoke_invitation(settings: Settings, token: str, investigation_id: UUID, in
 
 ISSUER_PERMISSIONS = frozenset({"investigation:read", "invitation:manage"})
 
+# Enough for every registered page of the bootstrap family once. Without a bound, one token kept
+# submitting until it expired, and while any contribution is collecting the investigation is not
+# republished and every correction gets 409.
+MAX_CONTRIBUTIONS_PER_INVITATION = 8
+
+
+def _used_up(conn, invitation_id: UUID, investigation_id: UUID, idempotency_key: str) -> bool:
+    """True once the invitation has all its contributions and this key is not one of them, so a
+    retry of an accepted key still gets its original answer. The caller holds the invitation row
+    lock: two uses can't both take the last place.
+    """
+    used = conn.execute(
+        """SELECT count(*) AS n, coalesce(bool_or(idempotency_key = %s), false) AS replay
+           FROM contributions WHERE investigation_id = %s AND invitation_id = %s""",
+        (idempotency_key, investigation_id, invitation_id),
+    ).fetchone()
+    return used["n"] >= MAX_CONTRIBUTIONS_PER_INVITATION and not used["replay"]
+
 
 def _issuer_still_authorized(conn, issuer_id: UUID, investigation: dict) -> bool:
     """An invitation never outlives its issuer's authority: the issuer must still be able to
@@ -228,6 +246,8 @@ def submit_contribution(
         if recipient is None or not _contributor_only(conn, recipient, investigation):
             raise ReviewError(401, "Valid invitation required")
         if not _issuer_still_authorized(conn, invitation["issued_by_principal_id"], investigation):
+            raise ReviewError(401, "Valid invitation required")
+        if _used_up(conn, invitation["id"], investigation_id, body.idempotency_key):
             raise ReviewError(401, "Valid invitation required")
         report = ReportSubmission(
             collection_id=investigation["collection_id"],
