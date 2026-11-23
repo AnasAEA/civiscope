@@ -108,17 +108,13 @@ def _addressed_contributions(
     return tuple(addressed)
 
 
-def read_requests(
-    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
-) -> EvidenceRequestSet | None:
-    """The requests of one publication, or None when the publication does not exist."""
-    row = conn.execute(
-        """SELECT version_record_id, machine_version_id, id_scheme, version, job_id
-           FROM machine_versions WHERE investigation_id = %s AND version_record_id = %s""",
-        (investigation_id, version_record_id),
-    ).fetchone()
-    if row is None:
-        return None
+def _load_for_job(
+    conn: psycopg.Connection,
+    investigation_id: UUID,
+    version_record_id: UUID,
+    row: dict,
+    job_id: UUID,
+) -> EvidenceRequestSet:
     ids = {
         "machine_version_id": row["machine_version_id"],
         "version_record_id": str(row["version_record_id"]),
@@ -136,7 +132,7 @@ def read_requests(
     job = conn.execute(
         """SELECT kind, result, assembly_manifest FROM investigation_jobs
            WHERE investigation_id = %s AND id = %s""",
-        (investigation_id, row["job_id"]),
+        (investigation_id, job_id),
     ).fetchone()
     run = _run(job["result"]) if job else None
     if run is None:
@@ -152,6 +148,52 @@ def read_requests(
     )
 
 
+def read_requests(
+    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
+) -> EvidenceRequestSet | None:
+    """The requests of one immutable publication, or None when the publication does not exist."""
+    row = conn.execute(
+        """SELECT version_record_id, machine_version_id, id_scheme, version, job_id
+           FROM machine_versions WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, version_record_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return _load_for_job(conn, investigation_id, version_record_id, row, row["job_id"])
+
+
+def read_current_requests(
+    conn: psycopg.Connection, investigation_id: UUID
+) -> tuple[EvidenceRequestSet | None, UUID | None, UUID | None]:
+    """Requests for the investigation's latest applied job, covering unchanged reruns too.
+
+    When a contribution addresses a request using an already-stored source, reassembly updates
+    ``applied_job_id`` without creating a new ``machine_versions`` row (so ``machine_version_id``
+    never changes artificially). Reading from ``applied_job_id`` makes that addressed candidate
+    visible immediately after processing, while ``read_requests(conn, id, record_id)`` keeps
+    every historical publication strictly bound to its own publishing ``job_id``.
+
+    Returns ``(request_set, version_record_id, applied_job_id)``.
+    """
+    inv = conn.execute(
+        """SELECT current_version_record_id, applied_job_id
+           FROM investigations WHERE id = %s""",
+        (investigation_id,),
+    ).fetchone()
+    if inv is None or inv["current_version_record_id"] is None:
+        return None, None, None
+    record_id = inv["current_version_record_id"]
+    row = conn.execute(
+        """SELECT version_record_id, machine_version_id, id_scheme, version, job_id
+           FROM machine_versions WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, record_id),
+    ).fetchone()
+    if row is None:
+        return None, None, None
+    job_id = inv["applied_job_id"] or row["job_id"]
+    return _load_for_job(conn, investigation_id, record_id, row, job_id), record_id, job_id
+
+
 def read_request_changes(
     conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
 ) -> RequestComparison | None:
@@ -165,4 +207,30 @@ def read_request_changes(
         (investigation_id, version_record_id),
     ).fetchone()["previous_version_record_id"]
     previous = read_requests(conn, investigation_id, parent) if parent else None
+    return compare_request_status(previous, current)
+
+
+def read_current_request_changes(
+    conn: psycopg.Connection, investigation_id: UUID
+) -> RequestComparison | None:
+    """Transition into the investigation's latest applied state.
+
+    When ``applied_job_id`` is an unchanged rerun on top of ``current_version_record_id``, compares
+    against the published ``current_version_record_id`` baseline so the newly applied addressed
+    candidate shows as ``candidate_received``; otherwise compares against the parent publication.
+    """
+    current, record_id, applied_job_id = read_current_requests(conn, investigation_id)
+    if current is None or record_id is None:
+        return None
+    row = conn.execute(
+        """SELECT job_id, previous_version_record_id FROM machine_versions
+           WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, record_id),
+    ).fetchone()
+    if applied_job_id is not None and applied_job_id != row["job_id"]:
+        previous = read_requests(conn, investigation_id, record_id)
+    elif row["previous_version_record_id"] is not None:
+        previous = read_requests(conn, investigation_id, row["previous_version_record_id"])
+    else:
+        previous = None
     return compare_request_status(previous, current)

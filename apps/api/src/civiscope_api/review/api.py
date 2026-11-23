@@ -174,6 +174,14 @@ def install_review_api(
     def investigation(investigation_id: UUID, credentials: Credential) -> access.InvestigationState:
         return access.read_state(settings, token(credentials), investigation_id)
 
+    @router.get("/evidence-requests")
+    def current_evidence_requests(
+        investigation_id: UUID, credentials: Credential
+    ) -> requests.EvidenceRequestsResponse:
+        return requests.read_current_evidence_requests(
+            settings, token(credentials), investigation_id
+        )
+
     @router.get("/versions")
     def versions(
         investigation_id: UUID,

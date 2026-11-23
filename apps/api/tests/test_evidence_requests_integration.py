@@ -2,11 +2,17 @@
 
 Exercises the exact PR #69 engine (civiscope_api.gaps) without injected request fixtures:
 - V1: open conflicting_publication_date and insufficient_independent_corroboration requests.
-- V2: contributed English article explicitly addresses corroboration via evidence_request_id;
-      candidate received (basis=addressed, collection=stored), gap stays open.
+- V2: contributed English article addresses corroboration via invitation-bound
+      evidence_request_id; candidate received (basis=addressed, collection=stored), gap stays open.
 - V3: failed paywalled-source retrieval opens inaccessible_document; V1/V2 remain stable.
+- P1 adversarial tests: invitation tokens cannot probe open/closed/unknown request IDs
+  on in-policy or out-of-policy URLs or across publication state changes.
+- P2 regression tests: re-submitting an already-stored source addressing a different open request
+  becomes durably visible on GET /investigations/{id}/evidence-requests once processed, without
+  mutating machine_version_id or historical publication reads.
 - Authorization (401/403/404/409/422), receipt-token isolation, invitation limits (#67),
-  version-bound artifact references, cross-investigation refusal, and legacy/corrupt provenance.
+  version-bound artifact references, cross-investigation refusal, non-invitation retry conflicts,
+  and migration 0008 upgrade/downgrade.
 """
 
 import asyncio
@@ -35,6 +41,7 @@ from test_citizen_update_loop_integration import (
 )
 
 from civiscope_api import checkpoint_corpus, checkpoint_store, worker
+from civiscope_api.contracts import ReportSubmission
 from civiscope_api.gaps import store as gaps_store
 from civiscope_api.review.access import MAX_CONTRIBUTIONS_PER_INVITATION
 
@@ -43,6 +50,17 @@ demo = _demo_fixture
 
 LOGIN_WALL = "http://premium.eco-lanceur.example/source_cassee.html"
 ALEMBIC = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+
+
+def invite_for(client, bundle, *, request_id=None, recipient="contributor"):
+    body = {"invitation_id": str(uuid4())}
+    if recipient is not None:
+        body["recipient_principal_id"] = bundle["principals"][recipient]["id"]
+    if request_id is not None:
+        body["evidence_request_id"] = request_id
+    return client.post(
+        path_of(bundle) + "/invitations", json=body, headers=as_actor(bundle, "manager")
+    )
 
 
 def test_evidence_requests_authorization_status_codes_and_scope(demo):
@@ -54,43 +72,53 @@ def test_evidence_requests_authorization_status_codes_and_scope(demo):
     reporter = as_actor(bundle, "reporter")
     receipt_auth = auth(bundle["receipt"]["private_token"])
 
+    # Before V1 is published, current evidence-requests returns unavailable(provenance_missing).
+    before = get(client, f"{path}/evidence-requests", reviewer)
+    assert before["state"] == "unavailable"
+    assert before["unavailable_reason"] == "provenance_missing"
+
     work(settings)
     v1 = get(client, path, reviewer)["current_version"]
     v1_id = v1["version_record_id"]
     req_path = f"{path}/versions/{v1_id}/evidence-requests"
+    current_path = f"{path}/evidence-requests"
 
-    # 1. Scoped investigators with investigation:read can read requests.
-    for headers in (reviewer, manager):
-        res = get(client, req_path, headers)
-        assert res["contract"] == "evidence-request-1"
-        assert res["state"] == "available"
-        assert res["version_record_id"] == v1_id
-        assert res["machine_version_id"] == v1["machine_version_id"]
+    # 1. Scoped investigators with investigation:read can read both endpoints.
+    for target_path in (req_path, current_path):
+        for headers in (reviewer, manager):
+            res = get(client, target_path, headers)
+            assert res["contract"] == "evidence-request-1"
+            assert res["state"] == "available"
+            assert res["version_record_id"] == v1_id
+            assert res["machine_version_id"] == v1["machine_version_id"]
 
     # 2. Missing or unknown bearer -> 401 with WWW-Authenticate: Bearer and no-store.
-    for bad_headers in ({}, auth("prn_" + "x" * 43), auth("not-a-valid-token")):
-        resp = client.get(req_path, headers=bad_headers)
-        assert resp.status_code == 401
-        assert resp.headers["WWW-Authenticate"] == "Bearer"
-        assert resp.headers["Cache-Control"] == "no-store"
+    for target_path in (req_path, current_path):
+        for bad_headers in ({}, auth("prn_" + "x" * 43), auth("not-a-valid-token")):
+            resp = client.get(target_path, headers=bad_headers)
+            assert resp.status_code == 401
+            assert resp.headers["WWW-Authenticate"] == "Bearer"
+            assert resp.headers["Cache-Control"] == "no-store"
 
     # 3. Receipt and invitation credentials cannot access private investigation requests -> 403.
     invitation = invite(client, bundle)
-    for forbidden_headers, expected_detail in (
-        (receipt_auth, "Receipt credentials are read-only"),
-        (auth(invitation["token"]), "Invitation credentials only allow contributions"),
-    ):
-        resp = client.get(req_path, headers=forbidden_headers)
-        assert resp.status_code == 403
-        assert resp.json() == {"detail": expected_detail}
-        assert resp.headers["Cache-Control"] == "no-store"
+    for target_path in (req_path, current_path):
+        for forbidden_headers, expected_detail in (
+            (receipt_auth, "Receipt credentials are read-only"),
+            (auth(invitation["token"]), "Invitation credentials only allow contributions"),
+        ):
+            resp = client.get(target_path, headers=forbidden_headers)
+            assert resp.status_code == 403
+            assert resp.json() == {"detail": expected_detail}
+            assert resp.headers["Cache-Control"] == "no-store"
 
     # 4. Authenticated principals without investigation:read -> uniform 404.
-    for unscoped in (contributor, reporter, as_actor(bundle, "independent_reviewer")):
-        resp = client.get(req_path, headers=unscoped)
-        assert resp.status_code == 404
-        assert resp.json() == {"detail": "Resource not found"}
-        assert resp.headers["Cache-Control"] == "no-store"
+    for target_path in (req_path, current_path):
+        for unscoped in (contributor, reporter, as_actor(bundle, "independent_reviewer")):
+            resp = client.get(target_path, headers=unscoped)
+            assert resp.status_code == 404
+            assert resp.json() == {"detail": "Resource not found"}
+            assert resp.headers["Cache-Control"] == "no-store"
 
     # 5. Another investigation or another investigation's version record -> uniform 404.
     other_accepted = client.post("/reports", json=submission()).json()
@@ -105,6 +133,7 @@ def test_evidence_requests_authorization_status_codes_and_scope(demo):
         ).fetchone()["current_version_record_id"]
 
     for foreign_path in (
+        f"/investigations/{other_inv_id}/evidence-requests",
         f"/investigations/{other_inv_id}/versions/{other_ver_id}/evidence-requests",
         f"/investigations/{other_inv_id}/versions/{v1_id}/evidence-requests",
         f"{path}/versions/{other_ver_id}/evidence-requests",
@@ -122,6 +151,290 @@ def test_evidence_requests_authorization_status_codes_and_scope(demo):
     assert bad_path.headers["Cache-Control"] == "no-store"
 
 
+def test_p1_invitation_token_cannot_probe_open_or_closed_request_ids(demo):
+    """P1 adversarial regression: an invitation holder cannot discover whether any request ID
+    is open, closed, or unknown via POST /contributions validation errors — on either in-policy
+    or out-of-policy URLs, and across publication state transitions."""
+    settings, client, bundle = demo
+    path = path_of(bundle)
+    reviewer = as_actor(bundle, "reviewer")
+    work(settings)
+
+    v1 = get(client, path, reviewer)["current_version"]
+    v1_requests = get(
+        client, f"{path}/versions/{v1['version_record_id']}/evidence-requests", reviewer
+    )
+    open_date_id = next(
+        r["request_id"]
+        for r in v1_requests["requests"]
+        if r["kind"] == "conflicting_publication_date"
+    )
+    open_corr_id = next(
+        r["request_id"]
+        for r in v1_requests["requests"]
+        if r["kind"] == "insufficient_independent_corroboration"
+    )
+    unknown_id = "erq_" + "f" * 32
+
+    # 1. Manager issuing an invitation validates request eligibility (has investigation:read).
+    assert invite_for(client, bundle, request_id=unknown_id).status_code == 422
+    assert invite_for(client, bundle, request_id="not-an-erq-id").status_code == 422
+
+    # 2. Unbound invitation: probing open_date_id, open_corr_id, and unknown_id returns the exact
+    #    same 422 status and body for both in-policy and out-of-policy URLs.
+    unbound = invite(client, bundle)
+    out_of_policy_url = "https://example.org/not-in-policy"
+    for url in (ENGLISH, out_of_policy_url):
+        responses = [
+            contribution(
+                client,
+                bundle,
+                unbound,
+                url,
+                idempotency_key=f"probe-unbound-{uuid4().hex[:8]}",
+                evidence_request_id=probe_id,
+            )
+            for probe_id in (open_date_id, open_corr_id, unknown_id)
+        ]
+        assert [(r.status_code, r.json()) for r in responses] == [
+            (422, {"detail": "Contribution request does not match invitation"})
+        ] * 3
+
+    # 3. Bound invitation (bound to open_corr_id): probing open_date_id vs unknown_id gives the
+    #    exact same 422 on both in-policy and out-of-policy URLs, leaking nothing about other IDs.
+    bound_resp = invite_for(client, bundle, request_id=open_corr_id)
+    assert bound_resp.status_code == 201
+    bound = bound_resp.json()
+    assert bound["evidence_request_id"] == open_corr_id
+    for url in (ENGLISH, out_of_policy_url):
+        responses = [
+            contribution(
+                client,
+                bundle,
+                bound,
+                url,
+                idempotency_key=f"probe-bound-{uuid4().hex[:8]}",
+                evidence_request_id=probe_id,
+            )
+            for probe_id in (open_date_id, unknown_id)
+        ]
+        assert [(r.status_code, r.json()) for r in responses] == [
+            (422, {"detail": "Contribution request does not match invitation"})
+        ] * 2
+
+    # 4. State change across publications (request resolves in V3): an invitation bound before
+    #    resolution does NOT turn into a state-change oracle; meanwhile a manager cannot issue a
+    #    NEW invitation bound to a resolved request (422).
+    assert (
+        contribution(
+            client, bundle, unbound, LOGIN_WALL, idempotency_key="p1-open-login-wall"
+        ).status_code
+        == 202
+    )
+    work(settings)
+    v2_reqs = get(client, f"{path}/evidence-requests", reviewer)
+    inacc = next(r for r in v2_reqs["requests"] if r["kind"] == "inaccessible_document")
+    inacc_invite = invite_for(client, bundle, request_id=inacc["request_id"]).json()
+
+    # Unlock LOGIN_WALL and resolve the inaccessible_document request in V3.
+    family = checkpoint_corpus.FIXTURE_FAMILIES[1]
+    manifest = checkpoint_corpus.load_corpus(family)
+    unlocked = manifest.model_copy(
+        update={
+            "documents": tuple(
+                doc.model_copy(update={"fixture_http_status": None})
+                if doc.url == LOGIN_WALL
+                else doc
+                for doc in manifest.documents
+            )
+        }
+    )
+    original_load = checkpoint_corpus.load_corpus
+    checkpoint_corpus.load_corpus = lambda fam=checkpoint_corpus.INTERNAL_FAMILY: (
+        unlocked if fam == family else original_load(fam)
+    )
+    try:
+        assert (
+            contribution(
+                client,
+                bundle,
+                inacc_invite,
+                LOGIN_WALL,
+                idempotency_key="p1-resolve-login-wall",
+                evidence_request_id=inacc["request_id"],
+            ).status_code
+            == 202
+        )
+        work(settings)
+    finally:
+        checkpoint_corpus.load_corpus = original_load
+
+    v3_reqs = get(client, f"{path}/evidence-requests", reviewer)
+    resolved = next(r for r in v3_reqs["requests"] if r["request_id"] == inacc["request_id"])
+    assert resolved["gap"]["state"] == "resolved"
+
+    # Manager cannot issue a new invitation for the resolved request.
+    assert invite_for(client, bundle, request_id=inacc["request_id"]).status_code == 422
+
+    # Unbound invitation probing the now-resolved ID vs unknown ID still gets identical 422.
+    res_closed = contribution(
+        client,
+        bundle,
+        unbound,
+        ENGLISH,
+        idempotency_key="p1-probe-closed",
+        evidence_request_id=inacc["request_id"],
+    )
+    res_unknown = contribution(
+        client,
+        bundle,
+        unbound,
+        ENGLISH,
+        idempotency_key="p1-probe-unknown",
+        evidence_request_id=unknown_id,
+    )
+    assert res_closed.status_code == res_unknown.status_code == 422
+    assert res_closed.json() == res_unknown.json()
+
+
+def test_p2_addressed_contribution_of_already_stored_source_becomes_visible_without_hash_change(
+    demo,
+):
+    """P2 regression: submitting an already-stored source under a new idempotency key addressing
+    a different open request produces a durable, observable state transition on
+    GET /investigations/{id}/evidence-requests once processed, without artificially mutating
+    machine_version_id or altering historical publication reads."""
+    settings, client, bundle = demo
+    path = path_of(bundle)
+    reviewer = as_actor(bundle, "reviewer")
+    work(settings)
+
+    v1 = get(client, path, reviewer)["current_version"]
+    v1_id = v1["version_record_id"]
+    v1_reqs = get(client, f"{path}/versions/{v1_id}/evidence-requests", reviewer)
+    date_id = next(
+        r["request_id"] for r in v1_reqs["requests"] if r["kind"] == "conflicting_publication_date"
+    )
+    corr_id = next(
+        r["request_id"]
+        for r in v1_reqs["requests"]
+        if r["kind"] == "insufficient_independent_corroboration"
+    )
+
+    # V2: contribute ENGLISH addressing corroboration -> publishes V2.
+    corr_invite = invite_for(client, bundle, request_id=corr_id).json()
+    assert (
+        contribution(
+            client,
+            bundle,
+            corr_invite,
+            ENGLISH,
+            idempotency_key="p2-corr-v2",
+            evidence_request_id=corr_id,
+        ).status_code
+        == 202
+    )
+    work(settings)
+    v2 = get(client, path, reviewer)["current_version"]
+    v2_id = v2["version_record_id"]
+    v2_hash = v2["machine_version_id"]
+    v2_pub_reqs = get(client, f"{path}/versions/{v2_id}/evidence-requests", reviewer)
+    assert (
+        next(r for r in v2_pub_reqs["requests"] if r["request_id"] == date_id)["candidate"]["state"]
+        == "none"
+    )
+
+    # Now re-submit the ALREADY-STORED ENGLISH URL under a new idempotency key addressing
+    # the OTHER open request (conflicting_publication_date).
+    date_invite = invite_for(client, bundle, request_id=date_id).json()
+    res = contribution(
+        client,
+        bundle,
+        date_invite,
+        ENGLISH,
+        idempotency_key="p2-date-already-stored",
+        evidence_request_id=date_id,
+    )
+    assert res.status_code == 202
+    accepted = res.json()
+
+    # Exact replay of the same key succeeds; changing payload conflicts with 409.
+    replay = contribution(
+        client,
+        bundle,
+        date_invite,
+        ENGLISH,
+        idempotency_key="p2-date-already-stored",
+        evidence_request_id=date_id,
+    )
+    assert replay.status_code == 202 and replay.json() == accepted
+    conflict = contribution(
+        client,
+        bundle,
+        date_invite,
+        ENGLISH,
+        note="different note",
+        idempotency_key="p2-date-already-stored",
+        evidence_request_id=date_id,
+    )
+    assert conflict.status_code == 409
+
+    # Before the worker processes it, update_pending is True and current requests haven't moved.
+    assert get(client, path, reviewer)["update_pending"] is True
+
+    # Process the contribution and reassembly.
+    work(settings)
+
+    # Machine version identity is preserved (no artificial V3 created).
+    state_after = get(client, path, reviewer)
+    assert state_after["update_pending"] is False
+    assert state_after["current_version"]["version_record_id"] == v2_id
+    assert state_after["current_version"]["machine_version_id"] == v2_hash
+
+    # Current reader (GET /investigations/{id}/evidence-requests) immediately reflects the new
+    # addressed candidate on conflicting_publication_date and reports candidate_received transition!
+    current_after = get(client, f"{path}/evidence-requests", reviewer)
+    assert current_after["state"] == "available"
+    assert current_after["version_record_id"] == v2_id
+    assert current_after["applied_revision"] == state_after["applied_revision"]
+    date_after = next(r for r in current_after["requests"] if r["request_id"] == date_id)
+    assert date_after["candidate"]["state"] == "received"
+    assert date_after["gap"]["state"] == "open"
+    [cand] = date_after["candidate"]["items"]
+    assert (cand["basis"], cand["collection"], cand["label"]) == (
+        "addressed",
+        "stored",
+        "global-eco.example",
+    )
+    transitions = {t["request_id"]: t for t in current_after["comparison"]["transitions"]}
+    assert transitions[date_id]["change"] == "candidate_received"
+    assert transitions[corr_id]["change"] == "unchanged"
+
+    # Historical publication reads remain strictly immutable and unchanged.
+    assert get(client, f"{path}/versions/{v1_id}/evidence-requests", reviewer) == v1_reqs
+    assert get(client, f"{path}/versions/{v2_id}/evidence-requests", reviewer) == v2_pub_reqs
+
+    # Failure recovery: if a subsequent re-submission fails collection, prior addressed candidates
+    # remain intact and the failed attempt is recorded without losing state.
+    failed_res = contribution(
+        client,
+        bundle,
+        date_invite,
+        LOGIN_WALL,
+        idempotency_key="p2-date-failed-attempt",
+        evidence_request_id=date_id,
+    )
+    assert failed_res.status_code == 202
+    work(settings)
+    after_fail = get(client, f"{path}/evidence-requests", reviewer)
+    date_after_fail = next(r for r in after_fail["requests"] if r["request_id"] == date_id)
+    assert {c["collection"] for c in date_after_fail["candidate"]["items"]} == {
+        "stored",
+        "not_collected",
+    }
+    assert date_after_fail["gap"]["state"] == "open"
+
+
 def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     """Exact real API-backed sequence:
     V1: open date and corroboration requests.
@@ -132,19 +445,9 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     settings, client, bundle = demo
     path = path_of(bundle)
     reviewer = as_actor(bundle, "reviewer")
-    invitation = invite(client, bundle)
 
-    # Before V1 is published, addressing any evidence_request_id is rejected with 422.
-    premature = contribution(
-        client,
-        bundle,
-        invitation,
-        ENGLISH,
-        idempotency_key="premature-req-01",
-        evidence_request_id="erq_" + "0" * 32,
-    )
-    assert premature.status_code == 422
-    assert premature.headers["Cache-Control"] == "no-store"
+    # Before V1 is published, issuing a request-bound invitation is rejected with 422.
+    assert invite_for(client, bundle, request_id="erq_" + "0" * 32).status_code == 422
 
     # --- V1 ---
     work(settings)
@@ -181,20 +484,10 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
                 start, end = ref["span"]["start"], ref["span"]["end"]
                 assert 0 <= start < end <= len(artifact["text"])
 
-    # Invalid / unknown / foreign evidence_request_id on contribution -> 422.
-    for bad_req_id in ("not-an-erq-id", "erq_" + "a" * 32):
-        rejected = contribution(
-            client,
-            bundle,
-            invitation,
-            ENGLISH,
-            idempotency_key=f"bad-req-{uuid4().hex[:8]}",
-            evidence_request_id=bad_req_id,
-        )
-        assert rejected.status_code == 422
-        assert rejected.headers["Cache-Control"] == "no-store"
-
-    # --- V2: explicitly address corroboration via durable evidence_request_id ---
+    # --- V2: explicitly address corroboration via manager-bound invitation ---
+    inv_resp = invite_for(client, bundle, request_id=corroboration_id)
+    assert inv_resp.status_code == 201
+    invitation = inv_resp.json()
     secret_note = "PRIVATE_CONTRIBUTOR_NOTE_DO_NOT_LEAK_41"
     accepted = contribution(
         client,
@@ -207,29 +500,6 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     )
     assert accepted.status_code == 202, accepted.text
     v2_contrib = accepted.json()
-
-    # Exact idempotent replay succeeds with 202; changing evidence_request_id on same key -> 409.
-    replay = contribution(
-        client,
-        bundle,
-        invitation,
-        ENGLISH,
-        note=secret_note,
-        idempotency_key="v2-addressed-01",
-        evidence_request_id=corroboration_id,
-    )
-    assert replay.status_code == 202 and replay.json() == v2_contrib
-    conflict = contribution(
-        client,
-        bundle,
-        invitation,
-        ENGLISH,
-        note=secret_note,
-        idempotency_key="v2-addressed-01",
-        evidence_request_id=date_id,
-    )
-    assert conflict.status_code == 409
-    assert conflict.headers["Cache-Control"] == "no-store"
 
     # Verify durable persistence on append-only contributions table (not free-text note).
     with checkpoint_store.connection(settings) as conn:
@@ -259,7 +529,7 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     date_v2, corr_v2 = v2_requests["requests"]
     assert date_v2["request_id"] == date_id
     assert corr_v2["request_id"] == corroboration_id
-    assert date_v2 == date_v1  # unrelated request unchanged
+    assert date_v2 == date_v1
     assert corr_v2["gap"]["state"] == "open"
     assert corr_v2["candidate"]["state"] == "received"
     [cand] = corr_v2["candidate"]["items"]
@@ -268,35 +538,19 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     assert cand["label"] == "global-eco.example"
     assert cand["artifact_version_id"] in {a["version_id"] for a in v2["version"]["artifacts"]}
 
-    # Transition from V1 -> V2
     transitions_v2 = {t["request_id"]: t for t in v2_requests["comparison"]["transitions"]}
     assert transitions_v2[corroboration_id]["change"] == "candidate_received"
     assert transitions_v2[corroboration_id]["previous_gap"] == "open"
     assert transitions_v2[corroboration_id]["current_gap"] == "open"
     assert transitions_v2[date_id]["change"] == "unchanged"
-
-    # Historical V1 read stays strictly bound to V1 (no candidate leaked back into V1).
     assert get(client, v1_req_path, reviewer) == v1_requests
 
-    # Duplicate source contribution does not close the gap or publish a new version.
-    dup = contribution(
-        client,
-        bundle,
-        invitation,
-        ENGLISH,
-        idempotency_key="v2-duplicate-01",
-        evidence_request_id=corroboration_id,
-    )
-    assert dup.status_code == 202
-    work(settings)
-    assert get(client, path, reviewer)["current_version"]["version_record_id"] == v2_id
-    assert get(client, v2_req_path, reviewer) == v2_requests
-
     # --- V3: failed paywalled-source retrieval opens inaccessible_document ---
+    plain_invitation = invite(client, bundle)
     failed = contribution(
         client,
         bundle,
-        invitation,
+        plain_invitation,
         LOGIN_WALL,
         idempotency_key="v3-login-wall-01",
     )
@@ -304,7 +558,6 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     v3_contrib = failed.json()
     work(settings)
 
-    # Contributor's private receipt stays isolated to its own failed run.
     v3_receipt = get(
         client, f"/receipts/{v3_contrib['receipt_id']}", auth(v3_contrib["private_token"])
     )
@@ -365,6 +618,8 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
         v3_contrib["contribution_id"],
         invitation["token"],
         invitation["invitation_id"],
+        plain_invitation["token"],
+        plain_invitation["invitation_id"],
         *[p["id"] for p in bundle["principals"].values()],
         *[p["credential"] for p in bundle["principals"].values()],
     ]
@@ -410,94 +665,28 @@ def test_unaddressed_contribution_is_not_inferred_from_bm25_and_free_text_note_i
     assert corr_v2["gap"]["state"] == "open"
 
 
-def test_resolved_request_cannot_be_addressed_and_invitation_cap_is_preserved(demo):
-    """Addressing a resolved request is refused with 422, and #67's per-invitation cap holds."""
+def test_invitation_cap_is_preserved_with_request_bound_invitations(demo):
+    """#67 per-invitation contribution bound still holds for request-bound invitations."""
     settings, client, bundle = demo
     path = path_of(bundle)
     reviewer = as_actor(bundle, "reviewer")
     work(settings)
-    invitation = invite(client, bundle)
-
-    # First contribute LOGIN_WALL (401) -> opens inaccessible_document in V2.
-    assert (
-        contribution(
-            client, bundle, invitation, LOGIN_WALL, idempotency_key="cap-try-1"
-        ).status_code
-        == 202
-    )
-    work(settings)
-    v2 = get(client, path, reviewer)["current_version"]
-    v2_reqs = get(client, f"{path}/versions/{v2['version_record_id']}/evidence-requests", reviewer)
-    inacc = next(r for r in v2_reqs["requests"] if r["kind"] == "inaccessible_document")
-    assert inacc["gap"]["state"] == "open"
-
-    # Unlock LOGIN_WALL and contribute it -> resolves the request in V3.
-    family = checkpoint_corpus.FIXTURE_FAMILIES[1]
-    manifest = checkpoint_corpus.load_corpus(family)
-    unlocked = manifest.model_copy(
-        update={
-            "documents": tuple(
-                doc.model_copy(update={"fixture_http_status": None})
-                if doc.url == LOGIN_WALL
-                else doc
-                for doc in manifest.documents
-            )
-        }
-    )
-    original_load = checkpoint_corpus.load_corpus
-
-    def load_unlocked(fam=checkpoint_corpus.INTERNAL_FAMILY):
-        return unlocked if fam == family else original_load(fam)
-
-    checkpoint_corpus.load_corpus = load_unlocked
-    try:
-        assert (
-            contribution(
-                client,
-                bundle,
-                invitation,
-                LOGIN_WALL,
-                idempotency_key="cap-try-2",
-                evidence_request_id=inacc["request_id"],
-            ).status_code
-            == 202
-        )
-        work(settings)
-    finally:
-        checkpoint_corpus.load_corpus = original_load
-
-    v3 = get(client, path, reviewer)["current_version"]
-    v3_reqs = get(client, f"{path}/versions/{v3['version_record_id']}/evidence-requests", reviewer)
-    resolved = next(r for r in v3_reqs["requests"] if r["request_id"] == inacc["request_id"])
-    assert resolved["gap"]["state"] == "resolved"
-    assert resolved["gap"]["rule"] == "document_stored"
-    assert any(ref["role"] == "resolving_page" for ref in resolved["references"])
-
-    # Addressing the now-resolved request is refused with 422.
-    after_resolved = contribution(
-        client,
-        bundle,
-        invitation,
-        ENGLISH,
-        idempotency_key="cap-try-after-resolved",
-        evidence_request_id=inacc["request_id"],
-    )
-    assert after_resolved.status_code == 422
-
-    # #67 per-invitation contribution bound still holds (2 already used above).
-    corroboration_id = next(
+    reqs = get(client, f"{path}/evidence-requests", reviewer)
+    corr_id = next(
         r["request_id"]
-        for r in v3_reqs["requests"]
+        for r in reqs["requests"]
         if r["kind"] == "insufficient_independent_corroboration"
     )
-    for i in range(MAX_CONTRIBUTIONS_PER_INVITATION - 2):
+    invitation = invite_for(client, bundle, request_id=corr_id).json()
+
+    for i in range(MAX_CONTRIBUTIONS_PER_INVITATION):
         resp = contribution(
             client,
             bundle,
             invitation,
             ENGLISH,
             idempotency_key=f"cap-fill-{i:04d}",
-            evidence_request_id=corroboration_id,
+            evidence_request_id=corr_id,
         )
         assert resp.status_code == 202
     over_cap = contribution(
@@ -506,10 +695,45 @@ def test_resolved_request_cannot_be_addressed_and_invitation_cap_is_preserved(de
         invitation,
         ENGLISH,
         idempotency_key="cap-overflow-01",
-        evidence_request_id=corroboration_id,
+        evidence_request_id=corr_id,
     )
     assert over_cap.status_code == 401
     assert over_cap.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_non_invitation_contribute_retry_checks_evidence_request_id_fingerprint(demo):
+    """Secondary finding fix: non-invitation contribute() retries compare the same fingerprint
+    that includes evidence_request_id."""
+    settings, client, bundle = demo
+    work(settings)
+    inv_id = bundle["investigation_id"]
+    reqs = get(client, f"{path_of(bundle)}/evidence-requests", as_actor(bundle, "reviewer"))
+    corr_id = next(
+        r["request_id"]
+        for r in reqs["requests"]
+        if r["kind"] == "insufficient_independent_corroboration"
+    )
+    date_id = next(
+        r["request_id"] for r in reqs["requests"] if r["kind"] == "conflicting_publication_date"
+    )
+    report = ReportSubmission.model_validate(
+        submission(submitted_url=ENGLISH, idempotency_key="direct-contrib-key-01")
+    )
+    signing_key = settings.receipt_signing_key.get_secret_value()
+    with checkpoint_store.connection(settings) as conn:
+        first = checkpoint_store.contribute(
+            conn, inv_id, report, signing_key, evidence_request_id=corr_id
+        )
+        replay = checkpoint_store.contribute(
+            conn, inv_id, report, signing_key, evidence_request_id=corr_id
+        )
+        assert replay == first
+        with pytest.raises(checkpoint_store.IdempotencyConflict):
+            checkpoint_store.contribute(
+                conn, inv_id, report, signing_key, evidence_request_id=date_id
+            )
+        with pytest.raises(checkpoint_store.IdempotencyConflict):
+            checkpoint_store.contribute(conn, inv_id, report, signing_key, evidence_request_id=None)
 
 
 def test_cross_investigation_artifact_refusal_and_unavailable_states(demo, monkeypatch):
@@ -583,24 +807,28 @@ def test_cross_investigation_artifact_refusal_and_unavailable_states(demo, monke
 
 
 def test_migration_0008_upgrade_and_downgrade(database):
-    """Migration 0008 adds nullable evidence_request_id with CHECK and downgrades cleanly."""
+    """Migration 0008 adds nullable evidence_request_id to invitations and contributions."""
     command.downgrade(ALEMBIC, "0007_investigation_access")
     with checkpoint_store.connection(database) as conn:
-        cols = {
-            row["column_name"]
-            for row in conn.execute(
-                """SELECT column_name FROM information_schema.columns
-                   WHERE table_schema = current_schema() AND table_name = 'contributions'"""
-            )
-        }
-        assert "evidence_request_id" not in cols
+        for table in ("contributions", "invitation_capabilities"):
+            cols = {
+                row["column_name"]
+                for row in conn.execute(
+                    """SELECT column_name FROM information_schema.columns
+                       WHERE table_schema = current_schema() AND table_name = %s""",
+                    (table,),
+                )
+            }
+            assert "evidence_request_id" not in cols
     command.upgrade(ALEMBIC, "head")
     with checkpoint_store.connection(database) as conn:
-        cols = {
-            row["column_name"]
-            for row in conn.execute(
-                """SELECT column_name FROM information_schema.columns
-                   WHERE table_schema = current_schema() AND table_name = 'contributions'"""
-            )
-        }
-        assert "evidence_request_id" in cols
+        for table in ("contributions", "invitation_capabilities"):
+            cols = {
+                row["column_name"]
+                for row in conn.execute(
+                    """SELECT column_name FROM information_schema.columns
+                       WHERE table_schema = current_schema() AND table_name = %s""",
+                    (table,),
+                )
+            }
+            assert "evidence_request_id" in cols

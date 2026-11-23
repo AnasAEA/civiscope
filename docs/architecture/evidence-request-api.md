@@ -4,57 +4,65 @@ Stacked on PR #69 (`1aa8dc5385eed5e4727e71c5e4ebda59d70233b7`, `evidence-request
 
 ## 1. Endpoint specification
 
-### Read endpoint
+### Read endpoints
 
-`GET /investigations/{investigation_id}/versions/{version_record_id}/evidence-requests`
+1. **Immutable publication read**: `GET /investigations/{investigation_id}/versions/{version_record_id}/evidence-requests`
+   - Strictly bound to the requested `machine_versions` row (`version_record_id`) and its publishing `job_id`.
+   - Never changes when later contributions, unchanged reruns, or later versions are processed.
+   - `comparison` compares the requested publication against `previous_version_record_id` (`None` for V1).
+2. **Current applied state read**: `GET /investigations/{investigation_id}/evidence-requests`
+   - Reads from the investigation's `current_version_record_id` + latest `applied_job_id`.
+   - When an addressed contribution re-submits an already-stored source, reassembly updates `applied_job_id` without creating a new `machine_versions` row (preserving `machine_version_id` identity). This endpoint makes the newly applied `addressed` candidate visible immediately once processing finishes, with `applied_revision` reflecting the investigation's `applied_revision` and `comparison` showing the transition from the published `current_version_record_id` baseline to `applied_job_id`.
+   - Before any publication exists, returns `state: "unavailable"`, `unavailable_reason: "provenance_missing"`, `comparison: null`.
 
-- Mounted on the existing `/investigations/{investigation_id}` router in `apps/api/src/civiscope_api/review/api.py`.
-- Inherits all existing private-route guards: `CHECKPOINT_ENABLED=true`, `DEVELOPMENT_IDENTITY_ENABLED=true`, `development`/`test` environment, direct loopback client with no forwarding headers, `Cache-Control: no-store` on every response/error, and sanitized `422` errors.
-- Authorizes via `authorize_scope(conn, token, investigation_id)` (`investigation:read`, enabled verified human principal) inside the same PostgreSQL transaction as the read:
+Both endpoints:
+- Are mounted on the existing `/investigations/{investigation_id}` router in `apps/api/src/civiscope_api/review/api.py`.
+- Inherit all existing private-route guards: `CHECKPOINT_ENABLED=true`, `DEVELOPMENT_IDENTITY_ENABLED=true`, `development`/`test` environment, direct loopback client with no forwarding headers, `Cache-Control: no-store` on every response/error, and sanitized `422` errors.
+- Authorize via `authorize_scope(conn, token, investigation_id)` (`investigation:read`, enabled verified human principal) inside the same PostgreSQL transaction as the read:
   - Missing/invalid bearer -> `401` (`WWW-Authenticate: Bearer`)
   - Receipt or invitation credential -> `403`
   - Missing `investigation:read`, unknown investigation, or foreign `version_record_id` -> uniform `404` (`{"detail": "Resource not found"}`)
-- Calls `gaps.store.read_requests(conn, investigation_id, version_record_id)` and `gaps.store.read_request_changes(conn, investigation_id, version_record_id)`.
-- Validates returned `artifact_version_id` references, span bounds, and `limitation_codes` against the requested publication's manifest and stored artifact texts; any mismatch downgrades to `state: "unavailable"`, `unavailable_reason: "provenance_mismatch"`.
-- Returns `EvidenceRequestsResponse` (`EvidenceRequestSet` + `comparison: RequestComparison | null`).
+- Validate every returned `artifact_version_id`, span range, and `limitation_code` against the target publication's manifest and stored artifact texts (and validate the parent publication before reporting a `comparable: true` transition); mismatches downgrade to `state: "unavailable"`, `unavailable_reason: "provenance_mismatch"`.
 
-### Contribution addressing
+### Request-bound invitations & contribution addressing (P1 fix)
 
-`POST /investigations/{investigation_id}/contributions`
+To eliminate any request-state oracle on invitation tokens, request eligibility is checked **only** by an authorized manager when issuing an invitation, never by an invitation holder probing `POST /contributions`:
 
-- Adds optional `evidence_request_id: RequestId | None = None` (`^erq_[0-9a-f]{32}$`) to `ContributionRequest`.
-- Validated under the investigation row lock before intake:
-  - Requires a published `current_version_record_id` whose `evidence-request-1` set is `available` and contains `evidence_request_id` with `gap.state != "resolved"`. Otherwise returns `422` (`"Evidence request is not open in this investigation"`).
-  - Exact idempotent replays of an already accepted `(investigation_id, invitation_id, idempotency_key)` return the original `202` even if the request later resolved; changing `evidence_request_id` under the same key returns `409` (`"Idempotency key payload conflict"`).
-- Does **not** infer candidate evidence from BM25 similarity or free-text notes.
+- `POST /investigations/{investigation_id}/invitations`:
+  - Accepts optional `evidence_request_id: RequestId | None = None` (`^erq_[0-9a-f]{32}$`).
+  - Manager already holds `investigation:read` + `invitation:manage`; under the investigation lock, the server checks that `evidence_request_id` exists in the investigation's current applied `evidence-request-1` set and `gap.state != "resolved"` (`422` otherwise).
+  - Stores `evidence_request_id` on `invitation_capabilities` and echoes it on `InvitationIssued`.
+- `POST /investigations/{investigation_id}/contributions`:
+  - Accepts optional `evidence_request_id: RequestId | None = None`.
+  - Compares `body.evidence_request_id` **only** against the invitation's own bound `invitation_capabilities.evidence_request_id` (zero queries against live investigation requests):
+    - If `body.evidence_request_id` is omitted, the contribution inherits the invitation's bound `evidence_request_id` (or `None` for an unbound invitation).
+    - If `body.evidence_request_id` is provided and does not match the invitation's bound `evidence_request_id` (including when the invitation is unbound), returns the same `422` (`"Contribution request does not match invitation"`) regardless of whether the probed ID is open, closed, or unknown, and regardless of whether the submitted URL is in-policy or out-of-policy.
+  - Exact idempotent replays return the original `202`; changing `evidence_request_id` (or any other payload field) under the same idempotency key returns `409`.
+  - Does **not** infer candidate evidence from BM25 similarity or free-text notes.
 
 ## 2. Migration `0008_evidence_request_id` and manifest implications
 
-- **Schema change**: `ALTER TABLE contributions ADD COLUMN evidence_request_id text CHECK (evidence_request_id IS NULL OR evidence_request_id ~ '^erq_[0-9a-f]{32}$');`
+- **Schema change**: adds nullable `evidence_request_id text CHECK (evidence_request_id IS NULL OR evidence_request_id ~ '^erq_[0-9a-f]{32}$')` to both `invitation_capabilities` and `contributions`.
 - **No new tables**: existing table count (`13`) is unchanged.
-- **Immutability**: `contributions` is already protected by `contributions_immutable` and `contributions_no_truncate` triggers, so the association cannot be modified after acceptance.
+- **Immutability**: `contributions` is protected by `contributions_immutable` and `contributions_no_truncate` triggers, so the association cannot be modified after acceptance.
 - **Assembly manifest (`assembly-manifest-1`)**: `_assembly_manifest` includes `"evidence_request_id": "<erq_...>"` on contribution entries only when non-null. Existing manifests without the key remain valid and unchanged. Finished jobs' manifests remain frozen by `investigation_jobs_frozen_inputs`.
+- **Append-only representation for unchanged reruns (P2)**: Every reassembly job (including unchanged reruns that do not publish a new `machine_versions` row) is already an append-only row in `investigation_jobs` whose `assembly_manifest` and `result` are frozen by triggers once finished, and `investigations.applied_job_id` advances to it atomically. `GET /investigations/{id}/evidence-requests` reads from `applied_job_id`, while `GET /investigations/{id}/versions/{version_record_id}/evidence-requests` remains bound to `machine_versions.job_id`.
 - **Upgrade / downgrade**:
   - Upgrade is additive and nullable: zero impact on existing rows, legacy investigations, or backfilled 0005 records.
-  - Downgrade drops `contributions.evidence_request_id` (documented data loss for stored request associations; existing contributions, versions, and receipts survive).
+  - **Destructive downgrade warning**: `alembic downgrade 0007_investigation_access` drops `contributions.evidence_request_id` and `invitation_capabilities.evidence_request_id` (documented data loss for stored request associations; existing invitations, contributions, versions, and receipts survive). Back up before downgrading a database you care about.
   - Note for Abdel's portal proposal: if `portal_listings` becomes a migration, it should take `0009` after `0008_evidence_request_id`.
 
 ## 3. Historical stability audit (on-read derivation)
 
-Because `GET .../versions/{version_record_id}/evidence-requests` recomputes requests on read from immutable stored inputs (`machine_versions.version`, `investigation_jobs.result`, `assembly_manifest`, and included contribution runs), there are two distinct stability boundaries:
+Because requests are recomputed on read from immutable stored inputs (`machine_versions.version`, `investigation_jobs.result`, `assembly_manifest`, and included contribution runs), there are two distinct stability boundaries:
 
 1. **Within one deployed rules version (`civiscope-evidence-rules` v1)**:
-   - Historical reads are **strictly version-bound and deterministic**. Publishing V2, V3, or a reviewer correction never alters the inputs of V1's publishing job (frozen by `machine_versions_append_only`, `investigation_jobs_frozen_inputs`, and `investigation_jobs_frozen_output`), so reading V1 after V3 produces byte-identical JSON.
+   - Historical publication reads (`GET .../versions/{version_record_id}/evidence-requests`) are **strictly version-bound and deterministic**. Publishing V2, V3, an unchanged rerun, or a reviewer correction never alters V1's frozen publishing job inputs, so reading V1 always returns byte-identical JSON.
 2. **Across future rules-engine upgrades (e.g. `civiscope-evidence-rules` v2)**:
-   - On-read derivation does **not** freeze the derived request JSON at publication time.
-   - If a future code change alters a rule threshold (e.g. `DATE_CONFLICT_MIN_GAP`), wording template, candidate matching rule, or closure rule in place, historical publications will report the **new** derived state on subsequent reads.
-   - Worse, if a future rules change alters `request_id_for` inputs or removes a request that a past contribution durably addressed via `contributions.evidence_request_id`, that historical `evidence_request_id` would stop matching on read.
+   - On-read derivation does **not** freeze derived request JSON across code upgrades.
+   - Editing v1 rules in place would retroactively change what historical publications return and could orphan durably persisted `contributions.evidence_request_id` values.
 
-### Recommendation
+### Recommendation & follow-ups
 
-Do **not** claim that on-read derivation provides immutable historical request snapshots across code upgrades. To guarantee historical stability once rules evolve beyond v1:
-
-- **Option A (smallest, recommended before v2 rules)**: Keep `civiscope-evidence-rules` v1 frozen once shipped; introduce any rule change as a new rules version (`v2`) in a versioned dispatcher, and record `evidence_rules_version` on `machine_versions` (or default pre-column rows to `"1"`). On read, dispatch to the rules version recorded for that publication.
-- **Option B (strongest, if wording/output must be audit-frozen)**: Materialize the derived `EvidenceRequestSet` JSON in a separate append-only table keyed by `(version_record_id, rules_version)` at publication time (still outside `machine_version_id`, so version hashes never change).
-
-Until Option A or B is implemented, `rules: {"name": "civiscope-evidence-rules", "version": "1"}` in every response identifies which rules produced the payload, and historical stability is guaranteed **only for a fixed rules implementation**.
+- **Rules versioning**: Keep `civiscope-evidence-rules` v1 frozen once shipped; ship future rule changes as `v2` behind a versioned dispatcher with `evidence_rules_version` on `machine_versions` (defaulting pre-column rows to `"1"`), or materialize derived `EvidenceRequestSet` snapshots in a separate append-only table keyed by `(version_record_id, rules_version)`.
+- **PR #69 follow-up (truncated requests in `compare.py`)**: In PR #69's `gaps/compare.py`, if a publication hits `MAX_DOCUMENT_REQUESTS` (`Incomplete.REQUESTS_TRUNCATED`), a previously listed document request pushed past position 25 is currently reported as `RequestChange.WITHDRAWN` instead of `NOT_COMPARABLE` / truncated. Recommend fixing that in PR #69 (without modifying Agent A's branch from PR #70).

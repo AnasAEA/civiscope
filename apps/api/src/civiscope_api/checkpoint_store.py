@@ -270,6 +270,8 @@ def _existing_receipt(
     key: str,
     report: ReportSubmission,
     attribution: BootstrapAttribution | None,
+    *,
+    expected_fingerprint: str | None = None,
 ) -> UUID:
     """The receipt of an already accepted report. The same key with another payload conflicts,
     and a trusted retry naming another attribution can't reattribute it."""
@@ -281,7 +283,10 @@ def _existing_receipt(
            WHERE r.collection_id = %s AND r.idempotency_key = %s""",
         (collection_id, key),
     ).fetchone()
-    if existing["payload_fingerprint"] != report.payload_fingerprint():
+    fingerprint = (
+        expected_fingerprint if expected_fingerprint is not None else report.payload_fingerprint()
+    )
+    if existing["payload_fingerprint"] != fingerprint:
         raise IdempotencyConflict
     stored = (existing["contributor_principal_id"], existing["attributed_by_principal_id"])
     if attribution is not None and stored != (
@@ -1045,7 +1050,14 @@ def contribute(
     if inserted is None:
         if invitation is not None:
             raise IdempotencyConflict
-        receipt_id = _existing_receipt(conn, report.collection_id, key, report, attribution)
+        receipt_id = _existing_receipt(
+            conn,
+            report.collection_id,
+            key,
+            report,
+            attribution,
+            expected_fingerprint=fingerprint,
+        )
         return ReportAccepted(
             receipt_id=receipt_id, private_token=receipt_token(receipt_id, signing_key)
         )

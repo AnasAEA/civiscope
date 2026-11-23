@@ -1,10 +1,12 @@
-"""Add nullable evidence_request_id to contributions for durable request addressing (#41).
+"""Add nullable evidence_request_id to invitations and contributions (#41).
 
-A contribution may optionally name the evidence request it intends to address. Storing it on the
-append-only contributions row keeps the association immutable and separate from free-text notes.
-The column is nullable so existing contributions and plain URL contributions stay unchanged.
+A manager can optionally bind an invitation to an open evidence request when issuing it
+(``invitation_capabilities.evidence_request_id``), so the contributor does not probe open
+request IDs through validation errors on ``POST /contributions``. A contribution records
+its durable ``evidence_request_id`` on the append-only ``contributions`` table.
 
-DOWNGRADE LOSES DATA: any stored evidence_request_id associations on contributions are dropped.
+DOWNGRADE LOSES DATA: any stored ``evidence_request_id`` associations on invitations and
+contributions are dropped. Existing invitations, contributions, versions and receipts survive.
 """
 
 from alembic import op
@@ -17,6 +19,13 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("""
+        ALTER TABLE invitation_capabilities
+            ADD COLUMN evidence_request_id text
+                CHECK (
+                    evidence_request_id IS NULL
+                    OR evidence_request_id ~ '^erq_[0-9a-f]{32}$'
+                );
+
         ALTER TABLE contributions
             ADD COLUMN evidence_request_id text
                 CHECK (
@@ -27,7 +36,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # LOSES DATA: drops stored evidence_request_id associations on contributions and invitations.
     op.execute("""
         ALTER TABLE contributions
+            DROP COLUMN evidence_request_id;
+        ALTER TABLE invitation_capabilities
             DROP COLUMN evidence_request_id;
     """)
