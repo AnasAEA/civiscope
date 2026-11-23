@@ -12,6 +12,8 @@ from pydantic import Field, StringConstraints, ValidationError
 from civiscope_api import checkpoint_store
 from civiscope_api.contracts import ArtifactVersion, MachineInvestigationVersion, ReportSubmission
 from civiscope_api.contracts.common import ContractModel, HttpUrlStr
+from civiscope_api.gaps.contracts import GapState, RequestId
+from civiscope_api.gaps.store import read_requests
 from civiscope_api.receipts import token_digest
 from civiscope_api.review.contracts import IdempotencyKey
 from civiscope_api.review.store import (
@@ -43,6 +45,7 @@ class ContributionRequest(ContractModel):
     submitted_url: HttpUrlStr
     note: Annotated[str, StringConstraints(max_length=2000)] | None = None
     idempotency_key: IdempotencyKey
+    evidence_request_id: RequestId | None = None
 
 
 class RelationshipRef(ContractModel):
@@ -226,7 +229,8 @@ def submit_contribution(
             raise ReviewError(404, "Resource not found")
 
         investigation = conn.execute(
-            "SELECT id, collection_id FROM investigations WHERE id = %s FOR UPDATE",
+            """SELECT id, collection_id, current_version_record_id
+               FROM investigations WHERE id = %s FOR UPDATE""",
             (investigation_id,),
         ).fetchone()
         invitation = conn.execute(
@@ -249,6 +253,24 @@ def submit_contribution(
             raise ReviewError(401, "Valid invitation required")
         if _used_up(conn, invitation["id"], investigation_id, body.idempotency_key):
             raise ReviewError(401, "Valid invitation required")
+        if body.evidence_request_id is not None:
+            replay = conn.execute(
+                """SELECT 1 FROM contributions
+                   WHERE investigation_id = %s AND invitation_id = %s AND idempotency_key = %s""",
+                (investigation_id, invitation["id"], body.idempotency_key),
+            ).fetchone()
+            if replay is None:
+                pointer = investigation["current_version_record_id"]
+                if pointer is None:
+                    raise ReviewError(422, "Evidence request is not open in this investigation")
+                current_requests = read_requests(conn, investigation_id, pointer)
+                target_request = (
+                    current_requests.get(body.evidence_request_id)
+                    if current_requests is not None and current_requests.state == "available"
+                    else None
+                )
+                if target_request is None or target_request.gap.state is GapState.RESOLVED:
+                    raise ReviewError(422, "Evidence request is not open in this investigation")
         report = ReportSubmission(
             collection_id=investigation["collection_id"],
             submitted_url=body.submitted_url,
@@ -265,6 +287,7 @@ def submit_contribution(
                 invitation=checkpoint_store.ContributionInvitation(
                     invitation["id"], recipient, invitation["issued_by_principal_id"]
                 ),
+                evidence_request_id=body.evidence_request_id,
             )
         except checkpoint_store.IdempotencyConflict:
             raise ReviewError(409, "Idempotency key payload conflict") from None

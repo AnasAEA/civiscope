@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from civiscope_api.checkpoint_store import ContributionAccepted
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
-from civiscope_api.review import access, store
+from civiscope_api.review import access, requests, store
 from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
 from civiscope_api.review.store import CorrectionIntegration, ReviewError
 from civiscope_api.settings import Settings
@@ -190,6 +190,14 @@ def install_review_api(
         investigation_id: UUID, version_record_id: UUID, credentials: Credential
     ) -> access.VersionRecord:
         return access.read_version(
+            settings, token(credentials), investigation_id, version_record_id
+        )
+
+    @router.get("/versions/{version_record_id}/evidence-requests")
+    def evidence_requests(
+        investigation_id: UUID, version_record_id: UUID, credentials: Credential
+    ) -> requests.EvidenceRequestsResponse:
+        return requests.read_evidence_requests(
             settings, token(credentials), investigation_id, version_record_id
         )
 

@@ -298,24 +298,28 @@ def _insert_contribution(
     investigation_id: UUID,
     report_id: UUID,
     attribution: BootstrapAttribution | None,
+    evidence_request_id: str | None = None,
 ) -> None:
     """Anonymous unless the trusted bootstrap names who supplied it, in this same INSERT."""
     if attribution is None:
         conn.execute(
-            "INSERT INTO contributions (id, investigation_id, report_id) VALUES (%s, %s, %s)",
-            (contribution_id, investigation_id, report_id),
+            """INSERT INTO contributions (id, investigation_id, report_id, evidence_request_id)
+               VALUES (%s, %s, %s, %s)""",
+            (contribution_id, investigation_id, report_id, evidence_request_id),
         )
         return
     conn.execute(
         """INSERT INTO contributions (id, investigation_id, report_id, attribution_kind,
-               contributor_principal_id, attributed_by_principal_id, attributed_at)
-           VALUES (%s, %s, %s, 'development_bootstrap', %s, %s, now())""",
+               contributor_principal_id, attributed_by_principal_id, attributed_at,
+               evidence_request_id)
+           VALUES (%s, %s, %s, 'development_bootstrap', %s, %s, now(), %s)""",
         (
             contribution_id,
             investigation_id,
             report_id,
             attribution.contributor_principal_id,
             attribution.attributed_by_principal_id,
+            evidence_request_id,
         ),
     )
 
@@ -478,7 +482,8 @@ def _assembly_manifest(conn: psycopg.Connection, job_id, investigation_id, state
     """
     rows = conn.execute(
         """SELECT c.id AS contribution_id, c.attribution_kind, c.contributor_principal_id,
-                  c.attributed_by_principal_id, c.attributed_at, j.id AS job_id, j.status
+                  c.attributed_by_principal_id, c.attributed_at, c.evidence_request_id,
+                  j.id AS job_id, j.status
            FROM contributions c LEFT JOIN investigation_jobs j ON j.contribution_id = c.id
            WHERE c.investigation_id = %s ORDER BY c.created_at, c.id""",
         (investigation_id,),
@@ -502,24 +507,23 @@ def _assembly_manifest(conn: psycopg.Connection, job_id, investigation_id, state
         principal = row["contributor_principal_id"]
         principal = str(principal) if principal else None
         collected = sorted(versions.get(row["job_id"], ()))
-        contributions.append(
-            {
-                "contribution_id": str(row["contribution_id"]),
-                "job_id": str(row["job_id"]),
-                "outcome": row["status"],
-                "attribution": {
-                    "kind": row["attribution_kind"],
-                    "contributor_principal_id": principal,
-                    "attributed_by_principal_id": str(row["attributed_by_principal_id"])
-                    if row["attributed_by_principal_id"]
-                    else None,
-                    "attributed_at": row["attributed_at"].isoformat()
-                    if row["attributed_at"]
-                    else None,
-                },
-                "artifact_version_ids": collected,
-            }
-        )
+        entry = {
+            "contribution_id": str(row["contribution_id"]),
+            "job_id": str(row["job_id"]),
+            "outcome": row["status"],
+            "attribution": {
+                "kind": row["attribution_kind"],
+                "contributor_principal_id": principal,
+                "attributed_by_principal_id": str(row["attributed_by_principal_id"])
+                if row["attributed_by_principal_id"]
+                else None,
+                "attributed_at": row["attributed_at"].isoformat() if row["attributed_at"] else None,
+            },
+            "artifact_version_ids": collected,
+        }
+        if row["evidence_request_id"] is not None:
+            entry["evidence_request_id"] = row["evidence_request_id"]
+        contributions.append(entry)
         for version_id in collected:
             entry = artifacts.setdefault(
                 version_id, {"contribution_ids": [], "contributor_principal_ids": []}
@@ -971,6 +975,7 @@ def contribute(
     *,
     attribution: BootstrapAttribution | None = None,
     invitation: ContributionInvitation | None = None,
+    evidence_request_id: str | None = None,
 ) -> ReportAccepted | ContributionAccepted:
     """Store one registered source, its receipt and its work in the caller's transaction.
 
@@ -992,7 +997,13 @@ def contribute(
     )
     if family is None or not contributable(family, report.submitted_url):
         raise ValueError("not a registered in-policy HTML document of the investigation's family")
-    fingerprint = report.payload_fingerprint()
+    fingerprint = (
+        report.payload_fingerprint()
+        if evidence_request_id is None
+        else hashlib.sha256(
+            f"{report.payload_fingerprint()}:{evidence_request_id}".encode()
+        ).hexdigest()
+    )
     if invitation is not None:
         existing = conn.execute(
             """SELECT c.id, c.payload_fingerprint, c.accepted_revision, r.id AS receipt_id
@@ -1044,13 +1055,16 @@ def contribute(
         (investigation_id,),
     ).fetchone()["revision"]
     if invitation is None:
-        _insert_contribution(conn, contribution_id, investigation_id, report_id, attribution)
+        _insert_contribution(
+            conn, contribution_id, investigation_id, report_id, attribution, evidence_request_id
+        )
     else:
         conn.execute(
             """INSERT INTO contributions (id, investigation_id, report_id, invitation_id,
                    attribution_kind, contributor_principal_id, attributed_by_principal_id,
-                   attributed_at, idempotency_key, payload_fingerprint, accepted_revision)
-               VALUES (%s, %s, %s, %s, 'invitation', %s, %s, clock_timestamp(), %s, %s, %s)""",
+                   attributed_at, idempotency_key, payload_fingerprint, accepted_revision,
+                   evidence_request_id)
+               VALUES (%s, %s, %s, %s, 'invitation', %s, %s, clock_timestamp(), %s, %s, %s, %s)""",
             (
                 contribution_id,
                 investigation_id,
@@ -1061,6 +1075,7 @@ def contribute(
                 report.idempotency_key,
                 fingerprint,
                 revision,
+                evidence_request_id,
             ),
         )
     request = contribution_request(str(job_id), str(investigation_id), report.submitted_url, family)

@@ -14,7 +14,12 @@ from civiscope_api.checkpoint_store import ID_SCHEME
 from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
 from civiscope_api.gaps.compare import compare_request_status
 from civiscope_api.gaps.contracts import EvidenceRequestSet, RequestComparison, Unavailable
-from civiscope_api.gaps.rules import Publication, derive_requests, unavailable
+from civiscope_api.gaps.rules import (
+    AddressedContribution,
+    Publication,
+    derive_requests,
+    unavailable,
+)
 
 
 def _run(value) -> InvestigationRunResult | None:
@@ -60,6 +65,49 @@ def _included_runs(conn, investigation_id: UUID, job: dict, run: InvestigationRu
     return tuple(runs)
 
 
+def _addressed_contributions(
+    conn: psycopg.Connection, investigation_id: UUID, job: dict
+) -> tuple[AddressedContribution, ...]:
+    """Addressed contributions frozen in the publishing job's manifest.
+
+    Uses the durable ``evidence_request_id`` recorded on each contribution (frozen in the
+    assembly manifest at claim time) and the job's own requested seed URL, never free-text notes.
+    """
+    if job["kind"] == "contribution":
+        return ()
+    manifest = job["assembly_manifest"] or {}
+    entries = manifest.get("contributions")
+    if not entries:
+        return ()
+    addressed_entries = [
+        entry
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("evidence_request_id"), str)
+    ]
+    if not addressed_entries:
+        return ()
+    rows = {
+        str(row["id"]): row
+        for row in conn.execute(
+            """SELECT id, request->>'seed_url' AS submitted_url
+               FROM investigation_jobs
+               WHERE investigation_id = %s AND id = ANY(%s::uuid[])""",
+            (investigation_id, [entry["job_id"] for entry in addressed_entries]),
+        )
+    }
+    addressed: list[AddressedContribution] = []
+    for entry in addressed_entries:
+        row = rows.get(entry["job_id"])
+        if row is not None and row["submitted_url"]:
+            addressed.append(
+                AddressedContribution(
+                    request_id=entry["evidence_request_id"],
+                    submitted_url=row["submitted_url"],
+                )
+            )
+    return tuple(addressed)
+
+
 def read_requests(
     conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
 ) -> EvidenceRequestSet | None:
@@ -98,6 +146,7 @@ def read_requests(
             version=version,
             run=run,
             included_runs=_included_runs(conn, investigation_id, job, run),
+            addressed=_addressed_contributions(conn, investigation_id, job),
             version_record_id=str(row["version_record_id"]),
         )
     )
