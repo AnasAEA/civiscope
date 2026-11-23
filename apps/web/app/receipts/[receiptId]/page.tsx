@@ -48,12 +48,12 @@ const STATUS_COPY: Record<JobStatus, { label: string; badge: string; detail: str
   blocked: {
     label: "Blocked",
     badge: "Blocked",
-    detail: "Blocked by source policy.",
+    detail: "The collector could not access the submitted page under its source and robots.txt rules.",
   },
   failed: {
     label: "Failed",
     badge: "Failed",
-    detail: "Collection failed after retries.",
+    detail: "The collector could not finish this run.",
   },
 };
 

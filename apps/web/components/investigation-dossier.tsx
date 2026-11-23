@@ -200,6 +200,7 @@ export function InvestigationDossier({
 }: InvestigationDossierProps) {
   const { pages, submittedVersionId } = buildPageLookup(version, machineVersion);
   const pageList = Array.from(pages.values());
+  const submittedPage = submittedVersionId === null ? undefined : pages.get(submittedVersionId);
 
   const pagesBySourceUrl = new Map<string, ResolvedPage>();
   for (const page of pageList) {
@@ -235,9 +236,20 @@ export function InvestigationDossier({
             </span>
             {isFixture ? (
               <span className="meta-badge meta-badge-fixture">Synthetic fixture data</span>
-            ) : null}
+            ) : (
+              <span className="meta-badge">Public web sources</span>
+            )}
           </p>
         </div>
+
+        {!isFixture && submittedPage ? (
+          <p className="dossier-summary-line">
+            Investigated{" "}
+            <Link href={readerPageHref(readerBaseHref, submittedPage.versionId)} className="quote-link">
+              {submittedPage.title ?? submittedPage.hostAndPath}
+            </Link>
+          </p>
+        ) : null}
 
         <p className="dossier-summary-line">
           <strong>{formatRunStatus(version.run_status)}</strong> ({formatStopReason(version.stop_reason)})
@@ -248,6 +260,14 @@ export function InvestigationDossier({
           {" · "}
           {inferred.length} machine {inferred.length === 1 ? "suggestion" : "suggestions"}
         </p>
+
+        {!isFixture ? (
+          <p className="dossier-small-print">
+            Links show what one page points to. Text similarity suggests what to read next.
+            Pages from the same publisher count as one account. Independent verification
+            requires independently collected evidence.
+          </p>
+        ) : null}
 
         <p className="dossier-small-print">
           Methods:{" "}
