@@ -1,0 +1,130 @@
+.hosted-body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 95% -10%, #12343d 0, transparent 43rem), var(--bg-canvas);
+}
+
+.hosted-main, .hosted-footer {
+  width: min(100% - 3rem, 69rem);
+  margin-inline: auto;
+}
+
+.hosted-main { flex: 1; padding: 2.8rem 0 5rem; overflow-wrap: anywhere; }
+.hosted-main h1, .hosted-main h2, .hosted-main h3 { line-height: 1.13; }
+.hosted-main h1 { font-size: clamp(2.4rem, 6vw, 4.7rem); letter-spacing: -.05em; }
+.hosted-main h2 { font-size: clamp(1.6rem, 3vw, 2.15rem); margin-bottom: .8rem; letter-spacing: -.025em; }
+.hosted-main h3 { font-size: 1.18rem; margin-bottom: .55rem; }
+.hosted-main p { line-height: 1.55; }
+.hosted-main p + p { margin-top: .7rem; }
+
+.hosted-skip {
+  position: fixed;
+  top: .75rem;
+  left: 1rem;
+  z-index: 30;
+  transform: translateY(-200%);
+  background: var(--brand-teal);
+  color: var(--text-on-accent);
+  padding: .65rem 1rem;
+}
+.hosted-skip:focus { transform: none; }
+.hosted-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 0 2rem;
+  border-top: 1px solid var(--border-default);
+  font-size: .91rem;
+  color: var(--text-muted);
+}
+
+.hosted-hero {
+  background: linear-gradient(115deg, #122234, #0d252c);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--brand-teal);
+  border-radius: .85rem;
+  padding: clamp(1.45rem, 6vw, 4.2rem);
+}
+.hosted-hero p, .hosted-case-header p:not(.hosted-kicker) {
+  color: var(--text-secondary);
+  max-width: 56ch;
+  margin: 1.1rem 0 1.45rem;
+  font-size: clamp(1.05rem, 2vw, 1.22rem);
+}
+.hosted-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .55rem .95rem;
+  border: 1px solid var(--brand-teal);
+  border-radius: .45rem;
+  color: var(--text-on-accent);
+  background: var(--brand-teal);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.hosted-button:hover { background: var(--brand-teal-hover); color: var(--text-on-accent); }
+
+.hosted-section { margin-top: 2.6rem; }
+.hosted-section [id], .hosted-citation { scroll-margin-top: 5.5rem; }
+.hosted-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .65rem; align-items: baseline; }
+.hosted-section-heading > span, .hosted-main time, .hosted-note { color: var(--text-muted); font-size: .93rem; }
+.hosted-directory, .hosted-source-list, .hosted-versions { list-style: none; padding: 0; }
+.hosted-panel {
+  padding: 1.25rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: .75rem;
+}
+.hosted-case { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+.hosted-case + .hosted-case { margin-top: .8rem; }
+.hosted-case h3 { font-size: 1.45rem; }
+.hosted-case p:not(.hosted-kicker) { max-width: 65ch; margin-bottom: .6rem; }
+.hosted-kicker { font-weight: 600; font-size: .9rem; color: var(--brand-teal); margin-bottom: .5rem; }
+.hosted-case-header { max-width: 66rem; }
+.hosted-case-header h1 { font-size: clamp(2rem, 5vw, 3.7rem); }
+.hosted-breadcrumb { margin-bottom: 1.25rem; }
+.hosted-tags, .hosted-jumps, .hosted-versions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; }
+.hosted-tags { margin-bottom: 1rem; color: var(--text-muted); }
+.hosted-jumps { border-block: 1px solid var(--border-default); padding: .8rem 0; margin-top: 1.5rem; }
+
+.hosted-source-list, .hosted-findings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+  margin-top: .8rem;
+}
+.hosted-source-list a:last-child { display: inline-block; margin-top: .55rem; }
+.hosted-finding {
+  margin-top: .65rem;
+  border: 1px solid var(--border-default);
+  border-radius: .55rem;
+  background: var(--bg-surface);
+  padding: .75rem;
+}
+.hosted-finding summary { cursor: pointer; }
+.hosted-finding summary > span { display: block; font-size: .91rem; margin-top: .35rem; color: var(--text-secondary); }
+.hosted-finding .cs-excerpt { margin-top: .65rem; }
+.hosted-finding div + div { margin-top: .8rem; }
+.hosted-notes { padding-left: 1.25rem; margin: 1rem 0; }
+.hosted-notes li + li { margin-top: .55rem; }
+.hosted-versions { margin: 1rem 0; }
+.hosted-versions a[aria-current] { font-weight: 700; text-decoration-thickness: .15em; }
+.hosted-versions + h3, .hosted-section .cs-version-card + h3 { margin-top: 1.1rem; }
+
+.hosted-evidence { max-width: 54rem; }
+.hosted-provenance { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.4rem; }
+.hosted-provenance dt { color: var(--text-muted); font-size: .86rem; }
+.hosted-provenance dd { margin: .25rem 0 0; }
+.hosted-citation { margin-block: .85rem; border: 2px solid transparent; border-radius: .5rem; }
+.hosted-citation:target { border-color: var(--brand-teal); }
+.hosted-citation:target mark { background: var(--brand-teal); color: var(--text-on-accent); }
+
+@media (max-width: 44rem) {
+  .hosted-main, .hosted-footer { width: calc(100% - 2rem); }
+  .hosted-main { padding-top: 1.5rem; }
+  .hosted-case { flex-direction: column; }
+  .hosted-source-list, .hosted-findings, .hosted-provenance { grid-template-columns: 1fr; }
+}

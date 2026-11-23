@@ -9,16 +9,20 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "build:hosted": "next build hosted",
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-strip-types --test \"lib/*.test.ts\"",
-    "test:citizen-demo": "node tests/citizen-demo.mjs"
+    "test:citizen-demo": "node tests/citizen-demo.mjs",
+    "test:hosted": "node --experimental-strip-types --test hosted/tests/*.test.ts",
+    "test:hosted:browser": "node hosted/tests/browser.mjs"
   },
   "dependencies": {
     "next": "16.4.5",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

@@ -1,0 +1,52 @@
+import type { VersionDiffItem } from "@/components/ui/version-diff-card";
+import type { Publication } from "./catalog-contract";
+
+export const relationshipLabels: Record<Publication["relationships"][number]["kind"], string> = {
+  explicit_hyperlink: "Explicit hyperlink",
+  shared_text: "Identical text",
+  topical_similarity: "Topical similarity",
+  same_assertion: "Possible same assertion",
+  opposing_stance: "Possible opposing stance",
+};
+
+function compare<T extends { id: string }>(
+  previous: readonly T[], current: readonly T[], label: (item: T) => string
+): VersionDiffItem[] {
+  const before = new Map(previous.map((item) => [item.id, item]));
+  const after = new Map(current.map((item) => [item.id, item]));
+  const removed = previous.filter(({ id }) => !after.has(id)).map((item): VersionDiffItem => ({
+    kind: "removed", summary: `Removed ${label(item)}`,
+  }));
+  const changed = current.flatMap((item): VersionDiffItem[] => {
+    const older = before.get(item.id);
+    if (!older) return [{ kind: "added", summary: `Added ${label(item)}` }];
+    if (JSON.stringify(older) !== JSON.stringify(item)) {
+      return [{ kind: "changed", summary: `Changed ${label(item)}` }];
+    }
+    return [];
+  });
+  return [...removed, ...changed];
+}
+
+export function publicDiff(previous: Publication, current: Publication): VersionDiffItem[] {
+  const titles = new Map([...previous.sources, ...current.sources].map(({ id, title }) => [id, title]));
+  const items = [
+    ...compare(previous.sources, current.sources, ({ title }) => `source “${title}”`),
+    ...compare(previous.relationships, current.relationships, ({ from, to, kind }) =>
+      `relationship between “${titles.get(from)}” and “${titles.get(to)}” (${relationshipLabels[kind]})`
+    ),
+  ];
+  if (JSON.stringify(previous.limitations) !== JSON.stringify(current.limitations)) {
+    items.push({ kind: "changed", summary: "Coverage notes changed." });
+  }
+  if (previous.status !== current.status) {
+    items.push({ kind: "changed", summary: "Collection status changed." });
+  }
+  if (JSON.stringify(previous.corrections) !== JSON.stringify(current.corrections)) {
+    items.push({ kind: "changed", summary: "Published corrections changed." });
+  }
+  if (JSON.stringify(previous.requests) !== JSON.stringify(current.requests)) {
+    items.push({ kind: "changed", summary: "Evidence requests changed." });
+  }
+  return items;
+}
