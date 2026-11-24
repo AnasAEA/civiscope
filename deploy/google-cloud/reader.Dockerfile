@@ -6,6 +6,7 @@ COPY apps/web/package.json apps/web/pnpm-lock.yaml ./
 RUN corepack pnpm install --frozen-lockfile
 COPY apps/web/ ./
 RUN corepack pnpm build:hosted \
+    && node hosted/tests/assert-isolated-build.mjs hosted/.next \
     && cp -R hosted/.next/static hosted/.next/standalone/hosted/.next/static \
     && cp -R public hosted/.next/standalone/hosted/public
 

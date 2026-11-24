@@ -57,7 +57,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest
+      - run: uv run --locked --extra hosted pytest
 
   frontend:
     name: Frontend lint, types and build
@@ -78,6 +78,7 @@ jobs:
       - run: corepack pnpm build
       - run: corepack pnpm test:hosted
       - run: corepack pnpm build:hosted
+      - run: node hosted/tests/assert-isolated-build.mjs hosted/.next
 
   smoke:
     name: End-to-end smoke test
