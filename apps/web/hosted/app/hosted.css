@@ -55,6 +55,9 @@
 }
 
 .glimpse-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -145,6 +148,9 @@
 }
 
 .published-open-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--brand-teal);
@@ -178,9 +184,10 @@
   border-top: 1px solid var(--border-default);
 }
 
+.hosted-section,
 .hosted-section [id],
 .hosted-citation {
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 7.5rem;
 }
 
 .hosted-section-heading {
@@ -263,6 +270,35 @@
   gap: 0.75rem 1.25rem;
   margin-top: 0.35rem;
   font-size: 0.88rem;
+}
+
+.hosted-source-links a,
+.hosted-finding a.quote-link,
+.hosted-case-header > a,
+.hosted-breadcrumb a,
+.hosted-jumps a,
+.hosted-versions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.hosted-method-disclosure {
+  margin-top: 0.35rem;
+  font-size: 0.84rem;
+}
+
+.hosted-method-disclosure summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hosted-scope-summary {
+  margin: 0.5rem 0 1rem;
+  background: var(--bg-surface-subtle);
 }
 
 .hosted-kicker {

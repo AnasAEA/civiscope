@@ -69,7 +69,7 @@ export function DossierGlimpse({ label, caption, tag, source, findings, footer }
           <>
             <div className="story-connector" aria-hidden="true">
               <span className="story-connector-line" />
-              <span className="story-connector-text">Civiscope surfaces</span>
+              <span className="story-connector-text">What Civiscope found</span>
               <span className="story-connector-line" />
             </div>
             <ul className="story-findings">
@@ -133,23 +133,23 @@ const STATEMENT_KINDS = [
   {
     badge: "Observed",
     tone: "observed" as const,
-    title: "What a source directly links to or repeats",
-    summary: "A real link from one page to another, or a paragraph that appears word-for-word in more than one article.",
-    rule: "You can click any quote to read it inside the saved copy of the page and see when that copy was collected.",
+    title: "What a saved page directly links to or repeats",
+    summary: "A real link from one collected page to another, or a paragraph that appears word-for-word in more than one saved snapshot.",
+    rule: "Shows what the collected document contained at the time of capture. It does not prove that the publisher's underlying claim is true.",
   },
   {
     badge: "Machine suggestion",
     tone: "inferred" as const,
     title: "Passages worth reading side by side",
     summary: "Automatic text comparison highlights articles that discuss the same subject or use similar phrasing so you do not have to find them all by hand.",
-    rule: "Suggestions are starting points for reading, never proof that two sources agree or worked together.",
+    rule: "Suggestions are starting points for reading, never proof that two sources agree, share an origin, or worked together.",
   },
   {
     badge: "Human review",
     tone: "warn" as const,
     title: "Corrections that stay on the record",
     summary: "When an automatic suggestion is misleading, a reviewer can remove it from the findings and explain why, without erasing the original article.",
-    rule: "Each update publishes a new release and keeps earlier versions available so anyone can see what changed.",
+    rule: "Removing a mistaken suggestion refines the connections in a new release without endorsing the rest of the dossier as verified truth.",
   },
 ] as const;
 
@@ -157,39 +157,39 @@ const DIFFERENTIATION_ROWS = [
   {
     aspect: "What you read",
     conventional: "A final verdict or summary written after closed-door research.",
-    civiscope: "A public dossier where every claim opens the exact quoted passage in the saved source.",
+    civiscope: "A public dossier where every connection opens the exact quoted passage in the saved source snapshot.",
   },
   {
-    aspect: "When new facts appear",
-    conventional: "A static article that rarely shows how the story evolved over time.",
-    civiscope: "Numbered releases (V1, V2, V3) with a clear comparison of what was added, changed, or corrected.",
+    aspect: "When new sources arrive",
+    conventional: "A static article that rarely shows how the evidence evolved over time.",
+    civiscope: "Numbered releases (Version 1, Version 2, Version 3) with a clear comparison of what was added, changed, or corrected.",
   },
   {
     aspect: "How citizens take part",
     conventional: "People send a tip into a form and rarely see whether or how it helped.",
-    civiscope: "Each dossier lists specific missing pieces, such as an original report or an earlier date, so contributors know what evidence is needed.",
+    civiscope: "Dossiers can highlight specific missing pieces, such as an unretrieved document or a date conflict, so invited contributors know what source material is needed.",
   },
   {
     aspect: "How uncertainty is handled",
     conventional: "Single ratings that can make an incomplete picture look settled.",
-    civiscope: "Direct links, automatic suggestions, and open questions stay clearly separated on the page.",
+    civiscope: "Observed links, machine suggestions, and coverage limits stay clearly separated on the page.",
   },
 ] as const;
 
 const ESTABLISH_CAN = [
   "Whether one collected page directly links to another, and the exact words used for the link.",
-  "Whether two pages share the exact same passage word-for-word.",
+  "Whether two collected pages share the exact same passage word-for-word.",
   "When Civiscope saved a copy of a page versus the publication date claimed by the publisher.",
   "Which linked pages could not be reached or fell outside the sources checked in that run.",
   "What changed between two published versions of an investigation, including human corrections.",
 ] as const;
 
 const ESTABLISH_CANNOT = [
-  "Whether a contested story is ultimately true or false.",
+  "Whether a publisher's statement or an underlying story is factually true or false.",
   "Who wrote a passage first when two pages claim different publication dates.",
   "Whether similar wording comes from a coordinated campaign rather than normal news syndication.",
-  "Complete coverage of the web: every investigation only checks a defined set of public sources.",
-  "Automatic accusations: ten people reporting the same link does not make a claim more credible.",
+  "Complete coverage of a topic: every run only checks a bounded set of public sources.",
+  "Automatic validation or accusation: collecting a source or receiving repeated reports never validates a claim.",
 ] as const;
 
 export function EditorialArchitecture({ missionHref = "/mission" }: { missionHref?: string }) {
@@ -204,9 +204,9 @@ export function EditorialArchitecture({ missionHref = "/mission" }: { missionHre
             </h2>
           </div>
           <p className="section-body editorial-lead-limit">
-            When a story spreads across regional outlets, reprints, and official replies, it is easy to lose track of
-            where a claim started. Civiscope keeps what was directly seen separate from what software suggested and what a
-            reviewer corrected.
+            When a story spreads across regional outlets, reprints, and official replies, it is easy to confuse a
+            repeated quote with an established fact. Civiscope keeps what was recorded in a source snapshot separate
+            from what software suggested and what a reviewer corrected.
           </p>
         </div>
 
@@ -229,15 +229,16 @@ export function EditorialArchitecture({ missionHref = "/mission" }: { missionHre
           <div className="editorial-intro">
             <p className="section-kicker">Why Civiscope is different</p>
             <h2 id="diff-heading" className="section-heading">
-              Built to show the evidence trail, not to hand down verdicts
+              Built to show the evidence trail, not to hand down truth verdicts
             </h2>
             <p className="section-body">
               Most fact-checking sites ask you to trust a final summary. Civiscope helps citizens, journalists, and
-              researchers inspect the sources themselves, see what is still missing, and follow how an investigation develops.
+              researchers inspect the saved sources themselves, see what is still missing, and compare how a dossier
+              changes across releases.
             </p>
             <p className="section-link-row">
               <Link href={missionHref} className="hero-secondary-link">
-                Read our mission &amp; how participation works →
+                Read our mission &amp; methodology →
               </Link>
             </p>
           </div>
@@ -274,15 +275,15 @@ export function EditorialArchitecture({ missionHref = "/mission" }: { missionHre
             </h2>
           </div>
           <p className="section-body editorial-lead-limit">
-            A trustworthy civic tool must be as clear about what it does not know as what it found. Every dossier shows
-            the boundaries of its search alongside the collected sources.
+            Recording a quotation proves what a web page contained when it was collected, not whether its claims are
+            accurate. Every dossier states the boundaries of its search alongside the collected sources.
           </p>
         </div>
 
         <div className="boundary-grid">
           <article className="boundary-panel boundary-panel--can">
             <div className="boundary-panel-head">
-              <StatusBadge label="Shown in the dossier" tone="ok" />
+              <StatusBadge label="Recorded in the dossier" tone="ok" />
               <h3>What an investigation can show</h3>
             </div>
             <ul className="boundary-list">
@@ -294,7 +295,7 @@ export function EditorialArchitecture({ missionHref = "/mission" }: { missionHre
 
           <article className="boundary-panel boundary-panel--cannot">
             <div className="boundary-panel-head">
-              <StatusBadge label="Requires human judgment" tone="warn" />
+              <StatusBadge label="Requires independent judgment" tone="warn" />
               <h3>What software never decides</h3>
             </div>
             <ul className="boundary-list">
@@ -337,31 +338,31 @@ const LIFECYCLE_STAGES = [
     step: "Step 1",
     title: "A question starts from one source",
     detail:
-      "You encounter an article or public report that raises questions. Starting from that single link, Civiscope gathers the page and follows links to related public documents within a clear, pre-defined scope.",
+      "You encounter an article or public report that raises questions. Starting from that single link, Civiscope gathers the page and follows links to related public documents within a clearly defined source scope.",
   },
   {
     step: "Step 2",
-    title: "Comparing passages and dates",
+    title: "Comparing passages and declared dates",
     detail:
-      "Civiscope saves a dated copy of each page so quotes cannot shift if a page is edited later. It highlights direct links and repeated paragraphs, and flags passages on the same topic for readers to compare.",
+      "Civiscope saves a dated copy of each page so quotes remain inspectable even if a page changes later. It highlights direct links and repeated paragraphs, and flags passages with shared vocabulary for readers to compare.",
   },
   {
     step: "Step 3",
     title: "Showing what is still missing",
     detail:
-      "No automatic search sees everything. When a linked document could not be reached, two pages claim conflicting dates, or every source comes from a single publisher, the dossier turns that gap into a specific call for evidence.",
+      "No bounded search sees everything. When a linked document could not be reached, two pages claim conflicting dates, or every source comes from a single publisher, the dossier records that limitation and can frame a specific call for missing evidence.",
   },
   {
     step: "Step 4",
-    title: "Citizens contribute missing evidence",
+    title: "Citizens contribute missing sources",
     detail:
-      "Instead of voting on whether a story is true, invited contributors can supply a missing primary document or an independent source. Civiscope folds the new material into the next version of the dossier.",
+      "Instead of voting on whether a story is true, invited contributors in the workspace can submit a missing primary document or an additional source. Collection records the new source as candidate evidence without declaring the open question resolved.",
   },
   {
     step: "Step 5",
-    title: "Reviewers refine findings without erasing history",
+    title: "Reviewers refine connections without erasing history",
     detail:
-      "If an automatic suggestion connects two unrelated passages, a reviewer can remove that connection and record the reason. Earlier versions stay readable, and anyone can compare what changed from one release to the next.",
+      "If an automatic suggestion connects two unrelated passages, an authorized reviewer can remove that connection and record the reason. Earlier versions stay readable, and anyone can compare what changed from one release to the next.",
   },
 ] as const;
 
@@ -380,12 +381,12 @@ export function MissionPageContent({
           <StatusBadge label="Grand Palais · 2–4 December 2026" tone="neutral" />
         </div>
         <h1 id="mission-title" className="mission-title">
-          Turning scattered public questions into shared, verifiable investigations
+          Turning scattered public questions into transparent, evidence-linked dossiers
         </h1>
         <p className="mission-lead">
           You encounter information that raises questions. Civiscope helps you examine the sources, discover what is
-          missing, and contribute evidence. Other citizens and reviewers can build on that work, and everyone can follow
-          how the investigation evolves.
+          missing, and contribute evidence. Other citizens and reviewers can build on that work, and everyone can
+          compare how the investigation evolves across versions.
         </p>
         <div className="hero-actions">
           <Link href={primaryCta.href} className="button-primary">
@@ -415,28 +416,28 @@ export function MissionPageContent({
               <h3>Scattered traces</h3>
               <p>
                 Reprints drop original dates, links break, and official responses appear days later on different websites.
-                Without saved snapshots, it is hard to verify what a source actually said at the time.
+                Without saved snapshots, it is hard to inspect what a source actually contained at the time.
               </p>
             </article>
             <article className="mission-card">
               <h3>Repetition looks like confirmation</h3>
               <p>
                 Ten articles repeating the same paragraph can feel like ten independent sources. Comparing exact wording
-                reveals when several outlets are echoing a single account.
+                shows when several pages are echoing a single passage.
               </p>
             </article>
             <article className="mission-card">
-              <h3>Summaries without sources</h3>
+              <h3>Summaries without source excerpts</h3>
               <p>
-                Automatic summaries often blend documented facts with guesswork. Civiscope never asks you to trust an AI
-                summary: every connection opens the exact quoted passage in the saved document.
+                Automatic summaries often blend source claims with guesswork. Civiscope never asks you to trust an AI
+                verdict: every connection opens the exact quoted passage in the saved document.
               </p>
             </article>
             <article className="mission-card">
-              <h3>Resisting noise and manipulation</h3>
+              <h3>Resisting noise and volume</h3>
               <p>
-                A lasting citizen network cannot be steered by whoever submits the most reports. In Civiscope, duplicate
-                submissions do not give a claim more weight, and every correction carries a clear reason.
+                A durable citizen network cannot be steered by whoever submits the most reports. In Civiscope, duplicate
+                submissions do not give a claim more weight, and every correction carries a recorded reason.
               </p>
             </article>
           </div>
@@ -446,14 +447,14 @@ export function MissionPageContent({
       <section id="lifecycle" className="editorial-section" aria-labelledby="lifecycle-heading">
         <div className="editorial-header-row">
           <div>
-            <p className="section-kicker">From one link to a living dossier</p>
+            <p className="section-kicker">From one link to a versioned dossier</p>
             <h2 id="lifecycle-heading" className="section-heading">
               How reports become investigations
             </h2>
           </div>
           <p className="section-body editorial-lead-limit">
-            Software handles the repetitive work of gathering public pages and comparing passages, freeing citizens and
-            reviewers to focus on missing context and sound judgment.
+            Software handles the repetitive work of gathering public pages within an approved scope and comparing
+            passages, leaving interpretation and editorial judgment to human readers and reviewers.
           </p>
         </div>
 
@@ -475,13 +476,14 @@ export function MissionPageContent({
       <section id="participation" className="editorial-section" aria-labelledby="participation-heading">
         <div className="editorial-split">
           <div className="editorial-intro">
-            <p className="section-kicker">Collective participation</p>
+            <p className="section-kicker">Collective participation &amp; governance</p>
             <h2 id="participation-heading" className="section-heading">
               How citizens and reviewers build on each other’s work
             </h2>
             <p className="section-body">
               An automated search only finds what is linked within its starting scope. Collective vigilance matters because
-              local residents, domain readers, and journalists often know where the missing piece of evidence lives.
+              local residents, domain readers, and journalists often know where a missing document or earlier publication
+              can be found.
             </p>
           </div>
 
@@ -489,36 +491,36 @@ export function MissionPageContent({
             <article className="mission-card">
               <div className="mission-card-head">
                 <StatusBadge label="Focused calls for evidence" tone="info" />
-                <h3>Specific questions instead of opinion polls</h3>
+                <h3>Specific gaps instead of opinion polls</h3>
               </div>
               <p>
-                Rather than asking visitors to vote on a headline, a dossier highlights concrete gaps: a referenced report
-                that could not be retrieved, a two-year discrepancy in publication dates, or the need for an independent
-                source outside the original publisher.
+                Rather than asking visitors to vote on a headline, a dossier highlights concrete coverage gaps: a
+                referenced document that could not be retrieved, a discrepancy in declared publication dates, or the
+                absence of sources outside the original publisher.
               </p>
             </article>
 
             <article className="mission-card">
               <div className="mission-card-head">
-                <StatusBadge label="New evidence vs. open questions" tone="observed" />
-                <h3>Contributions are examined, not rubber-stamped</h3>
+                <StatusBadge label="Collection is not validation" tone="observed" />
+                <h3>Candidate sources stay distinct from settled answers</h3>
               </div>
               <p>
-                When a contributor supplies a new link for an open question, it is collected and added to the next release
-                as candidate evidence so everyone can inspect it. Questions that require human judgment, such as which date
-                is accurate or whether two sources are truly independent, stay open until reviewed.
+                When an invited contributor supplies a link for an open request, collecting that page records the source
+                as candidate evidence in the next version so readers can inspect it. Collecting a page never validates its
+                claims, and questions about date accuracy or source independence remain open for human assessment.
               </p>
             </article>
 
             <article className="mission-card">
               <div className="mission-card-head">
-                <StatusBadge label="Transparent history" tone="inferred" />
-                <h3>Every version and correction stays visible</h3>
+                <StatusBadge label="Corrections without erasure" tone="inferred" />
+                <h3>Every version and correction stays on the record</h3>
               </div>
               <p>
-                When new sources arrive or a reviewer removes a mistaken machine suggestion, Civiscope publishes a new
-                version of the dossier. Readers can switch between releases to see how the evidence grew and why changes
-                were made.
+                When new sources arrive or a reviewer rejects a noisy machine suggestion, Civiscope publishes a new
+                version of the dossier. Rejecting one suggestion does not endorse the remaining findings as truth, and
+                earlier versions remain available for comparison.
               </p>
             </article>
           </div>
@@ -528,7 +530,7 @@ export function MissionPageContent({
       <section id="hackathon-context" className="editorial-section" aria-labelledby="hackathon-heading">
         <div className="editorial-split">
           <div className="editorial-intro">
-            <p className="section-kicker">Project origins</p>
+            <p className="section-kicker">Project origins &amp; current scope</p>
             <h2 id="hackathon-heading" className="section-heading">
               Adopt AI Paris 2026 · Challenge 4
             </h2>
@@ -539,18 +541,20 @@ export function MissionPageContent({
           </div>
 
           <div className="mission-card">
-            <h3>What you can explore today</h3>
+            <h3>Public reader today vs. gated investigation workspace</h3>
             <p>
-              On this public website, you can read approved investigation dossiers, compare observed links with automatic
-              suggestions, jump directly to highlighted quotes in the saved sources, and review version histories. Our
-              first public case examines the Environment Agency’s November 2026 drought reports collected from GOV.UK under
-              the Open Government Licence v3.0.
+              <strong>Available on this public reader today:</strong> anyone can browse approved investigation dossiers,
+              compare observed links and shared passages against machine suggestions, open highlighted quotations inside
+              the saved source excerpts, inspect collection scope limits, and compare released versions when multiple
+              versions are published. Our live public dossier examines the Environment Agency’s November 2026 drought
+              reports collected from GOV.UK under the Open Government Licence v3.0.
             </p>
             <p>
-              The full contribution and review workflow (starting an investigation from a link, issuing evidence requests,
-              contributing missing sources, and publishing updated versions after reviewer corrections) runs in our
-              investigation workspace and is being prepared for invited participant access. Civiscope is an independent
-              student project and is not affiliated with or endorsed by any government institution.
+              <strong>In the gated workspace:</strong> starting a new collection run from a submitted URL, issuing and
+              answering invitation-bound evidence requests, tracking private contribution receipts, and recording reviewer
+              corrections operate in our authenticated workspace and local demonstration environment. Public submissions
+              and open account sign-up are not enabled on this reader. Civiscope is an independent student prototype and
+              carries no endorsement from any government service or public institution.
             </p>
           </div>
         </div>

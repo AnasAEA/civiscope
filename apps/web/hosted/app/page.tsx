@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const HERO_BADGES = [
   { label: "Quotes linked to saved sources", tone: "observed" as const },
-  { label: "Facts separated from suggestions", tone: "inferred" as const },
+  { label: "Observed evidence separated from machine suggestions", tone: "inferred" as const },
   { label: "Every version kept on record", tone: "info" as const },
 ] as const;
 
@@ -27,21 +27,21 @@ const STEPS = [
     status: "Public sources",
     statusTone: "live" as const,
     title: "Open an investigation",
-    body: "Start with the question, see which public pages were gathered, and check what lay outside the search.",
+    body: "Start with the question, see which public pages were gathered within the approved scope, and check what lay outside the search.",
   },
   {
     number: "02",
     status: "Saved passages",
     statusTone: "live" as const,
     title: "Check the evidence",
-    body: "Follow any highlighted quote to the saved page it came from. Direct links and automatic suggestions are clearly distinguished.",
+    body: "Follow any highlighted quote to the saved page it came from. Observed links and shared passages stay separate from machine suggestions.",
   },
   {
     number: "03",
-    status: "Public record",
+    status: "Version history",
     statusTone: "live" as const,
-    title: "Follow how it evolves",
-    body: "See what is still missing, compare earlier releases, and track how new sources or human corrections change the dossier.",
+    title: "Compare versions",
+    body: "Inspect coverage limits, see what evidence is still missing, and compare released versions when new sources or reviewer corrections are published.",
   },
 ] as const;
 
@@ -73,7 +73,7 @@ async function Preview() {
       caption="Published investigation"
       tag={`Version ${version.number}`}
       source={{
-        label: seed ? "Starting source" : "Collected source",
+        label: seed ? "Starting source excerpt" : "Collected source excerpt",
         headline: <Link href={evidenceHref(investigation.slug, version.number, source.id)}>{source.title}</Link>,
         meta: source.publisher,
       }}
@@ -128,6 +128,7 @@ async function Directory() {
       {catalog.investigations.map((item) => {
         const current = item.versions[item.versions.length - 1];
         const partial = current.status === "partial";
+        const publisherCount = new Set(current.sources.map(({ publisher }) => publisher)).size;
         const observedCount = current.relationships.filter(({ basis }) => basis === "observed").length;
         const inferredCount = current.relationships.filter(({ basis }) => basis === "machine_inferred").length;
         const citationCount = current.relationships.reduce((sum, rel) => sum + rel.citations.length, 0);
@@ -135,8 +136,15 @@ async function Directory() {
         return (
           <li className="sample-sheet published-entry" key={item.slug}>
             <div className="published-entry-meta">
-              <span>V{current.number} · {current.sources.length} {current.sources.length === 1 ? "source" : "sources"}</span>
-              <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
+              <span>
+                Version {current.number} · {current.sources.length}{" "}
+                {current.sources.length === 1 ? "source" : "sources"} · {publisherCount}{" "}
+                {publisherCount === 1 ? "publisher" : "publishers"}
+              </span>
+              <StatusBadge
+                label={partial ? "Partial collection" : "Scoped crawl finished"}
+                tone={partial ? "warn" : "neutral"}
+              />
             </div>
             <h3><Link href={caseHref(item.slug)}>{item.title}</Link></h3>
             <p className="published-entry-question">{item.question}</p>
@@ -177,7 +185,7 @@ export default function Home() {
     <main id="main" className="home-main">
       <EditorialHero
         kicker="Collective citizen vigilance · Adopt AI Paris 2026"
-        lead="You encounter information that raises questions. Civiscope helps you examine the sources, see what is directly documented versus suggested, and check what is still missing."
+        lead="You encounter information that raises questions. Civiscope helps you examine the saved sources, see what is directly recorded versus suggested by software, and check what is still missing."
         badges={HERO_BADGES}
         primary={{ href: "#investigations", label: "Explore investigations" }}
         preview={
@@ -193,7 +201,7 @@ export default function Home() {
             <p className="section-kicker">Public dossiers</p>
             <h2 id="directory-title" className="section-heading">Published investigations</h2>
             <p className="section-body">
-              Read the dossier, check the quoted passages in each saved source, or revisit an earlier version.
+              Read the dossier, check the quoted passages in each saved source, or compare released versions.
             </p>
           </div>
           <Suspense fallback={<StatePanel kind="loading" title="Loading published investigations" description="Reading the publication catalog." />}>
@@ -203,7 +211,7 @@ export default function Home() {
       </section>
 
       <EditorialWorkflow
-        description="Each dossier brings the sources, their limits, and their revision history together."
+        description="Each dossier brings the saved sources, their coverage limits, and their version history together."
         steps={STEPS}
       />
 

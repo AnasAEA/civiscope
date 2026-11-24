@@ -24,6 +24,42 @@ const correctionLabels = {
   withdraw: "Correction withdrawn",
 };
 
+function describeMethod(kind: Publication["relationships"][number]["kind"]): string {
+  if (kind === "explicit_hyperlink") {
+    return "Direct hyperlink recorded in the collected page’s text.";
+  }
+  if (kind === "shared_text") {
+    return "Identical word-for-word passage found in both saved pages.";
+  }
+  if (kind === "topical_similarity") {
+    return "Matched on shared terms (automated lexical suggestion — not proof of agreement or shared origin).";
+  }
+  if (kind === "same_assertion") {
+    return "Flagged as a possible shared claim by automated comparison (requires human reading).";
+  }
+  return "Flagged as a possible contrasting passage by automated comparison (requires human reading).";
+}
+
+function summarizeSourceScope(sources: Publication["sources"]): {
+  hosts: string[];
+  policies: string[];
+} {
+  const hosts = new Set<string>();
+  const policies = new Set<string>();
+  for (const source of sources) {
+    policies.add(source.policy);
+    try {
+      const parsed = new URL(source.url);
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const prefix = segments.length > 0 ? `/${segments[0]}/` : "/";
+      hosts.add(`${parsed.hostname}${prefix}`);
+    } catch {
+      hosts.add(source.url);
+    }
+  }
+  return { hosts: [...hosts], policies: [...policies] };
+}
+
 export function PublicDossier({ investigation, version, previous }: {
   investigation: Investigation;
   version: Publication;
@@ -36,13 +72,21 @@ export function PublicDossier({ investigation, version, previous }: {
   const observedList = version.relationships.filter((entry) => entry.basis === "observed");
   const inferredList = version.relationships.filter((entry) => entry.basis === "machine_inferred");
   const citationCount = version.relationships.reduce((sum, entry) => sum + entry.citations.length, 0);
+  const scopeSummary = summarizeSourceScope(version.sources);
 
   return (
     <main id="main" className="hosted-main">
       <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/">← Investigations</Link></nav>
       <header className="hosted-case-header">
         <div className="hosted-tags">
-          <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
+          <StatusBadge
+            label={partial ? "Partial collection" : "Scoped crawl finished"}
+            tone={partial ? "warn" : "neutral"}
+          />
+          <StatusBadge
+            label={`${version.sources.length} ${version.sources.length === 1 ? "page" : "pages"} · ${publisherCount} ${publisherCount === 1 ? "publisher" : "publishers"}`}
+            tone={publisherCount === 1 ? "warn" : "info"}
+          />
           <StatusBadge label={`Version ${version.number}`} tone="info" />
         </div>
         <p className="hosted-kicker">{investigation.title}</p>
@@ -64,7 +108,7 @@ export function PublicDossier({ investigation, version, previous }: {
         <a href="#sources">Sources ({version.sources.length})</a>
         <a href="#findings">Findings ({version.relationships.length})</a>
         <a href="#coverage">Coverage &amp; gaps ({version.limitations.length})</a>
-        <a href="#history">Version history (V{version.number})</a>
+        <a href="#history">Version history (Version {version.number})</a>
       </nav>
       <section className="hosted-section" aria-labelledby="sources">
         <header className="hosted-section-heading"><h2 id="sources">Collected sources</h2><span>{version.sources.length} pages</span></header>
@@ -116,7 +160,7 @@ export function PublicDossier({ investigation, version, previous }: {
                   />
                 </div>
                 <p className="hosted-note">{observed
-                  ? "Links and shared wording recorded directly from the retrieved pages."
+                  ? "Links and shared wording recorded directly from the retrieved pages. Recording a quote or link shows what the document contained, not that its claims are true."
                   : "Passages flagged for further reading. Similar wording can come from templates or repeated reporting."}</p>
                 {relationships.length === 0 && <p>No findings of this kind were published.</p>}
                 {relationships.map((item) => (
@@ -134,7 +178,11 @@ export function PublicDossier({ investigation, version, previous }: {
                       </div>
                       <span>{title.get(item.from)} <span aria-hidden="true">→</span> {title.get(item.to)}</span>
                     </summary>
-                    <p className="hosted-note">Method · <code>{item.method}</code></p>
+                    <p className="hosted-note">{describeMethod(item.kind)}</p>
+                    <details className="hosted-method-disclosure">
+                      <summary>Technical method details</summary>
+                      <p className="hosted-note">Method identifier · <code>{item.method}</code></p>
+                    </details>
                     {item.citations.map((cite) => (
                       <div key={`${cite.source}-${cite.start}-${cite.end}`}>
                         <EvidenceExcerpt
@@ -155,15 +203,24 @@ export function PublicDossier({ investigation, version, previous }: {
       </section>
       <section className="hosted-section" aria-labelledby="coverage">
         <h2 id="coverage">Coverage and open questions</h2>
+        <div className="hosted-panel hosted-scope-summary">
+          <p className="hosted-note">
+            <strong>Checked source scope:</strong> {scopeSummary.hosts.join(", ")} ({version.sources.length} collected{" "}
+            {version.sources.length === 1 ? "page" : "pages"} from {publisherCount}{" "}
+            {publisherCount === 1 ? "publisher" : "publishers"}; policy <code>{scopeSummary.policies.join(", ")}</code>).
+            Links outside this approved scope are not fetched during the run.
+          </p>
+        </div>
         <ul className="hosted-notes">{version.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
         <h3>Evidence requests</h3>
         {version.requests === null ? (
           <div className="hosted-panel hosted-request-empty">
             <p className="hosted-note">Evidence requests are unavailable for this publication.</p>
             <p className="hosted-subnote">
-              When calls for missing evidence are published with a dossier, specific gaps (such as a missing primary
-              document, a date discrepancy, or the need for an independent source) appear here so contributors know what to
-              look for.
+              When calls for missing evidence are published with a dossier, specific gaps (such as an unretrieved primary
+              document, a date discrepancy, or the need for a source outside the original publisher) appear here.
+              Submitting candidate sources requires an authorized invitation in the investigation workspace, and
+              collecting a submitted source never validates a claim automatically.
             </p>
           </div>
         ) : version.requests.items.length === 0 ? (

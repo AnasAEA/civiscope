@@ -103,6 +103,9 @@ a:hover {
 }
 
 .wordmark-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: inherit;
   text-decoration: none;
 }
@@ -114,11 +117,15 @@ a:hover {
 .cs-nav {
   display: flex;
   align-items: center;
-  gap: 1.75rem;
+  gap: 1.5rem;
 }
 
 .cs-nav-link {
-  color: rgba(244, 247, 248, 0.8);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.15rem;
+  color: rgba(244, 247, 248, 0.85);
   font-size: 0.9rem;
   font-weight: 500;
   text-decoration: none;
@@ -317,6 +324,9 @@ a:hover {
 }
 
 .hero-secondary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: var(--text-primary);
   font-size: 0.95rem;
   font-weight: 600;
@@ -506,7 +516,7 @@ a:hover {
 .editorial-section {
   padding: 2.75rem 0;
   border-top: 1px solid var(--border-default);
-  scroll-margin-top: 4.5rem;
+  scroll-margin-top: 7.5rem;
 }
 
 .editorial-split {
@@ -1496,7 +1506,13 @@ a:hover {
 /* The header is sticky on the receipt and reader pages: keep anchor jumps and
    keyboard focus from landing underneath it. */
 html {
-  scroll-padding-top: 5rem;
+  scroll-padding-top: 7.5rem;
+}
+
+section[id],
+article[id],
+div[id] {
+  scroll-margin-top: 7.5rem;
 }
 
 [data-section="dossier"] {
@@ -2573,6 +2589,11 @@ html {
   margin: 0 0 1.65rem;
 }
 
+.hero-badges .cs-badge {
+  white-space: normal;
+  max-width: 100%;
+}
+
 .editorial-lead-limit {
   max-width: 40rem;
 }
@@ -2950,6 +2971,9 @@ html {
 }
 
 .footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: var(--text-secondary);
   text-decoration: none;
 }

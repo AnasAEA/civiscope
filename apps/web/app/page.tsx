@@ -23,7 +23,7 @@ const NAV_ITEMS = [
 
 const HERO_BADGES = [
   { label: "Quotes linked to saved sources", tone: "observed" as const },
-  { label: "Facts separated from suggestions", tone: "inferred" as const },
+  { label: "Observed evidence separated from machine suggestions", tone: "inferred" as const },
   { label: "Every version kept on record", tone: "info" as const },
 ] as const;
 
@@ -52,7 +52,7 @@ const STEPS = [
     number: "03",
     status: "Available in workspace",
     statusTone: "live",
-    title: "Contribute evidence & review",
+    title: "Contribute evidence & compare versions",
     body: "See specific calls for missing evidence, add a new source to create the next version, and record reviewer corrections without losing earlier releases.",
   },
 ] as const;
