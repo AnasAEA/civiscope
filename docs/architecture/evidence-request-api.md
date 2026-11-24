@@ -12,7 +12,8 @@ Stacked on PR #69 (`1aa8dc5385eed5e4727e71c5e4ebda59d70233b7`, `evidence-request
    - `comparison` compares the requested publication against `previous_version_record_id` (`None` for V1).
 2. **Current applied state read**: `GET /investigations/{investigation_id}/evidence-requests`
    - Reads from the investigation's `current_version_record_id` + latest `applied_job_id`.
-   - When an addressed contribution re-submits an already-stored source, reassembly updates `applied_job_id` without creating a new `machine_versions` row (preserving `machine_version_id` identity). This endpoint makes the newly applied `addressed` candidate visible immediately once processing finishes, with `applied_revision` reflecting the investigation's `applied_revision` and `comparison` showing the transition from the published `current_version_record_id` baseline to `applied_job_id`.
+   - When an addressed contribution re-submits an already-stored source, reassembly updates `applied_job_id` without creating a new `machine_versions` row (preserving `machine_version_id` identity). This endpoint makes the newly applied `addressed` candidate visible immediately once processing finishes, with `applied_revision` reflecting the investigation's `applied_revision`.
+   - `comparison` consistently compares against the current publication's parent (`previous_version_record_id`, or `None` for V1), with provenance validated on both the current applied state and the parent baseline (marking `comparable: false` if either side fails provenance validation).
    - Before any publication exists, returns `state: "unavailable"`, `unavailable_reason: "provenance_missing"`, `comparison: null`.
 
 Both endpoints:
@@ -37,7 +38,7 @@ To eliminate any request-state oracle on invitation tokens, request eligibility 
   - Compares `body.evidence_request_id` **only** against the invitation's own bound `invitation_capabilities.evidence_request_id` (zero queries against live investigation requests):
     - If `body.evidence_request_id` is omitted, the contribution inherits the invitation's bound `evidence_request_id` (or `None` for an unbound invitation).
     - If `body.evidence_request_id` is provided and does not match the invitation's bound `evidence_request_id` (including when the invitation is unbound), returns the same `422` (`"Contribution request does not match invitation"`) regardless of whether the probed ID is open, closed, or unknown, and regardless of whether the submitted URL is in-policy or out-of-policy.
-  - Exact idempotent replays return the original `202`; changing `evidence_request_id` (or any other payload field) under the same idempotency key returns `409`.
+  - Exact idempotent replays return the original `202`; changing `submitted_url` or `note` under the same idempotency key returns `409` (`"Idempotency key payload conflict"`). Supplying a mismatched `evidence_request_id` (one that does not match `invitation_capabilities.evidence_request_id`) is rejected with `422` (`"Contribution request does not match invitation"`) before the idempotency check, so an invitation token can never distinguish open, closed, or previously submitted request IDs. Non-invitation `checkpoint_store.contribute(...)` retries compare the fingerprint including `evidence_request_id` and raise `IdempotencyConflict` on mismatch.
   - Does **not** infer candidate evidence from BM25 similarity or free-text notes.
 
 ## 2. Migration `0008_evidence_request_id` and manifest implications
@@ -49,7 +50,7 @@ To eliminate any request-state oracle on invitation tokens, request eligibility 
 - **Append-only representation for unchanged reruns (P2)**: Every reassembly job (including unchanged reruns that do not publish a new `machine_versions` row) is already an append-only row in `investigation_jobs` whose `assembly_manifest` and `result` are frozen by triggers once finished, and `investigations.applied_job_id` advances to it atomically. `GET /investigations/{id}/evidence-requests` reads from `applied_job_id`, while `GET /investigations/{id}/versions/{version_record_id}/evidence-requests` remains bound to `machine_versions.job_id`.
 - **Upgrade / downgrade**:
   - Upgrade is additive and nullable: zero impact on existing rows, legacy investigations, or backfilled 0005 records.
-  - **Destructive downgrade warning**: `alembic downgrade 0007_investigation_access` drops `contributions.evidence_request_id` and `invitation_capabilities.evidence_request_id` (documented data loss for stored request associations; existing invitations, contributions, versions, and receipts survive). Back up before downgrading a database you care about.
+  - **Guarded destructive downgrade**: `alembic downgrade 0007_investigation_access` drops `contributions.evidence_request_id` and `invitation_capabilities.evidence_request_id`. To prevent silent data loss, `downgrade()` refuses to run when any non-null `evidence_request_id` exists in either table unless `CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1` is explicitly set. Back up before setting the override. Existing invitations, contributions, versions, and receipts survive.
   - Note for Abdel's portal proposal: if `portal_listings` becomes a migration, it should take `0009` after `0008_evidence_request_id`.
 
 ## 3. Historical stability audit (on-read derivation)

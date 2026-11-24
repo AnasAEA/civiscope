@@ -215,22 +215,19 @@ def read_current_request_changes(
 ) -> RequestComparison | None:
     """Transition into the investigation's latest applied state.
 
-    When ``applied_job_id`` is an unchanged rerun on top of ``current_version_record_id``, compares
-    against the published ``current_version_record_id`` baseline so the newly applied addressed
-    candidate shows as ``candidate_received``; otherwise compares against the parent publication.
+    Always compares against the current publication's parent (``previous_version_record_id``, or
+    ``None`` for V1), so ``GET /investigations/{id}/evidence-requests`` reports the complete
+    transition from the previous publication into the latest applied state — including addressed
+    contributions applied on unchanged reruns without masking earlier transitions from V(n-1).
     """
-    current, record_id, applied_job_id = read_current_requests(conn, investigation_id)
+    current, record_id, _ = read_current_requests(conn, investigation_id)
     if current is None or record_id is None:
         return None
     row = conn.execute(
-        """SELECT job_id, previous_version_record_id FROM machine_versions
+        """SELECT previous_version_record_id FROM machine_versions
            WHERE investigation_id = %s AND version_record_id = %s""",
         (investigation_id, record_id),
     ).fetchone()
-    if applied_job_id is not None and applied_job_id != row["job_id"]:
-        previous = read_requests(conn, investigation_id, record_id)
-    elif row["previous_version_record_id"] is not None:
-        previous = read_requests(conn, investigation_id, row["previous_version_record_id"])
-    else:
-        previous = None
+    parent_id = row["previous_version_record_id"] if row is not None else None
+    previous = read_requests(conn, investigation_id, parent_id) if parent_id is not None else None
     return compare_request_status(previous, current)
