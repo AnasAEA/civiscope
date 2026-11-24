@@ -142,6 +142,15 @@ function makeAvailableBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function makeComparison(comparable: boolean) {
+  return {
+    contract: "evidence-request-1",
+    investigation_id: makeVersion().investigation_id,
+    current_machine_version_id: MACHINE_VERSION_ID,
+    comparable,
+  };
+}
+
 test("1. parseEvidenceRequests maps available requests, chronology titles, spans, limitations, and candidates", () => {
   const version = makeVersion();
   const parsed = parseEvidenceRequests(makeAvailableBody(), {
@@ -207,6 +216,33 @@ test("2. parseEvidenceRequests handles unavailable state and preserves appliedRe
     reason: "provenance_missing",
     appliedRevision: 1,
   });
+});
+
+test("retains the listed requests when truncation prevents a complete comparison", () => {
+  const parsed = parseEvidenceRequests(makeAvailableBody({
+    incomplete: ["requests_truncated"],
+    comparison: makeComparison(false),
+  }), { recordId: RECORD_ID, version: makeVersion() });
+
+  assert.equal(parsed?.kind, "available");
+  assert.deepEqual(parsed.incomplete, ["requests_truncated"]);
+  assert.equal(parsed.comparisonComparable, false);
+  assert.equal(parsed.requests[0]?.gap, "open");
+});
+
+test("requires a comparable result bound to the current version", () => {
+  const comparison = makeComparison(true);
+  const expected = { recordId: RECORD_ID, version: makeVersion() };
+  for (const [result, comparable] of [
+    [comparison, true],
+    [makeComparison(false), false],
+    [null, false],
+    [{ ...comparison, current_machine_version_id: "mv_other" }, false],
+  ] as const) {
+    const parsed = parseEvidenceRequests(makeAvailableBody({ comparison: result }), expected);
+    assert.equal(parsed?.kind, "available");
+    assert.equal(parsed.comparisonComparable, comparable);
+  }
 });
 
 test("3. parseEvidenceRequests rejects mismatched version_record_id, machine_version_id, or foreign artifact references", () => {

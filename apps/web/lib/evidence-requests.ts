@@ -31,6 +31,8 @@ export type EvidenceRequestsView =
       recordId: string;
       machineVersionId: string;
       appliedRevision: number | null;
+      incomplete: string[];
+      comparisonComparable: boolean;
       requests: EvidenceRequestView[];
     };
 
@@ -110,12 +112,15 @@ export function parseEvidenceRequests(
   }
 
   const { version } = expected;
+  const { comparison, incomplete } = body;
   if (
     !isNonEmptyString(body.version_record_id, 64) ||
     !UUID_RE.test(body.version_record_id) ||
     body.version_record_id.toLowerCase() !== expected.recordId.toLowerCase() ||
     !isNonEmptyString(body.machine_version_id, 128) ||
     body.machine_version_id !== version.machine_version_id ||
+    !Array.isArray(incomplete) ||
+    incomplete.some((code) => typeof code !== "string") ||
     !Array.isArray(body.requests)
   ) {
     return null;
@@ -244,6 +249,12 @@ export function parseEvidenceRequests(
     recordId: expected.recordId,
     machineVersionId: version.machine_version_id,
     appliedRevision,
+    incomplete,
+    comparisonComparable: isRecord(comparison) &&
+      comparison.contract === body.contract &&
+      comparison.investigation_id === version.investigation_id &&
+      comparison.current_machine_version_id === version.machine_version_id &&
+      comparison.comparable === true,
     requests,
   };
 }

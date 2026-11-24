@@ -20,6 +20,7 @@ assert.equal(process.env.LIVE_PILOT_ENABLED, "false");
 assert.equal(new URL(process.env.DATABASE_URL).hostname, "127.0.0.1");
 assert([api, web].every((origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)));
 const bundle = JSON.parse(readFileSync(bundlePath, "utf8"));
+const investigationPath = `${api}/investigations/${bundle.investigation_id}`;
 const browserSecrets = [
   managerCode, reviewerCode, ...["manager", "reviewer"].map((role) => bundle.principals[role].credential),
 ];
@@ -111,6 +112,15 @@ async function shot(page, name, options = {}) {
   await page.screenshot({ path: join(screenshots, name), animations: "disabled", ...options });
 }
 
+async function readRequests(recordId) {
+  const path = recordId ? `/versions/${recordId}/evidence-requests` : "/evidence-requests";
+  const response = await fetch(investigationPath + path, {
+    headers: { Authorization: `Bearer ${bundle.principals.manager.credential}` },
+  });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
 let backend;
 let frontend;
 let browser;
@@ -188,6 +198,7 @@ try {
   await signIn(reviewer, reviewerCode);
   await visible(reviewer.getByText("Local reviewer", { exact: true }));
   const v1 = await manager.getByRole("link", { name: "Open V1", exact: true }).getAttribute("href");
+  const v1Requests = await readRequests(v1.split("/").at(-1));
   await citizen.goto(web + v1);
   await citizen.waitForURL(web + "/demo");
   await visible(citizen.getByLabel("Local operator code"));
@@ -211,7 +222,6 @@ try {
   await visible(issued);
   const invitation = await issued.inputValue();
   assert.match(invitation, /^inv_[A-Za-z0-9_-]{43}$/);
-  const investigationPath = `${api}/investigations/${bundle.investigation_id}`;
   const forbidden = await citizenContext.request.get(investigationPath, {
     headers: { Authorization: `Bearer ${invitation}` },
   });
@@ -280,6 +290,10 @@ try {
   await visible(corroboration.getByText("Gap open", { exact: true }));
   await visible(dateRequest.getByText("Gap open", { exact: true }));
   assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  const v2BeforeRerun = await readRequests();
+  const v2Requests = await readRequests(v2BeforeRerun.version_record_id);
+  assert.equal(v2Requests.comparison.comparable, true);
+  assert.equal(await evidence.getByText(/complete evidence request comparison/).count(), 0);
   await evidence.screenshot({ path: join(screenshots, "09-evidence-v2.png"), animations: "disabled" });
 
   await manager.getByRole("link", { name: "Compare V1 ↔ V2" }).click();
@@ -329,6 +343,10 @@ try {
   await visible(dateRequest.getByRole("heading", { name: "Candidate evidence received" }));
   await visible(dateRequest.locator("[data-section=candidate-evidence]").getByRole("link", { name: /Ecological Disaster: Toxic Blue Mud/ }));
   await visible(dateRequest.getByText("Gap open", { exact: true }));
+  const v2AfterRerun = await readRequests();
+  assert(v2AfterRerun.applied_revision > v2BeforeRerun.applied_revision);
+  assert.equal(v2AfterRerun.version_record_id, v2BeforeRerun.version_record_id);
+  assert.equal(v2AfterRerun.machine_version_id, v2BeforeRerun.machine_version_id);
 
   // Historical V2 publication view uses GET /versions/{recordId}/evidence-requests and remains stable
   // (no candidate on dateRequest in the frozen V2 publication snapshot).
@@ -343,6 +361,7 @@ try {
   });
   await visible(v2SnapshotCorr.getByRole("heading", { name: "Candidate evidence received" }));
   assert.equal(await v2SnapshotDate.getByText("Candidate evidence received").count(), 0);
+  const v2EvidenceText = await v2Snapshot.innerText();
   await manager.goto(web + "/demo");
 
   await reviewer.goto(web + "/demo");
@@ -413,11 +432,12 @@ try {
   for (const restrictedPath of [
     `${investigationPath}/versions`,
     `${investigationPath}/evidence-requests`,
+    `${investigationPath}/versions/${v1Requests.version_record_id}/evidence-requests`,
   ]) {
     const denied = await citizenContext.request.get(restrictedPath, {
       headers: { Authorization: `Bearer ${receipt.value}` },
     });
-    assert([401, 403].includes(denied.status()));
+    assert.equal(denied.status(), 403);
   }
   await citizen.locator("[data-section=sources] a").first().click();
   await visible(citizen.locator("[data-section=evidence-reader]"));
@@ -434,6 +454,15 @@ try {
   work(2);
   await visible(citizen.locator("[data-receipt-status=failed]").getByText("seed_unavailable"));
   assert.equal(await citizen.locator("[data-section=sources]").count(), 0);
+  const failedReceiptPath = new URL(citizen.url()).pathname;
+  const otherReceipt = await citizenContext.request.get(api + failedReceiptPath, {
+    headers: { Authorization: `Bearer ${receipt.value}` },
+  });
+  assert.equal(otherReceipt.status(), 404);
+  const outsideReceipt = await openTab(managerContext);
+  await outsideReceipt.goto(web + failedReceiptPath);
+  await error(outsideReceipt, 401, /no access key for this receipt/);
+  await outsideReceipt.close();
   await shot(citizen, "10-contribution-failed.png");
 
   await manager.goto(web + "/demo");
@@ -450,6 +479,11 @@ try {
   const v1After = reviewer.getByRole("region", { name: "Evidence needed" });
   assert.equal(await v1After.getByRole("article").count(), 2);
   assert.equal(await v1After.getByText("Candidate evidence received").count(), 0);
+  await reviewer.goto(`${web}/demo/version/${v2Requests.version_record_id}`);
+  assert.equal(await reviewer.getByRole("region", { name: "Evidence needed" }).innerText(), v2EvidenceText);
+  for (const snapshot of [v1Requests, v2Requests]) {
+    assert.deepEqual(await readRequests(snapshot.version_record_id), snapshot);
+  }
 
   const report = await openTab(await browser.newContext());
   await report.goto(web + "/");

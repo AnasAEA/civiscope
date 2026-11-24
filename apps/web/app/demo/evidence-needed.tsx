@@ -29,14 +29,26 @@ export function EvidenceNeeded({ record, state, canPrepare = false }: {
   state: EvidenceRequestsView;
   canPrepare?: boolean;
 }) {
+  const comparisonUnavailable = record.previousId &&
+    (state.kind === "unavailable" || !state.comparisonComparable);
+
   return (
     <section className="demo-section" aria-labelledby="evidence-needed">
       <h2 id="evidence-needed">Evidence needed</h2>
+      {comparisonUnavailable ? (
+        <p className="field-hint">A complete evidence request comparison with the previous publication is unavailable.</p>
+      ) : null}
       {state.kind === "unavailable" ? (
         <p className="field-hint">Evidence requests are unavailable for V{record.sequence}.</p>
       ) : (
         <>
-          {state.requests.length === 0 ? <p>No evidence requests were reported for V{record.sequence}.</p> : (
+          {state.incomplete.includes("requests_truncated") ? (
+            <p className="field-hint">Some document requests were omitted because this publication reached the request limit.</p>
+          ) : null}
+          {state.incomplete.some((code) => code !== "requests_truncated") ? (
+            <p className="field-hint">The evidence request list may be incomplete.</p>
+          ) : null}
+          {state.requests.length > 0 ? (
             <ul className="demo-requests">
               {state.requests.map((request) => (
                 <li key={request.id}>
@@ -80,7 +92,9 @@ export function EvidenceNeeded({ record, state, canPrepare = false }: {
                 </li>
               ))}
             </ul>
-          )}
+          ) : state.incomplete.length === 0 ? (
+            <p>No evidence requests were reported for V{record.sequence}.</p>
+          ) : null}
         </>
       )}
     </section>
