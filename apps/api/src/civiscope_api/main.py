@@ -68,7 +68,12 @@ def create_app(
             )
         if config.development_identity_enabled:
             raise ValueError("GOV.UK live pilot cannot share a process with development identity")
-    app = FastAPI(title="Civiscope API", version=__version__)
+    # Hosted: no /docs, /redoc or /openapi.json. They would answer without the workload token,
+    # and the contract document is the reference for the web app.
+    hidden = {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(
+        title="Civiscope API", version=__version__, **(hidden if config.hosted_api_enabled else {})
+    )
     install_review_api(app, config, correction_integration, hosted_gate)
     if hosted_gate is not None:
         install_hosted_routes(app, config, hosted_gate.caller)

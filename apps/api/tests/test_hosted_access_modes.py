@@ -402,3 +402,10 @@ def test_operator_tool_works_while_the_api_is_read_only(hosted, monkeypatch, cap
     assert answer(response) == SIGN_IN_REQUIRED  # signed in before the cut-off
     hosted.accounts.sign_in("staging-user")
     assert client.get("/me", headers=as_user("staging-user")).json()["principal_id"] == principal
+
+
+def test_hosted_api_publishes_no_schema_or_docs(hosted):  # noqa: F811
+    """They answered without the workload token. Closed and read-only refuse them anyway."""
+    for path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+        assert hosted.client.get(path).status_code == 404, path
+    assert hosted.local_client.get("/openapi.json").status_code == 200
