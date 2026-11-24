@@ -4,7 +4,8 @@
 Firebase token (Google sign-in, provider revocation, disabled accounts) and returns a
 ``HostedSubject`` with the signed ``auth_time``. This module is the binding loader #75 asks
 for: the operator's binding of that account to a principal, the binding's revocation and its
-session cut-off, all read from PostgreSQL.
+session cut-off, all read from PostgreSQL. #75's ``load_hosted_principal`` applies them, on
+every hosted path.
 
 ``hosted_identity`` imports firebase-admin, which is in the ``hosted`` extra only, so it is
 imported inside the functions. The local demo never reaches them.
@@ -13,11 +14,6 @@ imported inside the functions. The local demo never reaches them.
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
-
-from civiscope_api.review.store import ReviewError
-
-PARTICIPANT_REQUIRED = "Participant access required"
-SIGN_IN_REQUIRED = "Valid sign-in required"
 
 
 def binding_loader(conn):
@@ -61,24 +57,9 @@ class EnrolledCaller:
     def load(self, conn, lock: bool) -> dict:
         """The principal for routes outside one investigation (/me, reports, receipts).
 
-        Same order, rules and columns as the principal step inside ``authorize_hosted_scope``,
-        which #75 does not export yet (asked on #75). A test checks both give the same answer
-        for every binding state. Unbound, revoked or disabled is one generic 403; a sign-in
-        older than the cut-off is a 401, because signing in again fixes it.
+        #75's own principal step, the one ``authorize_hosted_scope`` runs too: unbound, revoked
+        or disabled is one generic 403, a sign-in older than the cut-off is a 401.
         """
-        binding = binding_loader(conn)(self.identity, lock)
-        if binding is None or binding.revoked:
-            raise ReviewError(403, PARTICIPANT_REQUIRED)
-        if (
-            binding.tokens_valid_after is not None
-            and self.identity.auth_time < binding.tokens_valid_after
-        ):
-            raise ReviewError(401, SIGN_IN_REQUIRED)
-        principal = conn.execute(
-            "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
-            + (" FOR SHARE" if lock else ""),
-            (binding.principal_id,),
-        ).fetchone()
-        if not principal or not principal["enabled"]:
-            raise ReviewError(403, PARTICIPANT_REQUIRED)
-        return principal
+        from civiscope_api.hosted_identity import load_hosted_principal
+
+        return load_hosted_principal(conn, self.identity, binding_loader(conn), lock)
