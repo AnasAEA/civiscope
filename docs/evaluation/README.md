@@ -54,3 +54,10 @@ have a common source; do not count them automatically as independent corroborati
 No human study participants or results are assumed. Internal teammate walkthroughs are rehearsals;
 any external exploratory study needs appropriate consent and data handling. Report failures beside
 successes and never put a number in the pitch without a recorded run.
+
+## Recorded reviews and audit notes
+
+- [Synthetic corpus second-pass annotation review](corpus-second-pass-review.md) (`#3`, `#37`)
+- [Independent review of `#39` discovery recall protocol and results](discovery-recall-review-ilias.md) (PR `#44`, for `#7`)
+- [Reliability audit (21 November 2026)](reliability-audit-2026-11-21.md)
+- [Abuse resistance audit (22 November 2026)](abuse-resistance-2026-11-22.md)

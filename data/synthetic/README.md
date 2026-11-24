@@ -49,11 +49,12 @@ has a conditional one-family comparison after review and an exposure check. Keep
 checkpoint runs and routine article inspection. Use fresh, independently reviewed event families
 for a broader held-out result.
 
-The semantic labels inherited from the original families still need a second annotation pass.
-In particular, recheck the scope of the education, burger and watch opposing-cause labels,
-the amounts and locations in the English paraphrases, and the references to real entities.
-Those labels can guide fixture development. Claims about stance or assertion-level accuracy
-need reviewed claim-level annotations.
+The semantic labels inherited from the original families were checked in a
+[second-pass annotation review](../../docs/evaluation/corpus-second-pass-review.md)
+(covering the `opposing_cause` scope in `ia_education`, `maxiburger_insectes`, and
+`montre_pulsex`, English paraphrase amounts/locations, and real-entity references while
+keeping `2026-11-21-pr48-r1` digests intact). Claims about stance or assertion-level
+accuracy still require reviewed claim-level annotations before benchmark scoring (`#40`, `#7`).
 
 ## Required scenarios
 
