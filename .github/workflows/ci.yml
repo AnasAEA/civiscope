@@ -78,6 +78,7 @@ jobs:
       - run: corepack pnpm build
       - run: corepack pnpm test:hosted
       - run: corepack pnpm build:hosted
+      - run: node hosted/tests/assert-isolated-build.mjs hosted/.next
 
   smoke:
     name: End-to-end smoke test

@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,11 +12,19 @@ from civiscope_api import hosted_identity as hosted  # noqa: E402
 
 PROJECT = "civiscope-test"
 ISSUER = f"https://securetoken.google.com/{PROJECT}"
+TOKEN = "header.claims.signature"
+AUTH_TIME = 1_700_000_000
+AUDIENCE = "https://stage-api.internal.example"
+WORKLOAD = "100000000000000000001"
 
 
 @pytest.fixture
 def verifier(monkeypatch):
     monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    for name in hosted.METADATA_OVERRIDES:
+        monkeypatch.delenv(name, raising=False)
+    hosted._firebase_app.cache_clear()
     app = object()
     initialize = Mock(return_value=app)
     verify = Mock(
@@ -26,23 +34,29 @@ def verifier(monkeypatch):
             "sub": "reviewer-account",
             "firebase": {"sign_in_provider": "google.com"},
             "email_verified": True,
+            "auth_time": AUTH_TIME,
         }
     )
     monkeypatch.setattr(hosted, "initialize_app", initialize)
     monkeypatch.setattr(hosted.auth, "verify_id_token", verify)
     identity = hosted.FirebaseIdentity(PROJECT)
     initialize.assert_called_once_with(
+        credential=ANY,
         options={"projectId": PROJECT, "httpTimeout": 5},
         name=f"civiscope-hosted-{PROJECT}",
     )
-    return identity, verify, app
+    credential = initialize.call_args.kwargs["credential"]
+    assert isinstance(credential, hosted.compute_engine.Credentials)
+    assert credential.scopes == [hosted.IDENTITY_SCOPE]
+    yield identity, verify, app
+    hosted._firebase_app.cache_clear()
 
 
 def test_verification_uses_revocation_and_ignores_custom_roles(verifier):
     identity, verify, app = verifier
     verify.return_value.update(admin=True, uid="another-account", role="operator")
-    assert identity.verify("signed-token") == hosted.HostedSubject(ISSUER, "reviewer-account")
-    verify.assert_called_once_with("signed-token", app=app, check_revoked=True)
+    assert identity.verify(TOKEN) == hosted.HostedSubject(ISSUER, "reviewer-account", AUTH_TIME)
+    verify.assert_called_once_with(TOKEN, app=app, check_revoked=True, clock_skew_seconds=30)
 
 
 @pytest.mark.parametrize(
@@ -55,13 +69,16 @@ def test_verification_uses_revocation_and_ignores_custom_roles(verifier):
         {"firebase": {"sign_in_provider": "password"}},
         {"firebase": {"sign_in_provider": "google.com", "tenant": "other"}},
         {"email_verified": False},
+        {"auth_time": None},
+        {"auth_time": True},
+        {"auth_time": 4_000_000_000},
     ],
 )
 def test_rejects_claims_outside_hosted_policy(verifier, overrides):
     identity, verify, _ = verifier
     verify.return_value.update(overrides)
     with pytest.raises(ReviewError) as error:
-        identity.verify("signed-token")
+        identity.verify(TOKEN)
     assert error.value.status == 401
 
 
@@ -80,7 +97,7 @@ def test_fails_closed_without_provider_details(verifier, error_class, status):
     errors = hosted.auth if status == 401 else hosted.exceptions
     verify.side_effect = getattr(errors, error_class)("private provider detail")
     with pytest.raises(ReviewError) as error:
-        identity.verify("signed-token")
+        identity.verify(TOKEN)
     assert error.value.status == status
     assert "private" not in error.value.detail
 
@@ -94,47 +111,114 @@ def test_no_emulator_or_oversized_credential(verifier, monkeypatch):
     with pytest.raises(ValueError, match="cannot use"):
         hosted.FirebaseIdentity(PROJECT)
     with pytest.raises(ReviewError) as error:
-        identity.verify("signed-token")
+        identity.verify(TOKEN)
     assert error.value.status == 503
     verify.assert_not_called()
+
+
+def test_reuses_project_app_and_refuses_key_files(verifier, monkeypatch):
+    identity, _, app = verifier
+    assert identity._app is app and hosted.FirebaseIdentity(PROJECT)._app is app
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", "/example/service-account.json")
+    with pytest.raises(ValueError, match="metadata credentials"):
+        hosted.FirebaseIdentity(PROJECT)
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS")
+    monkeypatch.setenv("GCE_METADATA_HOST", "metadata.example")
+    with pytest.raises(ValueError, match="platform metadata endpoint"):
+        hosted.FirebaseIdentity(PROJECT)
+
+
+def test_hosted_request_requires_verified_workload_and_participant(verifier, monkeypatch):
+    _, firebase, _ = verifier
+    verify_workload = Mock(return_value={"aud": AUDIENCE, "sub": WORKLOAD})
+    monkeypatch.setattr(hosted, "verify_oauth2_token", verify_workload)
+    identity = hosted.HostedIdentity(PROJECT, workload_audience=AUDIENCE, workload_subject=WORKLOAD)
+    headers = {"authorization": f"Bearer {TOKEN}"}
+    with pytest.raises(ReviewError) as error:
+        identity.authenticate(headers)
+    assert error.value.status == 403
+    verify_workload.assert_not_called()
+    firebase.assert_not_called()
+
+    headers[hosted.WORKLOAD_HEADER] = f"Bearer {TOKEN}"
+    assert identity.authenticate(headers).auth_time == AUTH_TIME
+    verify_workload.assert_called_once_with(TOKEN, ANY, audience=AUDIENCE)
+    assert verify_workload.call_args.args[1].keywords["timeout"] == hosted.PROVIDER_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("claims", "failure", "status"),
+    [
+        ({"sub": "100000000000000000002", "aud": AUDIENCE}, None, 403),
+        ({"sub": WORKLOAD, "aud": "https://other.internal.example"}, None, 403),
+        (None, hosted.GoogleAuthError("private issuer detail"), 403),
+        (None, hosted.TransportError("private connectivity detail"), 503),
+    ],
+)
+def test_workload_failures_do_not_check_firebase(verifier, claims, failure, status, monkeypatch):
+    _, firebase, _ = verifier
+    monkeypatch.setattr(
+        hosted, "verify_oauth2_token", Mock(return_value=claims, side_effect=failure)
+    )
+    identity = hosted.HostedIdentity(PROJECT, workload_audience=AUDIENCE, workload_subject=WORKLOAD)
+    with pytest.raises(ReviewError) as error:
+        identity.authenticate({hosted.WORKLOAD_HEADER: f"Bearer {TOKEN}"})
+    assert error.value.status == status
+    assert "private" not in error.value.detail
+    firebase.assert_not_called()
 
 
 @pytest.mark.integration
 def test_hosted_authority_uses_enrollment_and_database_permissions(demo, verifier):  # noqa: F811
     settings, _, bundle = demo
     identity, _, _ = verifier
-    subject = identity.verify("signed-token")
+    subject = identity.verify(TOKEN)
     investigation_id = UUID(bundle["investigation_id"])
     reviewer = UUID(bundle["principals"]["reviewer"]["id"])
     contributor = UUID(bundle["principals"]["contributor"]["id"])
 
     with connection(settings) as conn:
         with pytest.raises(ReviewError) as error:
-            hosted.authorize_hosted_scope(conn, subject, {}, investigation_id)
-        assert error.value.status == 403
+            hosted.authorize_hosted_scope(conn, subject, lambda *_: None, investigation_id)
+        assert error.value.status == 401
+
+        for revoked in (
+            hosted.HostedBinding(reviewer, revoked=True),
+            hosted.HostedBinding(reviewer, tokens_valid_after=AUTH_TIME + 1),
+        ):
+            with pytest.raises(ReviewError) as error:
+                hosted.authorize_hosted_scope(
+                    conn, subject, lambda *_, binding=revoked: binding, investigation_id
+                )
+            assert error.value.status == 401
 
         with pytest.raises(ReviewError) as error:
-            hosted.authorize_hosted_scope(conn, subject, {subject: contributor}, investigation_id)
+            hosted.authorize_hosted_scope(
+                conn, subject, lambda *_: hosted.HostedBinding(contributor), investigation_id
+            )
         assert error.value.status == 404
 
-        bindings = {subject: reviewer}
+        def binding(identity, lock):
+            assert identity == subject
+            return hosted.HostedBinding(reviewer, tokens_valid_after=AUTH_TIME)
+
         with pytest.raises(ReviewError) as error:
-            hosted.authorize_hosted_scope(conn, subject, bindings, uuid4())
+            hosted.authorize_hosted_scope(conn, subject, binding, uuid4())
         assert error.value.status == 404
 
         _, principal, permissions = hosted.authorize_hosted_scope(
-            conn, subject, bindings, investigation_id, permission="correction:write"
+            conn, subject, binding, investigation_id, permission="correction:write"
         )
         assert principal["id"] == reviewer
         assert permissions == {"investigation:read", "correction:write"}
 
         with pytest.raises(ReviewError) as error:
             hosted.authorize_hosted_scope(
-                conn, subject, bindings, investigation_id, permission="invitation:manage"
+                conn, subject, binding, investigation_id, permission="invitation:manage"
             )
         assert error.value.status == 403
 
         conn.execute("UPDATE principals SET enabled = false WHERE id = %s", (reviewer,))
         with pytest.raises(ReviewError) as error:
-            hosted.authorize_hosted_scope(conn, subject, bindings, investigation_id)
-        assert error.value.status == 403
+            hosted.authorize_hosted_scope(conn, subject, binding, investigation_id)
+        assert error.value.status == 401

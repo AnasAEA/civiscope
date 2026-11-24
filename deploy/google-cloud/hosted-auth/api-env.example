@@ -1,0 +1,4 @@
+HOSTED_IDENTITY_PROJECT_ID=dedicated-staging-project
+HOSTED_WORKLOAD_AUDIENCE=https://civiscope-api.staging.internal.example
+HOSTED_WORKLOAD_SUBJECT=replace-with-reader-service-account-unique-id
+GCE_METADATA_TIMEOUT=2
