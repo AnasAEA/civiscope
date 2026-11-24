@@ -1,0 +1,168 @@
+{
+  "contract": "evidence-request-1",
+  "generated_by": "machine",
+  "rules": {
+    "name": "civiscope-evidence-rules",
+    "version": "1"
+  },
+  "investigation_id": "0b5e7a3c-41a1-4e41-9e41-b00eb1e00041",
+  "machine_version_id": "mv_5c0795b4f33e67d14d690e2fb2925b4a",
+  "version_record_id": "7d1c5f0e-0001-4a41-8e41-000000000001",
+  "state": "available",
+  "unavailable_reason": null,
+  "incomplete": [],
+  "requests": [
+    {
+      "request_id": "erq_11f4b7a0c72f947b9af484ac124c0701",
+      "kind": "conflicting_publication_date",
+      "type_label": "Conflicting publication date",
+      "title": "Find where this passage was first published",
+      "reason": "The same passage appears in 3 stored pages whose declared publication dates range from 2 December 2024 to 2 December 2026. A declared date is the page's own claim and can be missing, wrong or changed.",
+      "action": "Submit the earliest publication of this passage you can find, or an archived copy that shows when it appeared.",
+      "target": null,
+      "references": [
+        {
+          "role": "dated_copy",
+          "artifact_version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+          "label": "archives.eco-lanceur.example",
+          "span": {
+            "start": 390,
+            "end": 784
+          },
+          "declared_published_at": {
+            "raw": "2024-12-02T08:00:00Z",
+            "parsed": "2024-12-02T08:00:00Z",
+            "source_field": "meta:publication_date"
+          },
+          "connections": []
+        },
+        {
+          "role": "dated_copy",
+          "artifact_version_id": "av_689f096158ca617f41e40035ea324ba7",
+          "label": "Reported page",
+          "span": {
+            "start": 480,
+            "end": 874
+          },
+          "declared_published_at": {
+            "raw": "2026-12-02T08:00:00Z",
+            "parsed": "2026-12-02T08:00:00Z",
+            "source_field": "meta:publication_date"
+          },
+          "connections": []
+        },
+        {
+          "role": "dated_copy",
+          "artifact_version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+          "label": "info-region.example",
+          "span": {
+            "start": 467,
+            "end": 861
+          },
+          "declared_published_at": {
+            "raw": "2026-12-02T09:30:00Z",
+            "parsed": "2026-12-02T09:30:00Z",
+            "source_field": "meta:publication_date"
+          },
+          "connections": []
+        }
+      ],
+      "attempts": [],
+      "limitation_codes": [],
+      "gap": {
+        "state": "open",
+        "rule": "needs_review",
+        "detail": "No automatic rule decides which date is right. The request stays open until a person reviews it."
+      },
+      "candidate": {
+        "state": "none",
+        "items": []
+      }
+    },
+    {
+      "request_id": "erq_b10ce64f3cb7f6c4b6310a69582a60a3",
+      "kind": "insufficient_independent_corroboration",
+      "type_label": "Independent corroboration",
+      "title": "Find an independently sourced account",
+      "reason": "None of the 5 other stored pages is established as independent of the reported page: 2 share identical text with it, 3 are linked to or from it, 1 is on the same site.",
+      "action": "Submit an account based on its own records, measurements or reporting, for example an official notice or another organisation's report that does not repeat this text.",
+      "target": null,
+      "references": [
+        {
+          "role": "reported_page",
+          "artifact_version_id": "av_689f096158ca617f41e40035ea324ba7",
+          "label": "Reported page",
+          "span": null,
+          "declared_published_at": null,
+          "connections": []
+        },
+        {
+          "role": "connected_page",
+          "artifact_version_id": "av_0be464ae527f54315943cd8cb4e8efd6",
+          "label": "terre-en-colere.example",
+          "span": null,
+          "declared_published_at": null,
+          "connections": [
+            "linked_from_report",
+            "links_to_report"
+          ]
+        },
+        {
+          "role": "connected_page",
+          "artifact_version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+          "label": "archives.eco-lanceur.example",
+          "span": null,
+          "declared_published_at": null,
+          "connections": [
+            "same_site",
+            "shared_text"
+          ]
+        },
+        {
+          "role": "connected_page",
+          "artifact_version_id": "av_443045c9b2ca3383241344d07851e359",
+          "label": "chem-industrie.example",
+          "span": null,
+          "declared_published_at": null,
+          "connections": [
+            "linked_from_report",
+            "links_to_report"
+          ]
+        },
+        {
+          "role": "connected_page",
+          "artifact_version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+          "label": "info-region.example",
+          "span": null,
+          "declared_published_at": null,
+          "connections": [
+            "shared_text"
+          ]
+        },
+        {
+          "role": "connected_page",
+          "artifact_version_id": "av_a75d41bd4be05000c7014748960c7490",
+          "label": "green-watch.example",
+          "span": null,
+          "declared_published_at": null,
+          "connections": [
+            "linked_from_report"
+          ]
+        }
+      ],
+      "attempts": [],
+      "limitation_codes": [
+        "relevance_filter"
+      ],
+      "gap": {
+        "state": "open",
+        "rule": "needs_review",
+        "detail": "No automatic rule can establish that a source is independent. The request stays open until a person reviews it."
+      },
+      "candidate": {
+        "state": "none",
+        "items": []
+      }
+    }
+  ]
+}

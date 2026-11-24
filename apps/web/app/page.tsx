@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { SiteHeader } from "@/components/ui";
+import { DossierGlimpse, EditorialHero, EditorialWorkflow } from "@/components/ui/editorial-home";
 import { FIXTURE_SEEDS } from "@/lib/api";
 import { getStackStatus, type Check, type CheckState } from "@/lib/stack-status";
 import { ReportForm } from "./report-form";
@@ -65,85 +66,43 @@ export default async function HomePage() {
       <SiteHeader navItems={NAV_ITEMS} />
 
       <main className="home-main">
-        {/* First viewport: editorial newsroom composition */}
-        <section className="hero" aria-labelledby="hero-heading">
-          <div className="hero-copy">
-            <h1 id="hero-heading" className="hero-title">
-              Go beyond the headline. Follow the evidence.
-            </h1>
-            <p className="hero-lead">
-              Explore a fictional case. Compare collected sources, see observed links separately
-              from machine suggestions, and check the limits of the evidence.
-            </p>
-            <div className="hero-actions">
-              <a href="#try-sample" className="button-primary">
-                Explore a sample case
-              </a>
-              <a href="#how-it-works" className="hero-secondary-link">
-                How Civiscope works
-              </a>
-            </div>
-          </div>
-
-          {/* Clear 3-second visual story: 1 submitted link -> what Civiscope finds automatically */}
-          <figure
-            className="dossier-glimpse"
-            aria-label="Fictional example of what Civiscope finds from one submitted article"
-          >
-            <figcaption className="dossier-glimpse-bar">
-              <span className="dossier-glimpse-case">Example investigation</span>
-              <span className="dossier-glimpse-tag">Fictional case</span>
-            </figcaption>
-
-            <div className="story-flow">
-              <div className="story-input">
-                <span className="story-step-label">1. You submit one link</span>
-                <p className="story-headline">
-                  “Urgent: Chem-Industrie dumps toxic blue sludge into local river”
-                </p>
-                <span className="story-meta">Declared date: 2 Dec 2026</span>
-              </div>
-
-              <div className="story-connector" aria-hidden="true">
-                <span className="story-connector-line" />
-                <span className="story-connector-text">Civiscope surfaces</span>
-                <span className="story-connector-line" />
-              </div>
-
-              <ul className="story-findings">
-                <li className="story-finding story-finding--amber">
-                  <div className="story-finding-head">
-                    <strong>Similar wording, conflicting declared date</strong>
-                    <span className="story-date story-date--amber">2 Dec 2024</span>
-                  </div>
-                  <p className="story-finding-body">
-                    Another page carries nearly identical text with a 2024 declared date instead of
-                    2026 — a conflict to inspect, not proof of which came first.
-                  </p>
-                </li>
-
-                <li className="story-finding story-finding--teal">
-                  <div className="story-finding-head">
-                    <strong>Linked official denial</strong>
-                    <span className="story-date story-date--teal">2 Dec 2026</span>
-                  </div>
-                  <p className="story-finding-body">
-                    Chem-Industrie links back to the article and states the spill was harmless food
-                    dye.
-                  </p>
-                </li>
-              </ul>
-            </div>
-
-            <div className="dossier-glimpse-foot">
-              <p className="dossier-glimpse-caveat">
-                Fictional example (<span lang="fr">Boue bleue toxique</span>). Civiscope surfaces
-                connected sources and date conflicts; it never declares what is true or which page
-                came first.
-              </p>
-            </div>
-          </figure>
-        </section>
+        <EditorialHero
+          lead="Explore a fictional case. Compare collected sources, see observed links separately from machine suggestions, and check the limits of the evidence."
+          primary={{ href: "#try-sample", label: "Explore a sample case" }}
+          preview={
+            <DossierGlimpse
+              label="Fictional example of what Civiscope finds from one submitted article"
+              caption="Example investigation"
+              tag="Fictional case"
+              source={{
+                label: "1. You submit one link",
+                headline: "“Urgent: Chem-Industrie dumps toxic blue sludge into local river”",
+                meta: "Declared date: 2 Dec 2026",
+              }}
+              findings={[
+                {
+                  tone: "amber",
+                  title: "Similar wording, conflicting declared date",
+                  label: "2 Dec 2024",
+                  body: "Another page carries nearly identical text with a 2024 declared date instead of 2026 — a conflict to inspect, not proof of which came first.",
+                },
+                {
+                  tone: "teal",
+                  title: "Linked official denial",
+                  label: "2 Dec 2026",
+                  body: "Chem-Industrie links back to the article and states the spill was harmless food dye.",
+                },
+              ]}
+              footer={
+                <>
+                  Fictional example (<span lang="fr">Boue bleue toxique</span>). Civiscope surfaces
+                  connected sources and date conflicts; it never declares what is true or which page
+                  came first.
+                </>
+              }
+            />
+          }
+        />
 
         {/* Simplified demo submission */}
         <section id="try-sample" className="editorial-section" aria-labelledby="try-heading">
@@ -168,32 +127,10 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Newspaper-column editorial workflow */}
-        <section id="how-it-works" className="editorial-section" aria-labelledby="how-heading">
-          <div className="editorial-header-row">
-            <h2 id="how-heading" className="section-heading">
-              How Civiscope works
-            </h2>
-            <p className="section-body">
-              The demo keeps observed links separate from machine suggestions.
-            </p>
-          </div>
-
-          <ol className="editorial-columns">
-            {STEPS.map((step) => (
-              <li key={step.number} className="editorial-col">
-                <div className="step-meta">
-                  <span className="step-number">{step.number}</span>
-                  <span className={`step-status step-status--${step.statusTone}`}>
-                    {step.status}
-                  </span>
-                </div>
-                <h3 className="step-title">{step.title}</h3>
-                <p className="step-body">{step.body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <EditorialWorkflow
+          description="The demo keeps observed links separate from machine suggestions."
+          steps={STEPS}
+        />
       </main>
 
       <footer className="site-footer">

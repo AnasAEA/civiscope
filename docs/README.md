@@ -22,6 +22,7 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | How contributions, review, conflicts and revocation work, for the pitch and jury | [Governance and abuse](project/governance-and-abuse.md) |
 | Investigations and version history: what is implemented, what comes next | [Issue #38 status](architecture/issue-38-status.md) |
 | How a contribution becomes the next version: reassembly of all the evidence | [Investigation reassembly](architecture/investigation-reassembly.md) |
+| What a publication still needs: evidence requests and how they change between versions | [Evidence requests](architecture/evidence-request-contract.md) |
 | Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
 | Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
 | Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |

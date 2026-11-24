@@ -38,7 +38,7 @@ const STATUS_COPY: Record<JobStatus, { label: string; badge: string; detail: str
     label: "Collection finished",
     badge: "Complete",
     detail:
-      "Collection finished within its configured source scope. This describes the job only; it does not verify or endorse the reported claim.",
+      "Collection finished within its configured source scope. The evidence below shows what the collector found during this submission’s run.",
   },
   partial: {
     label: "Partially collected",
@@ -53,7 +53,7 @@ const STATUS_COPY: Record<JobStatus, { label: string; badge: string; detail: str
   failed: {
     label: "Failed",
     badge: "Failed",
-    detail: "Collection failed after retries.",
+    detail: "The collector could not complete this run.",
   },
 };
 
