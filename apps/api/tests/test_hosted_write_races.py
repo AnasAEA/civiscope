@@ -391,3 +391,54 @@ def test_hosted_connections_end_a_transaction_left_idle(hosted):  # noqa: F811
         timeout = conn.execute("SHOW idle_in_transaction_session_timeout").fetchone()
     assert timeout["idle_in_transaction_session_timeout"] == "0"
 
+
+def test_runtime_cannot_unrevoke_an_invitation(hosted):  # noqa: F811
+    investigation, _, contributor = _collection_case(hosted)
+    issued = invite(hosted.client, investigation, contributor)
+    path = f"/investigations/{investigation}/invitations/{issued['invitation_id']}"
+    assert hosted.client.delete(path, headers=as_user("manager")).status_code == 204
+    for value in ("NULL", "now() + interval '1 day'"):
+        with (
+            pytest.raises(psycopg.errors.RaiseException, match="revocation is final"),
+            connection(hosted.settings) as conn,
+        ):
+            conn.execute(
+                f"UPDATE invitation_capabilities SET revoked_at = {value} WHERE id = %s",
+                (issued["invitation_id"],),
+            )
+    # Revoking again is still a harmless 204, and the invitation stays unusable.
+    assert hosted.client.delete(path, headers=as_user("manager")).status_code == 204
+    response = hosted.client.post(
+        f"/investigations/{investigation}/contributions",
+        json={"submitted_url": SECOND_PAGE, "idempotency_key": "after-revoke-01"},
+        headers={**as_user("contributor"), "Civiscope-Invitation": issued["token"]},
+    )
+    assert answer(response) == (403, "Invitation is not usable")
+
+
+def test_runtime_cannot_write_operator_audit_rows(hosted):  # noqa: F811
+    forged = (
+        "INSERT INTO audit_events (id, actor_kind, actor_role, action) "
+        "VALUES (gen_random_uuid(), 'operator', %s, 'grant.added')"
+    )
+    with (
+        pytest.raises(psycopg.errors.RaiseException, match="operator role only"),
+        connection(hosted.settings) as conn,
+    ):
+        conn.execute(forged, ("civiscope_operator",))
+    # An operator row names the login that wrote it, whatever the insert says.
+    with connection(hosted.operator_settings) as conn:
+        conn.execute(forged, ("someone-else",))
+        row = conn.execute(
+            "SELECT actor_role, session_user AS login FROM audit_events "
+            "WHERE actor_kind = 'operator' ORDER BY occurred_at DESC LIMIT 1"
+        ).fetchone()
+    assert row["actor_role"] == row["login"] != "someone-else"
+    # The runtime still records what its callers do.
+    accepted = hosted.client.post("/reports", json=report(), headers=as_user("alice"))
+    assert accepted.status_code == 202
+    with connection(hosted.settings) as conn:
+        kinds = conn.execute(
+            "SELECT actor_kind FROM audit_events WHERE action = 'report.accepted'"
+        ).fetchall()
+    assert [row["actor_kind"] for row in kinds] == ["principal"]

@@ -147,6 +147,40 @@ def upgrade() -> None:
                 OR OLD.subject IS DISTINCT FROM NEW.subject
                 OR OLD.principal_id IS DISTINCT FROM NEW.principal_id)
             EXECUTE FUNCTION forbid_key_change();
+
+        -- The runtime may revoke an invitation (UPDATE revoked_at). A revocation is final:
+        -- the same grant must not let it clear or move one.
+        CREATE FUNCTION forbid_unrevoke() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'Invitation revocation is final';
+        END;
+        $$;
+        CREATE TRIGGER invitation_revocation_final BEFORE UPDATE OF revoked_at
+            ON invitation_capabilities FOR EACH ROW
+            WHEN (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at)
+            EXECUTE FUNCTION forbid_unrevoke();
+
+        -- The runtime appends 'principal' rows. An 'operator' row only comes from a member of
+        -- civiscope_operator (or the table owner, who could drop this trigger anyway), and it
+        -- names the login that wrote it, whatever the insert said.
+        CREATE FUNCTION audit_operator_actor() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.actor_kind = 'operator' THEN
+                IF NOT (
+                    pg_has_role(session_user,
+                        (SELECT relowner FROM pg_class WHERE oid = TG_RELID), 'MEMBER')
+                    OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'civiscope_operator'
+                               AND pg_has_role(session_user, oid, 'MEMBER'))
+                ) THEN
+                    RAISE EXCEPTION 'Operator audit events come from the operator role only';
+                END IF;
+                NEW.actor_role := session_user;
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER audit_events_operator_actor BEFORE INSERT ON audit_events
+            FOR EACH ROW EXECUTE FUNCTION audit_operator_actor();
     """)
 
 
@@ -174,6 +208,10 @@ def downgrade() -> None:
             f"{DESTRUCTIVE_OVERRIDE_ENV}={revision} to proceed."
         )
     op.execute(f"""
+        DROP TRIGGER audit_events_operator_actor ON audit_events;
+        DROP FUNCTION audit_operator_actor();
+        DROP TRIGGER invitation_revocation_final ON invitation_capabilities;
+        DROP FUNCTION forbid_unrevoke();
         DROP TRIGGER principal_identities_fixed_key ON principal_identities;
         DROP TRIGGER principal_permissions_fixed_key ON principal_permissions;
         DROP TRIGGER principals_fixed_key ON principals;
