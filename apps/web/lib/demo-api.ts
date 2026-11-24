@@ -2,7 +2,8 @@ import "server-only";
 
 import type { ApiResult } from "./api";
 import type { demoConfig } from "./demo-session";
-import { IDENTIFIER_RE, TOKEN_RE, UUID_RE } from "./ids";
+import { parseEvidenceRequests } from "./evidence-requests";
+import { IDENTIFIER_RE, REQUEST_ID_RE, TOKEN_RE, UUID_RE } from "./ids";
 import { parseArtifact, parseInvestigation } from "./receipt-parse";
 
 type Config = NonNullable<Awaited<ReturnType<typeof demoConfig>>>;
@@ -183,10 +184,21 @@ function parseCorrections(value: unknown) {
 }
 
 function parseInvitation(value: unknown) {
-  if (!object(value) || !matches(value.token, INVITATION_RE) || !timestamp(value.expires_at)) {
+  if (
+    !object(value) ||
+    !matches(value.token, INVITATION_RE) ||
+    !timestamp(value.expires_at) ||
+    (value.evidence_request_id !== null &&
+      value.evidence_request_id !== undefined &&
+      !matches(value.evidence_request_id, REQUEST_ID_RE))
+  ) {
     return null;
   }
-  return { token: value.token, expiresAt: value.expires_at };
+  return {
+    token: value.token,
+    expiresAt: value.expires_at,
+    evidenceRequestId: typeof value.evidence_request_id === "string" ? value.evidence_request_id : null,
+  };
 }
 
 function parseReceiptAccess(value: unknown) {
@@ -217,6 +229,8 @@ const SAFE_ERRORS: Record<string, string> = {
   "Idempotency key payload conflict": "This submission key was already used with different details.",
   "Relationship is not present in target version": "Choose a suggestion from the selected version.",
   "URL is outside the investigation's source policy": "This URL is outside the investigation’s synthetic source collection.",
+  "Evidence request is not open in this investigation": "This evidence request is no longer open in the latest publication.",
+  "Contribution request does not match invitation": "This invitation does not match the selected evidence request.",
 };
 
 async function request<T>(
@@ -274,19 +288,43 @@ export const getDemoArtifact = (config: Config, token: string, recordId: string,
 export const getDemoCorrections = (config: Config, token: string) =>
   request(config, token, "/corrections?state=all", parseCorrections);
 
-export const issueDemoInvitation = (config: Config, token: string, invitationId: string) =>
+export const getDemoCurrentEvidenceRequests = (config: Config, token: string, record: DemoVersion) =>
+  request(config, token, "/evidence-requests", (body) =>
+    parseEvidenceRequests(body, { recordId: record.id, version: record.dossier.version })
+  );
+
+export const getDemoVersionEvidenceRequests = async (config: Config, token: string, record: DemoVersion) =>
+  UUID_RE.test(record.id)
+    ? request(config, token, `/versions/${record.id}/evidence-requests`, (body) =>
+        parseEvidenceRequests(body, { recordId: record.id, version: record.dossier.version })
+      )
+    : demoError(404);
+
+export const issueDemoInvitation = (
+  config: Config,
+  token: string,
+  invitationId: string,
+  evidenceRequestId?: string
+) =>
   request(config, token, "/invitations", parseInvitation, {
     invitation_id: invitationId,
     recipient_principal_id: config.bundle.principals.contributor.id,
     expires_in_seconds: 1200,
+    ...(evidenceRequestId ? { evidence_request_id: evidenceRequestId } : {}),
   });
 
 export const submitDemoContribution = (
-  config: Config, token: string, url: string, note: string, key: string
+  config: Config,
+  token: string,
+  url: string,
+  note: string,
+  key: string,
+  evidenceRequestId?: string
 ) => request(config, token, "/contributions", parseReceiptAccess, {
   submitted_url: url,
   note: note || null,
   idempotency_key: key,
+  ...(evidenceRequestId ? { evidence_request_id: evidenceRequestId } : {}),
 });
 
 export const rejectDemoSuggestion = (config: Config, token: string, target: {
