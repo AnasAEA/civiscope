@@ -33,6 +33,7 @@ from civiscope_api.hosted.environment import DatabaseEnvironmentError
 from civiscope_api.hosted.sources import GOVUK_NEWS, collect_hosted
 from civiscope_api.main import create_app
 from civiscope_api.review.store import ReviewError
+from civiscope_api.settings import get_settings
 
 pytest.importorskip("firebase_admin", exc_type=ImportError)
 from civiscope_api import hosted_identity  # noqa: E402
@@ -372,3 +373,32 @@ def test_readiness_names_the_mode(hosted):  # noqa: F811
     assert hosted.client.get("/ready").json()["access_mode"] == "read_write"
     # The local demo's readiness is unchanged.
     assert "access_mode" not in hosted.local_client.get("/ready").json()
+
+
+def test_operator_tool_works_while_the_api_is_read_only(hosted, monkeypatch, capsys):  # noqa: F811
+    """Staging binds people and cuts sessions while the API is read-only. The operator session
+    may reuse the API's configuration, but it connects with its own login, which can write."""
+    environment = {
+        "DATABASE_URL": str(hosted.operator_settings.database_url),
+        "CHECKPOINT_ENVIRONMENT": "hosted",
+        "CHECKPOINT_ENABLED": "false",
+        "HOSTED_API_ENABLED": "true",
+        "HOSTED_ACCESS_MODE": "read_only",
+        "HOSTED_IDENTITY_PROJECT_ID": hosted.settings.hosted_identity_project_id,
+    }
+    # Its own context: the database fixture's teardown still needs its own DATABASE_URL.
+    try:
+        with monkeypatch.context() as patch:
+            for name, value in environment.items():
+                patch.setenv(name, value)
+            get_settings.cache_clear()
+            assert operator.main(["bind", "--subject", "staging-user", "--verified"]) == 0
+            principal = capsys.readouterr().out.strip()
+            assert operator.main(["revoke-sessions", "--subject", "staging-user"]) == 0
+    finally:
+        get_settings.cache_clear()
+    client = hosted.read_only_client_with()
+    response = client.get("/me", headers=as_user("staging-user"))
+    assert answer(response) == SIGN_IN_REQUIRED  # signed in before the cut-off
+    hosted.accounts.sign_in("staging-user")
+    assert client.get("/me", headers=as_user("staging-user")).json()["principal_id"] == principal

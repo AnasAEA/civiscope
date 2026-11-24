@@ -185,6 +185,9 @@ def main(argv=None) -> int:
             "refused: run with the hosted configuration (HOSTED_API_ENABLED=true)", file=sys.stderr
         )
         return 2
+    # HOSTED_ACCESS_MODE is what the API serves. The operator writes enrollment with its own
+    # login whatever the API's mode, so the read-only login check is not for this process.
+    settings = settings.model_copy(update={"hosted_access_mode": "read_write"})
     try:
         # Every command but mark-hosted needs a database already marked hosted.
         marking = args.command == "mark-hosted"

@@ -179,6 +179,11 @@ python -m civiscope_api.hosted.operator grant --principal <id> --permission repo
 python -m civiscope_api.hosted.operator revoke-grant | disable | enable | unbind | revoke-sessions [--clear]
 ```
 
+The operator tool works whatever `HOSTED_ACCESS_MODE` says, so people can be enrolled and
+sessions cut while the API is read-only. The mode is what the API serves; the operator connects
+with its own login, which can write enrollment, and the read-only login check is not applied to
+it.
+
 | To stop | Action | Next request |
 |---|---|---|
 | One person everywhere | `disable` | 403 `Participant access required`. Accepted inputs keep their attribution |
