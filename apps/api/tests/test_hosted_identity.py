@@ -4,7 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
+from psycopg import sql
 from test_citizen_update_loop_integration import demo  # noqa: F401
 
 from civiscope_api.checkpoint_store import connection
@@ -53,8 +55,7 @@ def verifier(monkeypatch):
         name=f"civiscope-hosted-{PROJECT}",
     )
     credential = initialize.call_args.kwargs["credential"]
-    assert isinstance(credential, hosted.compute_engine.Credentials)
-    assert credential.scopes == [hosted.IDENTITY_SCOPE]
+    assert isinstance(credential, hosted.FirebaseLookupCredentials)
     yield identity, verify, app
     hosted._firebase_app.cache_clear()
 
@@ -127,7 +128,7 @@ def test_reuses_project_app_and_refuses_key_files(verifier, monkeypatch):
     identity, _, app = verifier
     assert identity._app is app and hosted.FirebaseIdentity(PROJECT)._app is app
     monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", "/example/service-account.json")
-    with pytest.raises(ValueError, match="metadata credentials"):
+    with pytest.raises(ValueError, match="projected lookup credential"):
         hosted.FirebaseIdentity(PROJECT)
     monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS")
     monkeypatch.setenv("GCE_METADATA_HOST", "metadata.example")
@@ -215,6 +216,22 @@ def test_workload_verifies_the_signed_google_claims(verifier, monkeypatch):
     firebase.assert_not_called()
 
 
+def test_lookup_credentials_use_only_the_current_projection(tmp_path, monkeypatch):
+    path = tmp_path / "firebase.json"
+    monkeypatch.setattr(hosted, "FIREBASE_TOKEN_FILE", path)
+    credentials = hosted.FirebaseLookupCredentials()
+
+    with pytest.raises(hosted.RefreshError, match="credential is unavailable"):
+        credentials.refresh(None)
+    path.write_text('{"accessToken":"temporary-token","expireTime":"2000-01-01T00:00:00Z"}')
+    with pytest.raises(hosted.RefreshError, match="credential is unavailable"):
+        credentials.refresh(None)
+    path.write_text('{"accessToken":"fresh-token","expireTime":"2099-12-04T22:00:00Z"}')
+    credentials.refresh(None)
+    assert credentials.token == "fresh-token"
+    assert credentials.expiry.year == 2099
+
+
 @pytest.mark.integration
 def test_hosted_authority_uses_enrollment_and_database_permissions(demo, verifier):  # noqa: F811
     settings, _, bundle = demo
@@ -269,3 +286,52 @@ def test_hosted_authority_uses_enrollment_and_database_permissions(demo, verifie
         with pytest.raises(ReviewError) as error:
             hosted.authorize_hosted_scope(conn, subject, binding, investigation_id)
         assert error.value.status == 403
+
+
+@pytest.mark.integration
+def test_hosted_runtime_locks_authority_without_updating_grants(demo, verifier):  # noqa: F811
+    settings, _, bundle = demo
+    identity, _, _ = verifier
+    subject = identity.verify(TOKEN)
+    investigation_id = UUID(bundle["investigation_id"])
+    reviewer = UUID(bundle["principals"]["reviewer"]["id"])
+    role = sql.Identifier(f"hosted_runtime_{uuid4().hex}")
+
+    with connection(settings) as conn:
+        current = conn.execute("SELECT current_schema()").fetchone()
+        schema = sql.Identifier(current["current_schema"])
+        conn.execute(sql.SQL("CREATE ROLE {}").format(role))
+        conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(schema, role))
+        conn.execute(
+            sql.SQL(
+                "GRANT SELECT ON investigations, principals, principal_permissions TO {}"
+            ).format(role)
+        )
+        conn.execute(sql.SQL("GRANT UPDATE (id) ON investigations TO {}").format(role))
+        conn.execute(sql.SQL("SET LOCAL ROLE {}").format(role))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            hosted.authorize_hosted_scope(
+                conn, subject, lambda *_: hosted.HostedBinding(reviewer), investigation_id
+            )
+        conn.execute("RESET ROLE")
+        conn.execute(
+            sql.SQL("GRANT UPDATE (id) ON principals, principal_permissions TO {}").format(role)
+        )
+        conn.execute(sql.SQL("SET LOCAL ROLE {}").format(role))
+        _, principal, permissions = hosted.authorize_hosted_scope(
+            conn,
+            subject,
+            lambda *_: hosted.HostedBinding(reviewer),
+            investigation_id,
+            permission="correction:write",
+        )
+        assert principal["id"] == reviewer and "correction:write" in permissions
+        for statement in (
+            "UPDATE principals SET enabled = false",
+            "UPDATE principal_permissions SET permission = 'invitation:manage'",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+                conn.execute(statement)
+        conn.execute("RESET ROLE")
+        conn.execute(sql.SQL("DROP OWNED BY {}").format(role))
+        conn.execute(sql.SQL("DROP ROLE {}").format(role))
