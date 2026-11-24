@@ -38,8 +38,18 @@ export async function InvestigationDirectory({ heading: Heading = "h3" }: { head
               <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
             </div>
             <Heading><Link href={caseHref(item.slug)}>{item.title}</Link></Heading>
+            <p className="published-entry-question">{item.question}</p>
             <p className="section-body">{item.summary}</p>
-            <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
+            <dl className="published-metrics" aria-label="Dossier evidence summary">
+              <div><dt>Observed links</dt><dd>{current.relationships.filter(({basis}) => basis === "observed").length}</dd></div>
+              <div><dt>Machine suggestions</dt><dd>{current.relationships.filter(({basis}) => basis === "machine_inferred").length}</dd></div>
+              <div><dt>Highlighted quotes</dt><dd>{current.relationships.reduce((sum, relation) => sum + relation.citations.length, 0)}</dd></div>
+              <div><dt>Noted limits</dt><dd>{current.limitations.length}</dd></div>
+            </dl>
+            <div className="published-entry-foot">
+              <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
+              <Link href={caseHref(item.slug)} className="published-open-cta">Read the dossier →</Link>
+            </div>
           </li>
         );
       })}

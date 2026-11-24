@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { DossierGlimpse, EditorialHero, EditorialWorkflow } from "@/components/ui/editorial-home";
+import {
+  DossierGlimpse,
+  EditorialArchitecture,
+  EditorialHero,
+  EditorialWorkflow,
+} from "@/components/ui/editorial-home";
 import { StatePanel } from "@/components/ui/state-panel";
 import { InvestigationDirectory } from "../components/investigation-directory";
 import { caseHref, evidenceHref, getCatalog } from "../lib/catalog";
@@ -9,21 +14,33 @@ import { relationshipLabels } from "../lib/diff";
 
 export const dynamic = "force-dynamic";
 
+const HERO_BADGES = [
+  { label: "Quotes linked to saved sources", tone: "observed" as const },
+  { label: "Facts separated from suggestions", tone: "inferred" as const },
+  { label: "Every version kept on record", tone: "info" as const },
+] as const;
+
 const STEPS = [
   {
     number: "01",
+    status: "Public sources",
+    statusTone: "live" as const,
     title: "Open an investigation",
-    body: "Start with the question and see which sources were collected and what the collection could cover.",
+    body: "Start with the question, see which public pages were gathered, and check what lay outside the search.",
   },
   {
     number: "02",
+    status: "Saved passages",
+    statusTone: "live" as const,
     title: "Check the evidence",
-    body: "Follow highlighted quotations to their source. Observed connections and machine suggestions have separate labels.",
+    body: "Follow any highlighted quote to the saved page it came from. Direct links and automatic suggestions are clearly distinguished.",
   },
   {
     number: "03",
-    title: "Follow changes",
-    body: "Read past releases and compare what changed when a new version or a correction is published.",
+    status: "Public record",
+    statusTone: "live" as const,
+    title: "Follow how it evolves",
+    body: "See what is still missing, compare earlier releases, and track how new sources or human corrections change the dossier.",
   },
 ] as const;
 
@@ -88,7 +105,9 @@ export default function Home() {
   return (
     <main id="main" className="home-main">
       <EditorialHero
-        lead="Explore published investigations. Compare collected sources, see observed connections and machine suggestions, and check the limits of the evidence."
+        kicker="Collective citizen vigilance · Adopt AI Paris 2026"
+        lead="You encounter information that raises questions. Civiscope helps you examine the sources, see what is directly documented versus suggested, and check what is still missing."
+        badges={HERO_BADGES}
         primary={{ href: "#investigations", label: "Explore investigations" }}
         preview={
           <Suspense fallback={<StatePanel kind="loading" title="Loading investigation preview" description="Reading the latest publication." />}>
@@ -100,8 +119,11 @@ export default function Home() {
       <section id="investigations" className="editorial-section" aria-labelledby="directory-title">
         <div className="editorial-split">
           <div className="editorial-intro">
+            <p className="section-kicker">Public dossiers</p>
             <h2 id="directory-title" className="section-heading">Published investigations</h2>
-            <p className="section-body">Read the dossier, check the original sources, or revisit an earlier release.</p>
+            <p className="section-body">
+              Read the dossier, check the quoted passages in each saved source, or revisit an earlier version.
+            </p>
           </div>
           <Suspense fallback={<StatePanel kind="loading" title="Loading published investigations" description="Reading the publication catalog." />}>
             <InvestigationDirectory />
@@ -110,9 +132,11 @@ export default function Home() {
       </section>
 
       <EditorialWorkflow
-        description="Each dossier brings the evidence, its limits, and its history together."
+        description="Each dossier brings the sources, their limits, and their revision history together."
         steps={STEPS}
       />
+
+      <EditorialArchitecture missionHref="/mission" />
     </main>
   );
 }

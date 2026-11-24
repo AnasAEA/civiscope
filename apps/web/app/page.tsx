@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 
 import { SiteHeader } from "@/components/ui";
-import { DossierGlimpse, EditorialHero, EditorialWorkflow } from "@/components/ui/editorial-home";
+import {
+  DossierGlimpse,
+  EditorialArchitecture,
+  EditorialHero,
+  EditorialWorkflow,
+} from "@/components/ui/editorial-home";
 import { FIXTURE_SEEDS } from "@/lib/api";
 import { getStackStatus, type Check, type CheckState } from "@/lib/stack-status";
 import { ReportForm } from "./report-form";
@@ -12,6 +18,13 @@ export const dynamic = "force-dynamic";
 const NAV_ITEMS = [
   { label: "Try a sample", href: "#try-sample" },
   { label: "How it works", href: "#how-it-works" },
+  { label: "Mission & team", href: "/mission" },
+] as const;
+
+const HERO_BADGES = [
+  { label: "Quotes linked to saved sources", tone: "observed" as const },
+  { label: "Facts separated from suggestions", tone: "inferred" as const },
+  { label: "Every version kept on record", tone: "info" as const },
 ] as const;
 
 const STATE_LABELS: Record<CheckState, string> = {
@@ -37,10 +50,10 @@ const STEPS = [
   },
   {
     number: "03",
-    status: "Planned",
-    statusTone: "planned",
-    title: "Update with human review",
-    body: "A future workflow would let reviewers inspect changes between versions and correct mistaken connections.",
+    status: "Available in workspace",
+    statusTone: "live",
+    title: "Contribute evidence & review",
+    body: "See specific calls for missing evidence, add a new source to create the next version, and record reviewer corrections without losing earlier releases.",
   },
 ] as const;
 
@@ -63,11 +76,17 @@ export default async function HomePage() {
 
   return (
     <div className="page-shell">
-      <SiteHeader navItems={NAV_ITEMS} />
+      <SiteHeader
+        navItems={NAV_ITEMS}
+        contextLabel="Adopt AI Paris 2026"
+        contextTone="info"
+      />
 
-      <main className="home-main">
+      <main id="main" className="home-main">
         <EditorialHero
+          kicker="Collective citizen vigilance · Adopt AI Paris 2026"
           lead="Explore a fictional case. Compare collected sources, see observed links separately from machine suggestions, and check the limits of the evidence."
+          badges={HERO_BADGES}
           primary={{ href: "#try-sample", label: "Explore a sample case" }}
           preview={
             <DossierGlimpse
@@ -108,6 +127,7 @@ export default async function HomePage() {
         <section id="try-sample" className="editorial-section" aria-labelledby="try-heading">
           <div className="editorial-split">
             <div className="editorial-intro">
+              <p className="section-kicker">Interactive sample</p>
               <h2 id="try-heading" className="section-heading">
                 Explore a sample case
               </h2>
@@ -131,11 +151,24 @@ export default async function HomePage() {
           description="The demo keeps observed links separate from machine suggestions."
           steps={STEPS}
         />
+
+        <EditorialArchitecture missionHref="/mission" />
       </main>
 
       <footer className="site-footer">
         <div className="site-footer-inner">
-          <p className="footer-note">Civiscope &middot; Synthetic demonstration workspace.</p>
+          <div className="footer-brand-col">
+            <p className="footer-note">
+              <strong>Civiscope</strong> &middot; Synthetic demonstration workspace. Built for Adopt AI Paris 2026
+              (Challenge 4).
+            </p>
+            <nav className="footer-nav" aria-label="Footer">
+              <Link href="/#try-sample">Sample cases</Link>
+              <Link href="/#how-it-works">How it works</Link>
+              <Link href="/#boundaries">What we establish</Link>
+              <Link href="/mission">Mission &amp; team</Link>
+            </nav>
+          </div>
 
           <details className="footer-diagnostics">
             <summary>System status</summary>
