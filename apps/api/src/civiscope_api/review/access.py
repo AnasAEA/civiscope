@@ -304,6 +304,11 @@ def submit_contribution(
                FROM investigations WHERE id = %s FOR UPDATE""",
             (investigation_id,),
         ).fetchone()
+        if caller is not None:
+            # Load the caller AGAIN, locked, now that the investigation is: the same order as
+            # authorize_principal_scope. An unbind, cut-off or disable that committed while this
+            # request waited is seen here, and a later one waits until this write commits.
+            caller_principal = require_principal(conn, caller, lock=True)
         invitation = conn.execute(
             """SELECT * FROM invitation_capabilities WHERE id = %s AND investigation_id = %s
                FOR UPDATE""",

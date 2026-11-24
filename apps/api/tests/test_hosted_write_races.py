@@ -1,0 +1,323 @@
+"""Hosted writes against a concurrent operator change, over HTTP, in both orders.
+
+The API runs as the restricted runtime login and the operator change as the operator login, each
+on its own connection. A third connection (the schema owner, test harness only) holds one row to
+stop the request at a known point. A fourth watches ``pg_blocking_pids`` to know when a session
+is really waiting on a lock, so nothing depends on a sleep being long enough.
+
+Revoked first: the request is stopped before it loads the caller under lock. The operator's
+change commits at once, and the request must refuse it, with nothing stored.
+
+Write first: the request is stopped after it locked the caller's binding and principal. The
+operator's change must wait until the write commits, and the next request is refused.
+
+Found by the independent review of 6b01e23: the contribution route loaded the caller once,
+without a lock, and accepted a contribution after the unbind had committed.
+"""
+
+import threading
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from psycopg.rows import dict_row
+from test_citizen_update_loop_integration import correction_for, demo  # noqa: F401
+from test_hosted_api_integration import (  # noqa: F401
+    ISSUER,
+    PARTICIPANT_REQUIRED,
+    SECOND_PAGE,
+    SIGN_IN_REQUIRED,
+    accounts,
+    as_user,
+    hosted,
+    hosted_with_versions,
+    invite,
+    report,
+)
+
+from civiscope_api.checkpoint_store import connection
+from civiscope_api.hosted import admission, operator
+
+pytestmark = pytest.mark.integration
+WAIT_SECONDS = 15
+
+
+@dataclass
+class Write:
+    caller: str
+    send: Any
+    # Holding this row stops the request before it loads the caller under lock.
+    before_lock: tuple[str, tuple]
+    # Holding this row stops the request after it locked the caller's binding and principal.
+    after_lock: tuple[str, tuple]
+    accepted: int
+
+
+def _collection_case(env):
+    """Alice's reported investigation, the manager granted on its collection, and the
+    contributor eligible for an invitation there."""
+    investigation = env.client.post("/reports", json=report(), headers=as_user("alice")).json()[
+        "investigation_id"
+    ]
+    manager = env.bundle["principals"]["manager"]["id"]
+    contributor = env.bundle["principals"]["contributor"]["id"]
+    with connection(env.operator_settings) as conn:
+        for permission in ("investigation:read", "invitation:manage"):
+            operator.grant(conn, UUID(manager), permission, collection_id="govuk-news")
+        operator.grant(conn, UUID(contributor), "report:create", collection_id="govuk-news")
+    return investigation, manager, contributor
+
+
+def _investigation_lock(investigation):
+    return "SELECT id FROM investigations WHERE id = %s FOR UPDATE", (investigation,)
+
+
+def _grants_lock(principal):
+    return "SELECT id FROM principal_permissions WHERE principal_id = %s FOR UPDATE", (principal,)
+
+
+def contribution(env) -> Write:
+    investigation, _, contributor = _collection_case(env)
+    invitation = invite(env.client, investigation, contributor)
+    return Write(
+        "contributor",
+        lambda: env.client.post(
+            f"/investigations/{investigation}/contributions",
+            json={"submitted_url": SECOND_PAGE, "idempotency_key": "race-contribution-01"},
+            headers={**as_user("contributor"), "Civiscope-Invitation": invitation["token"]},
+        ),
+        before_lock=_investigation_lock(investigation),
+        after_lock=(
+            "SELECT id FROM invitation_capabilities WHERE id = %s FOR UPDATE",
+            (invitation["invitation_id"],),
+        ),
+        accepted=202,
+    )
+
+
+def report_write(env) -> Write:
+    return Write(
+        "alice",
+        lambda: env.client.post(
+            "/reports", json=report("race-report-01"), headers=as_user("alice")
+        ),
+        # Reports load the caller under lock right after the admission lock.
+        before_lock=("SELECT pg_advisory_xact_lock(%s)", (admission.ADMISSION_LOCK,)),
+        after_lock=_grants_lock(env.participants["alice"]),
+        accepted=202,
+    )
+
+
+def correction(env) -> Write:
+    state = env.client.get(env.investigation, headers=as_user("reviewer")).json()
+    body = correction_for(state)
+    return Write(
+        "reviewer",
+        lambda: env.client.post(
+            f"{env.investigation}/corrections", json=body, headers=as_user("reviewer")
+        ),
+        before_lock=_investigation_lock(env.bundle["investigation_id"]),
+        after_lock=_grants_lock(env.bundle["principals"]["reviewer"]["id"]),
+        accepted=202,
+    )
+
+
+def invitation_issue(env) -> Write:
+    investigation, manager, contributor = _collection_case(env)
+    return Write(
+        "manager",
+        lambda: env.client.post(
+            f"/investigations/{investigation}/invitations",
+            json={"invitation_id": str(uuid4()), "recipient_principal_id": contributor},
+            headers=as_user("manager"),
+        ),
+        before_lock=_investigation_lock(investigation),
+        after_lock=_grants_lock(manager),
+        accepted=201,
+    )
+
+
+def invitation_revoke(env) -> Write:
+    investigation, manager, contributor = _collection_case(env)
+    issued = invite(env.client, investigation, contributor)
+    return Write(
+        "manager",
+        lambda: env.client.delete(
+            f"/investigations/{investigation}/invitations/{issued['invitation_id']}",
+            headers=as_user("manager"),
+        ),
+        before_lock=_investigation_lock(investigation),
+        after_lock=_grants_lock(manager),
+        accepted=204,
+    )
+
+
+WRITES = {
+    "contribution": contribution,
+    "report": report_write,
+    "correction": correction,
+    "invitation": invitation_issue,
+    "invitation-revoke": invitation_revoke,
+}
+OPERATIONS = {
+    "unbind": (
+        lambda conn, subject, _: operator.unbind(conn, ISSUER, subject),
+        PARTICIPANT_REQUIRED,
+    ),
+    "revoke-sessions": (
+        lambda conn, subject, _: operator.revoke_sessions(conn, ISSUER, subject),
+        SIGN_IN_REQUIRED,
+    ),
+    "disable": (
+        lambda conn, _, principal: operator.set_enabled(conn, principal, False),
+        PARTICIPANT_REQUIRED,
+    ),
+}
+
+
+def environment_for(request, write: str):
+    # A correction needs a published version to correct.
+    return request.getfixturevalue("hosted_with_versions" if write == "correction" else "hosted")
+
+
+class Background:
+    def __init__(self, target):
+        self.result, self.error = None, None
+        self.thread = threading.Thread(target=self._run, args=(target,), daemon=True)
+        self.thread.start()
+
+    def _run(self, target):
+        try:
+            self.result = target()
+        except BaseException as error:  # re-raised in join()
+            self.error = error
+
+    def join(self):
+        self.thread.join(WAIT_SECONDS)
+        assert not self.thread.is_alive(), "still running"
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def wait_for(condition, what: str):
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not (value := condition()):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(0.02)
+    return value
+
+
+@contextmanager
+def observer(env):
+    """Autocommit, so every query sees the current pg_stat_activity."""
+    with psycopg.connect(
+        str(env.owner.database_url), autocommit=True, row_factory=dict_row
+    ) as conn:
+        yield conn
+
+
+@contextmanager
+def holding(env, statement: str, args: tuple):
+    """Hold one row (or the admission lock) until the block ends. Yields the holder's pid."""
+    with psycopg.connect(str(env.owner.database_url)) as conn:
+        conn.execute(statement, args)
+        yield conn.info.backend_pid
+        conn.commit()
+
+
+def waiting_on(watch, pid: int) -> list[int]:
+    rows = watch.execute(
+        "SELECT pid FROM pg_stat_activity WHERE %s = ANY(pg_blocking_pids(pid))", (pid,)
+    ).fetchall()
+    return [row["pid"] for row in rows]
+
+
+def blockers_of(watch, pid: int) -> list[int]:
+    return watch.execute("SELECT pg_blocking_pids(%s) AS pids", (pid,)).fetchone()["pids"]
+
+
+def principal_of(watch, subject: str) -> UUID:
+    return watch.execute(
+        "SELECT principal_id FROM principal_identities WHERE subject = %s", (subject,)
+    ).fetchone()["principal_id"]
+
+
+def stored(watch) -> dict[str, int]:
+    """Everything a write could leave behind, admission counts included (they are counted from
+    these rows). Operator audit rows are left out: the operator's change adds one."""
+    queries = {
+        table: f"SELECT count(*) AS n FROM {table}"
+        for table in ("reports", "receipts", "contributions", "corrections", "investigation_jobs")
+    }
+    queries |= {
+        "invitations": "SELECT count(*) AS n FROM invitation_capabilities",
+        "revoked_invitations": (
+            "SELECT count(*) AS n FROM invitation_capabilities WHERE revoked_at IS NOT NULL"
+        ),
+        "principal_audit": "SELECT count(*) AS n FROM audit_events WHERE actor_kind = 'principal'",
+    }
+    return {name: watch.execute(query).fetchone()["n"] for name, query in queries.items()}
+
+
+def answer(response) -> tuple[int, str | None]:
+    return response.status_code, response.json().get("detail")
+
+
+@pytest.mark.parametrize("operation", OPERATIONS)
+@pytest.mark.parametrize("write", WRITES)
+def test_change_committed_first_is_refused_with_nothing_stored(request, write, operation):
+    env = environment_for(request, write)
+    spec = WRITES[write](env)
+    change, refusal = OPERATIONS[operation]
+    with observer(env) as watch:
+        principal = principal_of(watch, spec.caller)
+        before = stored(watch)
+        with holding(env, *spec.before_lock) as holder:
+            sent = Background(spec.send)
+            wait_for(lambda: waiting_on(watch, holder), "the request to wait on the held row")
+            # The request holds nothing on the caller yet, so the change commits right away.
+            with connection(env.operator_settings) as conn:
+                conn.execute("SET lock_timeout = '5s'")
+                change(conn, spec.caller, principal)
+        response = sent.join()
+        assert answer(response) == refusal, response.text
+        assert stored(watch) == before
+
+
+@pytest.mark.parametrize("operation", OPERATIONS)
+@pytest.mark.parametrize("write", WRITES)
+def test_change_waits_for_the_write_in_progress(request, write, operation):
+    env = environment_for(request, write)
+    spec = WRITES[write](env)
+    change, refusal = OPERATIONS[operation]
+    with observer(env) as watch:
+        principal = principal_of(watch, spec.caller)
+        operator_pid = {}
+
+        def operate():
+            with connection(env.operator_settings) as conn:
+                operator_pid["pid"] = conn.info.backend_pid
+                change(conn, spec.caller, principal)
+
+        with holding(env, *spec.after_lock) as holder:
+            sent = Background(spec.send)
+            (request_pid,) = wait_for(lambda: waiting_on(watch, holder), "the request to wait")
+            operating = Background(operate)
+            # The request already holds the caller's binding and principal.
+            wait_for(
+                lambda: (
+                    "pid" in operator_pid and request_pid in blockers_of(watch, operator_pid["pid"])
+                ),
+                "the operator to wait for the request",
+            )
+        response = sent.join()
+        operating.join()
+    assert response.status_code == spec.accepted, response.text
+    assert answer(env.client.get("/me", headers=as_user(spec.caller))) == refusal
+
