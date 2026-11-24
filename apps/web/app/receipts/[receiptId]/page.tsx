@@ -184,9 +184,9 @@ function ReceiptContent({
             </section>
           ) : status === "blocked" || status === "failed" ? (
             <section aria-labelledby="dossier-heading" className="dossier-block">
-              <h2 id="dossier-heading">Investigation dossier</h2>
+              <h2 id="dossier-heading">Evidence for this submission</h2>
               <p className="empty-state">
-                Nothing was collected, so there is no machine investigation.
+                This collection attempt produced no evidence dossier for the submitted source.
               </p>
             </section>
           ) : (

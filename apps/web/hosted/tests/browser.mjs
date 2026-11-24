@@ -114,13 +114,19 @@ try {
   assert.equal(await page.getByText("Fictional case", { exact: true }).count(), 0);
   await capture("01-home-desktop.png");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/#investigations");
+  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/cases");
   assert.equal(await nav.getByRole("link", { name: "How it works" }).getAttribute("href"), "/#how-it-works");
   await page.getByRole("link", { name: "Explore investigations", exact: true }).click();
   await page.waitForURL("**/#investigations");
   const listing = page.getByRole("region", { name: "Published investigations" });
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
+  await page.setViewportSize({ width: 320, height: 844 });
+  await nav.getByRole("link", { name: "Investigations" }).click();
+  await page.waitForURL("**/cases");
+  await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
+  await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.setViewportSize(mobile);
   await page.goto(origin);
   const mobileLayout = await editorialLayout(page);
@@ -187,6 +193,7 @@ try {
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
+    "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
     "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
     "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
     "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
@@ -196,7 +203,7 @@ try {
     `${casePath}/versions/230`, `${casePath}/versions/1/evidence/unlisted`,
   ];
   const writes = [
-    ["POST", "/reports"], ["POST", "/investigations/unlisted/corrections"],
+    ["POST", "/reports"], ["POST", "/api/workspace/reports"], ["POST", "/investigations/unlisted/corrections"],
     ["POST", "/investigations/unlisted/invitations"], ["DELETE", "/investigations/unlisted/invitations/unlisted"],
     ["POST", "/investigations/unlisted/contributions"],
   ];

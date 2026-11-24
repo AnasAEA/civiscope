@@ -290,6 +290,7 @@ try {
   await visible(corroboration.getByText("Gap open", { exact: true }));
   await visible(dateRequest.getByText("Gap open", { exact: true }));
   assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  await visible(evidence.locator('[data-request-change="candidate_received"]'));
   const v2BeforeRerun = await readRequests();
   const v2Requests = await readRequests(v2BeforeRerun.version_record_id);
   assert.equal(v2Requests.comparison.comparable, true);
@@ -463,6 +464,7 @@ try {
   await visible(citizen.locator("[data-receipt-status=queued]"));
   work(2);
   await visible(citizen.locator("[data-receipt-status=failed]").getByText("seed_unavailable"));
+  await visible(citizen.getByText("This collection attempt produced no evidence dossier for the submitted source."));
   assert.equal(await citizen.locator("[data-section=sources]").count(), 0);
   const failedReceiptPath = new URL(citizen.url()).pathname;
   const otherReceipt = await citizenContext.request.get(api + failedReceiptPath, {

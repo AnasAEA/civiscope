@@ -90,3 +90,10 @@ test("the diff uses only the released versions", () => {
   const result = publicDiff(base, changed);
   assert.deepEqual(result.map(({ kind }) => kind), ["removed", "removed", "changed"]);
 });
+
+test("a missing public request list does not imply that evidence requests changed", () => {
+  const base = catalogSchema.parse(fixture()).investigations[0].versions[0];
+  const available = { ...base, requests: { contract: "evidence-request-1" as const, items: [] } };
+  assert.deepEqual(publicDiff(base, available), []);
+  assert.deepEqual(publicDiff(available, base), []);
+});
