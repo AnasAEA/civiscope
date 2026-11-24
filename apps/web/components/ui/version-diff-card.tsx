@@ -13,6 +13,7 @@ export type VersionDiffCardProps = {
   previousLabel?: string | null;
   statusLabel?: string;
   items: readonly VersionDiffItem[];
+  emptyMessage?: string;
 };
 
 const DIFF_PREFIX: Record<VersionDiffItem["kind"], string> = {
@@ -31,6 +32,7 @@ export function VersionDiffCard({
   previousLabel,
   statusLabel = "Unendorsed machine version",
   items,
+  emptyMessage = "No content changes from the previous version.",
 }: VersionDiffCardProps) {
   return (
     <section className="cs-version-card" aria-label={`Version ${versionLabel} summary`}>
@@ -58,7 +60,7 @@ export function VersionDiffCard({
           ))}
         </ul>
       ) : (
-        <p className="cs-diff-empty">No content changes from the previous version.</p>
+        <p className="cs-diff-empty">{emptyMessage}</p>
       )}
     </section>
   );

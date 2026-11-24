@@ -193,6 +193,7 @@ try {
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
+    "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
     "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
     "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
     "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
@@ -202,7 +203,7 @@ try {
     `${casePath}/versions/230`, `${casePath}/versions/1/evidence/unlisted`,
   ];
   const writes = [
-    ["POST", "/reports"], ["POST", "/investigations/unlisted/corrections"],
+    ["POST", "/reports"], ["POST", "/api/workspace/reports"], ["POST", "/investigations/unlisted/corrections"],
     ["POST", "/investigations/unlisted/invitations"], ["DELETE", "/investigations/unlisted/invitations/unlisted"],
     ["POST", "/investigations/unlisted/contributions"],
   ];

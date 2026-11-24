@@ -28,6 +28,7 @@ export function PublicDossier({ investigation, version, previous }: {
   const title = new Map(version.sources.map(({ id, title }) => [id, title]));
   const publisherCount = new Set(version.sources.map(({ publisher }) => publisher)).size;
   const partial = version.status === "partial";
+  const requestComparisonUnavailable = !previous?.requests || !version.requests;
 
   return (
     <main id="main" className="hosted-main">
@@ -135,8 +136,14 @@ export function PublicDossier({ investigation, version, previous }: {
           ))}
         </ol>
         {previous && (
-          <VersionDiffCard versionLabel={`V${version.number}`} previousLabel={`V${previous.number}`}
-            statusLabel="Approved public versions" items={publicDiff(previous, version)} />
+          <>
+            <VersionDiffCard versionLabel={`V${version.number}`} previousLabel={`V${previous.number}`}
+              statusLabel="Approved public versions" items={publicDiff(previous, version)}
+              emptyMessage="No changes detected in the published material available for comparison." />
+            {requestComparisonUnavailable ? (
+              <p className="hosted-note">Evidence requests could not be compared between these publications.</p>
+            ) : null}
+          </>
         )}
         <h3>Corrections</h3>
         {version.corrections.length === 0 ? <p className="hosted-note">No corrections published for this version.</p> : (

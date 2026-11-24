@@ -45,8 +45,9 @@ export function publicDiff(previous: Publication, current: Publication): Version
   if (JSON.stringify(previous.corrections) !== JSON.stringify(current.corrections)) {
     items.push({ kind: "changed", summary: "Published corrections changed." });
   }
-  if (JSON.stringify(previous.requests) !== JSON.stringify(current.requests)) {
-    items.push({ kind: "changed", summary: "Evidence requests changed." });
+  if (previous.requests && current.requests &&
+    JSON.stringify(previous.requests.items) !== JSON.stringify(current.requests.items)) {
+    items.push({ kind: "changed", summary: "The published evidence request list changed." });
   }
   return items;
 }

@@ -30,7 +30,7 @@ export function EvidenceNeeded({ sequence, hasPreviousVersion, state, sourceHref
   contributionHref?: (requestId: string) => string;
 }) {
   const comparisonUnavailable = hasPreviousVersion &&
-    (state.kind === "unavailable" || !state.comparison?.comparable);
+    (state.kind === "unavailable" || !state.comparison?.comparable || state.incomplete.includes("requests_truncated"));
   const changes = state.kind === "available" && hasPreviousVersion
     ? state.comparison?.transitions.filter(({ change }) => change !== "unchanged" && change !== "not_comparable") ?? []
     : [];

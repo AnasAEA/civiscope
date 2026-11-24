@@ -1,0 +1,134 @@
+import { workspaceConfig } from "../../../../lib/workspace-config";
+import { workspacePath } from "../../../../lib/workspace-path";
+
+export const dynamic = "force-dynamic";
+
+const TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
+const MAX_BODY_BYTES = 16 * 1024;
+const SIGN_IN = "Valid sign-in required";
+let cachedWorkload: { audience: string; token: string; until: number } | undefined;
+
+const privateHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+function error(status: number, detail: string, retryAfter?: string | null) {
+  const headers = new Headers(privateHeaders);
+  if (retryAfter && /^\d{1,5}$/.test(retryAfter)) headers.set("Retry-After", retryAfter);
+  return Response.json({ detail }, { status, headers });
+}
+
+function unavailable() {
+  return error(503, "Workspace temporarily unavailable");
+}
+
+async function workloadToken(audience: string) {
+  if (cachedWorkload?.audience === audience && Date.now() < cachedWorkload.until) {
+    return cachedWorkload.token;
+  }
+  const url = new URL(METADATA);
+  url.searchParams.set("audience", audience);
+  const response = await fetch(url, {
+    headers: { "Metadata-Flavor": "Google" },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok || response.headers.get("metadata-flavor") !== "Google") {
+    throw new Error("Workload identity unavailable");
+  }
+  const token = (await response.text()).trim();
+  if (token.length > 8192 || !TOKEN.test(token)) throw new Error("Invalid workload identity");
+  const { exp } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  if (typeof exp !== "number" || exp * 1000 <= Date.now() + 30_000) {
+    throw new Error("Workload identity expired");
+  }
+  cachedWorkload = { audience, token, until: exp * 1000 - 30_000 };
+  return token;
+}
+
+async function readBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
+
+async function publicError(response: Response) {
+  const { status } = response;
+  if (status >= 500) return unavailable();
+  const payload: unknown = await response.json().catch(() => null);
+  const detail = payload && typeof payload === "object" && "detail" in payload ? payload.detail : null;
+  if (status === 401) return detail === SIGN_IN ? error(401, SIGN_IN) : unavailable();
+  if (status === 403) {
+    if (detail === "Workload access required") return unavailable();
+    if (detail === "Participant access required" || detail === "Invitation is not usable") {
+      return error(403, detail);
+    }
+    return error(403, "You do not have access to this action");
+  }
+  if (status === 404) return error(404, "Resource not found");
+  if (status === 409) return error(409, "The submission conflicts with saved work. Check the latest information and try again.");
+  if (status === 422) {
+    return error(422, detail === "URL is outside the collection's source profile"
+      ? "This collection cannot use that source URL."
+      : "Check the submitted fields and try again.");
+  }
+  if (status === 429) return error(429, "Submission limit reached", response.headers.get("retry-after"));
+  return unavailable();
+}
+
+async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  const config = workspaceConfig();
+  const { path } = await context.params;
+  const endpoint = workspacePath(request.method, path, new URL(request.url).searchParams);
+  if (!config || !endpoint) return error(404, "Resource not found");
+  if (request.method !== "GET") {
+    if (!config.writes) return error(404, "Resource not found");
+    if (request.headers.get("origin") !== config.origin) return error(403, "Request origin is not allowed");
+  }
+  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  if (!token || token.length > 8192 || !TOKEN.test(token)) return error(401, SIGN_IN);
+
+  const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "application/json" });
+  if (endpoint.endsWith("/contributions")) {
+    const invitation = request.headers.get("civiscope-invitation");
+    if (!invitation || !/^inv_[A-Za-z0-9_-]{43}$/.test(invitation)) {
+      return error(403, "Invitation is not usable");
+    }
+    headers.set("Civiscope-Invitation", invitation);
+  }
+  try {
+    let body: string | undefined;
+    if (request.method === "POST") {
+      if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
+        return error(415, "JSON request required");
+      }
+      body = await readBody(request) ?? undefined;
+      if (!body) return error(413, "Request body is missing or too large");
+      headers.set("Content-Type", "application/json");
+    }
+    headers.set("X-Civiscope-Workload-Authorization", `Bearer ${await workloadToken(config.audience)}`);
+    const response = await fetch(new URL(endpoint, config.api), {
+      method: request.method, headers, body, redirect: "error", cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) return await publicError(response);
+    if (response.status === 204) return new Response(null, { status: 204, headers: privateHeaders });
+    return Response.json(await response.json(), { status: response.status, headers: privateHeaders });
+  } catch {
+    return unavailable();
+  }
+}
+
+export { proxy as GET, proxy as POST, proxy as DELETE };
