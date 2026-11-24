@@ -61,6 +61,7 @@ HOSTED = {
     "development_identity_enabled": False,
     "checkpoint_environment": "hosted",
     "hosted_api_enabled": True,
+    "hosted_access_mode": "read_write",
     "hosted_identity_project_id": PROJECT,
     "hosted_workload_audience": AUDIENCE,
     "hosted_workload_subject": WORKLOAD_SUBJECT,
@@ -160,7 +161,7 @@ def login_roles(owner_url: str, seed=None):
         conn.execute(GRANTS_SQL.read_text())
         if seed:
             seed(conn)
-        for group in ("civiscope_runtime", "civiscope_operator"):
+        for group in ("civiscope_runtime", "civiscope_operator", "civiscope_read_only"):
             name, password = f"{group}_{uuid4().hex[:8]}", uuid4().hex
             conn.execute(
                 psycopg.sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} IN ROLE {}").format(
@@ -210,15 +211,30 @@ def hosted_database(demo, accounts, *, with_versions: bool = False):  # noqa: F8
                     conn, participants[name], "report:create", collection_id="govuk-news"
                 )
 
+        # The read-only API's own deployment: its login can't write, no source, no signing key.
+        read_only = owner.model_copy(
+            update={
+                "database_url": urls["civiscope_read_only"],
+                "hosted_access_mode": "read_only",
+                "hosted_source_profiles": (),
+                "receipt_signing_key": None,
+            }
+        )
+
         def settings_with(**overrides):
             return runtime.model_copy(update=overrides)
 
         def client_with(**overrides):
             return TestClient(create_app(settings_with(**overrides)))
 
+        def read_only_client_with(**overrides):
+            return TestClient(create_app(read_only.model_copy(update=overrides)))
+
         yield SimpleNamespace(
             settings=runtime,
             operator_settings=operator_settings,
+            read_only_settings=read_only,
+            read_only_client_with=read_only_client_with,
             owner=owner,
             settings_with=settings_with,
             client=client_with(),
@@ -306,6 +322,7 @@ def test_workspace_shows_actions_and_synthetic_scope(hosted):
     client, bundle = hosted.client, hosted.bundle
     reviewer = client.get("/me", headers=as_user("reviewer")).json()
     assert reviewer["stage"] == "rehearsal" and reviewer["can_act"] is True
+    assert reviewer["access_mode"] == "read_write"
     assert reviewer["collections"] == []
     assert reviewer["investigations"] == [
         {

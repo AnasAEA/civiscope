@@ -7,6 +7,8 @@ def check_mode(settings) -> None:
     """Raise ValueError for any combination the contract forbids. Called by the API and worker."""
     if not settings.hosted_api_enabled:
         return
+    mode = settings.hosted_access_mode
+    writes = mode == "read_write"
     problems = []
     if settings.checkpoint_environment != "hosted":
         problems.append("CHECKPOINT_ENVIRONMENT must be hosted")
@@ -16,7 +18,7 @@ def check_mode(settings) -> None:
         problems.append("development identity can never run in hosted mode")
     if settings.live_pilot_enabled:
         problems.append("the live pilot can never run in hosted mode")
-    if settings.receipt_signing_key is None:
+    if writes and settings.receipt_signing_key is None:
         problems.append("RECEIPT_SIGNING_KEY is required")
     if settings.hosted_identity_project_id is None:
         problems.append("HOSTED_IDENTITY_PROJECT_ID is required")
@@ -25,9 +27,16 @@ def check_mode(settings) -> None:
     unknown = [name for name in settings.hosted_source_profiles if name not in PROFILES]
     if unknown:
         problems.append(f"unknown source profiles: {', '.join(sorted(unknown))}")
-    if not settings.hosted_source_profiles:
+    if writes and not settings.hosted_source_profiles:
         problems.append("HOSTED_SOURCE_PROFILES must enable at least one profile")
+    if not writes and settings.hosted_source_profiles:
+        # Nothing collects in this mode, so a profile here means someone expects collection.
+        problems.append(f"HOSTED_SOURCE_PROFILES must be empty in {mode} mode (no collection)")
     if settings.hosted_release_stage == "release":
+        if not writes:
+            # What a read-only release may show depends on the approvals of the data it holds,
+            # which the code can't see. Not defined yet, so refused.
+            problems.append(f"the release stage runs in read_write mode only, not {mode}")
         problems.extend(release_gaps(settings))
     if problems:
         raise ValueError("Hosted mode refused: " + "; ".join(problems))

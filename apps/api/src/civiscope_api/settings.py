@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     # Hosted mode, see docs/architecture/hosted-backend-contract.md. Off unless set explicitly,
     # and never in the same process as development identity, the checkpoint or the live pilot.
     hosted_api_enabled: bool = False
+    # What a hosted API serves (hosted/modes.py). Closed unless set: only /health and /ready.
+    # read_only: sign-in, /me, investigation reads and the caller's own receipts, no writes and
+    # no collection. read_write: everything, with a worker and at least one source profile.
+    hosted_access_mode: Literal["closed", "read_only", "read_write"] = "closed"
     # The Firebase (Google Cloud) project whose ID tokens identify hosted users.
     hosted_identity_project_id: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"

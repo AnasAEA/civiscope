@@ -6,8 +6,8 @@
 -- who is enrolled, enabled or granted anything.
 --
 -- PostgreSQL needs UPDATE on at least one column before a role may take a row lock (FOR SHARE).
--- The runtime gets it on key columns only, and migration 0009 makes those keys impossible to
--- change, so the grant is good for locking and nothing else.
+-- The runtime and read-only roles get it on key columns only, and migration 0009 makes those
+-- keys impossible to change, so the grant is good for locking and nothing else.
 
 DO $$
 BEGIN
@@ -17,12 +17,17 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'civiscope_operator') THEN
         CREATE ROLE civiscope_operator NOLOGIN;
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'civiscope_read_only') THEN
+        CREATE ROLE civiscope_read_only NOLOGIN;
+    END IF;
     EXECUTE format('REVOKE CREATE ON SCHEMA %I FROM PUBLIC', current_schema());
     EXECUTE format(
-        'GRANT USAGE ON SCHEMA %I TO civiscope_runtime, civiscope_operator', current_schema()
+        'GRANT USAGE ON SCHEMA %I TO civiscope_runtime, civiscope_operator, civiscope_read_only',
+        current_schema()
     );
     EXECUTE format(
-        'REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM civiscope_runtime, civiscope_operator',
+        'REVOKE ALL ON ALL TABLES IN SCHEMA %I '
+        'FROM civiscope_runtime, civiscope_operator, civiscope_read_only',
         current_schema()
     );
 END
@@ -45,6 +50,17 @@ GRANT UPDATE (revoked_at) ON invitation_capabilities TO civiscope_runtime;
 GRANT SELECT, UPDATE (id) ON principals, principal_permissions TO civiscope_runtime;
 GRANT SELECT, UPDATE (subject) ON principal_identities TO civiscope_runtime;
 GRANT SELECT ON database_environment TO civiscope_runtime;
+
+-- Read-only API (HOSTED_ACCESS_MODE=read_only), no worker. It reads what the read routes show
+-- and locks on fixed keys, nothing else: no invitation secrets, no audit trail, and it can't
+-- insert, update or delete anything. The API checks that on every connection and refuses to
+-- start or answer with a login that could write.
+GRANT SELECT ON reports, receipts, contributions, artifact_versions, run_artifacts,
+    machine_versions, corrections, investigation_jobs TO civiscope_read_only;
+GRANT SELECT, UPDATE (id) ON investigations, principals, principal_permissions
+    TO civiscope_read_only;
+GRANT SELECT, UPDATE (subject) ON principal_identities TO civiscope_read_only;
+GRANT SELECT ON database_environment TO civiscope_read_only;
 
 -- Operator session over IAP: enrollment, grants, revocation and the hosted marker.
 GRANT SELECT, INSERT ON principals, principal_identities, audit_events, database_environment

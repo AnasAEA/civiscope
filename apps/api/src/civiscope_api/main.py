@@ -19,6 +19,7 @@ from civiscope_api.checkpoint_corpus import COLLECTION_ID, is_seed
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
 from civiscope_api.hosted import environment as database_environment
+from civiscope_api.hosted import modes
 from civiscope_api.hosted.config import check_mode
 from civiscope_api.hosted.http import gate_for
 from civiscope_api.hosted.routes import install_hosted_routes
@@ -40,6 +41,8 @@ class ReadinessResponse(BaseModel):
     status: str
     check: str
     checks: dict[str, str]
+    # Hosted only: closed, read_only or read_write.
+    access_mode: str | None = None
 
 
 def create_app(
@@ -69,6 +72,8 @@ def create_app(
     install_review_api(app, config, correction_integration, hosted_gate)
     if hosted_gate is not None:
         install_hosted_routes(app, config, hosted_gate.caller)
+        # Outermost, so a refused request never reaches the gate, a route or the database.
+        modes.install(app, config.hosted_access_mode)
 
     @app.exception_handler(psycopg.Error)
     async def database_unavailable(_request, _error) -> JSONResponse:
@@ -188,12 +193,36 @@ def create_app(
             detail="The API process is running. See /ready for dependency status.",
         )
 
+    def hosted_ready(response: Response) -> ReadinessResponse:
+        """The same checks as every hosted connection: reachable, marked hosted, and in
+        read-only mode a login that cannot write."""
+        checks = {"database": "ok", "environment": "ok"}
+        try:
+            with checkpoint_store.connection(config):
+                pass
+        except database_environment.DatabaseEnvironmentError:
+            checks["environment"] = "mismatch"
+        except psycopg.Error:
+            checks = {"database": "unavailable", "environment": "unknown"}
+        ok = checks == {"database": "ok", "environment": "ok"}
+        if not ok:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return ReadinessResponse(
+            status="ready" if ok else "not_ready",
+            check="readiness",
+            checks=checks,
+            access_mode=config.hosted_access_mode,
+        )
+
     @app.get(
         "/ready",
         responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadinessResponse}},
+        response_model_exclude_none=True,
     )
     def ready(response: Response) -> ReadinessResponse:
         """Readiness: the dependencies needed to serve requests can be reached."""
+        if config.hosted_api_enabled:
+            return hosted_ready(response)
         database_ok = check_database(str(config.database_url), config.db_connect_timeout_seconds)
         if not database_ok:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE

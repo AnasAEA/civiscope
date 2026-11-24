@@ -125,13 +125,16 @@ def upgrade() -> None:
         CREATE TRIGGER database_environment_no_truncate BEFORE TRUNCATE ON database_environment
             FOR EACH STATEMENT EXECUTE FUNCTION forbid_environment_change();
 
-        -- Row locks (FOR SHARE) need UPDATE on one column. The runtime role gets it on these
-        -- key columns only, and the keys can never actually change.
+        -- Row locks (FOR SHARE) need UPDATE on one column. The runtime and read-only roles
+        -- get it on these key columns only, and the keys can never actually change.
         CREATE FUNCTION forbid_key_change() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-            RAISE EXCEPTION 'Keys of authority rows never change';
+            RAISE EXCEPTION 'Keys of locked rows never change';
         END;
         $$;
+        CREATE TRIGGER investigations_fixed_key BEFORE UPDATE OF id ON investigations
+            FOR EACH ROW WHEN (OLD.id IS DISTINCT FROM NEW.id)
+            EXECUTE FUNCTION forbid_key_change();
         CREATE TRIGGER principals_fixed_key BEFORE UPDATE OF id ON principals
             FOR EACH ROW WHEN (OLD.id IS DISTINCT FROM NEW.id)
             EXECUTE FUNCTION forbid_key_change();
@@ -174,6 +177,7 @@ def downgrade() -> None:
         DROP TRIGGER principal_identities_fixed_key ON principal_identities;
         DROP TRIGGER principal_permissions_fixed_key ON principal_permissions;
         DROP TRIGGER principals_fixed_key ON principals;
+        DROP TRIGGER investigations_fixed_key ON investigations;
         DROP FUNCTION forbid_key_change();
         DROP TABLE database_environment;
         DROP FUNCTION forbid_environment_change();

@@ -162,6 +162,8 @@ async def collect_hosted(
     """One bounded hosted collection over the public network boundary."""
     if not settings.hosted_api_enabled or settings.checkpoint_environment != "hosted":
         raise ValueError("hosted collection requires hosted mode")
+    if settings.hosted_access_mode != "read_write":
+        raise ValueError("hosted collection only runs in read_write mode")
     profile = profile_for_policy(request.source_policy)
     if profile is None or profile.name not in enabled_profiles(settings):
         raise ValueError("the request's source profile is not enabled")

@@ -9,6 +9,8 @@ loopback address, so the address check alone is not enough.
 
 import psycopg
 
+from civiscope_api.hosted import modes
+
 MISMATCH_DETAIL = "Database environment mismatch"
 
 
@@ -30,6 +32,10 @@ def check(conn, settings) -> None:
     marked = marked_environment(conn)
     if settings.hosted_api_enabled and marked != "hosted":
         raise DatabaseEnvironmentError("hosted mode needs a database marked hosted")
+    if settings.hosted_api_enabled:
+        problem = modes.check_login(conn, settings)
+        if problem:
+            raise DatabaseEnvironmentError(problem)
     if not settings.hosted_api_enabled and marked == "hosted":
         raise DatabaseEnvironmentError(
             "this database is marked hosted; the local demo, bootstrap and development tools "

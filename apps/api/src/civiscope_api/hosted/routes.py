@@ -56,6 +56,8 @@ class InvestigationAccess(BaseModel):
 class Workspace(BaseModel):
     principal_id: UUID
     stage: Literal["rehearsal", "release"]
+    # read_only: every action but "read" is left out, and the API refuses the writes anyway.
+    access_mode: Literal["read_only", "read_write"]
     # False: signed in and enrolled, but not a verified person yet, so every action is refused.
     can_act: bool
     collections: list[CollectionAccess]
@@ -89,8 +91,11 @@ class Recipient(BaseModel):
     label: str | None
 
 
-def _actions(permissions) -> list[Action]:
-    return sorted({ACTIONS[p] for p in permissions if p in ACTIONS})
+def _actions(permissions, mode: str) -> list[Action]:
+    actions = {ACTIONS[p] for p in permissions if p in ACTIONS}
+    if mode != "read_write":
+        actions &= {"read"}
+    return sorted(actions)
 
 
 def _scoped_key(principal_id: UUID, key: str) -> str:
@@ -101,6 +106,7 @@ def _scoped_key(principal_id: UUID, key: str) -> str:
 def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -> None:
     Caller = Annotated[EnrolledCaller, Depends(caller_dependency)]
     router = APIRouter()
+    mode = settings.hosted_access_mode
 
     @router.get("/me")
     def workspace(caller: Caller) -> Workspace:
@@ -139,18 +145,19 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
                         investigation_id=row["id"],
                         collection_id=row["collection_id"],
                         work=work_of(row["collection_id"]),
-                        actions=_actions(permissions) if can_act else [],
+                        actions=_actions(permissions, mode) if can_act else [],
                     )
                 )
         return Workspace(
             principal_id=principal["id"],
             stage=settings.hosted_release_stage,
+            access_mode=mode,
             can_act=can_act,
             collections=[
                 CollectionAccess(
                     collection_id=collection_id,
                     work=work_of(collection_id),
-                    actions=_actions(permissions) if can_act else [],
+                    actions=_actions(permissions, mode) if can_act else [],
                 )
                 for collection_id, permissions in sorted(by_collection.items())
             ],

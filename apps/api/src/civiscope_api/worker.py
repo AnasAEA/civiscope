@@ -59,6 +59,11 @@ def require_checkpoint(settings: Settings) -> None:
     if settings.hosted_api_enabled:
         # Hosted worker: same refusals as the hosted API (no checkpoint, demo or pilot).
         check_mode(settings)
+        if settings.hosted_access_mode != "read_write":
+            # Closed and read-only deployments run no worker: nothing is collected or applied.
+            raise ValueError(
+                f"the hosted worker only runs in read_write mode, not {settings.hosted_access_mode}"
+            )
         return
     if not settings.checkpoint_enabled or settings.checkpoint_environment not in (
         "development",
