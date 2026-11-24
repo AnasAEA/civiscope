@@ -43,11 +43,11 @@ def database(monkeypatch):
             receipt_signing_key="synthetic-integration-key-not-a-secret",
         )
         yield settings
-        # A downgrade removes only the checkpoint's product tables, and can be reapplied. The
-        # hosted revision only accepts its own name as the override.
+        # A downgrade removes only the checkpoint's product tables, and can be reapplied. Each
+        # destructive revision only accepts its own name as the override.
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0009_hosted_identity")
         command.downgrade(config, "0008_evidence_request_id")
-        monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
+        monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0008_evidence_request_id")
         command.downgrade(config, "base")
         with checkpoint_store.connection(settings) as conn:
             tables = conn.execute(

@@ -223,6 +223,11 @@ V3 exists gives the same bytes (`test_historical_v1_keeps_its_own_requests`).
 | `withdrawn` | Only in the previous publication (when not omitted by truncation). `current_gap: unknown`, never resolved |
 | `not_comparable` | One of the two sets is unavailable, or a document request disappeared/appeared only on one side while that side was `requests_truncated` (never reported as `withdrawn` or `resolved`, and `comparable` is `false`) |
 
+Note on `comparable: false`: this flag is `false` in two distinct cases:
+
+1. **Unavailable set / failed provenance**: one of the two publications is `state: "unavailable"` (or failed provenance validation). Every entry in `transitions` is `not_comparable`, and no change between versions can be relied upon.
+2. **Truncated document list (`requests_truncated`)**: both publications are `available`, so only the document requests that appeared or disappeared across a truncated side's 25-request limit are marked `not_comparable`. **Every transition other than `not_comparable` is still real**, so clients should display a partial-comparison notice while keeping those valid transitions and the listed requests rather than discarding the entire comparison.
+
 ## Example: boue_bleue_toxique, V1 to V3
 
 Built exactly like the worker does it (real collector on the fixture server, `union_run`, BM25
@@ -278,8 +283,7 @@ For the API route (review routes and authorization, not part of this change):
    `assembly_manifest` (the rows `checkpoint_store.union_for` reads), and never writes. It
    returns None for an unknown record (answer 404 like the other reads), and an `unavailable` set,
    not an exception, when the stored rows can't be used. It does no authorization itself.
-3. For "what changed", `gaps.store.read_request_changes(...)` derives the parent publication
-   (`previous_version_record_id`) too and returns `compare_request_status(parent, current)`.
+3. For "what changed", API routes must use the provenance-validated helpers in `civiscope_api.review.requests` (`read_evidence_requests` / `read_current_evidence_requests`), which validate both the target publication and its parent baseline (`previous_version_record_id`) against their publishing jobs before calling `compare_request_status(parent, current)`. Do not compare unvalidated `gaps.store` reads directly in API code.
 4. Optional, for `addressed` candidates: add `evidence_request_id` (optional, `erq_` pattern) to
    `ContributionRequest`, refuse an ID that is not in the current publication's set (422), store
    it on the contribution, and carry it in the assembly manifest; `store.py` then passes it to the
