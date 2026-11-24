@@ -708,6 +708,7 @@ def test_audit_trail_is_append_only(hosted):
 
 def test_downgrade_override_names_the_hosted_revision(hosted, monkeypatch):
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    # The old generic value on purpose: it must not be enough.
     monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
     with pytest.raises(RuntimeError, match="0009_hosted_identity"):
         command.downgrade(config, "0008_evidence_request_id")

@@ -388,7 +388,7 @@ field before any schema or catalog change. It answers the open point from #71: a
 evidence request should lead a signed-in participant to what they can do about it, without the
 public catalog holding a private ID.
 
-**The reference.** `prq_` + 26 lowercase base32 characters (130 random bits), generated when the
+**The reference.** `prq_` + 128 random bits as 26 lowercase base32 characters, generated when the
 operator approves a request for publication. Never derived from the investigation ID, the
 engine's `erq_` request ID or a URL: the engine ID is a hash of the investigation ID and a URL, so
 publishing it, or any hash of it, would let someone confirm guesses about private IDs. One
