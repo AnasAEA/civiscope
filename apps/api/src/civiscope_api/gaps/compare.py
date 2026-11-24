@@ -10,10 +10,14 @@ from civiscope_api.gaps.contracts import (
     EvidenceRequest,
     EvidenceRequestSet,
     GapState,
+    Incomplete,
     RequestChange,
     RequestComparison,
+    RequestKind,
     RequestTransition,
 )
+
+DOCUMENT_KINDS = frozenset({RequestKind.MISSING_PRIMARY_SOURCE, RequestKind.INACCESSIBLE_DOCUMENT})
 
 DETAILS = {
     RequestChange.OPENED: "First identified in this publication.",
@@ -27,16 +31,44 @@ DETAILS = {
     RequestChange.NOT_COMPARABLE: "Requests for one of the two publications are unavailable, so "
     "this request cannot be compared.",
 }
+TRUNCATED_OMITTED_DETAIL = (
+    "Document requests were truncated to the per-publication limit, so this request may have "
+    "been displaced rather than resolved or withdrawn."
+)
+TRUNCATED_APPEARED_DETAIL = (
+    "Document requests were truncated in the previous publication, so whether this request is "
+    "newly opened or was previously omitted cannot be determined."
+)
 
 
 def _transition(
-    previous: EvidenceRequest | None, current: EvidenceRequest | None
+    previous: EvidenceRequest | None,
+    current: EvidenceRequest | None,
+    *,
+    previous_truncated: bool = False,
+    current_truncated: bool = False,
 ) -> RequestTransition:
     request = current or previous
     assert request is not None
     if previous is None:
+        if previous_truncated and current.kind in DOCUMENT_KINDS:
+            return _make(
+                request,
+                RequestChange.NOT_COMPARABLE,
+                None,
+                current.gap.state,
+                detail=TRUNCATED_APPEARED_DETAIL,
+            )
         return _make(request, RequestChange.OPENED, None, current.gap.state)
     if current is None:
+        if current_truncated and previous.kind in DOCUMENT_KINDS:
+            return _make(
+                request,
+                RequestChange.NOT_COMPARABLE,
+                previous.gap.state,
+                GapState.UNKNOWN,
+                detail=TRUNCATED_OMITTED_DETAIL,
+            )
         return _make(request, RequestChange.WITHDRAWN, previous.gap.state, GapState.UNKNOWN)
 
     before, after = previous.gap.state, current.gap.state
@@ -56,16 +88,20 @@ def _transition(
     return _make(request, change, before, after, new_candidates)
 
 
-def _make(request, change, before, after, new_candidates=()) -> RequestTransition:
-    if change is RequestChange.CANDIDATE_RECEIVED:
-        detail = (
+def _make(
+    request, change, before, after, new_candidates=(), *, detail: str | None = None
+) -> RequestTransition:
+    if detail is not None:
+        text = detail
+    elif change is RequestChange.CANDIDATE_RECEIVED:
+        text = (
             f"Candidate evidence was received. The gap is still {after.value}: receiving a "
             "source does not resolve it."
         )
     elif change is RequestChange.STATE_CHANGED:
-        detail = f"The gap changed from {before.value} to {after.value}."
+        text = f"The gap changed from {before.value} to {after.value}."
     else:
-        detail = DETAILS[change]
+        text = DETAILS[change]
     return RequestTransition(
         request_id=request.request_id,
         kind=request.kind,
@@ -73,7 +109,7 @@ def _make(request, change, before, after, new_candidates=()) -> RequestTransitio
         previous_gap=before,
         current_gap=after,
         new_candidates=new_candidates,
-        detail=detail,
+        detail=text,
     )
 
 
@@ -99,12 +135,26 @@ def compare_request_status(
                 _make(r, RequestChange.NOT_COMPARABLE, None, r.gap.state) for r in current.requests
             ),
         )
+    previous_truncated = (
+        previous is not None and Incomplete.REQUESTS_TRUNCATED in previous.incomplete
+    )
+    current_truncated = Incomplete.REQUESTS_TRUNCATED in current.incomplete
     before = {r.request_id: r for r in previous.requests} if previous else {}
     after = {r.request_id: r for r in current.requests}
     kinds = {r.request_id: r.kind for r in (*before.values(), *after.values())}
     order = sorted(kinds, key=lambda request_id: (KIND_ORDER[kinds[request_id]], request_id))
+    transitions = tuple(
+        _transition(
+            before.get(i),
+            after.get(i),
+            previous_truncated=previous_truncated,
+            current_truncated=current_truncated,
+        )
+        for i in order
+    )
+    comparable = not any(t.change is RequestChange.NOT_COMPARABLE for t in transitions)
     return RequestComparison(
         **common,
-        comparable=True,
-        transitions=tuple(_transition(before.get(i), after.get(i)) for i in order),
+        comparable=comparable,
+        transitions=transitions,
     )
