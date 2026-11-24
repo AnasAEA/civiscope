@@ -1,17 +1,20 @@
 """Firebase sign-in for explicitly enrolled Civiscope principals."""
 
+import json
 import os
 import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import cache, partial
+from pathlib import Path
 from threading import Lock
 from uuid import UUID
 
 from firebase_admin import auth, exceptions, initialize_app
-from google.auth import compute_engine
-from google.auth.exceptions import GoogleAuthError, TransportError
+from google.auth.credentials import Credentials
+from google.auth.exceptions import GoogleAuthError, RefreshError, TransportError
 from google.auth.transport.requests import Request
 from google.oauth2.id_token import verify_oauth2_token
 
@@ -21,8 +24,8 @@ WORKLOAD_HEADER = "x-civiscope-workload-authorization"
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 CLOCK_SKEW_SECONDS = 30
 PROVIDER_TIMEOUT_SECONDS = 5
-IDENTITY_SCOPE = "https://www.googleapis.com/auth/identitytoolkit"
 METADATA_OVERRIDES = ("GCE_METADATA_HOST", "GCE_METADATA_IP", "GCE_METADATA_ROOT")
+FIREBASE_TOKEN_FILE = Path("/run/civiscope-credentials/firebase.json")
 _firebase_app_lock = Lock()
 
 
@@ -40,10 +43,31 @@ class HostedBinding:
     revoked: bool = False
 
 
+class FirebaseLookupCredentials(Credentials):
+    """Read the short-lived lookup token projected by the host."""
+
+    def refresh(self, request):
+        try:
+            credentials = json.loads(FIREBASE_TOKEN_FILE.read_text())
+            token = credentials["accessToken"]
+            expiry = datetime.fromisoformat(credentials["expireTime"])
+            if (
+                not isinstance(token, str)
+                or not re.fullmatch(r"[A-Za-z0-9._~-]{1,8192}", token)
+                or expiry.tzinfo is None
+                or expiry <= datetime.now(UTC)
+            ):
+                raise ValueError
+        except (OSError, TypeError, ValueError, KeyError):
+            raise RefreshError("Firebase lookup credential is unavailable") from None
+        self.token = token
+        self.expiry = expiry.astimezone(UTC).replace(tzinfo=None)
+
+
 @cache
 def _firebase_app(project_id: str):
     return initialize_app(
-        credential=compute_engine.Credentials(scopes=[IDENTITY_SCOPE]),
+        credential=FirebaseLookupCredentials(),
         options={"projectId": project_id, "httpTimeout": PROVIDER_TIMEOUT_SECONDS},
         name=f"civiscope-hosted-{project_id}",
     )
@@ -65,7 +89,7 @@ class FirebaseIdentity:
         if "FIREBASE_AUTH_EMULATOR_HOST" in os.environ:
             raise ValueError("Hosted identity cannot use the Firebase Auth emulator")
         if "GOOGLE_APPLICATION_CREDENTIALS" in os.environ:
-            raise ValueError("Hosted identity requires VM metadata credentials")
+            raise ValueError("Hosted identity requires the projected lookup credential")
         if any(name in os.environ for name in METADATA_OVERRIDES):
             raise ValueError("Hosted identity cannot override the platform metadata endpoint")
         self._project_id = project_id
@@ -135,6 +159,28 @@ class HostedIdentity:
         return self._firebase.verify(_bearer(headers.get("authorization", "")))
 
 
+def load_hosted_principal(
+    conn,
+    identity: HostedSubject,
+    load_binding: Callable[[HostedSubject, bool], HostedBinding | None],
+    lock: bool,
+) -> dict:
+    """Apply database-side revocation and resolve the enrolled principal."""
+    binding = load_binding(identity, lock)
+    if binding is None or binding.revoked:
+        raise ReviewError(403, "Participant access required")
+    if binding.tokens_valid_after is not None and identity.auth_time < binding.tokens_valid_after:
+        raise ReviewError(401, "Valid sign-in required")
+    principal = conn.execute(
+        "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
+        + (" FOR SHARE" if lock else ""),
+        (binding.principal_id,),
+    ).fetchone()
+    if not principal or not principal["enabled"]:
+        raise ReviewError(403, "Participant access required")
+    return principal
+
+
 def authorize_hosted_scope(
     conn,
     identity: HostedSubject,
@@ -144,23 +190,9 @@ def authorize_hosted_scope(
     permission: str | None = None,
 ) -> tuple[dict, dict, set[str]]:
     """Resolve a verified subject through server-owned enrollment, then check SQL grants."""
-
-    def load_principal(lock: bool) -> dict:
-        binding = load_binding(identity, lock)
-        if binding is None or binding.revoked:
-            raise ReviewError(403, "Participant access required")
-        if (
-            binding.tokens_valid_after is not None
-            and identity.auth_time < binding.tokens_valid_after
-        ):
-            raise ReviewError(401, "Valid sign-in required")
-        principal = conn.execute(
-            "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
-            + (" FOR SHARE" if lock else ""),
-            (binding.principal_id,),
-        ).fetchone()
-        if not principal or not principal["enabled"]:
-            raise ReviewError(403, "Participant access required")
-        return principal
-
-    return authorize_principal_scope(conn, load_principal, investigation_id, permission=permission)
+    return authorize_principal_scope(
+        conn,
+        partial(load_hosted_principal, conn, identity, load_binding),
+        investigation_id,
+        permission=permission,
+    )
