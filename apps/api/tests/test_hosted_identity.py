@@ -1,3 +1,6 @@
+import json
+import time
+from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 from uuid import UUID, uuid4
 
@@ -8,6 +11,10 @@ from civiscope_api.checkpoint_store import connection
 from civiscope_api.review.store import ReviewError
 
 pytest.importorskip("firebase_admin", exc_type=ImportError)
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
+from google.auth import crypt, jwt  # noqa: E402
+
 from civiscope_api import hosted_identity as hosted  # noqa: E402
 
 PROJECT = "civiscope-test"
@@ -165,6 +172,46 @@ def test_workload_failures_do_not_check_firebase(verifier, claims, failure, stat
         identity.authenticate({hosted.WORKLOAD_HEADER: f"Bearer {TOKEN}"})
     assert error.value.status == status
     assert "private" not in error.value.detail
+    firebase.assert_not_called()
+
+
+def test_workload_verifies_the_signed_google_claims(verifier, monkeypatch):
+    _, firebase, _ = verifier
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    signer = crypt.RSASigner(key, key_id="test-key")
+    public_key = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    response = SimpleNamespace(
+        status=200, data=json.dumps({"test-key": public_key.decode()}).encode()
+    )
+    monkeypatch.setattr(hosted, "Request", Mock(return_value=Mock(return_value=response)))
+    identity = hosted.HostedIdentity(PROJECT, workload_audience=AUDIENCE, workload_subject=WORKLOAD)
+    now = int(time.time())
+    claims = {
+        "iss": "https://accounts.google.com",
+        "sub": WORKLOAD,
+        "aud": AUDIENCE,
+        "iat": now - 1,
+        "exp": now + 60,
+    }
+
+    def authenticate(signed_token):
+        return identity.authenticate(
+            {hosted.WORKLOAD_HEADER: f"Bearer {signed_token}", "authorization": f"Bearer {TOKEN}"}
+        )
+
+    signed = jwt.encode(signer, claims).decode()
+    assert authenticate(signed).auth_time == AUTH_TIME
+    firebase.reset_mock()
+
+    header, payload, signature = signed.split(".")
+    tampered = f"{header}.{payload}.{('b' if signature[0] == 'a' else 'a') + signature[1:]}"
+    wrong_issuer = jwt.encode(signer, {**claims, "iss": "https://other.example"}).decode()
+    for invalid in (tampered, wrong_issuer):
+        with pytest.raises(ReviewError) as error:
+            authenticate(invalid)
+        assert error.value.status == 403
     firebase.assert_not_called()
 
 
