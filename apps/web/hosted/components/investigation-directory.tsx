@@ -31,6 +31,7 @@ export async function InvestigationDirectory({ heading: Heading = "h3" }: { head
       {catalog.investigations.map((item) => {
         const current = item.versions[item.versions.length - 1];
         const partial = current.status === "partial";
+        const openRequests = current.requests?.items.filter(({ gap }) => gap === "open").length ?? 0;
         return (
           <li className="sample-sheet published-entry" key={item.slug}>
             <div className="published-entry-meta">
@@ -39,6 +40,11 @@ export async function InvestigationDirectory({ heading: Heading = "h3" }: { head
             </div>
             <Heading><Link href={caseHref(item.slug)}>{item.title}</Link></Heading>
             <p className="section-body">{item.summary}</p>
+            {openRequests ? (
+              <Link href={`${caseHref(item.slug)}#public-evidence-requests`}>
+                {openRequests} open evidence {openRequests === 1 ? "request" : "requests"}
+              </Link>
+            ) : null}
             <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
           </li>
         );

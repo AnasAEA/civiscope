@@ -50,7 +50,7 @@ function SubmissionStatus({ error, accepted }: { error: string; accepted: string
   return (
     <>
       {error ? <p role="alert" className="form-alert">{error}</p> : null}
-      {accepted ? <p role="status">Submission received. <a href="#private-receipts">Open your private receipt</a>.</p> : null}
+      {accepted ? <p role="status">Submission received. <a href="#selected-receipt">Open your private receipt</a>.</p> : null}
     </>
   );
 }
@@ -91,6 +91,7 @@ export function ReportForm({ collections, ...props }: SubmitProps & {
   return (
     <details className="hosted-panel">
       <summary>Start an investigation</summary>
+      <p>Sign in with this account to find your receipt later.</p>
       <form className="workspace-form" onSubmit={submit} onChange={submission.changed}>
         <fieldset disabled={submission.pending}>
           <div className="field-group">
@@ -130,6 +131,7 @@ export function ContributionForm(props: SubmitProps) {
   return (
     <details className="hosted-panel">
       <summary>Use an evidence invitation</summary>
+      <p>Use the references and code shared with this account. Sign in with the same account to return to your receipt.</p>
       <form className="workspace-form" onSubmit={submit} onChange={submission.changed} autoComplete="off">
         <fieldset disabled={submission.pending}>
           <div className="field-group">

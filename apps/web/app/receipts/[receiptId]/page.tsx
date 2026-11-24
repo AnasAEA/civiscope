@@ -74,6 +74,7 @@ export default async function ReceiptPage({
 
   const token = await getReceiptToken(normalizedId);
   const result = await getReceipt(normalizedId, token);
+  if (!result.ok && [401, 403, 404].includes(result.status)) notFound();
   const artifactTexts: ArtifactTextLookup =
     result.ok && isTerminalStatus(result.data.status) && result.data.investigation.kind === "ok"
       ? await getDossierArtifactTexts(normalizedId, result.data.investigation.version, token)

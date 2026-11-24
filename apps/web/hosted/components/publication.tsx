@@ -45,7 +45,9 @@ export function PublicDossier({ investigation, version, previous }: {
       </header>
       <nav className="hosted-jumps" aria-label="On this page">
         <a href="#sources">Sources</a><a href="#findings">Findings</a>
-        <a href="#coverage">Coverage</a><a href="#history">Version history</a>
+        <a href="#coverage">Coverage</a>
+        {version.requests?.items.length ? <a href="#public-evidence-requests">Evidence requests</a> : null}
+        <a href="#history">Version history</a>
       </nav>
       <section className="hosted-section" aria-labelledby="sources">
         <header className="hosted-section-heading"><h2 id="sources">Collected sources</h2><span>{version.sources.length} pages</span></header>
@@ -99,19 +101,25 @@ export function PublicDossier({ investigation, version, previous }: {
       <section className="hosted-section" aria-labelledby="coverage">
         <h2 id="coverage">Coverage and open questions</h2>
         <ul className="hosted-notes">{version.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
-        <h3>Evidence requests</h3>
+      </section>
+      <section className="hosted-section" aria-labelledby="public-evidence-requests">
+        <h2 id="public-evidence-requests">Evidence requests</h2>
         {version.requests === null ? (
           <p className="hosted-note">Evidence requests are unavailable for this publication.</p>
         ) : version.requests.items.length === 0 ? (
           <p>No evidence requests were approved for this version.</p>
         ) : (
-          <ul className="evidence-request-list">
+          <>
+            <p>These requests describe gaps in the published evidence. Contributions require a signed-in account and an invitation.</p>
+            <ul className="evidence-request-list">
             {version.requests.items.map((request, index) => (
               <li key={`${request.kind}-${index}`}>
-                <EvidenceRequestCard title={EVIDENCE_REQUEST_LABELS[request.kind]} gap={request.gap} kind={request.kind} heading="h4">
+                <EvidenceRequestCard title={EVIDENCE_REQUEST_LABELS[request.kind]} gap={request.gap} kind={request.kind} heading="h3">
                   <div>
                     <strong>Supporting evidence</strong>
-                    <ul>{request.sources.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                    {request.sources.length ? (
+                      <ul>{request.sources.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                    ) : <p>No supporting source is stored in this publication.</p>}
                   </div>
                   {request.candidates.length > 0 ? (
                     <div>
@@ -122,7 +130,8 @@ export function PublicDossier({ investigation, version, previous }: {
                 </EvidenceRequestCard>
               </li>
             ))}
-          </ul>
+            </ul>
+          </>
         )}
       </section>
       <section className="hosted-section" aria-labelledby="history">
@@ -140,6 +149,9 @@ export function PublicDossier({ investigation, version, previous }: {
             <VersionDiffCard versionLabel={`V${version.number}`} previousLabel={`V${previous.number}`}
               statusLabel="Approved public versions" items={publicDiff(previous, version)}
               emptyMessage="No changes detected in the published material available for comparison." />
+            {version.corrections.some(({ state }) => state === "included") ? (
+              <p className="hosted-note">A reviewer’s correction applies to a specific finding. The dossier remains unendorsed.</p>
+            ) : null}
             {requestComparisonUnavailable ? (
               <p className="hosted-note">Evidence requests could not be compared between these publications.</p>
             ) : null}

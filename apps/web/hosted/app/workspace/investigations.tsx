@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { CopyableInvitation } from "@/components/copyable-invitation";
 import { EvidenceNeeded } from "@/components/evidence-needed";
 import { parseEvidenceRequests, type EvidenceRequestsView } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
 import type { ArtifactVersion } from "@/lib/receipt-types";
+import { reviewerOptions } from "@/lib/version-comparison";
 import { parseHistory, parseState, parseVersion, type VersionRecord } from "@/lib/version-record";
 import {
   invitationSchema,
@@ -16,15 +18,18 @@ import {
   type WorkspaceRequest,
 } from "../../lib/workspace-client";
 
+import { VersionComparison } from "./version-comparison";
+
 const UNAVAILABLE: EvidenceRequestsView = { kind: "unavailable" };
 
-export function PrivateInvestigations({ request, cases, truncated, writes }: {
+export function PrivateInvestigations({ request, cases, truncated, writes, opened, onOpen }: {
   request: WorkspaceRequest;
   cases: CaseAccess[];
   truncated: boolean;
   writes: boolean;
+  opened: string | null;
+  onOpen: (id: string) => void;
 }) {
-  const [opened, setOpened] = useState<string | null>(null);
   const active = cases.find((item) => item.investigation_id === opened);
   return (
     <section id="private-investigations" className="hosted-section workspace-card" aria-labelledby="investigations-title">
@@ -35,7 +40,7 @@ export function PrivateInvestigations({ request, cases, truncated, writes }: {
           {cases.map((item) => (
             <li key={item.investigation_id} className="hosted-panel">
               <button type="button" className="button-secondary" aria-pressed={opened === item.investigation_id}
-                onClick={() => setOpened(item.investigation_id)}>
+                onClick={() => onOpen(item.investigation_id)}>
                 Open investigation {item.investigation_id.slice(0, 8)}
               </button>
               <p>{item.collection_id}{item.work === "synthetic" ? " · Synthetic demonstration" : ""}</p>
@@ -212,15 +217,7 @@ function VersionView({ base, record, view, request }: {
     <div className="workspace-card">
       <h3>Version {record.sequence}</h3>
       <p><time dateTime={record.publishedAt}>{formatUtc(record.publishedAt)}</time> · {version.run_status} collection</p>
-      {record.changes ? (
-        <ul className="hosted-notes" aria-label="Stored version changes">
-          <li>{record.changes.added_artifact_versions.length} sources added</li>
-          <li>{record.changes.removed_artifact_versions.length} sources removed</li>
-          <li>{record.changes.added_relationships.length} relationships added</li>
-          <li>{record.changes.removed_relationships.length} relationships removed</li>
-          <li>{record.changes.changed_relationships.length} relationships changed</li>
-        </ul>
-      ) : null}
+      <VersionComparison key={record.id} base={base} record={record} request={request} />
       <EvidenceNeeded sequence={record.sequence} hasPreviousVersion={!!record.previousId}
         state={view} sourceHref={({ versionId }) => `#stored-${versionId}`} />
       <section aria-label="Stored sources">
@@ -363,9 +360,8 @@ function InvitationManager({ base, request, openRequests }: {
         </form>
       ) : <button className="button-secondary" disabled={pending} onClick={loadRecipients}>Find eligible recipients</button>}
       {issued ? (
-        <div className="workspace-card" role="status">
-          <label htmlFor="issued-code" className="field-label">Invitation code</label>
-          <input id="issued-code" className="text-input" value={issued.token} readOnly onFocus={(event) => event.currentTarget.select()} />
+        <div className="workspace-card">
+          <CopyableInvitation key={issued.invitation_id} label="Invitation code" token={issued.token} />
           <p>Share privately with the named recipient. Expires <time dateTime={issued.expires_at}>{formatUtc(issued.expires_at)}</time>.</p>
           <p>Investigation reference {investigationId}</p>
           {issued.evidence_request_id ? <p>Request reference {issued.evidence_request_id}</p> : null}
@@ -386,8 +382,7 @@ function RejectSuggestion({ base, request, record, revision, onSaved }: {
   onSaved: () => void;
 }) {
   const version = record.dossier.version;
-  const suggestions = version.relationships.flatMap((item, index) =>
-    item.basis === "machine_inferred" ? [{ ...item, id: record.relationshipIds[index] }] : []);
+  const suggestions = reviewerOptions(record);
   const key = useRef<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -431,11 +426,7 @@ function RejectSuggestion({ base, request, record, revision, onSaved }: {
           <label htmlFor="review-suggestion" className="field-label">Machine suggestion</label>
           <select id="review-suggestion" name="suggestion" className="text-input" required defaultValue="">
             <option value="">Choose a suggestion</option>
-            {suggestions.map(({ id, relationship_type, supporting_spans }) => (
-              <option key={id} value={id}>
-                {relationship_type.replaceAll("_", " ")} · {supporting_spans[0]?.quote.slice(0, 100) ?? id}
-              </option>
-            ))}
+            {suggestions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>
           <label htmlFor="review-reason" className="field-label">Reason for rejection</label>
           <textarea id="review-reason" name="reason" className="textarea-input" required maxLength={2000} />

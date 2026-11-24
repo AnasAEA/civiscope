@@ -6,6 +6,7 @@ export type VersionDiffItem = {
   kind: "added" | "removed" | "suppressed" | "changed";
   summary: string;
   href?: string;
+  detail?: string;
 };
 
 export type VersionDiffCardProps = {
@@ -14,6 +15,7 @@ export type VersionDiffCardProps = {
   statusLabel?: string;
   items: readonly VersionDiffItem[];
   emptyMessage?: string;
+  recalculated?: readonly string[];
 };
 
 const DIFF_PREFIX: Record<VersionDiffItem["kind"], string> = {
@@ -33,6 +35,7 @@ export function VersionDiffCard({
   statusLabel = "Unendorsed machine version",
   items,
   emptyMessage = "No content changes from the previous version.",
+  recalculated = [],
 }: VersionDiffCardProps) {
   return (
     <section className="cs-version-card" aria-label={`Version ${versionLabel} summary`}>
@@ -53,15 +56,22 @@ export function VersionDiffCard({
               <span className="cs-diff-marker" aria-hidden="true">
                 {DIFF_PREFIX[item.kind]}
               </span>
-              {item.href ? (
-                <Link className="quote-link" href={item.href}>{item.summary}</Link>
-              ) : <span>{item.summary}</span>}
+              <div>
+                {item.href ? <Link className="quote-link" href={item.href}>{item.summary}</Link> : <span>{item.summary}</span>}
+                {item.detail ? <p>{item.detail}</p> : null}
+              </div>
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !recalculated.length ? (
         <p className="cs-diff-empty">{emptyMessage}</p>
-      )}
+      ) : null}
+      {recalculated.length ? (
+        <details className="cs-diff-empty">
+          <summary>{recalculated.length} suggestion {recalculated.length === 1 ? "score" : "scores"} recalculated</summary>
+          <ul>{recalculated.map((label, index) => <li key={index}>{label}</li>)}</ul>
+        </details>
+      ) : null}
     </section>
   );
 }

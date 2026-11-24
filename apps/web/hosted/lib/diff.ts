@@ -42,8 +42,19 @@ export function publicDiff(previous: Publication, current: Publication): Version
   if (previous.status !== current.status) {
     items.push({ kind: "changed", summary: "Collection status changed." });
   }
-  if (JSON.stringify(previous.corrections) !== JSON.stringify(current.corrections)) {
-    items.push({ kind: "changed", summary: "Published corrections changed." });
+  const previousCorrections = new Set(previous.corrections.map((entry) => JSON.stringify(entry)));
+  for (const correction of current.corrections) {
+    if (previousCorrections.has(JSON.stringify(correction))) continue;
+    const action = {
+      reject: "Reviewer rejected a finding",
+      supersede: "Reviewer superseded a correction",
+      withdraw: "Reviewer withdrew a correction",
+    }[correction.action];
+    items.push({
+      kind: correction.action === "reject" && correction.state === "included" ? "suppressed" : "changed",
+      summary: `${action} from V${correction.target}.`,
+      detail: correction.note,
+    });
   }
   if (previous.requests && current.requests &&
     JSON.stringify(previous.requests.items) !== JSON.stringify(current.requests.items)) {

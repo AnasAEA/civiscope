@@ -14,6 +14,7 @@ import {
 } from "firebase/auth";
 import { useCallback, useEffect, useState } from "react";
 
+import { UUID_RE } from "@/lib/ids";
 import { StatePanel } from "@/components/ui/state-panel";
 import {
   requestWorkspace,
@@ -85,6 +86,11 @@ export function Workspace({ config, writes }: { config: FirebaseOptions; writes:
   );
 }
 
+function receiptAtLocation() {
+  const value = window.location.hash.slice(1).match(/^receipt=(.+)$/)?.[1];
+  return value && UUID_RE.test(value) ? value.toLowerCase() : null;
+}
+
 function Participant({ user, writes, onSignOut }: {
   user: User;
   writes: boolean;
@@ -93,7 +99,17 @@ function Participant({ user, writes, onSignOut }: {
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState("");
   const [load, setLoad] = useState(0);
-  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [receiptId, setReceiptId] = useState(receiptAtLocation);
+  const [openedCase, setOpenedCase] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onHashChange() {
+      const id = receiptAtLocation();
+      if (id) setReceiptId(id);
+    }
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     try {
@@ -119,8 +135,20 @@ function Participant({ user, writes, onSignOut }: {
     return () => abort.abort();
   }, [request, load]);
 
-  function onReceipt(id: string) {
+  function onReceipt(id: string | null) {
     setReceiptId(id);
+    const hash = id ? `#receipt=${id}` : "#private-receipts";
+    window.history.replaceState(window.history.state, "", hash);
+  }
+
+  function onSubmission(id: string) {
+    onReceipt(id);
+    setLoad((value) => value + 1);
+  }
+
+  function openReceiptInvestigation(id: string) {
+    setOpenedCase(id);
+    document.getElementById("private-investigations")?.scrollIntoView();
   }
 
   const reportCollections = workspace?.collections.filter(({ actions }) => actions.includes("report")) ?? [];
@@ -141,6 +169,7 @@ function Participant({ user, writes, onSignOut }: {
         </section>
       ) : workspace ? (
         <>
+          {!writes ? <p role="status">You can read your workspace. Submissions and review actions are closed.</p> : null}
           {!workspace.can_act ? <p role="status">Contact the enrollment operator to enable participant actions.</p> : null}
           <nav className="hosted-jumps" aria-label="Workspace">
             <a href="#private-receipts">Private receipts</a>
@@ -151,15 +180,16 @@ function Participant({ user, writes, onSignOut }: {
             <section id="submit-evidence" className="hosted-section workspace-card">
               <h2>Submit evidence</h2>
               {reportCollections.length ? (
-                <ReportForm collections={reportCollections} request={request} onReceipt={onReceipt} />
+                <ReportForm collections={reportCollections} request={request} onReceipt={onSubmission} />
               ) : null}
-              <ContributionForm request={request} onReceipt={onReceipt} />
+              <ContributionForm request={request} onReceipt={onSubmission} />
             </section>
           ) : null}
-          <PrivateReceipts request={request} openedId={receiptId} onOpen={setReceiptId} />
+          <PrivateReceipts request={request} openedId={receiptId} onOpen={onReceipt}
+            investigations={workspace.investigations} onInvestigation={openReceiptInvestigation} />
           <PrivateInvestigations
             request={request} cases={workspace.investigations}
-            truncated={workspace.investigations_truncated} writes={canWrite}
+            truncated={workspace.investigations_truncated} writes={canWrite} opened={openedCase} onOpen={setOpenedCase}
           />
         </>
       ) : (

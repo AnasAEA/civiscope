@@ -30,3 +30,11 @@ test("rejects other private routes, methods and caller-controlled path syntax", 
     assert.equal(workspacePath(method, path, new URLSearchParams(filters)), null);
   }
 });
+
+test("review rationale reads forward only the documented correction filter", () => {
+  const route = ["investigations", id, "corrections"];
+  assert.equal(workspacePath("GET", route, new URLSearchParams("state=all")),
+    `/investigations/${id}/corrections?state=all`);
+  assert.equal(workspacePath("POST", route, new URLSearchParams("state=all")), null);
+  assert.equal(workspacePath("GET", route, new URLSearchParams("state=other")), null);
+});

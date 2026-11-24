@@ -88,8 +88,9 @@ try {
   write(catalog);
   let origin = await start();
   browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
-  const desktop = { width: 1440, height: 900 };
+  const desktop = { width: 1280, height: 800 };
   const mobile = { width: 390, height: 844 };
+  const narrow = { width: 320, height: 844 };
   const context = await browser.newContext({ viewport: desktop, reducedMotion: "reduce" });
   await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
@@ -121,14 +122,16 @@ try {
   const listing = page.getByRole("region", { name: "Published investigations" });
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
-  await page.setViewportSize({ width: 320, height: 844 });
+  await page.setViewportSize(narrow);
   await nav.getByRole("link", { name: "Investigations" }).click();
   await page.waitForURL("**/cases");
   await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
   await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  await page.setViewportSize(mobile);
   await page.goto(origin);
+  assert((await editorialLayout(page)).noOverflow);
+  await capture("05-home-320.png");
+  await page.setViewportSize(mobile);
   const mobileLayout = await editorialLayout(page);
   await capture("05-home-mobile.png");
   assert(desktopLayout.noOverflow && mobileLayout.noOverflow);
@@ -190,10 +193,13 @@ try {
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture("06-dossier-mobile.png");
+  await page.setViewportSize(narrow);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture("06-dossier-320.png");
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
-    "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
+    "/_rehearsal/identity", "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
     "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
     "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
     "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
@@ -226,6 +232,7 @@ try {
   await page.goto(origin + casePath);
   await page.getByText("Coverage notes changed.").waitFor();
   await page.getByText("Collection status changed.").waitFor();
+  await page.getByText("Evidence requests could not be compared between these publications.").waitFor();
   await page.getByRole("link", { name: /^V1 ·/ }).click();
   await page.waitForURL(`**${casePath}/versions/${version.number}`);
   await page.getByRole("link", { name: /^V1 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();

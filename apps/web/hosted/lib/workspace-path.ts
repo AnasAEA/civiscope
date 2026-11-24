@@ -3,7 +3,7 @@ const ARTIFACT = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}";
 const CASE = `investigations/${UUID}`;
 const VERSION = `${CASE}/versions/${UUID}`;
 const READ = new RegExp(
-  `^(?:me|me/receipts|receipts/${UUID}(?:/artifacts/${ARTIFACT})?|${CASE}(?:/evidence-requests|/recipients|/versions)?|${VERSION}(?:/evidence-requests|/artifacts/${ARTIFACT})?)$`,
+  `^(?:me|me/receipts|receipts/${UUID}(?:/artifacts/${ARTIFACT})?|${CASE}(?:/evidence-requests|/recipients|/versions|/corrections)?|${VERSION}(?:/evidence-requests|/artifacts/${ARTIFACT})?)$`,
 );
 const WRITE = new RegExp(`^(?:reports|${CASE}/(?:contributions|invitations|corrections))$`);
 const REVOKE = new RegExp(`^${CASE}/invitations/${UUID}$`);
@@ -22,7 +22,8 @@ export function workspacePath(method: string, path: string[], query: URLSearchPa
     const limit = (receipts || versions) && key === "limit" && /^[1-9][0-9]{0,2}$/.test(value);
     const before = receipts && key === "before" && new RegExp(`^${UUID}$`).test(value);
     const after = versions && key === "after_sequence" && /^[0-9]{1,19}$/.test(value);
-    if (!limit && !before && !after) return null;
+    const correctionState = method === "GET" && joined.endsWith("/corrections") && key === "state" && value === "all";
+    if (!limit && !before && !after && !correctionState) return null;
     filters.set(key, value);
   }
   const search = filters.toString();

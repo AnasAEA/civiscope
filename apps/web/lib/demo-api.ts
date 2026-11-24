@@ -1,5 +1,6 @@
 import "server-only";
 
+import { parseCorrection, parseCorrections, type CorrectionEvent } from "./correction-events";
 import type { ApiResult } from "./api";
 import type { demoConfig } from "./demo-session";
 import { parseEvidenceRequests } from "./evidence-requests";
@@ -8,6 +9,7 @@ import { parseArtifact } from "./receipt-parse";
 import { parseHistory, parseState, parseVersion, type VersionRecord } from "./version-record";
 
 export type DemoVersion = VersionRecord;
+export type DemoCorrection = CorrectionEvent;
 
 type Config = NonNullable<Awaited<ReturnType<typeof demoConfig>>>;
 type JsonObject = Record<string, unknown>;
@@ -23,46 +25,8 @@ function matches(value: unknown, pattern: RegExp): value is string {
   return typeof value === "string" && pattern.test(value);
 }
 
-function sequence(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function timestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function parseCorrection(value: unknown) {
-  if (
-    !object(value) ||
-    !matches(value.correction_id, UUID_RE) || !matches(value.target_version_record_id, UUID_RE) ||
-    !matches(value.author_id, UUID_RE) || !matches(value.relationship_id, IDENTIFIER_RE) ||
-    (value.action !== "reject" && value.action !== "withdraw" && value.action !== "supersede") ||
-    typeof value.reason !== "string" || !timestamp(value.created_at) ||
-    !sequence(value.accepted_revision) || typeof value.active !== "boolean"
-  ) {
-    return null;
-  }
-  return {
-    id: value.correction_id,
-    targetId: value.target_version_record_id,
-    authorId: value.author_id,
-    relationshipId: value.relationship_id,
-    action: value.action,
-    reason: value.reason,
-    createdAt: value.created_at,
-    revision: value.accepted_revision,
-    active: value.active,
-  };
-}
-
-export type DemoCorrection = NonNullable<ReturnType<typeof parseCorrection>>;
-
-function parseCorrections(value: unknown) {
-  if (!object(value) || !Array.isArray(value.items)) {
-    return null;
-  }
-  const items = value.items.map(parseCorrection);
-  return items.some((item) => item === null) ? null : items.filter((item) => item !== null);
 }
 
 function parseInvitation(value: unknown) {
