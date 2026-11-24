@@ -1,0 +1,260 @@
+// Pure tolerant parser and view projection for evidence-request-1 responses.
+// Zero value imports so Node's native test runner can execute this file with type stripping.
+
+import type { MachineInvestigationVersion } from "./receipt-types";
+
+export type EvidenceSourceView = {
+  label: string;
+  recordId: string;
+  versionId: string;
+  span?: { start: number; end: number };
+};
+
+export type EvidenceRequestView = {
+  id: string;
+  kind: string;
+  typeLabel: string;
+  title: string;
+  reason: string;
+  action: string;
+  sources: EvidenceSourceView[];
+  limitations?: string[];
+  candidate?: { sources: EvidenceSourceView[]; notCollectedCount: number };
+  gap: "open" | "resolved" | "unknown";
+  statusDetail?: string;
+};
+
+export type EvidenceRequestsView =
+  | { kind: "unavailable"; reason?: string; appliedRevision?: number }
+  | {
+      kind: "available";
+      recordId: string;
+      machineVersionId: string;
+      appliedRevision: number | null;
+      incomplete: string[];
+      comparisonComparable: boolean;
+      requests: EvidenceRequestView[];
+    };
+
+const REQUEST_ID_RE = /^erq_[0-9a-f]{32}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IDENTIFIER_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const GAP_STATES = new Set(["open", "resolved", "unknown"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown, maxLength = 600): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function parseSpan(value: unknown): { start: number; end: number } | null | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  if (
+    !isRecord(value) ||
+    !isNonNegativeInt(value.start) ||
+    !isNonNegativeInt(value.end) ||
+    value.start >= value.end
+  ) {
+    return null;
+  }
+  return { start: value.start, end: value.end };
+}
+
+function sourceTitleOrLabel(
+  version: MachineInvestigationVersion,
+  versionId: string,
+  fallback: string
+): string {
+  const title = version.chronology.find((entry) => entry.version_id === versionId)?.title;
+  return title ? `${title} (${fallback})` : fallback;
+}
+
+export function parseEvidenceRequests(
+  body: unknown,
+  expected: { recordId: string; version: MachineInvestigationVersion }
+): EvidenceRequestsView | null {
+  if (
+    !isRecord(body) ||
+    body.contract !== "evidence-request-1" ||
+    body.generated_by !== "machine" ||
+    (body.state !== "available" && body.state !== "unavailable")
+  ) {
+    return null;
+  }
+
+  const appliedRevision =
+    body.applied_revision === null || body.applied_revision === undefined
+      ? null
+      : isNonNegativeInt(body.applied_revision)
+        ? body.applied_revision
+        : undefined;
+  if (appliedRevision === undefined) {
+    return null;
+  }
+
+  if (body.state === "unavailable") {
+    const reason = isNonEmptyString(body.unavailable_reason, 128)
+      ? body.unavailable_reason
+      : undefined;
+    return {
+      kind: "unavailable",
+      reason,
+      ...(appliedRevision !== null ? { appliedRevision } : {}),
+    };
+  }
+
+  const { version } = expected;
+  const { comparison, incomplete } = body;
+  if (
+    !isNonEmptyString(body.version_record_id, 64) ||
+    !UUID_RE.test(body.version_record_id) ||
+    body.version_record_id.toLowerCase() !== expected.recordId.toLowerCase() ||
+    !isNonEmptyString(body.machine_version_id, 128) ||
+    body.machine_version_id !== version.machine_version_id ||
+    !Array.isArray(incomplete) ||
+    incomplete.some((code) => typeof code !== "string") ||
+    !Array.isArray(body.requests)
+  ) {
+    return null;
+  }
+  const manifestIds = new Set(version.artifacts.map((item) => item.version_id));
+  const limitationsByCode = new Map<string, string[]>();
+  for (const item of version.coverage_limitations) {
+    const list = limitationsByCode.get(item.code) ?? [];
+    list.push(item.detail);
+    limitationsByCode.set(item.code, list);
+  }
+
+  const requests: EvidenceRequestView[] = [];
+  for (const raw of body.requests) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.request_id !== "string" ||
+      !REQUEST_ID_RE.test(raw.request_id) ||
+      !isNonEmptyString(raw.kind, 128) ||
+      !isNonEmptyString(raw.type_label, 280) ||
+      !isNonEmptyString(raw.title, 600) ||
+      !isNonEmptyString(raw.reason, 600) ||
+      !isNonEmptyString(raw.action, 600) ||
+      !Array.isArray(raw.references) ||
+      !Array.isArray(raw.limitation_codes) ||
+      !isRecord(raw.gap) ||
+      typeof raw.gap.state !== "string" ||
+      !GAP_STATES.has(raw.gap.state) ||
+      !isNonEmptyString(raw.gap.detail, 600) ||
+      !isRecord(raw.candidate) ||
+      (raw.candidate.state !== "none" && raw.candidate.state !== "received") ||
+      !Array.isArray(raw.candidate.items)
+    ) {
+      return null;
+    }
+
+    const sources: EvidenceSourceView[] = [];
+    for (const ref of raw.references) {
+      if (
+        !isRecord(ref) ||
+        typeof ref.artifact_version_id !== "string" ||
+        !IDENTIFIER_RE.test(ref.artifact_version_id) ||
+        !manifestIds.has(ref.artifact_version_id) ||
+        !isNonEmptyString(ref.label, 280)
+      ) {
+        return null;
+      }
+      const span = parseSpan(ref.span);
+      if (span === null) {
+        return null;
+      }
+      sources.push({
+        label: sourceTitleOrLabel(version, ref.artifact_version_id, ref.label),
+        recordId: expected.recordId,
+        versionId: ref.artifact_version_id,
+        ...(span ? { span } : {}),
+      });
+    }
+
+    const limitations: string[] = [];
+    for (const code of raw.limitation_codes) {
+      if (typeof code !== "string" || !limitationsByCode.has(code)) {
+        return null;
+      }
+      for (const detail of limitationsByCode.get(code) ?? []) {
+        if (!limitations.includes(detail)) {
+          limitations.push(detail);
+        }
+      }
+    }
+
+    let candidate: EvidenceRequestView["candidate"];
+    if (raw.candidate.state === "received") {
+      if (raw.candidate.items.length === 0) {
+        return null;
+      }
+      const candidateSources: EvidenceSourceView[] = [];
+      let notCollectedCount = 0;
+      for (const item of raw.candidate.items) {
+        if (
+          !isRecord(item) ||
+          (item.collection !== "stored" && item.collection !== "not_collected")
+        ) {
+          return null;
+        }
+        if (item.collection === "stored") {
+          if (
+            typeof item.artifact_version_id !== "string" ||
+            !IDENTIFIER_RE.test(item.artifact_version_id) ||
+            !manifestIds.has(item.artifact_version_id)
+          ) {
+            return null;
+          }
+          const fallback = isNonEmptyString(item.label, 280)
+            ? item.label
+            : item.artifact_version_id;
+          candidateSources.push({
+            label: sourceTitleOrLabel(version, item.artifact_version_id, fallback),
+            recordId: expected.recordId,
+            versionId: item.artifact_version_id,
+          });
+        } else {
+          notCollectedCount += 1;
+        }
+      }
+      candidate = { sources: candidateSources, notCollectedCount };
+    }
+
+    requests.push({
+      id: raw.request_id,
+      kind: raw.kind,
+      typeLabel: raw.type_label,
+      title: raw.title,
+      reason: raw.reason,
+      action: raw.action,
+      sources,
+      ...(limitations.length > 0 ? { limitations } : {}),
+      ...(candidate ? { candidate } : {}),
+      gap: raw.gap.state as EvidenceRequestView["gap"],
+      statusDetail: raw.gap.detail,
+    });
+  }
+
+  return {
+    kind: "available",
+    recordId: expected.recordId,
+    machineVersionId: version.machine_version_id,
+    appliedRevision,
+    incomplete,
+    comparisonComparable: isRecord(comparison) &&
+      comparison.contract === body.contract &&
+      comparison.investigation_id === version.investigation_id &&
+      comparison.current_machine_version_id === version.machine_version_id &&
+      comparison.comparable === true,
+    requests,
+  };
+}
