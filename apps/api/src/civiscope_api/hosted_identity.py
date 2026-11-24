@@ -159,6 +159,28 @@ class HostedIdentity:
         return self._firebase.verify(_bearer(headers.get("authorization", "")))
 
 
+def load_hosted_principal(
+    conn,
+    identity: HostedSubject,
+    load_binding: Callable[[HostedSubject, bool], HostedBinding | None],
+    lock: bool,
+) -> dict:
+    """Apply database-side revocation and resolve the enrolled principal."""
+    binding = load_binding(identity, lock)
+    if binding is None or binding.revoked:
+        raise ReviewError(403, "Participant access required")
+    if binding.tokens_valid_after is not None and identity.auth_time < binding.tokens_valid_after:
+        raise ReviewError(401, "Valid sign-in required")
+    principal = conn.execute(
+        "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
+        + (" FOR SHARE" if lock else ""),
+        (binding.principal_id,),
+    ).fetchone()
+    if not principal or not principal["enabled"]:
+        raise ReviewError(403, "Participant access required")
+    return principal
+
+
 def authorize_hosted_scope(
     conn,
     identity: HostedSubject,
@@ -168,23 +190,9 @@ def authorize_hosted_scope(
     permission: str | None = None,
 ) -> tuple[dict, dict, set[str]]:
     """Resolve a verified subject through server-owned enrollment, then check SQL grants."""
-
-    def load_principal(lock: bool) -> dict:
-        binding = load_binding(identity, lock)
-        if binding is None or binding.revoked:
-            raise ReviewError(403, "Participant access required")
-        if (
-            binding.tokens_valid_after is not None
-            and identity.auth_time < binding.tokens_valid_after
-        ):
-            raise ReviewError(401, "Valid sign-in required")
-        principal = conn.execute(
-            "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
-            + (" FOR SHARE" if lock else ""),
-            (binding.principal_id,),
-        ).fetchone()
-        if not principal or not principal["enabled"]:
-            raise ReviewError(403, "Participant access required")
-        return principal
-
-    return authorize_principal_scope(conn, load_principal, investigation_id, permission=permission)
+    return authorize_principal_scope(
+        conn,
+        partial(load_hosted_principal, conn, identity, load_binding),
+        investigation_id,
+        permission=permission,
+    )
