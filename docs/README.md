@@ -16,7 +16,7 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 | Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
 | Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
 | Local browser contribution, comparison and correction | [Citizen update demo](project/citizen-update-demo.md) |
-| Citizen portal: read-only view of listed investigations, activity and evidence needed (proposed) | [Citizen portal contract](architecture/citizen-portal-contract.md) |
+| Citizen portal: read-only view of listed cases, approved versions and evidence needed (proposed) | [Citizen portal contract](architecture/citizen-portal-contract.md) |
 | Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
 | Abuse and reviewer-manipulation attacks, what is blocked and the invitation limits | [Abuse resistance audit, 22 November](evaluation/abuse-resistance-2026-11-22.md) |
 | How contributions, review, conflicts and revocation work, for the pitch and jury | [Governance and abuse](project/governance-and-abuse.md) |
