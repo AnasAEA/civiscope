@@ -12,8 +12,9 @@ the same API and worker, and the two never share a process or a database.
 
 | Existing mechanism | Hosted use |
 |---|---|
-| `FirebaseIdentity` from #75 | The only user token verifier: project, issuer, Google sign-in only, verified e-mail flag, no tenant, provider revocation and disabled accounts (`check_revoked=True`) |
-| `authorize_principal_scope` from #75 and the `principals` / `principal_permissions` rows | Same investigation lock, same grants and the same order on every hosted read and write. Roles only come from the database |
+| `HostedIdentity.authenticate` from #75 | The only hosted credential check, on every request: the reader's workload token (Google signature, exact audience, exact numeric service account subject), then the user's Firebase token (project, Google sign-in only, verified e-mail flag, no tenant, `auth_time`, provider revocation and disabled accounts) |
+| `authorize_hosted_scope` from #75, with #76's binding loader | Every investigation read and write. #76 provides `load_binding` from PostgreSQL (`hosted/enrollment.py`); #75 applies the binding, cut-off and principal rules, then `authorize_principal_scope` |
+| `authorize_principal_scope` and the `principals` / `principal_permissions` rows | Same investigation lock, same grants and the same order as the local demo. Roles only come from the database |
 | Invitations (#64, #67, #70): named contributor-only recipient, issuer recheck, 8 uses, request binding | Same rules, and the signed-in caller must be the named recipient |
 | Idempotent contributions and corrections, 409 on a changed body | Same; report keys are scoped to the caller |
 | Self-review and unknown-attribution checks | Same; hosted reports carry a verified attribution |
@@ -29,7 +30,7 @@ the same API and worker, and the two never share a process or a database.
 | `DEVELOPMENT_IDENTITY_ENABLED` | optional | `false` |
 | `LIVE_PILOT_ENABLED` | optional | `false` |
 | `HOSTED_API_ENABLED` | `false` | `true` |
-| `HOSTED_IDENTITY_PROJECT_ID`, `HOSTED_API_AUDIENCE`, `HOSTED_WORKLOAD_SERVICE_ACCOUNT` | unused | required |
+| `HOSTED_IDENTITY_PROJECT_ID`, `HOSTED_WORKLOAD_AUDIENCE`, `HOSTED_WORKLOAD_SUBJECT` | unused | required |
 | `HOSTED_SOURCE_PROFILES` | unused | at least one known profile |
 | Database marker (`database_environment`) | must be absent | must say `hosted` |
 
@@ -46,31 +47,43 @@ update, delete and truncate. Every connection checks it:
 
 ## How a request says who sent it
 
-The browser never calls the API. It sends its Firebase ID token to same-origin Next.js route
-handlers, and the web server calls the private API with:
+The browser never calls the API. It sends its Firebase ID token to a same-origin Next.js route
+handler. The handler discards any workload header the browser sent and calls the private API
+with:
 
 ```text
-Authorization: Bearer <Google ID token of the web server's service account, audience HOSTED_API_AUDIENCE>
-Civiscope-Identity: <the signed-in user's Firebase ID token>
+Authorization: Bearer <the signed-in user's Firebase ID token>
+X-Civiscope-Workload-Authorization: Bearer <Google ID token for the reader's service account, audience HOSTED_WORKLOAD_AUDIENCE>
 Civiscope-Invitation: inv_...        (contributions only)
 ```
 
+The handler gets the workload token from its own Cloud Run metadata identity endpoint. The
+deployment notes on #75 (`deploy/google-cloud/hosted-auth/README.md`) cover the service
+account, the audience and the private network path.
+
 The API checks them in this order and stops at the first failure:
 
-1. **Workload.** Google signature (certificates cached, 5 s timeout), issuer
-   `https://accounts.google.com`, audience exactly `HOSTED_API_AUDIENCE`, `email` exactly
-   `HOSTED_WORKLOAD_SERVICE_ACCOUNT` and `email_verified`. The user token is not even read
-   before this passes.
-2. **User.** #75's `FirebaseIdentity.verify`: signature, project, `google.com` sign-in only
-   (custom, anonymous, password, phone and other providers are refused), verified e-mail flag, no
-   tenant, and Firebase's own revocation and disabled-account check. Custom claims are ignored.
-   The API never stores the e-mail address, name or picture.
-3. **Enrollment.** The verified `(issuer, subject)` must have an active binding in
-   `principal_identities`, to an enabled principal. In a write the binding row, then the principal
-   row, are share-locked, always in that order, so an operator's unbind, cut-off or disable waits
-   for the write in progress and applies to the next request.
+1. **Workload,** by #75's `HostedIdentity.authenticate`: Google signature and issuer
+   (5 s timeout, no redirects), audience exactly `HOSTED_WORKLOAD_AUDIENCE`, `sub` exactly
+   `HOSTED_WORKLOAD_SUBJECT`, the service account's immutable numeric unique ID (an address can
+   be reassigned, the ID cannot). The user token is not even read before this passes.
+2. **User,** by the same call: #75's `FirebaseIdentity.verify` checks the signature, project,
+   `google.com` sign-in only (custom, anonymous, password, phone and other providers are
+   refused), verified e-mail flag, no tenant, a valid `auth_time`, and Firebase's own revocation
+   and disabled-account check. It returns `HostedSubject(issuer, subject, auth_time)`. Custom
+   claims are ignored. The API never stores the e-mail address, name or picture.
+3. **Enrollment,** in PostgreSQL. The `(issuer, subject)` must have a binding in
+   `principal_identities` that is not revoked, to an enabled principal, and the token's
+   `auth_time` must not be older than the binding's session cut-off. In a write the binding
+   row, then the principal row, are share-locked, always in that order, so an operator's
+   unbind, cut-off or disable waits for the write in progress and applies to the next request.
 4. **Grants.** The existing `authorize_principal_scope`: verified human, `investigation:read`,
    then the operation permission.
+
+Investigation routes run steps 3 and 4 through #75's `authorize_hosted_scope` with #76's
+binding loader. Routes outside one investigation (`/me`, reports, receipts) run step 3 in
+`EnrolledCaller.load` with the same rules, order and columns, because #75 doesn't export its
+principal step yet. A test checks both paths give the same answer for every binding state.
 
 ### Errors
 
@@ -79,16 +92,16 @@ no-store`.
 
 | Status | `detail` | Meaning | Web app |
 |---|---|---|---|
-| 401 | `Service credential required` | Workload token missing or wrong | Configuration problem. Do not ask the user to sign in |
-| 401 | `Valid sign-in required` | User token missing, invalid, expired, revoked by the provider, or older than an operator session cut-off | Ask the user to sign in again |
-| 403 | `Participant access required` | Signed in, but not enrolled, unbound or disabled | Show "no access". Signing in again does not help |
+| 403 | `Workload access required` | Workload token missing, malformed, forged, for another audience or another service account | A private service failure. The handler answers the browser with a generic 503 and never a sign-in prompt |
+| 401 | `Valid sign-in required` | User token missing, invalid, expired, not a Google sign-in, revoked by the provider, or signed in before an operator session cut-off | Ask the user to sign in again |
+| 403 | `Participant access required` | Signed in, but not enrolled, binding revoked, principal disabled, or account disabled in Firebase | Show "no access". Signing in again does not help |
 | 403 | `Verified human identity required` / `Operation permission required` | Enrolled, but not allowed to do this | Hide or disable the action |
 | 403 | `Invitation is not usable` | Any invitation problem: missing, malformed, unknown, revoked, expired, used up, for another investigation, naming someone else, issuer lost authority, recipient now a reviewer | Show one message. Never a sign-in prompt |
 | 404 | `Resource not found`, `Receipt not found`, `Artifact not found` | Outside the caller's scope, or does not exist | Same message for both |
 | 409 | `Idempotency key payload conflict`, `Stale investigation version`, ... | Existing conflicts | Reload |
 | 422 | validation | Includes an off-profile URL and a report with an excerpt | Show the field |
 | 429 | `Admission limit reached`, with `Retry-After: 60` | Over a quota (below) | Show it with the retry time |
-| 503 | `Hosted identity is unavailable`, `Database unavailable`, `Database environment mismatch` | Provider, database or marker problem | Retry later |
+| 503 | `Hosted identity is unavailable`, `Database unavailable`, `Database environment mismatch` | Google certificates, Firebase or metadata unreachable, database or marker problem | Retry later |
 
 ## Enrollment and revocation
 
@@ -107,14 +120,16 @@ python -m civiscope_api.hosted.operator revoke-grant | disable | enable | unbind
 |---|---|---|
 | One person everywhere | `disable` | 403 `Participant access required`. Accepted inputs keep their attribution |
 | A provider account | `unbind` | 403 `Participant access required` |
-| A stolen session | `revoke-sessions` here, and revoke the refresh tokens in Firebase | 401 `Valid sign-in required` |
+| A stolen session | `revoke-sessions` here, and revoke the refresh tokens in Firebase | 401 `Valid sign-in required` for every session signed in before the cut-off. A fresh sign-in passes |
 | A role | `revoke-grant` | 403 or 404; invitations from that issuer stop (existing recheck) |
-| A provider-side ban | disable the account in Firebase | 401 (checked by #75 on every request) |
+| A provider-side ban | disable the account in Firebase | 403 `Participant access required` (checked by #75 on every request) |
 | One invitation | `DELETE .../invitations/{id}` | 403 `Invitation is not usable` |
 
-The session cut-off compares the token's `auth_time` with `tokens_valid_after`. #75's verifier
-does not return `auth_time` yet, so for now a cut-off blocks the account until the operator runs
-`revoke-sessions --clear`. It fails closed; the request to pass `auth_time` on is on #75.
+The session cut-off compares the signed `auth_time` from #75 with `tokens_valid_after`. Both are
+whole seconds for the comparison: the cut-off is rounded up, so a sign-in in the same second as
+the cut-off is refused too and the next second passes. `revoke-sessions --clear` removes the
+cut-off. A binding is kept after `unbind`, so an unbound account stays retired and `bind`
+refuses it.
 
 ## Routes
 
@@ -213,7 +228,10 @@ creates two group roles. The migration owner keeps DDL.
 - `civiscope_operator`: enroll, enable or disable, grant and revoke, cut sessions, mark the
   database, append to the audit trail. It cannot touch investigations, corrections or the queue.
 
-The tests run the whole hosted flow under the runtime role and try each escalation listed above.
+Every hosted integration test runs the API and the worker as a member of `civiscope_runtime`
+and the operator tool as a member of `civiscope_operator`, with this file's grants, and tries
+each escalation listed above. CI runs them on every push with PostgreSQL, and
+`CIVISCOPE_REQUIRE_FULL_SUITE=1` fails the job if any test is skipped.
 
 ## Release gates
 
@@ -226,9 +244,10 @@ decision:
    long page text, reports and audit rows are kept in the persistent database, and how they are
    deleted.
 3. **Network-level egress.** `HOSTED_EGRESS_POLICY` names the firewall rule in place: the worker
-   reaches only PostgreSQL, DNS and the enabled profiles' origins, the API only PostgreSQL and
-   Google's certificate and token endpoints. The code refuses non-public and off-policy addresses
-   too, so the two check each other.
+   reaches only PostgreSQL, DNS and the enabled profiles' origins; the API only PostgreSQL, the
+   metadata server, and `www.googleapis.com` and `identitytoolkit.googleapis.com` through
+   Private Google Access (see #75's deployment notes). The code refuses non-public and
+   off-policy addresses too, so the two check each other.
 
 Checked by people before release, not by the code: cross-account receipt and invitation checks,
 quota races, the machine-inferred-only correction rule and a restore rehearsal on the hosted
@@ -236,19 +255,20 @@ database, all on staging. Staging uses its own database, marker and catalog.
 
 ## Migration order
 
-The schema change (`principal_identities`, `report:create`, the `hosted_identity` attribution,
-`audit_events`, `database_environment` and the fixed-key triggers) is ready and tested, but its
-revision number is not allocated yet: the portal work was told to take 0009. It goes in once the
-order is agreed with the portal owner. Its destructive downgrade only accepts
-`CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=<its own revision>`, as #74 asks.
+Hosted takes `0009_hosted_identity`, chained from `0008_evidence_request_id`. It adds
+`principal_identities`, the `report:create` permission, the `hosted_identity` attribution,
+`audit_events`, `database_environment` and the fixed-key triggers. The portal migration comes
+next as 0010, on top of it. The destructive downgrade only accepts
+`CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0009_hosted_identity`, as #74 asks, so it never shares a
+switch with another revision.
 
 ## Open points
 
-1. **#75 verifier:** return `auth_time` with the subject so a session cut-off can let a fresh
-   sign-in through, and keep the `google.com`-only rule.
-2. **Deployment:** confirm the workload audience, the web service account and the private VM
-   firewall rules match `HOSTED_API_AUDIENCE`, `HOSTED_WORKLOAD_SERVICE_ACCOUNT` and the egress
-   gate. Confirm who runs the operator tool on the day.
+1. **#75:** export the principal step of `authorize_hosted_scope` (binding, cut-off, enabled
+   principal) so `EnrolledCaller.load` can call it instead of keeping a tested copy.
+2. **Deployment:** confirm the reader's audience and service account unique ID for
+   `HOSTED_WORKLOAD_AUDIENCE` and `HOSTED_WORKLOAD_SUBJECT`, the private VM firewall rules for
+   the egress gate, and who runs the operator tool on the day.
 3. **Web:** a published request (#71's public catalog drops the request ID) still needs a
    server-side mapping from case, version and request to an action the signed-in user can take.
    Until then, link to the case.

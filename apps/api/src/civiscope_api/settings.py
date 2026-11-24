@@ -40,15 +40,12 @@ class Settings(BaseSettings):
     hosted_identity_project_id: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
     )
-    # Workload authentication: the web server's Google-signed token must carry exactly this
-    # audience and come from exactly this service account.
-    hosted_api_audience: str | None = Field(
+    # Workload authentication (#75): the reader's Google-signed token must carry exactly this
+    # audience and come from the service account with exactly this numeric unique ID.
+    hosted_workload_audience: str | None = Field(
         default=None, pattern=r"^https://[a-z0-9.-]+(/[\w./-]*)?$"
     )
-    hosted_workload_service_account: str | None = Field(
-        default=None,
-        pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$",
-    )
+    hosted_workload_subject: str | None = Field(default=None, pattern=r"^[0-9]{1,32}$")
     # Reviewed source profiles the operator switches on, by name (hosted/sources.py).
     hosted_source_profiles: tuple[str, ...] = ()
     # 'release' refuses to start until every release gate has a recorded decision.

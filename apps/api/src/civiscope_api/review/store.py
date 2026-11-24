@@ -69,6 +69,10 @@ class PrincipalLoader(Protocol):
 
     def load(self, conn, lock: bool) -> dict: ...
 
+    def authorize(
+        self, conn, investigation_id: UUID, permission: str | None
+    ) -> tuple[dict, dict, set[str]]: ...
+
 
 Credential = str | PrincipalLoader
 
@@ -110,6 +114,8 @@ def require_principal(conn, token: Credential, *, lock: bool = False) -> dict:
 def authorize_scope(
     conn, token: Credential, investigation_id: UUID, *, permission: str | None = None
 ) -> tuple[dict, dict, set[str]]:
+    if is_hosted(token):
+        return token.authorize(conn, investigation_id, permission)
     return authorize_principal_scope(
         conn,
         lambda lock: require_principal(conn, token, lock=lock),

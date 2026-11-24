@@ -1,12 +1,18 @@
-"""Database-side enrollment: which principal a verified provider account is.
+"""Database-side enrollment: which principal a verified Google account is.
 
-The shared verifier (``hosted_identity.FirebaseIdentity``, #75) says which Google account signed
-in and that the provider has not revoked or disabled it. This module adds what only our database
-knows: the operator's binding of that account to a principal, the binding's own revocation and a
-session cut-off. Roles and grants are then checked by the existing ``authorize_principal_scope``.
+``hosted_identity.HostedIdentity`` (#75) checks the reader's workload token, then the user's
+Firebase token (Google sign-in, provider revocation, disabled accounts) and returns a
+``HostedSubject`` with the signed ``auth_time``. This module is the binding loader #75 asks
+for: the operator's binding of that account to a principal, the binding's revocation and its
+session cut-off, all read from PostgreSQL.
+
+``hosted_identity`` imports firebase-admin, which is in the ``hosted`` extra only, so it is
+imported inside the functions. The local demo never reaches them.
 """
 
 from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
 
 from civiscope_api.review.store import ReviewError
 
@@ -14,39 +20,65 @@ PARTICIPANT_REQUIRED = "Participant access required"
 SIGN_IN_REQUIRED = "Valid sign-in required"
 
 
+def binding_loader(conn):
+    """``load_binding`` for #75's ``authorize_hosted_scope``. With ``lock`` the binding row is
+    share-locked first and the principal second, so an operator's unbind, cut-off or disable
+    waits for the write in progress and the next request sees it."""
+    from civiscope_api.hosted_identity import HostedBinding
+
+    def load(identity, lock: bool):
+        row = conn.execute(
+            """SELECT principal_id, revoked_at IS NOT NULL AS revoked,
+                      ceil(extract(epoch FROM tokens_valid_after))::bigint AS tokens_valid_after
+               FROM principal_identities WHERE issuer = %s AND subject = %s"""
+            + (" FOR SHARE" if lock else ""),
+            (identity.issuer, identity.subject),
+        ).fetchone()
+        if row is None:
+            return None
+        # Rounded up: auth_time is whole seconds, and a sign-in in the same second as the
+        # cut-off may have come before it, so it is refused too.
+        return HostedBinding(row["principal_id"], row["tokens_valid_after"], row["revoked"])
+
+    return load
+
+
 @dataclass(frozen=True)
 class EnrolledCaller:
-    """A verified provider account, resolved to its principal on every database read."""
+    """The ``HostedSubject`` from ``HostedIdentity.authenticate``, resolved to its principal on
+    every database read."""
 
-    issuer: str
-    subject: str
-    # When the user signed in. The shared verifier does not pass it on yet (requested on #76);
-    # until it does, a session cut-off set by the operator blocks the account (fails closed).
-    auth_time: int | None = None
+    identity: Any  # hosted_identity.HostedSubject
+
+    def authorize(self, conn, investigation_id: UUID, permission: str | None):
+        """Investigation routes go through #75's own path, with our binding loader."""
+        from civiscope_api.hosted_identity import authorize_hosted_scope
+
+        return authorize_hosted_scope(
+            conn, self.identity, binding_loader(conn), investigation_id, permission=permission
+        )
 
     def load(self, conn, lock: bool) -> dict:
-        """The bound principal. With ``lock``, the binding and then the principal are share-locked
-        in that order, every time, so an operator's unbind, session cut-off or disable waits for
-        the write in progress and the next request sees it.
+        """The principal for routes outside one investigation (/me, reports, receipts).
 
-        An unbound or disabled account gets one generic 403; a session cut-off after this sign-in
-        is a 401, because signing in again fixes it.
+        Same order, rules and columns as the principal step inside ``authorize_hosted_scope``,
+        which #75 does not export yet (asked on #75). A test checks both give the same answer
+        for every binding state. Unbound, revoked or disabled is one generic 403; a sign-in
+        older than the cut-off is a 401, because signing in again fixes it.
         """
-        suffix = " FOR SHARE" if lock else ""
-        binding = conn.execute(
-            """SELECT principal_id, label, tokens_valid_after FROM principal_identities
-               WHERE issuer = %s AND subject = %s AND revoked_at IS NULL"""
-            + suffix,
-            (self.issuer, self.subject),
-        ).fetchone()
-        if binding is None:
+        binding = binding_loader(conn)(self.identity, lock)
+        if binding is None or binding.revoked:
             raise ReviewError(403, PARTICIPANT_REQUIRED)
-        principal = conn.execute(
-            "SELECT * FROM principals WHERE id = %s" + suffix, (binding["principal_id"],)
-        ).fetchone()
-        if principal is None or not principal["enabled"]:
-            raise ReviewError(403, PARTICIPANT_REQUIRED)
-        cut_off = binding["tokens_valid_after"]
-        if cut_off is not None and (self.auth_time is None or self.auth_time < cut_off.timestamp()):
+        if (
+            binding.tokens_valid_after is not None
+            and self.identity.auth_time < binding.tokens_valid_after
+        ):
             raise ReviewError(401, SIGN_IN_REQUIRED)
-        return {**principal, "label": binding["label"]}
+        principal = conn.execute(
+            "SELECT id, kind, enabled, identity_verified FROM principals WHERE id = %s"
+            + (" FOR SHARE" if lock else ""),
+            (binding.principal_id,),
+        ).fetchone()
+        if not principal or not principal["enabled"]:
+            raise ReviewError(403, PARTICIPANT_REQUIRED)
+        return principal

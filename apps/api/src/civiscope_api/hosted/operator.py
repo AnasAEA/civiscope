@@ -45,7 +45,8 @@ def mark_hosted(conn) -> None:
 
 
 def bind(conn, issuer: str, subject: str, label: str | None, verified: bool) -> UUID:
-    """A new principal for one provider account. Rebinding an account needs unbind first."""
+    """A new principal for one provider account. A binding is kept after unbind, so an unbound
+    account stays retired and the same account cannot be bound again."""
     principal_id = uuid4()
     conn.execute(
         """INSERT INTO principals (id, kind, credential_digest, enabled, identity_verified)
@@ -58,7 +59,7 @@ def bind(conn, issuer: str, subject: str, label: str | None, verified: bool) -> 
         (issuer, subject, principal_id, label),
     ).fetchone()
     if row is None:
-        raise OperatorError("this account is already bound (unbind it first)")
+        raise OperatorError("this account already has a binding (unbound accounts stay retired)")
     audit.record(conn, "identity.bound", object_id=principal_id, detail={"verified": verified})
     return principal_id
 
@@ -76,8 +77,9 @@ def unbind(conn, issuer: str, subject: str) -> UUID:
 
 
 def revoke_sessions(conn, issuer: str, subject: str, clear: bool = False) -> UUID:
-    """Refuse every token signed in before now. Until the shared verifier passes the sign-in
-    time on, this blocks the account until ``--clear``; revoke the provider sessions too."""
+    """Refuse every session signed in before now (the token's ``auth_time``). The person signs
+    in again to continue. Revoke the provider's refresh tokens too, so a stolen session cannot
+    just mint a new ID token. ``--clear`` removes the cut-off."""
     row = conn.execute(
         """UPDATE principal_identities
            SET tokens_valid_after = CASE WHEN %s THEN NULL ELSE clock_timestamp() END

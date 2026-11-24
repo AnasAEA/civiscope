@@ -20,8 +20,8 @@ def check_mode(settings) -> None:
         problems.append("RECEIPT_SIGNING_KEY is required")
     if settings.hosted_identity_project_id is None:
         problems.append("HOSTED_IDENTITY_PROJECT_ID is required")
-    if settings.hosted_api_audience is None or settings.hosted_workload_service_account is None:
-        problems.append("HOSTED_API_AUDIENCE and HOSTED_WORKLOAD_SERVICE_ACCOUNT are required")
+    if settings.hosted_workload_audience is None or settings.hosted_workload_subject is None:
+        problems.append("HOSTED_WORKLOAD_AUDIENCE and HOSTED_WORKLOAD_SUBJECT are required")
     unknown = [name for name in settings.hosted_source_profiles if name not in PROFILES]
     if unknown:
         problems.append(f"unknown source profiles: {', '.join(sorted(unknown))}")

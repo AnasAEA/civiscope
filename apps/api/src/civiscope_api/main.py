@@ -20,7 +20,7 @@ from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.database import check_database
 from civiscope_api.hosted import environment as database_environment
 from civiscope_api.hosted.config import check_mode
-from civiscope_api.hosted.http import HostedGate, gate_for
+from civiscope_api.hosted.http import gate_for
 from civiscope_api.hosted.routes import install_hosted_routes
 from civiscope_api.receipts import ReceiptResponse, ReportAccepted
 from civiscope_api.review.api import install_review_api
@@ -46,18 +46,13 @@ def create_app(
     settings: Settings | None = None,
     *,
     correction_integration: CorrectionIntegration | None = checkpoint_store,
-    hosted_gate: HostedGate | None = None,
 ) -> FastAPI:
-    """``hosted_gate`` replaces the production verifiers in tests and rehearsals only. It is a
-    Python argument on purpose: no setting or header can swap the hosted identity check."""
     config = settings or get_settings()
     check_mode(config)
     if config.hosted_api_enabled or config.checkpoint_enabled or config.live_pilot_enabled:
         database_environment.check_at_startup(config)
-    if config.hosted_api_enabled:
-        hosted_gate = hosted_gate or gate_for(config)
-    elif hosted_gate is not None:
-        raise ValueError("A hosted gate needs hosted mode")
+    # Hosted mode always builds #75's HostedIdentity from the settings. Nothing can swap it.
+    hosted_gate = gate_for(config) if config.hosted_api_enabled else None
     if config.live_pilot_enabled:
         if (
             not config.checkpoint_enabled
