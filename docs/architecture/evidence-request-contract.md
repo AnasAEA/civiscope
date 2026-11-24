@@ -185,7 +185,9 @@ it is already shown as data.
 - `incomplete: ["discovery_trace_unavailable"]` when the included runs could not be loaded.
   Depth and budget skips then show as `not_attempted`, with the same request IDs.
   `discovery_trace_truncated` when the run hit the trace cap. `requests_truncated` when there
-  were more than 25 document requests (the first 25 in order are kept).
+  were more than 25 document requests: `inaccessible_document` requests are kept ahead of
+  `missing_primary_source` requests (ordered by `request_id` within each kind), and the kept
+  requests are then emitted in the standard `(kind, request_id)` order.
 - A URL that only a contribution submitted, and that no stored page, discovery trace or report
   names, is withheld: `target: {url: null, host: null}` and the wording says "a contributed page".
   Submitted URLs stay private until a version includes them. The request ID is still derived from
@@ -218,8 +220,8 @@ V3 exists gives the same bytes (`test_historical_v1_keeps_its_own_requests`).
 | `resolved` | Gap went to `resolved` |
 | `reopened` | Gap went from `resolved` back to `open` |
 | `state_changed` | Any other gap state change |
-| `withdrawn` | Only in the previous publication. `current_gap: unknown`, never resolved |
-| `not_comparable` | One of the two sets is unavailable |
+| `withdrawn` | Only in the previous publication (when not omitted by truncation). `current_gap: unknown`, never resolved |
+| `not_comparable` | One of the two sets is unavailable, or a document request disappeared/appeared only on one side while that side was `requests_truncated` (never reported as `withdrawn` or `resolved`, and `comparable` is `false`) |
 
 ## Example: boue_bleue_toxique, V1 to V3
 
