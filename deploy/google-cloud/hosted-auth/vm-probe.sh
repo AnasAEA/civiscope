@@ -40,6 +40,7 @@ docker network create --subnet "$subnet" "$net" >/dev/null
 iptables -I DOCKER-USER -s "$subnet" -d "$meta" -j REJECT
 docker run -d --rm --name "$net" --network "$net" --publish "$address:8443:8443" \
   --memory=384m --cpus=0.5 --pids-limit=64 --read-only --cap-drop=ALL \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777 \
   --security-opt=no-new-privileges \
   --add-host=www.googleapis.com:199.36.153.8 \
   --add-host=identitytoolkit.googleapis.com:199.36.153.8 \
