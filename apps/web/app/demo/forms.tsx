@@ -32,10 +32,31 @@ export function SignInForm() {
   );
 }
 
-export function InvitationForm() {
+export function InvitationForm({
+  requests = [],
+  fixedRequestId,
+}: {
+  requests?: { id: string; title: string }[];
+  fixedRequestId?: string;
+}) {
   const [state, action, busy] = useActionState(invite, {});
+  const [requestId, setRequestId] = useState(fixedRequestId ?? "");
   return (
-    <form action={action} className="demo-form">
+    <form action={action} onSubmit={(event) => submitWithDraft(event, action)} className="demo-form">
+      {fixedRequestId ? (
+        <input type="hidden" name="evidence_request_id" value={fixedRequestId} />
+      ) : requests.length > 0 ? (
+        <div className="field-group">
+          <label className="field-label" htmlFor="invitation-request">
+            Evidence request <span className="optional">(optional)</span>
+          </label>
+          <select id="invitation-request" name="evidence_request_id" className="text-input"
+            value={requestId} onChange={(event) => setRequestId(event.target.value)}>
+            <option value="">General contribution (not bound to a request)</option>
+            {requests.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </select>
+        </div>
+      ) : null}
       <button className="button-primary" disabled={busy}>{busy ? "Issuing…" : "Issue invitation"}</button>
       <ActionError state={state} />
       {state.invitation ? (
@@ -55,15 +76,21 @@ export function InvitationForm() {
   );
 }
 
-export function ContributionForm({ initialKey, source }: { initialKey: string; source: string }) {
+export function ContributionForm({ initialKey, source, initialNote, requestId }: {
+  initialKey: string;
+  source: string;
+  initialNote: string;
+  requestId?: string;
+}) {
   const [state, action, busy] = useActionState(contribute, {});
   const [invitation, setInvitation] = useState("");
   const [url, setUrl] = useState(source);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initialNote);
   const [key] = useState(initialKey);
 
   return (
     <form action={action} onSubmit={(event) => submitWithDraft(event, action)} className="demo-form">
+      {requestId ? <input type="hidden" name="evidence_request_id" value={requestId} /> : null}
       <div className="field-group">
         <label className="field-label" htmlFor="invitation">Development invitation</label>
         <input id="invitation" name="invitation" className="text-input" type="password"
@@ -73,8 +100,12 @@ export function ContributionForm({ initialKey, source }: { initialKey: string; s
       <div className="field-group">
         <label className="field-label" htmlFor="source-url">Source URL</label>
         <input id="source-url" name="submitted_url" type="url" className="text-input"
-          maxLength={2048} required value={url} onChange={(event) => setUrl(event.target.value)} />
-        <p className="field-hint">The suggested URL is a fictional page outside the initial collection run.</p>
+          aria-describedby="source-url-hint" maxLength={2048} required
+          value={url} onChange={(event) => setUrl(event.target.value)} />
+        <p className="field-hint" id="source-url-hint">
+          {source ? "The suggested URL is a fictional page outside the initial collection run."
+            : "Enter the URL of the permitted source you want the collector to check."}
+        </p>
       </div>
       <div className="field-group">
         <label className="field-label" htmlFor="note">Contributor note <span className="optional">(optional)</span></label>

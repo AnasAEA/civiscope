@@ -2,11 +2,20 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 
 import { ActionBar, StatePanel, StatusBadge } from "@/components/ui";
-import { getDemoCorrections, getDemoHistory, getDemoState, type DemoCorrection, type DemoVersion } from "@/lib/demo-api";
+import {
+  getDemoCorrections,
+  getDemoCurrentEvidenceRequests,
+  getDemoHistory,
+  getDemoState,
+  type DemoCorrection,
+  type DemoVersion,
+} from "@/lib/demo-api";
 import { demoRole, requireLocalDemo } from "@/lib/demo-session";
+import type { EvidenceRequestsView } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 
 import { signOut } from "./actions";
+import { EvidenceNeeded } from "./evidence-needed";
 import { InvitationForm, ReviewForm, SignInForm } from "./forms";
 import { PollPublication } from "./poll-publication";
 import { DemoError, PublishedDossier, relationshipLabel, versionHref } from "./presentation";
@@ -116,6 +125,16 @@ export default async function DemoPage({ searchParams }: PageProps<"/demo">) {
     getDemoHistory(config, token, after),
     getDemoCorrections(config, token),
   ]);
+  const evidenceRequests: EvidenceRequestsView = state.ok && state.data.record
+    ? await getDemoCurrentEvidenceRequests(config, token, state.data.record).then((res) =>
+        res.ok ? res.data : { kind: "unavailable" }
+      )
+    : { kind: "unavailable" };
+  const openRequests = evidenceRequests.kind === "available"
+    ? evidenceRequests.requests
+        .filter((item) => item.gap !== "resolved")
+        .map(({ id, title }) => ({ id, title }))
+    : [];
 
   return (
     <>
@@ -146,10 +165,23 @@ export default async function DemoPage({ searchParams }: PageProps<"/demo">) {
                   : "The worker is collecting the initial fictional report and preparing the dossier."} />
             ) : null}
           </section>
+          {state.data.record ? (
+            <EvidenceNeeded
+              key={`${state.data.record.id}:${state.data.appliedRevision}`}
+              record={state.data.record}
+              state={evidenceRequests}
+              canPrepare={role === "manager"}
+            />
+          ) : null}
           {role === "manager" && state.data.record ? (
             <ActionBar heading="Invite a second citizen"
               note="The invitation is bound to the demo’s second citizen. A person holding the code can submit under that attribution. Check for updates after they send a source.">
-              <InvitationForm />
+              <div id="contribution-invitation">
+                <InvitationForm
+                  key={`${state.data.record.id}:${state.data.appliedRevision}`}
+                  requests={openRequests}
+                />
+              </div>
             </ActionBar>
           ) : null}
           {history.ok ? (

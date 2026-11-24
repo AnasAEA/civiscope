@@ -140,6 +140,51 @@ try {
   assert.match(await manager.locator("[data-section=dossier-summary]").innerText(), /6 pages/);
   await shot(manager, "01-v1.png");
 
+  const evidence = manager.getByRole("region", { name: "Evidence needed" });
+  const requestCard = (section, title) => section.getByRole("article").filter({
+    has: manager.getByRole("heading", { name: title, exact: true }),
+  });
+  const dateTitle = "Find where this passage was first published";
+  const corrTitle = "Find an independently sourced account";
+  const inaccTitle = "Find a readable copy of a page on premium.eco-lanceur.example";
+  const dateRequest = requestCard(evidence, dateTitle);
+  const corroboration = requestCard(evidence, corrTitle);
+
+  await visible(dateRequest.getByText("Gap open", { exact: true }));
+  await visible(corroboration.getByText("Gap open", { exact: true }));
+  assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  assert.equal(await corroboration.getByText("Candidate evidence received").count(), 0);
+  const dateRequestId = await dateRequest.getAttribute("data-request-id");
+  const corrRequestId = await corroboration.getAttribute("data-request-id");
+  assert.match(dateRequestId ?? "", /^erq_[0-9a-f]{32}$/);
+  assert.match(corrRequestId ?? "", /^erq_[0-9a-f]{32}$/);
+  await evidence.screenshot({ path: join(screenshots, "07-evidence-v1.png"), animations: "disabled" });
+
+  await manager.setViewportSize({ width: 390, height: 844 });
+  assert(await manager.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    "The evidence requests overflow the mobile viewport.");
+  await dateRequest.screenshot({ path: join(screenshots, "08-evidence-mobile.png"), animations: "disabled" });
+  const archiveLink = dateRequest.getByRole("link", { name: /archives\.eco-lanceur\.example/ });
+  const lastDateLink = dateRequest.locator("ul a").last();
+  await lastDateLink.focus();
+  await manager.keyboard.press("Tab");
+  const dateAction = dateRequest.getByRole("link", { name: `Contribute a source for “${dateTitle}”` });
+  assert(await dateAction.evaluate((link) => link === document.activeElement));
+  const dateContextPath = await dateAction.getAttribute("href");
+  await manager.keyboard.press("Enter");
+  await visible(manager.getByRole("heading", { name: dateTitle }));
+  assert.equal(await manager.getByLabel("Contributor note").inputValue(), dateTitle);
+  assert.equal(await manager.getByLabel("Source URL").inputValue(), "");
+  await manager.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await shot(manager, "11-contextual-contribution.png", { fullPage: true });
+
+  await manager.setViewportSize({ width: 1200, height: 1100 });
+  await manager.goto(web + "/demo");
+  await archiveLink.click();
+  await visible(manager.locator("[data-section=evidence-reader]"));
+  await visible(manager.locator("mark#evidence-highlight"));
+  await manager.goto(web + "/demo");
+
   await signIn(reviewer, reviewerCode);
   await visible(reviewer.getByText("Local reviewer", { exact: true }));
   const v1 = await manager.getByRole("link", { name: "Open V1", exact: true }).getAttribute("href");
@@ -147,6 +192,11 @@ try {
   await citizen.waitForURL(web + "/demo");
   await visible(citizen.getByLabel("Local operator code"));
   assert.equal(await citizen.getByRole("heading", { name: "Investigation dossier" }).count(), 0);
+  assert.equal(await citizen.getByRole("heading", { name: "Evidence needed" }).count(), 0);
+  await citizen.goto(web + dateContextPath);
+  assert.equal(await citizen.getByRole("heading", { name: dateTitle }).count(), 0);
+  assert.equal(await citizen.getByLabel("Contributor note").inputValue(), "");
+  await citizen.goto(web + "/demo");
 
   const stale = await openTab(reviewerContext);
   await stale.goto(web + "/demo");
@@ -154,6 +204,8 @@ try {
   await stale.getByLabel("Machine suggestion", { exact: true }).selectOption({ index: 1 });
   await stale.getByLabel("Reason for rejection").fill("Review submitted against the earlier version.");
 
+  // Manager binds corrRequestId when issuing the invitation for V2.
+  await manager.getByLabel("Evidence request").selectOption(corrRequestId);
   await manager.getByRole("button", { name: "Issue invitation" }).click();
   const issued = manager.getByLabel("Invitation for the second citizen");
   await visible(issued);
@@ -164,6 +216,10 @@ try {
     headers: { Authorization: `Bearer ${invitation}` },
   });
   assert.equal(forbidden.status(), 403);
+  const forbiddenRequests = await citizenContext.request.get(`${investigationPath}/evidence-requests`, {
+    headers: { Authorization: `Bearer ${invitation}` },
+  });
+  assert.equal(forbiddenRequests.status(), 403);
   // Drop the one-time invitation from the manager view before taking more screenshots.
   await manager.reload();
 
@@ -186,6 +242,7 @@ try {
   await citizen.getByRole("button", { name: "Submit source" }).click();
   await error(citizen, 422, /outside .* synthetic source collection/);
 
+  // Citizen submits without specifying evidence_request_id and inherits corrRequestId from the invitation.
   await citizen.reload();
   await inviteField.fill(invitation);
   await url.fill(registered);
@@ -201,6 +258,8 @@ try {
 
   await check(manager);
   await visible(manager.getByText("V1 remains current while the worker processes the update."));
+  await visible(corroboration.getByText("Gap open", { exact: true }));
+  assert.equal(await corroboration.getByText("Candidate evidence received").count(), 0);
   assert.equal(await manager.getByRole("link", { name: "Open V2", exact: true }).count(), 0);
   await shot(manager, "03-processing.png");
 
@@ -216,6 +275,13 @@ try {
   await check(manager);
   await visible(manager.getByRole("heading", { name: "V2 published" }));
   assert.match(await manager.locator("[data-section=dossier-summary]").innerText(), /7 pages/);
+  await visible(corroboration.getByRole("heading", { name: "Candidate evidence received" }));
+  await visible(corroboration.locator("[data-section=candidate-evidence]").getByRole("link", { name: /Ecological Disaster: Toxic Blue Mud/ }));
+  await visible(corroboration.getByText("Gap open", { exact: true }));
+  await visible(dateRequest.getByText("Gap open", { exact: true }));
+  assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  await evidence.screenshot({ path: join(screenshots, "09-evidence-v2.png"), animations: "disabled" });
+
   await manager.getByRole("link", { name: "Compare V1 ↔ V2" }).click();
   await visible(manager.getByRole("heading", { name: "V1 ↔ V2 changes" }));
   await visible(manager.getByRole("link", { name: /Source added/ }));
@@ -232,6 +298,53 @@ try {
 
   await stale.getByRole("button", { name: "Record rejection" }).click();
   await error(stale, 409, /investigation or submission changed/);
+
+  // Re-submit the already-stored English source for the OTHER open request (dateTitle)
+  // via the contextual page, where the form explicitly echoes evidence_request_id.
+  // Verify immediate candidate visibility on /demo when applied_revision advances
+  // without changing machine_version_id or creating V3 yet.
+  await manager.goto(web + "/demo");
+  const v2DateAction = dateRequest.getByRole("link", { name: `Contribute a source for “${dateTitle}”` });
+  const v2DateContextPath = await v2DateAction.getAttribute("href");
+  await v2DateAction.click();
+  await manager.waitForURL(web + v2DateContextPath);
+  await visible(manager.getByRole("heading", { name: dateTitle }));
+  await manager.getByRole("button", { name: "Issue invitation" }).click();
+  const dateIssued = manager.getByLabel("Invitation for the second citizen");
+  await visible(dateIssued);
+  const dateInvitation = await dateIssued.inputValue();
+  await manager.getByLabel("Development invitation").fill(dateInvitation);
+  await manager.getByLabel("Source URL").fill(registered);
+  await manager.getByRole("button", { name: "Submit source" }).click();
+  await manager.waitForURL(/\/receipts\/[0-9a-f-]+$/);
+  await visible(manager.locator("[data-receipt-status=queued]"));
+  await manager.goto(web + "/demo");
+  await visible(manager.getByText("V2 remains current while the worker processes the update."));
+  assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  work(2);
+  await check(manager);
+  await manager.getByText("V2 remains current while the worker processes the update.").waitFor({ state: "hidden", timeout: 10_000 });
+  await visible(manager.getByRole("heading", { name: "V2 published" }));
+  assert.equal(await manager.getByRole("link", { name: "Open V3", exact: true }).count(), 0);
+  await visible(dateRequest.getByRole("heading", { name: "Candidate evidence received" }));
+  await visible(dateRequest.locator("[data-section=candidate-evidence]").getByRole("link", { name: /Ecological Disaster: Toxic Blue Mud/ }));
+  await visible(dateRequest.getByText("Gap open", { exact: true }));
+
+  // Historical V2 publication view uses GET /versions/{recordId}/evidence-requests and remains stable
+  // (no candidate on dateRequest in the frozen V2 publication snapshot).
+  await manager.getByRole("link", { name: "Open V2", exact: true }).click();
+  await visible(manager.getByRole("heading", { name: "Boue bleue toxique · V2" }));
+  const v2Snapshot = manager.getByRole("region", { name: "Evidence needed" });
+  const v2SnapshotDate = v2Snapshot.getByRole("article").filter({
+    has: manager.getByRole("heading", { name: dateTitle, exact: true }),
+  });
+  const v2SnapshotCorr = v2Snapshot.getByRole("article").filter({
+    has: manager.getByRole("heading", { name: corrTitle, exact: true }),
+  });
+  await visible(v2SnapshotCorr.getByRole("heading", { name: "Candidate evidence received" }));
+  assert.equal(await v2SnapshotDate.getByText("Candidate evidence received").count(), 0);
+  await manager.goto(web + "/demo");
+
   await reviewer.goto(web + "/demo");
   await reviewer.getByText("Reject a machine suggestion in V2", { exact: true }).click();
   const options = reviewer.getByLabel("Machine suggestion", { exact: true });
@@ -278,14 +391,65 @@ try {
   await reviewer.getByRole("link", { name: "Open V1 dossier" }).click();
   await visible(reviewer.getByRole("heading", { name: "Boue bleue toxique · V1" }));
   assert.match(await reviewer.locator("[data-section=dossier-summary]").innerText(), /6 pages/);
+  const v1Snapshot = reviewer.getByRole("region", { name: "Evidence needed" });
+  await visible(v1Snapshot.getByRole("heading", { name: dateTitle }));
+  assert.equal(await v1Snapshot.getByText("Candidate evidence received").count(), 0);
+  assert.equal(await v1Snapshot.getByRole("link", { name: /Contribute a source/ }).count(), 0);
+
+  // Stale V1 and V2 context links show unavailable request details once V3 is current.
+  for (const staleContext of [dateContextPath, v2DateContextPath]) {
+    await manager.goto(web + staleContext);
+    await visible(manager.getByText("Request details are unavailable."));
+    assert.equal(await manager.getByLabel("Contributor note").inputValue(), "");
+  }
   await reviewer.locator('a[href*="start="]').first().click();
   await visible(reviewer.locator("mark#evidence-highlight"));
 
   await reviewer.goto(web + "/demo/version/00000000-0000-0000-0000-000000000001");
   await error(reviewer, 404, /outside your access/);
   await visible(citizen.locator("[data-receipt-status=succeeded]"));
+  const receipt = (await citizenContext.cookies()).find((cookie) => cookie.name.startsWith("civiscope_receipt_"));
+  assert(receipt?.httpOnly);
+  for (const restrictedPath of [
+    `${investigationPath}/versions`,
+    `${investigationPath}/evidence-requests`,
+  ]) {
+    const denied = await citizenContext.request.get(restrictedPath, {
+      headers: { Authorization: `Bearer ${receipt.value}` },
+    });
+    assert([401, 403].includes(denied.status()));
+  }
   await citizen.locator("[data-section=sources] a").first().click();
   await visible(citizen.locator("[data-section=evidence-reader]"));
+
+  // Failed collection on the paywalled URL: private receipt shows failed (seed_unavailable) with
+  // no stored sources, while the live investigation view shows the new inaccessible_document request
+  // alongside the recorded not_collected candidate on dateRequest.
+  await citizen.goto(web + "/demo/contribute");
+  await inviteField.fill(dateInvitation);
+  await url.fill("http://premium.eco-lanceur.example/source_cassee.html");
+  await citizen.getByRole("button", { name: "Submit source" }).click();
+  await citizen.waitForURL(/\/receipts\/[0-9a-f-]+$/);
+  await visible(citizen.locator("[data-receipt-status=queued]"));
+  work(2);
+  await visible(citizen.locator("[data-receipt-status=failed]").getByText("seed_unavailable"));
+  assert.equal(await citizen.locator("[data-section=sources]").count(), 0);
+  await shot(citizen, "10-contribution-failed.png");
+
+  await manager.goto(web + "/demo");
+  await visible(manager.getByRole("heading", { name: "V4 published" }));
+  const inaccessible = requestCard(evidence, inaccTitle);
+  await visible(inaccessible.getByText("Gap open", { exact: true }));
+  await visible(inaccessible.getByText("No stored source is available for this request."));
+  await visible(dateRequest.getByText("1 addressed submission could not be collected."));
+  await visible(dateRequest.getByText("Gap open", { exact: true }));
+  await visible(corroboration.getByText("Gap open", { exact: true }));
+
+  // Historical V1 and V2 publications remain strictly unchanged after V4.
+  await reviewer.goto(web + v1);
+  const v1After = reviewer.getByRole("region", { name: "Evidence needed" });
+  assert.equal(await v1After.getByRole("article").count(), 2);
+  assert.equal(await v1After.getByText("Candidate evidence received").count(), 0);
 
   const report = await openTab(await browser.newContext());
   await report.goto(web + "/");
@@ -319,7 +483,7 @@ try {
   assert(!logs.some((path) => browserSecrets.some((secret) => readFileSync(path, "utf8").includes(secret))),
     "A privileged credential leaked into a service log.");
   assert.deepEqual(scriptErrors, []);
-  console.log("Passed V1 → V2 → V3, bounded polling, mobile and keyboard checks, preserved evidence, receipt regression, 401/403/404/409/422/503 and credential checks.");
+  console.log("Passed V1 → V2 → V3 → V4 with live evidence requests, invitation-bound and echoed request addressing, immediate candidate visibility on unchanged reruns, historical stability, failed collection, private receipt isolation, mobile/keyboard checks, and 401/403/404/409/422/503/credential checks.");
 } finally {
   await browser?.close();
   await Promise.all([stop(backend), stop(frontend)]);
