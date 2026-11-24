@@ -1,0 +1,36 @@
+{
+  "contract": "evidence-request-1",
+  "investigation_id": "0b5e7a3c-41a1-4e41-9e41-b00eb1e00041",
+  "previous_machine_version_id": "mv_5ad7d5537f52176b21cc35b54121c0d2",
+  "current_machine_version_id": "mv_3772acbd6498d7a68caf1ed6cf070497",
+  "comparable": true,
+  "transitions": [
+    {
+      "request_id": "erq_da70969892f4e8425795864c8e428f2d",
+      "kind": "inaccessible_document",
+      "change": "opened",
+      "previous_gap": null,
+      "current_gap": "open",
+      "new_candidates": [],
+      "detail": "First identified in this publication."
+    },
+    {
+      "request_id": "erq_11f4b7a0c72f947b9af484ac124c0701",
+      "kind": "conflicting_publication_date",
+      "change": "unchanged",
+      "previous_gap": "open",
+      "current_gap": "open",
+      "new_candidates": [],
+      "detail": "Unchanged since the previous publication."
+    },
+    {
+      "request_id": "erq_b10ce64f3cb7f6c4b6310a69582a60a3",
+      "kind": "insufficient_independent_corroboration",
+      "change": "unchanged",
+      "previous_gap": "open",
+      "current_gap": "open",
+      "new_candidates": [],
+      "detail": "Unchanged since the previous publication."
+    }
+  ]
+}

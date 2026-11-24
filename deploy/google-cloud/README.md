@@ -61,7 +61,7 @@ The reader uses only a private Cloud Storage bucket with object versioning, unif
 
 ## Export and publish
 
-Keep the selection and export files private until review. Prepare a JSON selection with the following structure. Each record UUID must be a stored immutable publication. Use the actual source URLs and relationship IDs from that version. Each optional correction needs its explicit event UUID. A public note is operator-authored and reviewed. Leave request IDs empty until the authorized reader for [PR #70][requests] is reviewed.
+Keep the selection and export files private until review. Prepare a JSON selection with the following structure. Each record UUID must be a stored immutable publication. Use the actual source URLs and relationship IDs from that version. Each optional correction needs its explicit event UUID. A public note is operator-authored and reviewed. Leave request IDs empty until the operator has a reviewed response from an authorized, publication-scoped read. The merged [evidence-request API][requests] uses loopback and development identity.
 
 ```json
 {

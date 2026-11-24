@@ -1,0 +1,34 @@
+{
+  "contract": "evidence-request-1",
+  "investigation_id": "0b5e7a3c-41a1-4e41-9e41-b00eb1e00041",
+  "previous_machine_version_id": "mv_5c0795b4f33e67d14d690e2fb2925b4a",
+  "current_machine_version_id": "mv_5ad7d5537f52176b21cc35b54121c0d2",
+  "comparable": true,
+  "transitions": [
+    {
+      "request_id": "erq_11f4b7a0c72f947b9af484ac124c0701",
+      "kind": "conflicting_publication_date",
+      "change": "unchanged",
+      "previous_gap": "open",
+      "current_gap": "open",
+      "new_candidates": [],
+      "detail": "Unchanged since the previous publication."
+    },
+    {
+      "request_id": "erq_b10ce64f3cb7f6c4b6310a69582a60a3",
+      "kind": "insufficient_independent_corroboration",
+      "change": "candidate_received",
+      "previous_gap": "open",
+      "current_gap": "open",
+      "new_candidates": [
+        {
+          "basis": "addressed",
+          "collection": "stored",
+          "artifact_version_id": "av_5e3f7fcba2e4df1ccee9e52fa6833b30",
+          "label": "global-eco.example"
+        }
+      ],
+      "detail": "Candidate evidence was received. The gap is still open: receiving a source does not resolve it."
+    }
+  ]
+}
