@@ -134,9 +134,11 @@ The API checks them in this order and stops at the first failure:
    claims are ignored. The API never stores the e-mail address, name or picture.
 3. **Enrollment,** in PostgreSQL. The `(issuer, subject)` must have a binding in
    `principal_identities` that is not revoked, to an enabled principal, and the token's
-   `auth_time` must not be older than the binding's session cut-off. In a write the binding
-   row, then the principal row, are share-locked, always in that order, so an operator's
-   unbind, cut-off or disable waits for the write in progress and applies to the next request.
+   `auth_time` must not be older than the binding's session cut-off. Every write loads the
+   caller again under lock before it stores anything (binding row, then principal row,
+   share-locked), so an operator's unbind, cut-off or disable either committed before and is
+   refused, or waits for the write in progress and applies to the next request. See
+   [Lock order](#lock-order).
 4. **Grants.** The existing `authorize_principal_scope`: verified human, `investigation:read`,
    then the operation permission.
 
@@ -146,9 +148,43 @@ lock)`, with #76's binding loader. Investigation routes reach it through #75's
 `EnrolledCaller.load`. `test_every_hosted_route_uses_the_shared_principal_step` replaces it with a
 stub and checks that every documented hosted route ends there.
 
+### Lock order
+
+Every hosted transaction takes its locks in this order, and skips the ones it doesn't need:
+
+1. the admission advisory lock (reports, contributions, corrections);
+2. the investigation row (`FOR UPDATE` in a write, `FOR SHARE` in a read; the worker uses
+   `SKIP LOCKED` or waits, investigation before job);
+3. the caller's binding, then the caller's principal (`FOR SHARE`);
+4. the caller's grants (`FOR SHARE`);
+5. the invitation row (`FOR UPDATE`, contributions and revocation);
+6. the recipient's and the issuer's principal and grants (`FOR SHARE`);
+7. queue rows.
+
+| Write | Caller loaded under lock |
+|---|---|
+| `POST /reports` | right after the admission lock, before the grant check |
+| `POST .../corrections`, `POST` and `DELETE .../invitations` | in `authorize_principal_scope`, after the investigation |
+| `POST .../contributions` | after the investigation, before the invitation (fixed after the review of `6b01e23`: it used to load the caller once, without a lock, before the investigation) |
+
+Each operator command changes one authority row and appends its audit row, so it never holds one
+authority row while waiting for another. Removing an investigation grant writes the audit row
+first: its reference to the investigation waits for a write in progress there before the grant
+is held, the same order as the API. The other way round, that write and the operator could wait
+for each other. The operator tool gives up after a 5 s lock timeout, changes nothing and says so
+(exit code 3), and every hosted connection ends a transaction left idle for 30 s
+(`idle_in_transaction_session_timeout`), so a stuck request can't hold an authority row for
+long.
+
+`tests/test_hosted_write_races.py` drives each write route over HTTP as the runtime login against
+an unbind, a session cut-off and a disable from the operator login, in both orders. A third
+connection holds one row to stop the request at a known point and a fourth watches
+`pg_blocking_pids`, so nothing relies on a sleep.
+
 ### Errors
 
-Every hosted response body is `{"detail": "..."}` and every private path is `Cache-Control:
+A hosted API has no `/docs`, `/redoc` or `/openapi.json` (they answered without the workload
+token); this document is the reference. Every hosted response body is `{"detail": "..."}` and every private path is `Cache-Control:
 no-store`.
 
 | Status | `detail` | Meaning | Web app |
@@ -279,9 +315,15 @@ live pilot's origins, feed and search index, and 8 pages per run. It has no reco
 transaction as each hosted write and each operator action: report, contribution and correction
 accepted, invitation issued and revoked, identity bound and unbound, principal disabled and
 enabled, sessions revoked, grant added and removed, database marked. A row holds the actor
-principal (or `operator` and the database role), the action, the investigation and object IDs and
+principal (or `operator` and the database login), the action, the investigation and object IDs and
 the time. Never tokens, notes, page text or provider claims. Replays and refused requests add no
 row.
+
+An `operator` row is only accepted from a member of `civiscope_operator` (or the table owner, who
+could drop the trigger anyway), and its `actor_role` is always the login that wrote it, whatever
+the insert said. The runtime can only add `principal` rows, so it can't make an action look like
+the operator's. It can still write `principal` rows for any principal: recording its callers'
+actions is its job, and the database can't check that on its own.
 
 ## Database roles
 
@@ -293,7 +335,8 @@ creates two group roles. The migration owner keeps DDL.
   `principals`, `principal_permissions` and `principal_identities` it can read and lock, nothing
   else: PostgreSQL needs UPDATE on one column for `FOR SHARE`, so it gets UPDATE on the key
   column only, and the migration makes those keys impossible to change. It cannot enroll, enable,
-  verify, grant, unrevoke, mark the database or rewrite the audit trail.
+  verify, grant, mark the database or rewrite the audit trail. Its `revoked_at` grant can only
+  revoke: a trigger refuses clearing or moving a revocation once set.
 - `civiscope_read_only` (the API in `read_only` mode, no worker): read what the read routes show,
   and lock on the same key columns, plus `investigations.id`. Nothing else: no invitation
   secrets, no audit trail, no insert, update or delete. The API checks this on every
@@ -339,81 +382,82 @@ switch with another revision.
 
 ## Proposed: public request references (not implemented)
 
-Nothing below is in the code yet. It needs agreement on #76 from the web (Agent D) and security
-(Agent A) before any schema or catalog change. It answers the open point from #71: a published
+Nothing below is in the code yet. Security (Agent A) approved the constraints in this section on
+24 November. The web side (Agent D) still has to confirm the route, the response and the catalog
+field before any schema or catalog change. It answers the open point from #71: a published
 evidence request should lead a signed-in participant to what they can do about it, without the
 public catalog holding a private ID.
 
-**The reference.** `prq_` + 26 lowercase base32 characters (130 random bits), one per published
-request: a (version record, request ID) pair in an approved publication. It is an identifier,
-not a credential: it can sit in a URL or a log, it grants nothing, and it says nothing about the
-investigation, the request ID, invitations or contributors. `prq_` and not the engine's `erq_`:
-the engine ID is derived from the investigation ID and a URL, so publishing it would let anyone
-holding a private ID check it against the catalog.
+**The reference.** `prq_` + 26 lowercase base32 characters (130 random bits), generated when the
+operator approves a request for publication. Never derived from the investigation ID, the
+engine's `erq_` request ID or a URL: the engine ID is a hash of the investigation ID and a URL, so
+publishing it, or any hash of it, would let someone confirm guesses about private IDs. One
+reference per (case, request), so it stays the same across versions. It is an identifier, not a
+credential: it can sit in a URL or a log and it grants nothing.
 
-**Lifecycle.** The operator tool creates the references when it approves a publication that has
-request items (`reference-requests --version-record <id>`), in `public_request_references`
-(reference, investigation, version record, request ID, created, retired). The same pair in a
-later publication keeps its reference. A reference is never reused or deleted; unlisting a
-version or case retires it. #71's export reads the table in its read-only transaction and puts
-`ref` in each catalog request item. It cannot create one, so an unmapped request fails the
-export.
+**Mapping.** A server-owned table, `public_request_refs (ref, investigation_id,
+evidence_request_id, created_at, withdrawn_at)`. The operator inserts and sets `withdrawn_at`;
+the runtime and read-only roles only read it; keys fixed by trigger like in 0009. A reference is
+never reused, even after withdrawal. #71's export reads the table in its read-only transaction,
+puts `ref` in each catalog request item, and refuses a reference whose request is not in that
+version's approved request set. It cannot create one.
 
-**Resolution.** `GET /request-references/{ref}`, hosted, after the usual workload, sign-in and
-enrollment checks. A caller is eligible with `investigation:read` on the investigation, or (in
-`read_write` mode) as the named recipient of a usable invitation bound to that request. Answer:
+**Catalog.** The request item gets one field, `ref`. Still never public: investigation and
+version record IDs, `evidence_request_id`, principal, invitation or receipt IDs, recipient
+labels, whether an invitation exists, contribution counts, withheld URLs. The public page says
+contributions are by invitation and shows nothing that suggests anyone can contribute.
+
+**Resolution.** `GET /public-requests/{ref}`, behind the same workload, sign-in and enrollment
+checks. It resolves only for a caller with `investigation:read` on the mapped case, or the named
+recipient of a live invitation bound to that request (`read_write` mode only: the read-only
+login can't read invitations). The answer gives an eligible caller the IDs they already have,
+the request's state now, and what they can do:
 
 ```json
 {
   "ref": "prq_...",
   "investigation_id": "...",
-  "request_id": "erq_...",
-  "published_version_record_id": "...",
-  "current": false,
-  "current_gap": "open | resolved | withdrawn | unknown",
+  "evidence_request_id": "erq_...",
+  "gap": "open | resolved | withdrawn | unknown",
   "actions": ["read", "invite", "contribute"]
 }
 ```
 
-`actions` follows the grants and the mode: `read` with `investigation:read`, `invite` with
-`invitation:manage`, `contribute` for the invitation's recipient, and nothing but `read` in
-`read_only`.
+`read` with `investigation:read`, `invite` with `invitation:manage`, `contribute` for the
+invitation's recipient. `invite` and `contribute` only while `gap` is `open`, and in `read_only`
+only `read`.
 
-**Stale version.** The reference names the published version. When the investigation has a newer
-applied version, `current` is false and `current_gap` is the same request ID's state there, or
-`withdrawn` when it is gone. `invite` and `contribute` are only listed while `current_gap` is
-`open`. The web app then says the request changed since publication and links to the case.
+**Stale references.** The reference names the request, not a version. A request resolved or
+withdrawn since publication still resolves for an eligible caller, with its current state and no
+`contribute` or `invite`; the web app says it changed and links to the case. A withdrawn
+reference leaves the next catalog generation and answers like an unknown one.
 
-**Missing, retired or not yours.** One answer, 404 `Resource not found`: unknown reference,
-malformed reference (404, not 422, so the format can't be probed), retired reference, gone
-investigation, or a caller who is neither eligible case. Not signed in or not enrolled gets the
-usual 401 or 403 first, before the reference is looked at. References are public, so the 404
-only tells a caller that they have no access.
+**Missing or not yours.** One answer, 404 `Resource not found`, with the same body: unknown,
+malformed (404, not 422, so the format can't be probed), withdrawn, gone investigation, or a
+caller who is neither eligible case. Not signed in or not enrolled gets the usual 401 or 403
+first, before the reference is looked at.
 
-**What it never does.** It doesn't authorize a write. A contribution still needs the signed-in
-named recipient and the request-bound invitation secret in `Civiscope-Invitation`, and the API
-ignores any reference on a POST.
+**Never a write credential.** A contribution still needs the signed-in named recipient and the
+request-bound invitation secret in `Civiscope-Invitation`. No write route reads a `ref`.
 
-**Schema, after agreement.** The table (operator: insert and retire; runtime and read-only:
-select), two operator commands, a migration after Abdel's 0010, and `ref` in #71's catalog
-schema and `validate-catalog.mjs`.
+**Schema, after D confirms.** The table and its grants, operator commands to publish and withdraw
+a reference, and a migration chained after Abdel's 0010 (proposed `0011_public_request_refs`).
+On the web side, `ref` in #71's catalog schema and `validate-catalog.mjs`.
 
-**Receipts (asked on #76).** Today an owned receipt has `receipt_id`, `status` (the
-contribution's own collection job), `failure_reason`, `machine_version` and `investigation`
-(the version of that run only). None of them names a request or says whether the input made it
-into a published version. Proposed for hosted owned receipts only: `evidence_request_id` (the
-request the caller's own contribution addressed, already known to them through the invitation)
-and `incorporation` with `state` `pending`, `included` (with the `version_record_id` and
-`sequence` of the first applied version that includes it) or `failed` (the reassembly that took
-it failed for good and no later version includes it). Both describe the caller's own input only.
+**Receipts.** Owner-only and about the owner's own job. Today an owned receipt has `receipt_id`,
+`status`, `failure_reason`, `machine_version` and `investigation` (that run's own version), and
+nothing that names a request or says whether the input was published. Agreed limits for an
+addition: it may show the public `ref` and the public version number where the contribution was
+included, once both are published, and a terminal failure of that job. Never other people's
+contributions or an unpublished version's content.
 
 ## Open points
 
 1. **Deployment:** confirm the reader's audience and service account unique ID for
    `HOSTED_WORKLOAD_AUDIENCE` and `HOSTED_WORKLOAD_SUBJECT`, the private VM firewall rules for
    the egress gate, and who runs the operator tool on the day.
-2. **Web and security:** agree on the public request reference above before it is built. Until
-   then, link to the case.
+2. **Web:** confirm the public request reference above (route, answer, catalog field) before it
+   is built. Until then, link to the case.
 3. **Web:** a reviewer with a collection-wide grant sees the 50 newest investigations in `/me`.
    A paginated investigation list is small to add if the event needs more.
 4. **Release:** a read-only release is refused until someone decides what it may show.
