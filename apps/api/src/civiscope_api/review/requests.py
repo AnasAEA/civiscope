@@ -6,12 +6,11 @@ from pydantic import ValidationError
 
 from civiscope_api import checkpoint_store
 from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
+from civiscope_api.gaps.compare import compare_request_status
 from civiscope_api.gaps.contracts import EvidenceRequestSet, RequestComparison, Unavailable
 from civiscope_api.gaps.rules import unavailable
 from civiscope_api.gaps.store import (
-    read_current_request_changes,
     read_current_requests,
-    read_request_changes,
     read_requests,
 )
 from civiscope_api.review.store import ReviewError, authorize_scope
@@ -19,7 +18,7 @@ from civiscope_api.settings import Settings
 
 
 class EvidenceRequestsResponse(EvidenceRequestSet):
-    """evidence-request-1 set plus its transition from the previous state."""
+    """evidence-request-1 set plus its transition from the previous publication."""
 
     applied_revision: int | None = None
     comparison: RequestComparison | None = None
@@ -96,6 +95,28 @@ def _validate_against_job(
     return current
 
 
+def _validated_parent_set(
+    conn, investigation_id: UUID, parent_version_record_id: UUID | None
+) -> EvidenceRequestSet | None:
+    if parent_version_record_id is None:
+        return None
+    parent_row = conn.execute(
+        """SELECT job_id FROM machine_versions
+           WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, parent_version_record_id),
+    ).fetchone()
+    parent = read_requests(conn, investigation_id, parent_version_record_id)
+    if parent_row is None or parent is None:
+        return unavailable(
+            str(investigation_id),
+            Unavailable.PROVENANCE_MISSING,
+            version_record_id=str(parent_version_record_id),
+        )
+    return _validate_against_job(
+        conn, investigation_id, parent_version_record_id, parent_row["job_id"], parent
+    )
+
+
 def read_evidence_requests(
     settings: Settings,
     token: str,
@@ -119,33 +140,8 @@ def read_evidence_requests(
         current = _validate_against_job(
             conn, investigation_id, version_record_id, row["job_id"], current
         )
-
-        comparison = read_request_changes(conn, investigation_id, version_record_id)
-        if current.state == "unavailable" and comparison is not None and comparison.comparable:
-            comparison = comparison.model_copy(update={"comparable": False, "transitions": ()})
-        if (
-            comparison is not None
-            and comparison.comparable
-            and row["previous_version_record_id"] is not None
-        ):
-            parent_row = conn.execute(
-                """SELECT job_id FROM machine_versions
-                   WHERE investigation_id = %s AND version_record_id = %s""",
-                (investigation_id, row["previous_version_record_id"]),
-            ).fetchone()
-            parent = read_requests(conn, investigation_id, row["previous_version_record_id"])
-            if parent is not None and parent_row is not None:
-                validated_parent = _validate_against_job(
-                    conn,
-                    investigation_id,
-                    row["previous_version_record_id"],
-                    parent_row["job_id"],
-                    parent,
-                )
-                if validated_parent.state == "unavailable":
-                    comparison = comparison.model_copy(
-                        update={"comparable": False, "transitions": ()}
-                    )
+        previous = _validated_parent_set(conn, investigation_id, row["previous_version_record_id"])
+        comparison = compare_request_status(previous, current)
 
         return EvidenceRequestsResponse(
             **current.model_dump(),
@@ -163,8 +159,8 @@ def read_current_evidence_requests(
 
     Covers both new publications and unchanged reruns (where ``applied_job_id`` advanced after
     an addressed contribution re-submitted an already-stored source without changing
-    ``machine_version_id``). Returns ``state: "unavailable"`` (``provenance_missing``) before
-    the first publication exists.
+    ``machine_version_id``). Always compares against the current publication's parent
+    (``previous_version_record_id``), with provenance validated on both sides.
     """
     with checkpoint_store.connection(settings) as conn:
         investigation, _, _ = authorize_scope(conn, token, investigation_id)
@@ -177,10 +173,15 @@ def read_current_evidence_requests(
                 comparison=None,
             )
 
+        row = conn.execute(
+            """SELECT previous_version_record_id FROM machine_versions
+               WHERE investigation_id = %s AND version_record_id = %s""",
+            (investigation_id, record_id),
+        ).fetchone()
+        parent_id = row["previous_version_record_id"] if row is not None else None
         current = _validate_against_job(conn, investigation_id, record_id, job_id, current)
-        comparison = read_current_request_changes(conn, investigation_id)
-        if current.state == "unavailable" and comparison is not None and comparison.comparable:
-            comparison = comparison.model_copy(update={"comparable": False, "transitions": ()})
+        previous = _validated_parent_set(conn, investigation_id, parent_id)
+        comparison = compare_request_status(previous, current)
 
         return EvidenceRequestsResponse(
             **current.model_dump(),

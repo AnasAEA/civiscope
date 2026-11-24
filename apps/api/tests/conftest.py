@@ -44,6 +44,7 @@ def database(monkeypatch):
         )
         yield settings
         # A downgrade removes only the checkpoint's product tables, and can be reapplied.
+        monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
         command.downgrade(config, "base")
         with checkpoint_store.connection(settings) as conn:
             tables = conn.execute(

@@ -766,7 +766,13 @@ def derive_requests(publication: Publication) -> EvidenceRequestSet:
     if CoverageLimitationCode.TRACE_TRUNCATED in ctx.codes:
         incomplete.add(Incomplete.DISCOVERY_TRACE_TRUNCATED)
 
-    documents = sorted(_document_requests(ctx), key=lambda r: (KIND_ORDER[r.kind], r.request_id))
+    # When truncating to MAX_DOCUMENT_REQUESTS, keep inaccessible documents ahead of missing
+    # primary sources (explicitly tried or budget-blocked URLs are higher priority than unfollowed
+    # links). The final EvidenceRequestSet still sorts all kept requests by KIND_ORDER, request_id.
+    documents = sorted(
+        _document_requests(ctx),
+        key=lambda r: (0 if r.kind is RequestKind.INACCESSIBLE_DOCUMENT else 1, r.request_id),
+    )
     if len(documents) > MAX_DOCUMENT_REQUESTS:
         documents = documents[:MAX_DOCUMENT_REQUESTS]
         incomplete.add(Incomplete.REQUESTS_TRUNCATED)

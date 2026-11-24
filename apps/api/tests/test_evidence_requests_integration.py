@@ -407,8 +407,11 @@ def test_p2_addressed_contribution_of_already_stored_source_becomes_visible_with
         "global-eco.example",
     )
     transitions = {t["request_id"]: t for t in current_after["comparison"]["transitions"]}
+    # Comparison baseline is consistently the current publication's parent (V1), so BOTH the
+    # V2 corroboration candidate AND the unchanged-rerun date candidate report candidate_received!
+    assert current_after["comparison"]["previous_machine_version_id"] == v1["machine_version_id"]
     assert transitions[date_id]["change"] == "candidate_received"
-    assert transitions[corr_id]["change"] == "unchanged"
+    assert transitions[corr_id]["change"] == "candidate_received"
 
     # Historical publication reads remain strictly immutable and unchanged.
     assert get(client, f"{path}/versions/{v1_id}/evidence-requests", reviewer) == v1_reqs
@@ -806,10 +809,62 @@ def test_cross_investigation_artifact_refusal_and_unavailable_states(demo, monke
     assert legacy["requests"] == []
 
 
-def test_migration_0008_upgrade_and_downgrade(database):
-    """Migration 0008 adds nullable evidence_request_id to invitations and contributions."""
+def test_corrupt_parent_baseline_marks_both_historical_and_current_comparisons_not_comparable(
+    demo, monkeypatch
+):
+    """Provenance validation applies to the comparison baseline (parent) for both
+    GET /versions/{record_id}/evidence-requests and GET /evidence-requests."""
+    settings, client, bundle = demo
+    path = path_of(bundle)
+    reviewer = as_actor(bundle, "reviewer")
+    work(settings)
+    v1 = get(client, path, reviewer)["current_version"]
+    v1_id = v1["version_record_id"]
+
+    # Publish V2 so V1 is V2's parent baseline.
+    invitation = invite(client, bundle)
+    assert (
+        contribution(
+            client, bundle, invitation, ENGLISH, idempotency_key="parent-val-01"
+        ).status_code
+        == 202
+    )
+    work(settings)
+    v2 = get(client, path, reviewer)["current_version"]
+    v2_id = v2["version_record_id"]
+
+    real_read = gaps_store.read_requests
+
+    def corrupt_v1_only(conn, inv_id, rec_id):
+        derived = real_read(conn, inv_id, rec_id)
+        if str(rec_id) == v1_id:
+            payload = derived.model_dump(mode="json")
+            payload["requests"][0]["references"][0]["artifact_version_id"] = "av_" + "0" * 32
+            return type(derived).model_validate(payload)
+        return derived
+
+    monkeypatch.setattr("civiscope_api.review.requests.read_requests", corrupt_v1_only)
+
+    hist = get(client, f"{path}/versions/{v2_id}/evidence-requests", reviewer)
+    assert hist["state"] == "available"
+    assert hist["comparison"]["comparable"] is False
+    assert {t["change"] for t in hist["comparison"]["transitions"]} == {"not_comparable"}
+
+    curr = get(client, f"{path}/evidence-requests", reviewer)
+    assert curr["state"] == "available"
+    assert curr["comparison"]["comparable"] is False
+    assert {t["change"] for t in curr["comparison"]["transitions"]} == {"not_comparable"}
+
+
+def test_migration_0008_downgrade_guard_and_explicit_override(demo, monkeypatch):
+    """Migration 0008 downgrades cleanly when empty, refuses silent data loss when populated,
+    and succeeds only when CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1 is explicitly set."""
+    settings, client, bundle = demo
+    monkeypatch.delenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", raising=False)
+
+    # 1. Empty columns: downgrade and re-upgrade succeed without override.
     command.downgrade(ALEMBIC, "0007_investigation_access")
-    with checkpoint_store.connection(database) as conn:
+    with checkpoint_store.connection(settings) as conn:
         for table in ("contributions", "invitation_capabilities"):
             cols = {
                 row["column_name"]
@@ -821,14 +876,33 @@ def test_migration_0008_upgrade_and_downgrade(database):
             }
             assert "evidence_request_id" not in cols
     command.upgrade(ALEMBIC, "head")
-    with checkpoint_store.connection(database) as conn:
-        for table in ("contributions", "invitation_capabilities"):
-            cols = {
-                row["column_name"]
-                for row in conn.execute(
-                    """SELECT column_name FROM information_schema.columns
-                       WHERE table_schema = current_schema() AND table_name = %s""",
-                    (table,),
-                )
-            }
-            assert "evidence_request_id" in cols
+
+    # 2. Populate evidence_request_id on an invitation and contribution.
+    work(settings)
+    reqs = get(client, f"{path_of(bundle)}/evidence-requests", as_actor(bundle, "reviewer"))
+    corr_id = next(
+        r["request_id"]
+        for r in reqs["requests"]
+        if r["kind"] == "insufficient_independent_corroboration"
+    )
+    bound_inv = invite_for(client, bundle, request_id=corr_id).json()
+    assert (
+        contribution(
+            client,
+            bundle,
+            bound_inv,
+            ENGLISH,
+            idempotency_key="mig-guard-01",
+            evidence_request_id=corr_id,
+        ).status_code
+        == 202
+    )
+
+    # 3. Without explicit override, downgrade refuses to drop populated request associations.
+    with pytest.raises(RuntimeError, match="CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1"):
+        command.downgrade(ALEMBIC, "0007_investigation_access")
+
+    # 4. With explicit override, downgrade proceeds and re-upgrade restores the columns.
+    monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
+    command.downgrade(ALEMBIC, "0007_investigation_access")
+    command.upgrade(ALEMBIC, "head")
