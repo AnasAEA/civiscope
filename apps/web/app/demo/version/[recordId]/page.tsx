@@ -2,10 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { StatusBadge } from "@/components/ui";
-import { getDemoVersion } from "@/lib/demo-api";
+import { getDemoVersion, getDemoVersionEvidenceRequests } from "@/lib/demo-api";
 import { demoRole, requireLocalDemo } from "@/lib/demo-session";
+import type { EvidenceRequestsView } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 
+import { EvidenceNeeded } from "../../evidence-needed";
 import { DemoError, PublicationDiff, PublishedDossier } from "../../presentation";
 
 export default async function PublicationPage({ params }: PageProps<"/demo/version/[recordId]">) {
@@ -18,8 +20,14 @@ export default async function PublicationPage({ params }: PageProps<"/demo/versi
   const { recordId } = await params;
   const token = config.bundle.principals[role].credential;
   const result = await getDemoVersion(config, token, recordId);
-  const previous = result.ok && result.data.previousId
-    ? await getDemoVersion(config, token, result.data.previousId) : null;
+  const [previous, evidenceRequests] = result.ok
+    ? await Promise.all([
+        result.data.previousId ? getDemoVersion(config, token, result.data.previousId) : null,
+        getDemoVersionEvidenceRequests(config, token, result.data).then((res): EvidenceRequestsView =>
+          res.ok ? res.data : { kind: "unavailable" }
+        ),
+      ])
+    : [null, { kind: "unavailable" } satisfies EvidenceRequestsView];
 
   return (
     <>
@@ -40,6 +48,7 @@ export default async function PublicationPage({ params }: PageProps<"/demo/versi
               ? <PublicationDiff record={result.data} previous={previous.data} />
               : <DemoError {...previous} />
           ) : null}
+          <EvidenceNeeded record={result.data} state={evidenceRequests} />
           <PublishedDossier config={config} token={token} record={result.data} />
         </>
       )}

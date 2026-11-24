@@ -14,7 +14,7 @@ import {
 } from "@/lib/demo-api";
 import { setReceiptToken } from "@/lib/cookies";
 import { demoConfig, demoRole, endDemoSession, localDemoRequest, startDemoSession } from "@/lib/demo-session";
-import { IDENTIFIER_RE, TOKEN_RE, UUID_RE } from "@/lib/ids";
+import { IDENTIFIER_RE, REQUEST_ID_RE, TOKEN_RE, UUID_RE } from "@/lib/ids";
 
 const KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -22,7 +22,7 @@ export type ActionState = {
   status?: number;
   error?: string;
   nextKey?: string;
-  invitation?: { token: string; expiresAt: string };
+  invitation?: { token: string; expiresAt: string; evidenceRequestId: string | null };
 };
 
 function field(form: FormData, name: string): string {
@@ -61,7 +61,7 @@ export async function signOut(): Promise<void> {
   redirect("/demo");
 }
 
-export async function invite(): Promise<ActionState> {
+export async function invite(_previous: ActionState, form: FormData): Promise<ActionState> {
   const local = await localWrite();
   if (!local.ok) {
     return local;
@@ -71,8 +71,16 @@ export async function invite(): Promise<ActionState> {
     return demoError(role ? 403 : 401);
   }
 
+  const requestId = field(form, "evidence_request_id");
+  if (requestId && !REQUEST_ID_RE.test(requestId)) {
+    return demoError(422, "Choose an open evidence request from the latest publication.");
+  }
+
   const result = await issueDemoInvitation(
-    local.config, local.config.bundle.principals.manager.credential, randomUUID()
+    local.config,
+    local.config.bundle.principals.manager.credential,
+    randomUUID(),
+    requestId || undefined
   );
   return result.ok ? { invitation: result.data } : result;
 }
@@ -87,16 +95,24 @@ export async function contribute(_previous: ActionState, form: FormData): Promis
   const url = field(form, "submitted_url");
   const note = field(form, "note");
   const key = field(form, "idempotency_key");
+  const requestId = field(form, "evidence_request_id");
 
   if (!INVITATION_RE.test(token)) {
     return demoError(401, "Enter a valid development invitation from the manager.");
   }
   if (!/^https?:\/\//i.test(url) || url.length > 2048 || Array.from(note).length > 2000 ||
-      !KEY_RE.test(key)) {
+      !KEY_RE.test(key) || (requestId !== "" && !REQUEST_ID_RE.test(requestId))) {
     return demoError(422);
   }
 
-  const result = await submitDemoContribution(local.config, token, url, note, key);
+  const result = await submitDemoContribution(
+    local.config,
+    token,
+    url,
+    note,
+    key,
+    requestId || undefined
+  );
   if (!result.ok) {
     return result.status === 409 ? { ...result, nextKey: randomUUID() } : result;
   }
