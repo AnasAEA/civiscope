@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const [build] = process.argv.slice(2);
 assert(build, "Provide the hosted Next.js build directory.");
@@ -18,4 +18,12 @@ for (const directory of ["server", "static"]) {
       `Development identity material appears in the hosted ${directory} output.`);
   }
 }
+
+const packaged = await readdir(join(build, "standalone"), { recursive: true }).catch((error) => {
+  if (error.code === "ENOENT") return [];
+  throw error;
+});
+assert(!packaged.some((file) => /^\.env(?:\.|$)/.test(basename(file))),
+  "A local environment file was packaged in the hosted build.");
+
 console.log("Hosted build excludes demo routes and development identity material.");
