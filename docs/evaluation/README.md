@@ -54,3 +54,7 @@ have a common source; do not count them automatically as independent corroborati
 No human study participants or results are assumed. Internal teammate walkthroughs are rehearsals;
 any external exploratory study needs appropriate consent and data handling. Report failures beside
 successes and never put a number in the pitch without a recorded run.
+
+## Recorded evaluation protocols and results
+
+- [Passage filtering protocol (#40)](passage-filtering-protocol.md) and [BM25 results](passage-filtering-results.md)

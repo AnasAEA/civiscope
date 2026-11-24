@@ -16,6 +16,7 @@ from civiscope_api.contracts import (
 )
 from civiscope_api.retrieval.bm25 import BM25_LIMITATION, BM25Baseline
 from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts, resolve_seed_id
+from civiscope_api.retrieval.filtering import PassageFilterMode
 
 E5_SMALL_MODEL_ID = "intfloat/multilingual-e5-small"
 E5_SMALL_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -103,6 +104,7 @@ class MultilingualEncoderRetriever:
     chunk_overlap: int = 150
     min_score: float = 0.0
     top_k: int | None = None
+    passage_filter: PassageFilterMode = "none"
     allow_lexical_fallback: bool = True
     _limitations: tuple[str, ...] = (ENCODER_LIMITATION,)
 
@@ -111,6 +113,7 @@ class MultilingualEncoderRetriever:
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
             top_k=self.top_k,
+            passage_filter=self.passage_filter,
             limitations=(FALLBACK_DISCLOSURE, BM25_LIMITATION),
         )
 
@@ -118,9 +121,10 @@ class MultilingualEncoderRetriever:
     def encoder_method(self) -> MethodRef:
         """Pinned MethodRef for the neural encoder configuration itself."""
         top_tag = "all" if self.top_k is None else str(self.top_k)
+        filter_tag = "" if self.passage_filter == "none" else f"-f{self.passage_filter}"
         version = (
             f"{self.spec.version_tag}-c{self.chunk_size}-o{self.chunk_overlap}"
-            f"-m{self.min_score:g}-t{top_tag}"
+            f"-m{self.min_score:g}-t{top_tag}{filter_tag}"
         )
         return MethodRef(name="multilingual-e5-small", version=version)
 
@@ -153,6 +157,7 @@ class MultilingualEncoderRetriever:
             artifacts,
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
+            passage_filter=self.passage_filter,
         )
         seed_chunks = [c for c in chunks if c.version_id == seed_id]
         cand_chunks = [c for c in chunks if c.version_id != seed_id]

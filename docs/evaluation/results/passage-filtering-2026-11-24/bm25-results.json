@@ -1,0 +1,1791 @@
+{
+  "protocol": "docs/evaluation/passage-filtering-protocol.md",
+  "corpus_revision": "2026-11-21-pr48-r1",
+  "families": [
+    "alpes_token",
+    "badge_rh",
+    "boue_bleue_toxique",
+    "ia_education",
+    "maxiburger_insectes",
+    "montre_pulsex",
+    "pluie_oiseaux",
+    "satellite_pathogene",
+    "tgv_sismique"
+  ],
+  "with_neural": false,
+  "runs": [
+    {
+      "arm": "bm25:none",
+      "filter_mode": "none",
+      "method": {
+        "name": "bm25s-lucene",
+        "version": "1.0-k1.2-b0.75-c1200-o200-tall"
+      },
+      "k": 5,
+      "mean_precision_at_k": 0.2,
+      "mean_recall_at_k": 0.5,
+      "mean_ndcg_at_k": 0.2616,
+      "total_hits": 9,
+      "total_positives": 18,
+      "cross_lang_hits_at_k": 0,
+      "total_short_passages": 271,
+      "dropped_short_passages": 0,
+      "dropped_positive_doc_short_passages": 0,
+      "dropped_headline_short_passages": 0,
+      "latency_p50_ms": 16.694,
+      "latency_p95_ms": 20.73,
+      "families": [
+        {
+          "family_id": "alpes_token",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 15.129,
+          "short_passages": {
+            "family_id": "alpes_token",
+            "mode": "none",
+            "total_short_passages": 31,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_d45137ab71ef21f4c8badf17d25e26b2",
+              "label": "same_topic_other_claim",
+              "score": 10.365492,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_ffa36597b4ba390652e2065147ab75cd",
+              "label": "denial",
+              "score": 10.062325,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_f4f758959206dc0ac212891952971cf1",
+              "label": "old_year_or_place",
+              "score": 9.525007,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_1ea759b30f8a3fbe30cfd7e864691699",
+              "label": "syndication",
+              "score": 8.750267,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cf2178654c41ef7e91ec886fc9f6405c",
+              "label": "unrelated",
+              "score": 7.924048,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e396f09ede7a688e95e4b1bdb5a71c21",
+              "label": "cross_language",
+              "score": 5.546056,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bab05d1de69e0afbe9c60363dc653cfa",
+              "label": "old_year_or_place",
+              "score": 4.126852,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "badge_rh",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 16.694,
+          "short_passages": {
+            "family_id": "badge_rh",
+            "mode": "none",
+            "total_short_passages": 30,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_b44d6716f44b6d85616e1ec9c9a87aed",
+              "label": "same_topic_other_claim",
+              "score": 14.303685,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_16a457621ad24a52059357f9ea67824c",
+              "label": "unrelated",
+              "score": 11.364174,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_364d8d55b02a64060956686a6ba222ff",
+              "label": "denial",
+              "score": 10.942145,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_08f637027582d6937c6fe53c715db984",
+              "label": "old_year_or_place",
+              "score": 7.591111,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7dd6418f7ce2ab23fc9cbf86ea3bf171",
+              "label": "syndication",
+              "score": 7.591111,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_91cd8b57acd0c732e2711669ed160d78",
+              "label": "cross_language",
+              "score": 5.847095,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc315e73396e46fa233e5fc5c4354820",
+              "label": "old_year_or_place",
+              "score": 3.540938,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "boue_bleue_toxique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 15.88,
+          "short_passages": {
+            "family_id": "boue_bleue_toxique",
+            "mode": "none",
+            "total_short_passages": 23,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_0be464ae527f54315943cd8cb4e8efd6",
+              "label": "same_topic_other_claim",
+              "score": 11.913157,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_443045c9b2ca3383241344d07851e359",
+              "label": "denial",
+              "score": 11.667515,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+              "label": "syndication",
+              "score": 11.645108,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+              "label": "old_year_or_place",
+              "score": 8.12649,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bc20cc9014c82b830a792f52efee8ce2",
+              "label": "unrelated",
+              "score": 6.713702,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5e3f7fcba2e4df1ccee9e52fa6833b30",
+              "label": "cross_language",
+              "score": 4.591149,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a75d41bd4be05000c7014748960c7490",
+              "label": "old_year_or_place",
+              "score": 4.14971,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "ia_education",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 18.658,
+          "short_passages": {
+            "family_id": "ia_education",
+            "mode": "none",
+            "total_short_passages": 42,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_045eda664801db07d628a057c191a609",
+              "label": "same_topic_other_claim",
+              "score": 10.790905,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5f22ee0f4c27fb80bd04f644b99e1331",
+              "label": "denial",
+              "score": 10.70592,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a22a75fb1d56cf99b41afec14b13f83d",
+              "label": "syndication",
+              "score": 9.28002,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_ae3e80cd60e468a31c2e1481f1787561",
+              "label": "old_year_or_place",
+              "score": 9.28002,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e78f527ac08838e28029a45343b41cc6",
+              "label": "unrelated",
+              "score": 8.226891,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_dc28542f6b5a89e4f4fb37b38f6c8aa2",
+              "label": "cross_language",
+              "score": 3.582811,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7e8548a09a238b011002bc15fbef8189",
+              "label": "old_year_or_place",
+              "score": 1.119238,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "maxiburger_insectes",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 7,
+          "type_matches_at_k": 2,
+          "latency_ms": 14.531,
+          "short_passages": {
+            "family_id": "maxiburger_insectes",
+            "mode": "none",
+            "total_short_passages": 26,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_a50a04f991045ae9a8a9675585a45bf8",
+              "label": "denial",
+              "score": 12.501262,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_362230c9ee22bc3a3e2c08c6400afafb",
+              "label": "unrelated",
+              "score": 12.266688,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_348a41b01fb360d8319a96b62329f4f6",
+              "label": "same_topic_other_claim",
+              "score": 9.837079,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_3f17aa62a76d74de405a4b8b2b2a40e5",
+              "label": "syndication",
+              "score": 8.416643,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8d77d5b167834e3ea26e9084d2265379",
+              "label": "old_year_or_place",
+              "score": 8.416643,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_efc86508d8892ddc95e2751ace4beda1",
+              "label": "old_year_or_place",
+              "score": 2.846835,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc1dac302bb6cb16e83e6a4f71827606",
+              "label": "cross_language",
+              "score": 2.477407,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "montre_pulsex",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 12.932,
+          "short_passages": {
+            "family_id": "montre_pulsex",
+            "mode": "none",
+            "total_short_passages": 26,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_90a65863d73c4647420b6d2e16da327d",
+              "label": "same_topic_other_claim",
+              "score": 12.433204,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9cd43133f5de30710114fa5d1e69c0a1",
+              "label": "denial",
+              "score": 8.178578,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_80101c270bb33a39e2b8726c10aea2d6",
+              "label": "old_year_or_place",
+              "score": 7.794702,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_527f7412e2b22d21e09a6c37177cb5a5",
+              "label": "unrelated",
+              "score": 6.802481,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9460e0aed435a5aec462a214f57498bf",
+              "label": "syndication",
+              "score": 6.251011,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8e8cf19692532de69744259ad1889eda",
+              "label": "cross_language",
+              "score": 2.043774,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_f8e60d12e0d1df526611e58da2823361",
+              "label": "old_year_or_place",
+              "score": 1.710235,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "pluie_oiseaux",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 21.776,
+          "short_passages": {
+            "family_id": "pluie_oiseaux",
+            "mode": "none",
+            "total_short_passages": 32,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_14c7220c299d462265d524da53a344a1",
+              "label": "denial",
+              "score": 14.215819,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_04e1c121ac24d9b543fa4be907657d57",
+              "label": "same_topic_other_claim",
+              "score": 13.676268,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_066d13fe595ca962fd2f255a6bee2ece",
+              "label": "unrelated",
+              "score": 9.882168,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8294cb15a113057e97c9ac3a6cf1426b",
+              "label": "syndication",
+              "score": 9.641524,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_df558c700ef52882ea863cc7dc9eb2dc",
+              "label": "old_year_or_place",
+              "score": 9.641524,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_013c7239dc37f1df448eee043a127f4f",
+              "label": "cross_language",
+              "score": 5.463346,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a56994b10f1d3e90879cbf7b1be4aafd",
+              "label": "old_year_or_place",
+              "score": 3.915268,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "satellite_pathogene",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 7,
+          "type_matches_at_k": 2,
+          "latency_ms": 19.162,
+          "short_passages": {
+            "family_id": "satellite_pathogene",
+            "mode": "none",
+            "total_short_passages": 32,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_4e1e2c0e69e606e42150e88ce2a2463f",
+              "label": "old_year_or_place",
+              "score": 34.838856,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_94aba4ddd03b52fd3e9228828771d6e7",
+              "label": "same_topic_other_claim",
+              "score": 10.733071,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_de811c93be3cd974e33b2c1d0f47e666",
+              "label": "denial",
+              "score": 9.400614,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_122ae7eb5dc65f97321d24c9657639e8",
+              "label": "unrelated",
+              "score": 8.900925,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_46d23bad49b0e0c92d9e3ff91907f12a",
+              "label": "syndication",
+              "score": 6.686333,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_0e426280c53b549213a2775ccf0efb01",
+              "label": "old_year_or_place",
+              "score": 3.967939,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_4be947bac50b017b42c7034b2f1f710c",
+              "label": "cross_language",
+              "score": 3.864582,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "tgv_sismique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 17.297,
+          "short_passages": {
+            "family_id": "tgv_sismique",
+            "mode": "none",
+            "total_short_passages": 29,
+            "dropped_short_passages": 0,
+            "dropped_positive_doc_short_passages": 0,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_f02839dfa611658fa74892f918da07d5",
+              "label": "denial",
+              "score": 12.522661,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_d55b4069ca8068c5c2168d2bb67647ab",
+              "label": "same_topic_other_claim",
+              "score": 12.44806,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7df965456932275b5b40efa5b89e75c1",
+              "label": "unrelated",
+              "score": 12.257354,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_282ca9151acbfcbf259fc28ab060fd88",
+              "label": "old_year_or_place",
+              "score": 8.913592,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5aac6018002aa349be0f502a95c2c9c8",
+              "label": "syndication",
+              "score": 8.913592,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_626b461d256fec0254ba296f96ee4a32",
+              "label": "cross_language",
+              "score": 5.590481,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9b565357dfd395836d396e839c9626ce",
+              "label": "old_year_or_place",
+              "score": 3.755031,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "arm": "bm25:min_chars_80",
+      "filter_mode": "min_chars_80",
+      "method": {
+        "name": "bm25s-lucene",
+        "version": "1.0-k1.2-b0.75-c1200-o200-tall-fmin_chars_80"
+      },
+      "k": 5,
+      "mean_precision_at_k": 0.2,
+      "mean_recall_at_k": 0.5,
+      "mean_ndcg_at_k": 0.2646,
+      "total_hits": 9,
+      "total_positives": 18,
+      "cross_lang_hits_at_k": 1,
+      "total_short_passages": 271,
+      "dropped_short_passages": 271,
+      "dropped_positive_doc_short_passages": 101,
+      "dropped_headline_short_passages": 52,
+      "latency_p50_ms": 10.445,
+      "latency_p95_ms": 13.427,
+      "families": [
+        {
+          "family_id": "alpes_token",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 8.743,
+          "short_passages": {
+            "family_id": "alpes_token",
+            "mode": "min_chars_80",
+            "total_short_passages": 31,
+            "dropped_short_passages": 31,
+            "dropped_positive_doc_short_passages": 12,
+            "dropped_headline_short_passages": 8
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_d45137ab71ef21f4c8badf17d25e26b2",
+              "label": "same_topic_other_claim",
+              "score": 6.5115,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_ffa36597b4ba390652e2065147ab75cd",
+              "label": "denial",
+              "score": 6.338005,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cf2178654c41ef7e91ec886fc9f6405c",
+              "label": "unrelated",
+              "score": 4.961824,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_1ea759b30f8a3fbe30cfd7e864691699",
+              "label": "syndication",
+              "score": 4.822542,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_f4f758959206dc0ac212891952971cf1",
+              "label": "old_year_or_place",
+              "score": 4.822542,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e396f09ede7a688e95e4b1bdb5a71c21",
+              "label": "cross_language",
+              "score": 4.238329,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bab05d1de69e0afbe9c60363dc653cfa",
+              "label": "old_year_or_place",
+              "score": 0.851059,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "badge_rh",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 1,
+          "cross_lang_rank": 4,
+          "type_matches_at_k": 2,
+          "latency_ms": 11.034,
+          "short_passages": {
+            "family_id": "badge_rh",
+            "mode": "min_chars_80",
+            "total_short_passages": 30,
+            "dropped_short_passages": 30,
+            "dropped_positive_doc_short_passages": 11,
+            "dropped_headline_short_passages": 3
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_b44d6716f44b6d85616e1ec9c9a87aed",
+              "label": "same_topic_other_claim",
+              "score": 10.776507,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_16a457621ad24a52059357f9ea67824c",
+              "label": "unrelated",
+              "score": 8.075913,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_364d8d55b02a64060956686a6ba222ff",
+              "label": "denial",
+              "score": 7.806196,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_91cd8b57acd0c732e2711669ed160d78",
+              "label": "cross_language",
+              "score": 5.249882,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_08f637027582d6937c6fe53c715db984",
+              "label": "old_year_or_place",
+              "score": 4.970523,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7dd6418f7ce2ab23fc9cbf86ea3bf171",
+              "label": "syndication",
+              "score": 4.970523,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc315e73396e46fa233e5fc5c4354820",
+              "label": "old_year_or_place",
+              "score": 0.633762,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "boue_bleue_toxique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 10.017,
+          "short_passages": {
+            "family_id": "boue_bleue_toxique",
+            "mode": "min_chars_80",
+            "total_short_passages": 23,
+            "dropped_short_passages": 23,
+            "dropped_positive_doc_short_passages": 9,
+            "dropped_headline_short_passages": 6
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_443045c9b2ca3383241344d07851e359",
+              "label": "denial",
+              "score": 9.558765,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_0be464ae527f54315943cd8cb4e8efd6",
+              "label": "same_topic_other_claim",
+              "score": 8.586797,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+              "label": "syndication",
+              "score": 5.862607,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+              "label": "old_year_or_place",
+              "score": 5.574707,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bc20cc9014c82b830a792f52efee8ce2",
+              "label": "unrelated",
+              "score": 4.825838,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5e3f7fcba2e4df1ccee9e52fa6833b30",
+              "label": "cross_language",
+              "score": 4.021947,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a75d41bd4be05000c7014748960c7490",
+              "label": "old_year_or_place",
+              "score": 0.56405,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "ia_education",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 10.445,
+          "short_passages": {
+            "family_id": "ia_education",
+            "mode": "min_chars_80",
+            "total_short_passages": 42,
+            "dropped_short_passages": 42,
+            "dropped_positive_doc_short_passages": 15,
+            "dropped_headline_short_passages": 4
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_5f22ee0f4c27fb80bd04f644b99e1331",
+              "label": "denial",
+              "score": 7.873802,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_045eda664801db07d628a057c191a609",
+              "label": "same_topic_other_claim",
+              "score": 7.382677,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a22a75fb1d56cf99b41afec14b13f83d",
+              "label": "syndication",
+              "score": 6.325182,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_ae3e80cd60e468a31c2e1481f1787561",
+              "label": "old_year_or_place",
+              "score": 6.325182,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e78f527ac08838e28029a45343b41cc6",
+              "label": "unrelated",
+              "score": 5.13379,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_dc28542f6b5a89e4f4fb37b38f6c8aa2",
+              "label": "cross_language",
+              "score": 3.197586,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7e8548a09a238b011002bc15fbef8189",
+              "label": "old_year_or_place",
+              "score": 0.490893,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "maxiburger_insectes",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 8.673,
+          "short_passages": {
+            "family_id": "maxiburger_insectes",
+            "mode": "min_chars_80",
+            "total_short_passages": 26,
+            "dropped_short_passages": 26,
+            "dropped_positive_doc_short_passages": 10,
+            "dropped_headline_short_passages": 8
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_a50a04f991045ae9a8a9675585a45bf8",
+              "label": "denial",
+              "score": 7.387877,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_362230c9ee22bc3a3e2c08c6400afafb",
+              "label": "unrelated",
+              "score": 7.117548,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_348a41b01fb360d8319a96b62329f4f6",
+              "label": "same_topic_other_claim",
+              "score": 5.268972,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_3f17aa62a76d74de405a4b8b2b2a40e5",
+              "label": "syndication",
+              "score": 3.974168,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8d77d5b167834e3ea26e9084d2265379",
+              "label": "old_year_or_place",
+              "score": 3.974168,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc1dac302bb6cb16e83e6a4f71827606",
+              "label": "cross_language",
+              "score": 1.533774,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "montre_pulsex",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 7.682,
+          "short_passages": {
+            "family_id": "montre_pulsex",
+            "mode": "min_chars_80",
+            "total_short_passages": 26,
+            "dropped_short_passages": 26,
+            "dropped_positive_doc_short_passages": 10,
+            "dropped_headline_short_passages": 8
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_90a65863d73c4647420b6d2e16da327d",
+              "label": "same_topic_other_claim",
+              "score": 9.428387,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9cd43133f5de30710114fa5d1e69c0a1",
+              "label": "denial",
+              "score": 5.733496,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_527f7412e2b22d21e09a6c37177cb5a5",
+              "label": "unrelated",
+              "score": 4.442543,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_80101c270bb33a39e2b8726c10aea2d6",
+              "label": "old_year_or_place",
+              "score": 3.313919,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9460e0aed435a5aec462a214f57498bf",
+              "label": "syndication",
+              "score": 3.313919,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8e8cf19692532de69744259ad1889eda",
+              "label": "cross_language",
+              "score": 1.155298,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "pluie_oiseaux",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 11.767,
+          "short_passages": {
+            "family_id": "pluie_oiseaux",
+            "mode": "min_chars_80",
+            "total_short_passages": 32,
+            "dropped_short_passages": 32,
+            "dropped_positive_doc_short_passages": 12,
+            "dropped_headline_short_passages": 6
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_14c7220c299d462265d524da53a344a1",
+              "label": "denial",
+              "score": 10.468467,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_04e1c121ac24d9b543fa4be907657d57",
+              "label": "same_topic_other_claim",
+              "score": 10.336203,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_066d13fe595ca962fd2f255a6bee2ece",
+              "label": "unrelated",
+              "score": 6.005044,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8294cb15a113057e97c9ac3a6cf1426b",
+              "label": "syndication",
+              "score": 5.671675,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_df558c700ef52882ea863cc7dc9eb2dc",
+              "label": "old_year_or_place",
+              "score": 5.671675,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_013c7239dc37f1df448eee043a127f4f",
+              "label": "cross_language",
+              "score": 4.554065,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a56994b10f1d3e90879cbf7b1be4aafd",
+              "label": "old_year_or_place",
+              "score": 0.301534,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "satellite_pathogene",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 12.428,
+          "short_passages": {
+            "family_id": "satellite_pathogene",
+            "mode": "min_chars_80",
+            "total_short_passages": 32,
+            "dropped_short_passages": 32,
+            "dropped_positive_doc_short_passages": 11,
+            "dropped_headline_short_passages": 4
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_4e1e2c0e69e606e42150e88ce2a2463f",
+              "label": "old_year_or_place",
+              "score": 30.808571,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_94aba4ddd03b52fd3e9228828771d6e7",
+              "label": "same_topic_other_claim",
+              "score": 8.07069,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_de811c93be3cd974e33b2c1d0f47e666",
+              "label": "denial",
+              "score": 7.099159,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_122ae7eb5dc65f97321d24c9657639e8",
+              "label": "unrelated",
+              "score": 5.968143,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_46d23bad49b0e0c92d9e3ff91907f12a",
+              "label": "syndication",
+              "score": 4.146808,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_4be947bac50b017b42c7034b2f1f710c",
+              "label": "cross_language",
+              "score": 1.256261,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_0e426280c53b549213a2775ccf0efb01",
+              "label": "old_year_or_place",
+              "score": 0.842503,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "tgv_sismique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 14.093,
+          "short_passages": {
+            "family_id": "tgv_sismique",
+            "mode": "min_chars_80",
+            "total_short_passages": 29,
+            "dropped_short_passages": 29,
+            "dropped_positive_doc_short_passages": 11,
+            "dropped_headline_short_passages": 5
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_7df965456932275b5b40efa5b89e75c1",
+              "label": "unrelated",
+              "score": 9.677972,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_f02839dfa611658fa74892f918da07d5",
+              "label": "denial",
+              "score": 9.245274,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_d55b4069ca8068c5c2168d2bb67647ab",
+              "label": "same_topic_other_claim",
+              "score": 8.6523,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_282ca9151acbfcbf259fc28ab060fd88",
+              "label": "old_year_or_place",
+              "score": 5.639638,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5aac6018002aa349be0f502a95c2c9c8",
+              "label": "syndication",
+              "score": 5.639638,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_626b461d256fec0254ba296f96ee4a32",
+              "label": "cross_language",
+              "score": 5.002555,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9b565357dfd395836d396e839c9626ce",
+              "label": "old_year_or_place",
+              "score": 0.991252,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "arm": "bm25:structure_aware",
+      "filter_mode": "structure_aware",
+      "method": {
+        "name": "bm25s-lucene",
+        "version": "1.0-k1.2-b0.75-c1200-o200-tall-fstructure_aware"
+      },
+      "k": 5,
+      "mean_precision_at_k": 0.2,
+      "mean_recall_at_k": 0.5,
+      "mean_ndcg_at_k": 0.2663,
+      "total_hits": 9,
+      "total_positives": 18,
+      "cross_lang_hits_at_k": 0,
+      "total_short_passages": 271,
+      "dropped_short_passages": 201,
+      "dropped_positive_doc_short_passages": 75,
+      "dropped_headline_short_passages": 1,
+      "latency_p50_ms": 10.876,
+      "latency_p95_ms": 12.551,
+      "families": [
+        {
+          "family_id": "alpes_token",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 11.036,
+          "short_passages": {
+            "family_id": "alpes_token",
+            "mode": "structure_aware",
+            "total_short_passages": 31,
+            "dropped_short_passages": 18,
+            "dropped_positive_doc_short_passages": 6,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_ffa36597b4ba390652e2065147ab75cd",
+              "label": "denial",
+              "score": 9.248385,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_d45137ab71ef21f4c8badf17d25e26b2",
+              "label": "same_topic_other_claim",
+              "score": 8.881519,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_1ea759b30f8a3fbe30cfd7e864691699",
+              "label": "syndication",
+              "score": 7.863537,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_f4f758959206dc0ac212891952971cf1",
+              "label": "old_year_or_place",
+              "score": 7.863537,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cf2178654c41ef7e91ec886fc9f6405c",
+              "label": "unrelated",
+              "score": 6.99681,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e396f09ede7a688e95e4b1bdb5a71c21",
+              "label": "cross_language",
+              "score": 4.910324,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bab05d1de69e0afbe9c60363dc653cfa",
+              "label": "old_year_or_place",
+              "score": 2.251913,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "badge_rh",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 10.876,
+          "short_passages": {
+            "family_id": "badge_rh",
+            "mode": "structure_aware",
+            "total_short_passages": 30,
+            "dropped_short_passages": 24,
+            "dropped_positive_doc_short_passages": 9,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_b44d6716f44b6d85616e1ec9c9a87aed",
+              "label": "same_topic_other_claim",
+              "score": 11.799137,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_16a457621ad24a52059357f9ea67824c",
+              "label": "unrelated",
+              "score": 9.07109,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_364d8d55b02a64060956686a6ba222ff",
+              "label": "denial",
+              "score": 8.77235,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_08f637027582d6937c6fe53c715db984",
+              "label": "old_year_or_place",
+              "score": 5.700396,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7dd6418f7ce2ab23fc9cbf86ea3bf171",
+              "label": "syndication",
+              "score": 5.700396,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_91cd8b57acd0c732e2711669ed160d78",
+              "label": "cross_language",
+              "score": 5.181225,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc315e73396e46fa233e5fc5c4354820",
+              "label": "old_year_or_place",
+              "score": 0.690869,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "boue_bleue_toxique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 10.677,
+          "short_passages": {
+            "family_id": "boue_bleue_toxique",
+            "mode": "structure_aware",
+            "total_short_passages": 23,
+            "dropped_short_passages": 15,
+            "dropped_positive_doc_short_passages": 6,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_443045c9b2ca3383241344d07851e359",
+              "label": "denial",
+              "score": 10.084934,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_0be464ae527f54315943cd8cb4e8efd6",
+              "label": "same_topic_other_claim",
+              "score": 9.95071,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+              "label": "syndication",
+              "score": 9.574942,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+              "label": "old_year_or_place",
+              "score": 6.745822,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_bc20cc9014c82b830a792f52efee8ce2",
+              "label": "unrelated",
+              "score": 5.319891,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5e3f7fcba2e4df1ccee9e52fa6833b30",
+              "label": "cross_language",
+              "score": 4.159275,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a75d41bd4be05000c7014748960c7490",
+              "label": "old_year_or_place",
+              "score": 0.615908,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "ia_education",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.3066,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 9.565,
+          "short_passages": {
+            "family_id": "ia_education",
+            "mode": "structure_aware",
+            "total_short_passages": 42,
+            "dropped_short_passages": 38,
+            "dropped_positive_doc_short_passages": 14,
+            "dropped_headline_short_passages": 1
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_5f22ee0f4c27fb80bd04f644b99e1331",
+              "label": "denial",
+              "score": 8.580351,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_045eda664801db07d628a057c191a609",
+              "label": "same_topic_other_claim",
+              "score": 8.116405,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a22a75fb1d56cf99b41afec14b13f83d",
+              "label": "syndication",
+              "score": 7.24727,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_ae3e80cd60e468a31c2e1481f1787561",
+              "label": "old_year_or_place",
+              "score": 7.24727,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_e78f527ac08838e28029a45343b41cc6",
+              "label": "unrelated",
+              "score": 5.876966,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_dc28542f6b5a89e4f4fb37b38f6c8aa2",
+              "label": "cross_language",
+              "score": 3.404865,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7e8548a09a238b011002bc15fbef8189",
+              "label": "old_year_or_place",
+              "score": 0.509027,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "maxiburger_insectes",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 10.485,
+          "short_passages": {
+            "family_id": "maxiburger_insectes",
+            "mode": "structure_aware",
+            "total_short_passages": 26,
+            "dropped_short_passages": 16,
+            "dropped_positive_doc_short_passages": 5,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_362230c9ee22bc3a3e2c08c6400afafb",
+              "label": "unrelated",
+              "score": 9.515627,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a50a04f991045ae9a8a9675585a45bf8",
+              "label": "denial",
+              "score": 9.507681,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_348a41b01fb360d8319a96b62329f4f6",
+              "label": "same_topic_other_claim",
+              "score": 7.292832,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_3f17aa62a76d74de405a4b8b2b2a40e5",
+              "label": "syndication",
+              "score": 6.190957,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8d77d5b167834e3ea26e9084d2265379",
+              "label": "old_year_or_place",
+              "score": 6.190957,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_cc1dac302bb6cb16e83e6a4f71827606",
+              "label": "cross_language",
+              "score": 1.560878,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "montre_pulsex",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 8.408,
+          "short_passages": {
+            "family_id": "montre_pulsex",
+            "mode": "structure_aware",
+            "total_short_passages": 26,
+            "dropped_short_passages": 18,
+            "dropped_positive_doc_short_passages": 7,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_90a65863d73c4647420b6d2e16da327d",
+              "label": "same_topic_other_claim",
+              "score": 10.784885,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9cd43133f5de30710114fa5d1e69c0a1",
+              "label": "denial",
+              "score": 6.595207,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_80101c270bb33a39e2b8726c10aea2d6",
+              "label": "old_year_or_place",
+              "score": 6.0298,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_527f7412e2b22d21e09a6c37177cb5a5",
+              "label": "unrelated",
+              "score": 5.179359,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9460e0aed435a5aec462a214f57498bf",
+              "label": "syndication",
+              "score": 4.27794,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8e8cf19692532de69744259ad1889eda",
+              "label": "cross_language",
+              "score": 1.141528,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "pluie_oiseaux",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2641,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 11.18,
+          "short_passages": {
+            "family_id": "pluie_oiseaux",
+            "mode": "structure_aware",
+            "total_short_passages": 32,
+            "dropped_short_passages": 25,
+            "dropped_positive_doc_short_passages": 9,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_04e1c121ac24d9b543fa4be907657d57",
+              "label": "same_topic_other_claim",
+              "score": 10.667175,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_14c7220c299d462265d524da53a344a1",
+              "label": "denial",
+              "score": 10.403724,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_066d13fe595ca962fd2f255a6bee2ece",
+              "label": "unrelated",
+              "score": 6.172175,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_8294cb15a113057e97c9ac3a6cf1426b",
+              "label": "syndication",
+              "score": 6.02245,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_df558c700ef52882ea863cc7dc9eb2dc",
+              "label": "old_year_or_place",
+              "score": 6.02245,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_013c7239dc37f1df448eee043a127f4f",
+              "label": "cross_language",
+              "score": 4.222906,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_a56994b10f1d3e90879cbf7b1be4aafd",
+              "label": "old_year_or_place",
+              "score": 0.390058,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "satellite_pathogene",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 13.104,
+          "short_passages": {
+            "family_id": "satellite_pathogene",
+            "mode": "structure_aware",
+            "total_short_passages": 32,
+            "dropped_short_passages": 25,
+            "dropped_positive_doc_short_passages": 10,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_4e1e2c0e69e606e42150e88ce2a2463f",
+              "label": "old_year_or_place",
+              "score": 32.793232,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_94aba4ddd03b52fd3e9228828771d6e7",
+              "label": "same_topic_other_claim",
+              "score": 9.154811,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_de811c93be3cd974e33b2c1d0f47e666",
+              "label": "denial",
+              "score": 8.001456,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_122ae7eb5dc65f97321d24c9657639e8",
+              "label": "unrelated",
+              "score": 7.143818,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_46d23bad49b0e0c92d9e3ff91907f12a",
+              "label": "syndication",
+              "score": 4.940596,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_4be947bac50b017b42c7034b2f1f710c",
+              "label": "cross_language",
+              "score": 1.381459,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_0e426280c53b549213a2775ccf0efb01",
+              "label": "old_year_or_place",
+              "score": 1.036243,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        },
+        {
+          "family_id": "tgv_sismique",
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "ndcg_at_k": 0.2372,
+          "hits_at_k": 1,
+          "total_positives": 2,
+          "cross_lang_hits_at_k": 0,
+          "cross_lang_rank": 6,
+          "type_matches_at_k": 2,
+          "latency_ms": 11.721,
+          "short_passages": {
+            "family_id": "tgv_sismique",
+            "mode": "structure_aware",
+            "total_short_passages": 29,
+            "dropped_short_passages": 22,
+            "dropped_positive_doc_short_passages": 9,
+            "dropped_headline_short_passages": 0
+          },
+          "raw_ranking": [
+            {
+              "version_id": "av_f02839dfa611658fa74892f918da07d5",
+              "label": "denial",
+              "score": 10.923683,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_7df965456932275b5b40efa5b89e75c1",
+              "label": "unrelated",
+              "score": 10.865684,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_d55b4069ca8068c5c2168d2bb67647ab",
+              "label": "same_topic_other_claim",
+              "score": 10.188252,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_282ca9151acbfcbf259fc28ab060fd88",
+              "label": "old_year_or_place",
+              "score": 7.046065,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_5aac6018002aa349be0f502a95c2c9c8",
+              "label": "syndication",
+              "score": 7.046065,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_626b461d256fec0254ba296f96ee4a32",
+              "label": "cross_language",
+              "score": 5.327834,
+              "relationship_type": "topical_similarity"
+            },
+            {
+              "version_id": "av_9b565357dfd395836d396e839c9626ce",
+              "label": "old_year_or_place",
+              "score": 1.673337,
+              "relationship_type": "topical_similarity"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from civiscope_api.contracts import (
     ObservedRelationship,
     RelationshipType,
 )
+from civiscope_api.retrieval.filtering import PassageFilterMode, filter_passages
 
 MAX_SPAN_CHARS = 2000
 SHARED_TEXT_METHOD = MethodRef(name="exact-passage-match", version="1.0")
@@ -100,6 +101,7 @@ def chunk_artifacts(
     *,
     chunk_size: int = 1200,
     chunk_overlap: int = 200,
+    passage_filter: PassageFilterMode = "none",
 ) -> tuple[IndexedChunk, ...]:
     """Split artifact passages into non-truncating chunks with verified character offsets."""
     if not 64 <= chunk_size <= MAX_SPAN_CHARS:
@@ -107,9 +109,13 @@ def chunk_artifacts(
     if not 0 <= chunk_overlap < chunk_size:
         raise ValueError("chunk_overlap must be non-negative and less than chunk_size")
 
+    kept_by_version = filter_passages(artifacts, mode=passage_filter)
     chunks: list[IndexedChunk] = []
     for artifact in artifacts:
+        kept_ids = kept_by_version.get(artifact.version_id, frozenset())
         for passage in artifact.passages:
+            if passage.passage_id not in kept_ids:
+                continue
             raw = artifact.passage_text(passage)
             ranges = _split_passage_ranges(raw, chunk_size, chunk_overlap)
             if not ranges:
