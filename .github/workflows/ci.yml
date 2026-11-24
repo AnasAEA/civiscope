@@ -57,7 +57,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest
+      - run: uv run --locked --extra hosted pytest
 
   frontend:
     name: Frontend lint, types and build

@@ -2,6 +2,7 @@
 
 import hmac
 import re
+from collections.abc import Callable
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -92,8 +93,24 @@ def require_principal(conn, token: str, *, lock: bool = False) -> dict:
 def authorize_scope(
     conn, token: str, investigation_id: UUID, *, permission: str | None = None
 ) -> tuple[dict, dict, set[str]]:
+    return authorize_principal_scope(
+        conn,
+        lambda lock: require_principal(conn, token, lock=lock),
+        investigation_id,
+        permission=permission,
+    )
+
+
+def authorize_principal_scope(
+    conn,
+    load_principal: Callable[[bool], dict],
+    investigation_id: UUID,
+    *,
+    permission: str | None = None,
+) -> tuple[dict, dict, set[str]]:
+    """Apply the same investigation locks and grants to each trusted principal loader."""
     # Authenticate before resource lookup; acquire mutable authority locks AFTER the investigation.
-    require_principal(conn, token)
+    load_principal(False)
     investigation = conn.execute(
         "SELECT * FROM investigations WHERE id = %s"
         + (" FOR UPDATE" if permission else " FOR SHARE"),
@@ -101,7 +118,7 @@ def authorize_scope(
     ).fetchone()
     if investigation is None:
         raise ReviewError(404, "Resource not found")
-    principal = require_principal(conn, token, lock=True)
+    principal = load_principal(True)
     permissions = {
         row["permission"]
         for row in conn.execute(
