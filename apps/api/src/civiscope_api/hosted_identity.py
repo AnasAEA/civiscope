@@ -82,8 +82,10 @@ class FirebaseIdentity:
             claims = auth.verify_id_token(
                 token, app=self._app, check_revoked=True, clock_skew_seconds=CLOCK_SKEW_SECONDS
             )
-        except (auth.InvalidIdTokenError, auth.UserDisabledError, auth.UserNotFoundError):
+        except auth.InvalidIdTokenError:
             raise ReviewError(401, "Valid sign-in required") from None
+        except (auth.UserDisabledError, auth.UserNotFoundError):
+            raise ReviewError(403, "Participant access required") from None
         except (exceptions.FirebaseError, GoogleAuthError):
             raise ReviewError(503, "Hosted identity is unavailable") from None
         firebase = claims.get("firebase")
@@ -145,13 +147,11 @@ def authorize_hosted_scope(
 
     def load_principal(lock: bool) -> dict:
         binding = load_binding(identity, lock)
+        if binding is None or binding.revoked:
+            raise ReviewError(403, "Participant access required")
         if (
-            binding is None
-            or binding.revoked
-            or (
-                binding.tokens_valid_after is not None
-                and identity.auth_time < binding.tokens_valid_after
-            )
+            binding.tokens_valid_after is not None
+            and identity.auth_time < binding.tokens_valid_after
         ):
             raise ReviewError(401, "Valid sign-in required")
         principal = conn.execute(
@@ -160,7 +160,7 @@ def authorize_hosted_scope(
             (binding.principal_id,),
         ).fetchone()
         if not principal or not principal["enabled"]:
-            raise ReviewError(401, "Valid sign-in required")
+            raise ReviewError(403, "Participant access required")
         return principal
 
     return authorize_principal_scope(conn, load_principal, investigation_id, permission=permission)

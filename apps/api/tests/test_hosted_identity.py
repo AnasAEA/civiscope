@@ -94,14 +94,14 @@ def test_rejects_claims_outside_hosted_policy(verifier, overrides):
     [
         ("InvalidIdTokenError", 401),
         ("RevokedIdTokenError", 401),
-        ("UserDisabledError", 401),
-        ("UserNotFoundError", 401),
+        ("UserDisabledError", 403),
+        ("UserNotFoundError", 403),
         ("UnavailableError", 503),
     ],
 )
 def test_fails_closed_without_provider_details(verifier, error_class, status):
     identity, verify, _ = verifier
-    errors = hosted.auth if status == 401 else hosted.exceptions
+    errors = hosted.exceptions if status == 503 else hosted.auth
     verify.side_effect = getattr(errors, error_class)("private provider detail")
     with pytest.raises(ReviewError) as error:
         identity.verify(TOKEN)
@@ -227,17 +227,17 @@ def test_hosted_authority_uses_enrollment_and_database_permissions(demo, verifie
     with connection(settings) as conn:
         with pytest.raises(ReviewError) as error:
             hosted.authorize_hosted_scope(conn, subject, lambda *_: None, investigation_id)
-        assert error.value.status == 401
+        assert error.value.status == 403
 
-        for revoked in (
-            hosted.HostedBinding(reviewer, revoked=True),
-            hosted.HostedBinding(reviewer, tokens_valid_after=AUTH_TIME + 1),
+        for revoked, status in (
+            (hosted.HostedBinding(reviewer, revoked=True), 403),
+            (hosted.HostedBinding(reviewer, tokens_valid_after=AUTH_TIME + 1), 401),
         ):
             with pytest.raises(ReviewError) as error:
                 hosted.authorize_hosted_scope(
                     conn, subject, lambda *_, binding=revoked: binding, investigation_id
                 )
-            assert error.value.status == 401
+            assert error.value.status == status
 
         with pytest.raises(ReviewError) as error:
             hosted.authorize_hosted_scope(
@@ -268,4 +268,4 @@ def test_hosted_authority_uses_enrollment_and_database_permissions(demo, verifie
         conn.execute("UPDATE principals SET enabled = false WHERE id = %s", (reviewer,))
         with pytest.raises(ReviewError) as error:
             hosted.authorize_hosted_scope(conn, subject, binding, investigation_id)
-        assert error.value.status == 401
+        assert error.value.status == 403
