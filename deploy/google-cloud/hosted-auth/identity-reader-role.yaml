@@ -1,0 +1,5 @@
+title: Civiscope hosted identity reader
+description: Read Firebase account state for hosted sign-in verification
+stage: GA
+includedPermissions:
+  - firebaseauth.users.get
