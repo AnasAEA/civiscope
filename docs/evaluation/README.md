@@ -62,8 +62,9 @@ No human study participants or results are assumed. Internal teammate walkthroug
 any external exploratory study needs appropriate consent and data handling. Report failures beside
 successes and never put a number in the pitch without a recorded run.
 
-## Recorded reviews and audit notes
+## Recorded evaluation reports, reviews, and audits
 
+- [Consolidated evaluation report (24 November 2026)](evaluation-report-2026-11-24.md) (`#7`)
 - [Synthetic corpus second-pass annotation review](corpus-second-pass-review.md) (`#3`, `#37`)
 - [Independent review of `#39` discovery recall protocol and results](discovery-recall-review-ilias.md) (PR `#44`, for `#7`)
 - [Reliability audit (21 November 2026)](reliability-audit-2026-11-21.md)
