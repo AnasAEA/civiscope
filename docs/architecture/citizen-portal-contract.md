@@ -1,7 +1,7 @@
 # Citizen portal contract
 
-**Proposed, 23 November 2026, for the interface sync on the evening of 23 November.** Owner: Abdel
-(sprint task from Anas, 22 November). Nothing in this file is implemented yet. The portal adds
+**Proposed 23 November 2026. Migration order updated 25 November, after the review on #75 and
+#76.** Owner: Abdel (sprint task from Anas, 22 November). Nothing in this file is implemented yet. The portal adds
 read-only routes, web pages and one operator table. It changes no existing route, table, grant or
 security rule. Items marked **To decide** are listed at the end for the sync.
 
@@ -63,7 +63,8 @@ existing tables + portal_listings          evidence requests (#41, Ilias)
   tool, like the review bootstrap. The runtime role gets `SELECT` only.
 
 ```sql
--- Proposed migration 0008 (number to confirm with Ilias tonight). It only adds a table.
+-- Migration 0010: revision = "0010_portal_listings", down_revision = "0009_hosted_identity".
+-- Written after #76 (0009) merges. It only adds a table.
 CREATE TABLE portal_listings (
     investigation_id uuid PRIMARY KEY REFERENCES investigations (id),
     title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 120),
@@ -241,7 +242,7 @@ There is no 401, because the portal takes no credential.
 ## What this does not change
 
 `POST /reports`, receipts, every `/investigations/{id}` route, `review/` (access, store, bootstrap,
-schema), principals, permissions, invitations, corrections, the worker, migrations 0001 to 0007, the
+schema), principals, permissions, invitations, corrections, the worker, migrations 0001 to 0009, the
 grants on existing tables, and the `/demo` and receipt pages.
 
 ## Tests
@@ -281,8 +282,8 @@ reports from other training families. Never list `ville_a`.
 
 ## To decide tonight
 
-1. Listing: a `portal_listings` table (migration 0008?) or an operator file. Does anyone else plan a
-   migration 0008?
+1. Listing: a `portal_listings` table or an operator file. The migration number is settled on #76:
+   0010, after `0009_hosted_identity`.
 2. Is anonymous, loopback-only reading acceptable for the demo?
 3. Are correction reasons public? Proposal: yes, never the author.
 4. Requests: every computed request, or only those a steward published?
