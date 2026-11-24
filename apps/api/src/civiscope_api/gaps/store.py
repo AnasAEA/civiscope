@@ -1,7 +1,8 @@
 """Read one stored publication and derive its requests. Read-only.
 
-This does NO authorization. The route calls ``authorize_scope`` for ``investigation:read`` first,
-on the same connection, and only then calls these functions. Nothing here is written back:
+This does NO authorization and NO provenance cross-check against the stored manifest/spans; API
+routes must call ``civiscope_api.review.requests`` (which authorizes, validates both sides against
+their publishing jobs, and then calls ``compare_request_status``). Nothing here is written back:
 requests are computed on every read.
 """
 
@@ -12,8 +13,7 @@ from pydantic import ValidationError
 
 from civiscope_api.checkpoint_store import ID_SCHEME
 from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
-from civiscope_api.gaps.compare import compare_request_status
-from civiscope_api.gaps.contracts import EvidenceRequestSet, RequestComparison, Unavailable
+from civiscope_api.gaps.contracts import EvidenceRequestSet, Unavailable
 from civiscope_api.gaps.rules import (
     AddressedContribution,
     Publication,
@@ -192,42 +192,3 @@ def read_current_requests(
         return None, None, None
     job_id = inv["applied_job_id"] or row["job_id"]
     return _load_for_job(conn, investigation_id, record_id, row, job_id), record_id, job_id
-
-
-def read_request_changes(
-    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
-) -> RequestComparison | None:
-    """How the requests changed from the publication's parent to it. None if it doesn't exist."""
-    current = read_requests(conn, investigation_id, version_record_id)
-    if current is None:
-        return None
-    parent = conn.execute(
-        """SELECT previous_version_record_id FROM machine_versions
-           WHERE investigation_id = %s AND version_record_id = %s""",
-        (investigation_id, version_record_id),
-    ).fetchone()["previous_version_record_id"]
-    previous = read_requests(conn, investigation_id, parent) if parent else None
-    return compare_request_status(previous, current)
-
-
-def read_current_request_changes(
-    conn: psycopg.Connection, investigation_id: UUID
-) -> RequestComparison | None:
-    """Transition into the investigation's latest applied state.
-
-    Always compares against the current publication's parent (``previous_version_record_id``, or
-    ``None`` for V1), so ``GET /investigations/{id}/evidence-requests`` reports the complete
-    transition from the previous publication into the latest applied state — including addressed
-    contributions applied on unchanged reruns without masking earlier transitions from V(n-1).
-    """
-    current, record_id, _ = read_current_requests(conn, investigation_id)
-    if current is None or record_id is None:
-        return None
-    row = conn.execute(
-        """SELECT previous_version_record_id FROM machine_versions
-           WHERE investigation_id = %s AND version_record_id = %s""",
-        (investigation_id, record_id),
-    ).fetchone()
-    parent_id = row["previous_version_record_id"] if row is not None else None
-    previous = read_requests(conn, investigation_id, parent_id) if parent_id is not None else None
-    return compare_request_status(previous, current)

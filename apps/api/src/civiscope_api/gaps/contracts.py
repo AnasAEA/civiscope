@@ -354,4 +354,7 @@ class RequestComparison(ContractModel):
     previous_machine_version_id: Identifier | None
     current_machine_version_id: Identifier | None
     comparable: bool
+    """False when either set is unavailable (every transition is ``not_comparable``) or when
+    ``requests_truncated`` omits a document request on one side only (other transitions stay valid).
+    """
     transitions: tuple[RequestTransition, ...] = ()
