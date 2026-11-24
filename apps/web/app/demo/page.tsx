@@ -177,10 +177,7 @@ export default async function DemoPage({ searchParams }: PageProps<"/demo">) {
             <ActionBar heading="Invite a second citizen"
               note="The invitation is bound to the demo’s second citizen. A person holding the code can submit under that attribution. Check for updates after they send a source.">
               <div id="contribution-invitation">
-                <InvitationForm
-                  key={`${state.data.record.id}:${state.data.appliedRevision}`}
-                  requests={openRequests}
-                />
+                <InvitationForm requests={openRequests} />
               </div>
             </ActionBar>
           ) : null}

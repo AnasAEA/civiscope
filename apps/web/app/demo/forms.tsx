@@ -41,6 +41,9 @@ export function InvitationForm({
 }) {
   const [state, action, busy] = useActionState(invite, {});
   const [requestId, setRequestId] = useState(fixedRequestId ?? "");
+  // Automatic checks refresh the request list; keep the form (and an issued code) mounted and
+  // fall back to a general invitation if the chosen request is no longer open.
+  const selected = requests.some(({ id }) => id === requestId) ? requestId : "";
   return (
     <form action={action} onSubmit={(event) => submitWithDraft(event, action)} className="demo-form">
       {fixedRequestId ? (
@@ -51,7 +54,7 @@ export function InvitationForm({
             Evidence request <span className="optional">(optional)</span>
           </label>
           <select id="invitation-request" name="evidence_request_id" className="text-input"
-            value={requestId} onChange={(event) => setRequestId(event.target.value)}>
+            value={selected} onChange={(event) => setRequestId(event.target.value)}>
             <option value="">General contribution (not bound to a request)</option>
             {requests.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
           </select>

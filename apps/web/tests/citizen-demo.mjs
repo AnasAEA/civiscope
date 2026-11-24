@@ -333,11 +333,19 @@ try {
   await manager.waitForURL(/\/receipts\/[0-9a-f-]+$/);
   await visible(manager.locator("[data-receipt-status=queued]"));
   await manager.goto(web + "/demo");
-  await visible(manager.getByText("V2 remains current while the worker processes the update."));
+  const pendingRerun = manager.getByText("V2 remains current while the worker processes the update.");
+  await visible(pendingRerun);
   assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+
+  await manager.getByLabel("Evidence request").selectOption(corrRequestId);
+  await manager.getByRole("button", { name: "Issue invitation" }).click();
+  await visible(issued);
+  const pendingInvitation = await issued.inputValue();
+  assert(/^inv_[A-Za-z0-9_-]{43}$/.test(pendingInvitation));
+  await visible(pendingRerun);
+
   work(2);
-  await check(manager);
-  await manager.getByText("V2 remains current while the worker processes the update.").waitFor({ state: "hidden", timeout: 10_000 });
+  await pendingRerun.waitFor({ state: "hidden", timeout: 10_000 });
   await visible(manager.getByRole("heading", { name: "V2 published" }));
   assert.equal(await manager.getByRole("link", { name: "Open V3", exact: true }).count(), 0);
   await visible(dateRequest.getByRole("heading", { name: "Candidate evidence received" }));
@@ -347,6 +355,8 @@ try {
   assert(v2AfterRerun.applied_revision > v2BeforeRerun.applied_revision);
   assert.equal(v2AfterRerun.version_record_id, v2BeforeRerun.version_record_id);
   assert.equal(v2AfterRerun.machine_version_id, v2BeforeRerun.machine_version_id);
+  assert(await issued.isVisible() && await issued.inputValue() === pendingInvitation,
+    "The issued invitation must survive the automatic refresh after the applied revision advances.");
 
   // Historical V2 publication view uses GET /versions/{recordId}/evidence-requests and remains stable
   // (no candidate on dateRequest in the frozen V2 publication snapshot).
