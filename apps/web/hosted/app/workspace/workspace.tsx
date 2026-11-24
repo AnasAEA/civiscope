@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   initializeAuth,
   inMemoryPersistence,
+  onAuthStateChanged,
   signInWithPopup,
   signOut,
   type User,
@@ -25,12 +26,12 @@ import { PrivateReceipts } from "./receipts";
 import { ContributionForm, ReportForm } from "./submissions";
 import { PrivateInvestigations } from "./investigations";
 
+const WORKSPACE_APP = "civiscope-workspace";
 type SessionEnd = "expired" | "denied";
 
 function authFor(config: FirebaseOptions) {
-  const name = "civiscope-workspace";
-  const existing = getApps().find((app) => app.name === name);
-  return existing ? getAuth(existing) : initializeAuth(initializeApp(config, name), {
+  const existing = getApps().find((app) => app.name === WORKSPACE_APP);
+  return existing ? getAuth(existing) : initializeAuth(initializeApp(config, WORKSPACE_APP), {
     persistence: inMemoryPersistence,
     popupRedirectResolver: browserPopupRedirectResolver,
   });
@@ -40,6 +41,12 @@ export function Workspace({ config, writes }: { config: FirebaseOptions; writes:
   const [user, setUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    // A return from the public reader can reuse the active session in this tab.
+    const app = getApps().find((app) => app.name === WORKSPACE_APP);
+    if (app) return onAuthStateChanged(getAuth(app), setUser);
+  }, []);
 
   async function openSession() {
     setBusy(true);
