@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import type { ReactNode } from "react";
+
+import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
 import "../../app/globals.css";
 import "./hosted.css";
 
-const sans = localFont({
-  src: [
-    { path: "../../app/fonts/IBMPlexSans-Regular.woff2", weight: "400" },
-    { path: "../../app/fonts/IBMPlexSans-SemiBold.woff2", weight: "600" },
-    { path: "../../app/fonts/IBMPlexSans-Bold.woff2", weight: "700" },
-  ],
-  variable: "--font-ibm-plex-sans",
-  display: "swap",
-});
+const NAV_ITEMS = [
+  { label: "Investigations", href: "/#investigations" },
+  { label: "How it works", href: "/#how-it-works" },
+] as const;
 
 export const metadata: Metadata = {
   title: { default: "Civiscope | Public investigations", template: "%s | Civiscope" },
@@ -23,12 +19,16 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={sans.variable}>
-      <body className="hosted-body">
+    <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
+      <body className="page-shell">
         <a className="hosted-skip" href="#main">Skip to content</a>
-        <SiteHeader linkedLogo navItems={[{ label: "Investigations", href: "/" }]} />
+        <SiteHeader linkedLogo navItems={NAV_ITEMS} />
         {children}
-        <footer className="hosted-footer">Civiscope <span>Public investigation archive</span></footer>
+        <footer className="site-footer">
+          <div className="site-footer-inner">
+            <p className="footer-note">Civiscope &middot; Public investigations</p>
+          </div>
+        </footer>
       </body>
     </html>
   );

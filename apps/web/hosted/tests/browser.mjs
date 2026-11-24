@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const [input, output, image = "civiscope-reader:local"] = process.argv.slice(2);
+const [input, output, image = "civiscope-reader:local", reference] = process.argv.slice(2);
 assert(input && output, "Provide a local real publication catalog and a screenshot directory.");
 const catalog = JSON.parse(readFileSync(input, "utf8"));
 const entry = catalog.investigations[0];
@@ -19,6 +19,7 @@ const mounted = join(directory, "catalog.json");
 const casePath = `/cases/${entry.slug}`;
 let container;
 let browser;
+const headline = "Go beyond the headline. Follow the evidence.";
 
 function docker(...args) {
   return execFileSync("docker", args, { encoding: "utf8", timeout: 45_000 }).trim();
@@ -60,11 +61,36 @@ async function waitForCatalog(origin, path, status, content = "") {
   throw new Error(`Catalog change did not reach ${path}`);
 }
 
+async function editorialLayout(page) {
+  await page.getByRole("heading", { name: headline, exact: true }).waitFor();
+  await page.locator(".dossier-glimpse").waitFor();
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const hero = getComputedStyle(document.querySelector(".hero"));
+    const title = getComputedStyle(document.querySelector(".hero-title"));
+    const root = getComputedStyle(document.documentElement);
+    return {
+      columns: hero.gridTemplateColumns,
+      gap: hero.columnGap,
+      fontSize: title.fontSize,
+      fontWeight: title.fontWeight,
+      lineHeight: title.lineHeight,
+      navy: root.getPropertyValue("--bg-canvas"),
+      teal: root.getPropertyValue("--brand-teal"),
+      sans: Boolean(root.getPropertyValue("--font-ibm-plex-sans")),
+      mono: Boolean(root.getPropertyValue("--font-ibm-plex-mono")),
+      noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+    };
+  });
+}
+
 try {
   write(catalog);
   let origin = await start();
   browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
+  const desktop = { width: 1440, height: 900 };
+  const mobile = { width: 390, height: 844 };
+  const context = await browser.newContext({ viewport: desktop, reducedMotion: "reduce" });
   await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
   const page = await context.newPage();
@@ -73,21 +99,62 @@ try {
   const capture = (file) => page.screenshot({ path: resolve(output, file), animations: "disabled" });
 
   await page.goto(origin);
-  await page.getByRole("heading", { name: "Follow the evidence." }).waitFor();
-  await page.getByRole("link", { name: entry.title }).waitFor();
+  const desktopLayout = await editorialLayout(page);
+  const preview = page.getByRole("figure", { name: `Preview of ${entry.title}` });
+  await preview.getByText("Machine suggestion", { exact: true }).waitFor();
+  await preview.getByText("Observed", { exact: true }).waitFor();
+  assert.equal(await preview.getByRole("link", { name: "Open the investigation" }).getAttribute("href"), casePath);
+  await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
   await page.waitForFunction(() => {
     const logo = document.querySelector(".brand-mark");
     return logo?.complete && logo.naturalWidth > 0;
   });
   assert(await page.locator('link[rel="stylesheet"]').count() > 0);
-  await capture("01-directory.png");
-  await page.getByRole("link", { name: entry.title }).click();
+  assert.equal(await page.locator("form").count(), 0);
+  assert.equal(await page.getByText("Fictional case", { exact: true }).count(), 0);
+  await capture("01-home-desktop.png");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/#investigations");
+  assert.equal(await nav.getByRole("link", { name: "How it works" }).getAttribute("href"), "/#how-it-works");
+  await page.getByRole("link", { name: "Explore investigations", exact: true }).click();
+  await page.waitForURL("**/#investigations");
+  const listing = page.getByRole("region", { name: "Published investigations" });
+  await listing.getByRole("heading", { name: entry.title }).waitFor();
+  await capture("02-directory.png");
+  await page.setViewportSize(mobile);
+  await page.goto(origin);
+  const mobileLayout = await editorialLayout(page);
+  await capture("05-home-mobile.png");
+  assert(desktopLayout.noOverflow && mobileLayout.noOverflow);
+  assert(desktopLayout.sans && desktopLayout.mono && mobileLayout.sans && mobileLayout.mono);
+  assert.equal(desktopLayout.columns.split(" ").length, 2);
+  assert.equal(mobileLayout.columns.split(" ").length, 1);
+
+  if (reference) {
+    const baseline = new URL(reference);
+    assert.equal(baseline.hostname, "127.0.0.1", "Use the local reference homepage");
+    const original = await browser.newContext({ reducedMotion: "reduce" });
+    await original.route("**/*", (route) => new URL(route.request().url()).origin === baseline.origin
+      ? route.continue() : route.abort());
+    const originalPage = await original.newPage();
+    for (const [name, size, restored] of [["desktop", desktop, desktopLayout], ["mobile", mobile, mobileLayout]]) {
+      await originalPage.setViewportSize(size);
+      await originalPage.goto(reference);
+      assert.deepEqual(restored, await editorialLayout(originalPage), `${name} editorial design`);
+      await originalPage.screenshot({ path: resolve(output, `original-home-${name}.png`), animations: "disabled" });
+    }
+    await original.close();
+    writeFileSync(resolve(output, "homepage-layout.json"), JSON.stringify({ desktop: desktopLayout, mobile: mobileLayout }, null, 2) + "\n");
+  }
+
+  await page.setViewportSize(desktop);
+  await page.getByRole("link", { name: entry.title, exact: true }).click();
   await page.getByRole("heading", { name: entry.question }).waitFor();
   await page.getByText("Evidence requests are unavailable for this publication.").waitFor();
   await page.getByRole("heading", { name: "Observed connections" }).waitFor();
   await page.getByRole("heading", { name: "Machine suggestions" }).waitFor();
   await page.getByRole("heading", { name: "Version history" }).waitFor();
-  await capture("02-dossier.png");
+  await capture("03-dossier.png");
   const observed = page.getByRole("region", { name: "Observed connections" });
   await observed.locator("details summary").first().click();
   await observed.getByRole("link", { name: "Open highlighted evidence" }).first().click();
@@ -101,21 +168,43 @@ try {
   );
   assert.equal(await highlight.textContent(), matching.quote);
   assert.equal(await page.getByRole("link", { name: "Read the original on GOV.UK", exact: false }).getAttribute("href"), source.url);
-  await capture("03-highlight.png");
+  await capture("04-highlight.png");
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  for (const evidence of version.sources) {
+    await page.goto(`${origin}${casePath}/versions/${version.number}/evidence/${evidence.id}`);
+    assert.equal(await page.getByRole("link", { name: /Read the original on GOV.UK/ }).getAttribute("href"), evidence.url);
+    const citations = version.relationships.flatMap((relationship) => relationship.citations)
+      .filter((citation) => citation.source === evidence.id);
+    for (const citation of citations) {
+      assert.equal(await page.locator(`#quote-${citation.start}-${citation.end} mark`).textContent(), citation.quote);
+    }
+  }
+
+  await page.setViewportSize(mobile);
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await capture("04-mobile.png");
+  await capture("06-dossier-mobile.png");
 
-  for (const path of ["/demo", "/receipts/known", "/reports", "/portal/investigations",
-    "/investigations/private", "/catalog.json", "/cases/unlisted", `${casePath}/versions/230`,
-    `${casePath}/versions/1/evidence/unlisted`]) {
-    const result = await fetch(origin + path);
-    assert.equal(result.status, 404, path);
-    assert(!(await result.text()).includes(entry.question), path);
+  const privatePaths = [
+    "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
+    "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
+    "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
+    "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
+    "/investigations/unlisted/versions/unlisted", "/investigations/unlisted/versions/unlisted/artifacts/unlisted",
+    "/investigations/unlisted/versions/unlisted/evidence-requests", "/investigations/unlisted/corrections",
+    "/investigations/unlisted/corrections/unlisted", "/catalog.json", "/cases/unlisted",
+    `${casePath}/versions/230`, `${casePath}/versions/1/evidence/unlisted`,
+  ];
+  const writes = [
+    ["POST", "/reports"], ["POST", "/investigations/unlisted/corrections"],
+    ["POST", "/investigations/unlisted/invitations"], ["DELETE", "/investigations/unlisted/invitations/unlisted"],
+    ["POST", "/investigations/unlisted/contributions"],
+  ];
+  for (const [method, path] of [...privatePaths.map((path) => ["GET", path]), ...writes]) {
+    const result = await fetch(origin + path, { method });
+    assert.equal(result.status, 404, `${method} ${path}`);
+    assert(!(await result.text()).includes(entry.question), `${method} ${path}`);
   }
-  assert.equal((await fetch(origin + "/reports", { method: "POST", body: "{}" })).status, 404);
   assert(!JSON.stringify(catalog).match(/private_token|contribution_note|assembly_manifest|lease_token|reviewer_reason/));
 
   // The following releases stay inside this disposable browser test.
@@ -153,7 +242,8 @@ try {
   await page.goto(origin + casePath);
   await page.getByRole("heading", { name: entry.question }).waitFor();
   assert.deepEqual(errors, []);
-  console.log("Browser acceptance passed: source, quote, mobile, private routes, diff, live catalog update, unlisting, invalid catalog, restart.");
+  console.log("Browser acceptance passed: editorial homepage, directory, source, quote, mobile, private routes, diff, live catalog update, unlisting, invalid catalog, restart.");
+  console.log(`${privatePaths.length + writes.length} private, unlisted, and write route checks returned 404.`);
 } finally {
   await browser?.close();
   stop();
