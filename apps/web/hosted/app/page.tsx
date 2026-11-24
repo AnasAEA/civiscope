@@ -3,8 +3,7 @@ import { Suspense } from "react";
 
 import { DossierGlimpse, EditorialHero, EditorialWorkflow } from "@/components/ui/editorial-home";
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { formatUtc } from "@/lib/investigation";
+import { InvestigationDirectory } from "../components/investigation-directory";
 import { caseHref, evidenceHref, getCatalog } from "../lib/catalog";
 import { relationshipLabels } from "../lib/diff";
 
@@ -85,48 +84,6 @@ async function Preview() {
   );
 }
 
-async function Directory() {
-  const catalog = await getCatalog();
-  if (!catalog) {
-    return (
-      <StatePanel
-        kind="failed"
-        title="Publications temporarily unavailable"
-        description="The publication catalog could not be read. Please try again shortly."
-      />
-    );
-  }
-  if (catalog.investigations.length === 0) {
-    return (
-      <StatePanel
-        kind="empty"
-        title="No published investigations"
-        description="No investigations have been approved for publication yet."
-      />
-    );
-  }
-
-  return (
-    <ul className="published-list">
-      {catalog.investigations.map((item) => {
-        const current = item.versions[item.versions.length - 1];
-        const partial = current.status === "partial";
-        return (
-          <li className="sample-sheet published-entry" key={item.slug}>
-            <div className="published-entry-meta">
-              <span>V{current.number} · {current.sources.length} {current.sources.length === 1 ? "source" : "sources"}</span>
-              <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
-            </div>
-            <h3><Link href={caseHref(item.slug)}>{item.title}</Link></h3>
-            <p className="section-body">{item.summary}</p>
-            <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export default function Home() {
   return (
     <main id="main" className="home-main">
@@ -147,7 +104,7 @@ export default function Home() {
             <p className="section-body">Read the dossier, check the original sources, or revisit an earlier release.</p>
           </div>
           <Suspense fallback={<StatePanel kind="loading" title="Loading published investigations" description="Reading the publication catalog." />}>
-            <Directory />
+            <InvestigationDirectory />
           </Suspense>
         </div>
       </section>

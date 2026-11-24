@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { EvidenceExcerpt } from "@/components/ui/evidence-excerpt";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { VersionDiffCard } from "@/components/ui/version-diff-card";
+import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import { evidenceHref, versionHref } from "../lib/catalog";
 import type { Investigation, Publication } from "../lib/catalog-contract";
@@ -10,13 +12,6 @@ import { publicDiff, relationshipLabels } from "../lib/diff";
 export function excerptAnchor(start: number, end: number) {
   return `quote-${start}-${end}`;
 }
-
-const requestLabels = {
-  missing_primary_source: "Original document needed",
-  inaccessible_document: "Document could not be retrieved",
-  conflicting_publication_date: "Publication dates need review",
-  insufficient_independent_corroboration: "Independent evidence needed",
-} as const;
 
 const correctionLabels = {
   reject: "Relationship rejected",
@@ -36,7 +31,7 @@ export function PublicDossier({ investigation, version, previous }: {
 
   return (
     <main id="main" className="hosted-main">
-      <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/">← Investigations</Link></nav>
+      <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/cases">← Investigations</Link></nav>
       <header className="hosted-case-header">
         <div className="hosted-tags">
           <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
@@ -109,13 +104,21 @@ export function PublicDossier({ investigation, version, previous }: {
         ) : version.requests.items.length === 0 ? (
           <p>No evidence requests were approved for this version.</p>
         ) : (
-          <ul className="hosted-notes">
+          <ul className="evidence-request-list">
             {version.requests.items.map((request, index) => (
               <li key={`${request.kind}-${index}`}>
-                <strong>{requestLabels[request.kind]}</strong> · {request.gap === "resolved" ? "Retrieval gap resolved" : request.gap === "open" ? "Open" : "Unknown"}
-                {request.sources.map((id) => <p key={id}><Link href={path(id)}>{title.get(id)}</Link></p>)}
-                {request.candidates.length > 0 && <p>Candidate evidence</p>}
-                {request.candidates.map((id) => <p key={id}><Link href={path(id)}>{title.get(id)}</Link></p>)}
+                <EvidenceRequestCard title={EVIDENCE_REQUEST_LABELS[request.kind]} gap={request.gap} kind={request.kind} heading="h4">
+                  <div>
+                    <strong>Supporting evidence</strong>
+                    <ul>{request.sources.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                  </div>
+                  {request.candidates.length > 0 ? (
+                    <div>
+                      <strong>Candidate evidence</strong>
+                      <ul>{request.candidates.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                    </div>
+                  ) : null}
+                </EvidenceRequestCard>
               </li>
             ))}
           </ul>

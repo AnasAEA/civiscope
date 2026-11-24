@@ -7,7 +7,7 @@ import "../../app/globals.css";
 import "./hosted.css";
 
 const NAV_ITEMS = [
-  { label: "Investigations", href: "/#investigations" },
+  { label: "Investigations", href: "/cases" },
   { label: "How it works", href: "/#how-it-works" },
 ] as const;
 
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
-      <body className="page-shell">
+      <body className="page-shell hosted-shell">
         <a className="hosted-skip" href="#main">Skip to content</a>
         <SiteHeader linkedLogo navItems={NAV_ITEMS} />
         {children}

@@ -47,10 +47,12 @@
   gap: .4rem 1rem;
 }
 
-.published-entry h3 {
+.published-entry :is(h2, h3) {
   margin: .55rem 0;
   font-weight: 600;
 }
+
+.hosted-main .published-entry h2 { font-size: 1.18rem; }
 
 .published-entry-meta,
 .published-entry time {
@@ -124,4 +126,13 @@
   .hosted-main { width: calc(100% - 2rem); }
   .hosted-main { padding-top: 1.5rem; }
   .hosted-source-list, .hosted-findings, .hosted-provenance { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .hosted-shell .cs-nav {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
 }

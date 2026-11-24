@@ -1,16 +1,15 @@
 import Link from "next/link";
 
-import { StatusBadge } from "@/components/ui";
+import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import type { DemoVersion } from "@/lib/demo-api";
-import type { EvidenceRequestsView, EvidenceRequestView } from "@/lib/evidence-requests";
+import {
+  EVIDENCE_CHANGE_LABELS,
+  EVIDENCE_REQUEST_LABELS,
+  type EvidenceRequestsView,
+  type EvidenceRequestView,
+} from "@/lib/evidence-requests";
 
 import { versionHref } from "./presentation";
-
-const GAP_STATUS = {
-  open: { label: "Gap open", tone: "warn" },
-  resolved: { label: "Gap resolved", tone: "ok" },
-  unknown: { label: "Gap not evaluated", tone: "neutral" },
-} as const;
 
 function EvidenceLinks({ sources }: { sources: EvidenceRequestView["sources"] }) {
   return (
@@ -30,13 +29,29 @@ export function EvidenceNeeded({ record, state, canPrepare = false }: {
   canPrepare?: boolean;
 }) {
   const comparisonUnavailable = record.previousId &&
-    (state.kind === "unavailable" || !state.comparisonComparable);
+    (state.kind === "unavailable" || !state.comparison?.comparable);
+  const changes = state.kind === "available" && record.previousId
+    ? state.comparison?.transitions.filter(({ change }) => change !== "unchanged" && change !== "not_comparable") ?? []
+    : [];
 
   return (
     <section className="demo-section" aria-labelledby="evidence-needed">
       <h2 id="evidence-needed">Evidence needed</h2>
       {comparisonUnavailable ? (
         <p className="field-hint">A complete evidence request comparison with the previous publication is unavailable.</p>
+      ) : null}
+      {changes.length > 0 ? (
+        <div className="evidence-request-changes">
+          <h3>Evidence request changes</h3>
+          <ul className="demo-history">
+            {changes.map(({ id, kind, change, detail }) => (
+              <li key={id} data-request-change={change}>
+                <strong>{EVIDENCE_CHANGE_LABELS[change]} · {EVIDENCE_REQUEST_LABELS[kind]}</strong>
+                <p>{detail}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {state.kind === "unavailable" ? (
         <p className="field-hint">Evidence requests are unavailable for V{record.sequence}.</p>
@@ -49,14 +64,10 @@ export function EvidenceNeeded({ record, state, canPrepare = false }: {
             <p className="field-hint">The evidence request list may be incomplete.</p>
           ) : null}
           {state.requests.length > 0 ? (
-            <ul className="demo-requests">
+            <ul className="evidence-request-list">
               {state.requests.map((request) => (
                 <li key={request.id}>
-                  <article className="demo-request" data-request-id={request.id} data-request-kind={request.kind}>
-                    <div className="demo-title">
-                      <h3>{request.title}</h3>
-                      <StatusBadge {...GAP_STATUS[request.gap]} />
-                    </div>
+                  <EvidenceRequestCard title={request.title} gap={request.gap} kind={request.kind} requestId={request.id}>
                     <p className="field-hint">{request.typeLabel}</p>
                     <p>{request.reason}</p>
                     <div data-section="supporting-evidence">
@@ -88,7 +99,7 @@ export function EvidenceNeeded({ record, state, canPrepare = false }: {
                         Contribute a source
                       </Link>
                     ) : null}
-                  </article>
+                  </EvidenceRequestCard>
                 </li>
               ))}
             </ul>
