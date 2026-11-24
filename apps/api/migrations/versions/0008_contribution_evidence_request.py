@@ -8,7 +8,8 @@ its durable ``evidence_request_id`` on the append-only ``contributions`` table.
 DOWNGRADE GUARD: downgrading drops both columns and would permanently delete any stored
 ``evidence_request_id`` associations. To prevent silent data loss, ``downgrade()`` refuses to
 run while any non-null ``evidence_request_id`` exists in ``contributions`` or
-``invitation_capabilities`` unless ``CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1`` is explicitly set.
+``invitation_capabilities`` unless
+``CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id`` is explicitly set.
 """
 
 import os
@@ -44,7 +45,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # Refuse silent data loss when evidence_request_id associations are populated, unless the
-    # operator explicitly opts in with CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1.
+    # operator explicitly opts in with
+    # CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id.
     bind = op.get_bind()
     populated = bind.execute(
         text(
@@ -54,11 +56,11 @@ def downgrade() -> None:
                    )"""
         )
     ).scalar()
-    if populated and os.environ.get(DESTRUCTIVE_OVERRIDE_ENV) != "1":
+    if populated and os.environ.get(DESTRUCTIVE_OVERRIDE_ENV) != revision:
         raise RuntimeError(
             "Refusing destructive downgrade of 0008_evidence_request_id: populated "
             "evidence_request_id rows exist in contributions or invitation_capabilities. "
-            f"Back up the database and set {DESTRUCTIVE_OVERRIDE_ENV}=1 to proceed."
+            f"Back up the database and set {DESTRUCTIVE_OVERRIDE_ENV}={revision} to proceed."
         )
     op.execute("""
         ALTER TABLE contributions

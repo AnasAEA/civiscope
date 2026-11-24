@@ -858,7 +858,8 @@ def test_corrupt_parent_baseline_marks_both_historical_and_current_comparisons_n
 
 def test_migration_0008_downgrade_guard_and_explicit_override(demo, monkeypatch):
     """Migration 0008 downgrades cleanly when empty, refuses silent data loss when populated,
-    and succeeds only when CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1 is explicitly set."""
+    and succeeds only when CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id is
+    explicitly set."""
     settings, client, bundle = demo
     monkeypatch.delenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", raising=False)
 
@@ -898,11 +899,20 @@ def test_migration_0008_downgrade_guard_and_explicit_override(demo, monkeypatch)
         == 202
     )
 
-    # 3. Without explicit override, downgrade refuses to drop populated request associations.
-    with pytest.raises(RuntimeError, match="CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=1"):
+    # 3. Without explicit revision-scoped override, downgrade refuses to drop populated request
+    # associations (including generic =1).
+    with pytest.raises(
+        RuntimeError, match="CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id"
+    ):
         command.downgrade(ALEMBIC, "0007_investigation_access")
 
-    # 4. With explicit override, downgrade proceeds and re-upgrade restores the columns.
     monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
+    with pytest.raises(
+        RuntimeError, match="CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id"
+    ):
+        command.downgrade(ALEMBIC, "0007_investigation_access")
+
+    # 4. With explicit revision-scoped override, downgrade proceeds and re-upgrade restores.
+    monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0008_evidence_request_id")
     command.downgrade(ALEMBIC, "0007_investigation_access")
     command.upgrade(ALEMBIC, "head")
