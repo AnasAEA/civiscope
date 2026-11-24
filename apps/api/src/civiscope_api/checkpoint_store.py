@@ -171,6 +171,9 @@ class ContributionAccepted(ReportAccepted):
     accepted_revision: int
 
 
+HOSTED_IDLE_TIMEOUT = "30s"
+
+
 @contextmanager
 def connection(settings: Settings, *, environment_check: bool = True):
     """``environment_check=False`` is for the operator's ``mark-hosted`` only."""
@@ -179,6 +182,13 @@ def connection(settings: Settings, *, environment_check: bool = True):
         connect_timeout=settings.db_connect_timeout_seconds,
         row_factory=dict_row,
     ) as conn:
+        if settings.hosted_api_enabled:
+            # A hosted transaction left open (a stuck request or worker) must not keep holding
+            # authority rows: an operator's unbind or disable would wait on it.
+            conn.execute(
+                "SELECT set_config('idle_in_transaction_session_timeout', %s, false)",
+                (HOSTED_IDLE_TIMEOUT,),
+            )
         if environment_check:
             database_environment.check(conn, settings)
         yield conn

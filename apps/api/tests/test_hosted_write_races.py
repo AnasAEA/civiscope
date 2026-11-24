@@ -41,6 +41,7 @@ from test_hosted_api_integration import (  # noqa: F401
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import admission, operator
+from civiscope_api.settings import get_settings
 
 pytestmark = pytest.mark.integration
 WAIT_SECONDS = 15
@@ -320,4 +321,73 @@ def test_change_waits_for_the_write_in_progress(request, write, operation):
         operating.join()
     assert response.status_code == spec.accepted, response.text
     assert answer(env.client.get("/me", headers=as_user(spec.caller))) == refusal
+
+
+def test_grant_removal_never_holds_the_grant_while_waiting_for_the_investigation(hosted):  # noqa: F811
+    """Lock order: every write takes the investigation, then the caller's grants. Removing an
+    investigation grant used to take the grant first and the investigation second (through the
+    audit row's reference), so a write in between and the operator could wait for each other."""
+    investigation = hosted.bundle["investigation_id"]
+    reviewer = hosted.bundle["principals"]["reviewer"]["id"]
+    grant = (
+        "SELECT id FROM principal_permissions WHERE principal_id = %s AND investigation_id = %s "
+        "AND permission = 'correction:write' FOR SHARE NOWAIT"
+    )
+    with observer(hosted) as watch:
+        operator_pid = {}
+
+        def remove():
+            with connection(hosted.operator_settings) as conn:
+                operator_pid["pid"] = conn.info.backend_pid
+                operator.revoke_grant(
+                    conn, UUID(reviewer), "correction:write", investigation_id=investigation
+                )
+
+        with holding(hosted, *_investigation_lock(investigation)) as holder:
+            removing = Background(remove)
+            wait_for(
+                lambda: "pid" in operator_pid and holder in blockers_of(watch, operator_pid["pid"]),
+                "the operator to wait for the investigation",
+            )
+            # While it waits, the grant is still free for the write holding the investigation.
+            with psycopg.connect(str(hosted.owner.database_url)) as other:
+                assert other.execute(grant, (reviewer, investigation)).fetchone() is not None
+                other.rollback()
+        removing.join()
+    with connection(hosted.settings) as conn:
+        left = conn.execute(grant.replace(" FOR SHARE NOWAIT", ""), (reviewer, investigation))
+        assert left.fetchone() is None
+
+
+def test_operator_gives_up_on_a_stuck_request(hosted, monkeypatch, capsys):  # noqa: F811
+    """A request that never commits must not hang the operator: it stops after its lock timeout,
+    changes nothing, and says so."""
+    monkeypatch.setattr(operator, "LOCK_TIMEOUT", "200ms")
+    environment = {
+        "DATABASE_URL": str(hosted.operator_settings.database_url),
+        "CHECKPOINT_ENVIRONMENT": "hosted",
+        "CHECKPOINT_ENABLED": "false",
+        "HOSTED_API_ENABLED": "true",
+        "HOSTED_IDENTITY_PROJECT_ID": hosted.settings.hosted_identity_project_id,
+    }
+    stuck = "SELECT subject FROM principal_identities WHERE subject = 'reviewer' FOR SHARE"
+    try:
+        with monkeypatch.context() as patch, holding(hosted, stuck, ()):
+            for name, value in environment.items():
+                patch.setenv(name, value)
+            get_settings.cache_clear()
+            assert operator.main(["unbind", "--subject", "reviewer"]) == 3
+    finally:
+        get_settings.cache_clear()
+    assert "nothing was changed" in capsys.readouterr().err
+    assert hosted.client.get("/me", headers=as_user("reviewer")).status_code == 200
+
+
+def test_hosted_connections_end_a_transaction_left_idle(hosted):  # noqa: F811
+    with connection(hosted.settings) as conn:
+        timeout = conn.execute("SHOW idle_in_transaction_session_timeout").fetchone()
+    assert timeout["idle_in_transaction_session_timeout"] == "30s"
+    with connection(hosted.local_settings, environment_check=False) as conn:
+        timeout = conn.execute("SHOW idle_in_transaction_session_timeout").fetchone()
+    assert timeout["idle_in_transaction_session_timeout"] == "0"
 

@@ -9,6 +9,8 @@ import argparse
 import sys
 from uuid import UUID, uuid4
 
+import psycopg
+
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import audit
 from civiscope_api.hosted.environment import DatabaseEnvironmentError, marked_environment
@@ -16,6 +18,9 @@ from civiscope_api.hosted.routes import ACTIONS
 from civiscope_api.settings import get_settings
 
 PERMISSIONS = tuple(ACTIONS)
+# A change waits for the write in progress on the same row, and never longer than this: a stuck
+# request must not hang the operator's unbind or disable.
+LOCK_TIMEOUT = "5s"
 
 
 class OperatorError(Exception):
@@ -138,6 +143,17 @@ def revoke_grant(
     collection_id: str | None = None,
     investigation_id: UUID | None = None,
 ) -> None:
+    # Audit row FIRST: its reference to the investigation waits for a write in progress there
+    # before we hold the grant. Same order as the API (investigation, then grants); the other
+    # way round, that write would wait for our grant and we for its investigation, a deadlock.
+    # Nothing is left behind if the grant doesn't exist: both are in one transaction.
+    audit.record(
+        conn,
+        "grant.removed",
+        investigation_id=investigation_id,
+        object_id=principal_id,
+        detail={"permission": permission, "collection_id": collection_id},
+    )
     row = conn.execute(
         """DELETE FROM principal_permissions WHERE principal_id = %s AND permission = %s
            AND investigation_id IS NOT DISTINCT FROM %s AND collection_id IS NOT DISTINCT FROM %s
@@ -146,13 +162,6 @@ def revoke_grant(
     ).fetchone()
     if row is None:
         raise OperatorError("no such grant")
-    audit.record(
-        conn,
-        "grant.removed",
-        investigation_id=investigation_id,
-        object_id=principal_id,
-        detail={"permission": permission, "collection_id": collection_id},
-    )
 
 
 def main(argv=None) -> int:
@@ -192,6 +201,7 @@ def main(argv=None) -> int:
         # Every command but mark-hosted needs a database already marked hosted.
         marking = args.command == "mark-hosted"
         with connection(settings, environment_check=not marking) as conn:
+            conn.execute("SELECT set_config('lock_timeout', %s, false)", (LOCK_TIMEOUT,))
             if marking:
                 mark_hosted(conn)
             elif args.command == "bind":
@@ -217,6 +227,13 @@ def main(argv=None) -> int:
     except (OperatorError, DatabaseEnvironmentError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2
+    except psycopg.errors.LockNotAvailable:
+        print(
+            f"refused: a request still holds this row after {LOCK_TIMEOUT}; nothing was changed, "
+            "run the command again",
+            file=sys.stderr,
+        )
+        return 3
     return 0
 
 
