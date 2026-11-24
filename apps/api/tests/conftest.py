@@ -43,7 +43,10 @@ def database(monkeypatch):
             receipt_signing_key="synthetic-integration-key-not-a-secret",
         )
         yield settings
-        # A downgrade removes only the checkpoint's product tables, and can be reapplied.
+        # A downgrade removes only the checkpoint's product tables, and can be reapplied. The
+        # hosted revision only accepts its own name as the override.
+        monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0009_hosted_identity")
+        command.downgrade(config, "0008_evidence_request_id")
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "1")
         command.downgrade(config, "base")
         with checkpoint_store.connection(settings) as conn:
@@ -56,3 +59,17 @@ def database(monkeypatch):
         get_settings.cache_clear()
         with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """CI sets CIVISCOPE_REQUIRE_FULL_SUITE=1. A skip there means the database or the hosted
+    extra went missing, so the run fails instead of passing with fewer tests."""
+    if os.environ.get("CIVISCOPE_REQUIRE_FULL_SUITE") != "1":
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    skipped = len(reporter.stats.get("skipped", [])) if reporter else 0
+    if skipped:
+        reporter.write_line(
+            f"CIVISCOPE_REQUIRE_FULL_SUITE: {skipped} skipped, every test must run here", red=True
+        )
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

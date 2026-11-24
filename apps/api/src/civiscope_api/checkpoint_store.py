@@ -32,6 +32,8 @@ from civiscope_api.contracts import (
     ReportSubmission,
     SourcePolicyRef,
 )
+from civiscope_api.hosted import environment as database_environment
+from civiscope_api.hosted.sources import HostedProfile, profile_for_policy
 from civiscope_api.investigation.orchestration import version_changes
 from civiscope_api.reassembly import ContributionInput, union_run
 from civiscope_api.receipts import (
@@ -73,9 +75,19 @@ def _is_live_pilot_request(request: object) -> bool:
     )
 
 
+def _is_hosted_request(request: object) -> bool:
+    return (
+        isinstance(request, dict) and profile_for_policy(request.get("source_policy")) is not None
+    )
+
+
 def lease_seconds_for(job: dict) -> int:
-    """Lease duration: 40s for live GOV.UK collection jobs, LEASE_SECONDS otherwise."""
-    if job.get("kind") == "contribution" and _is_live_pilot_request(job.get("request")):
+    """Lease duration: 40s for live (GOV.UK pilot or hosted) collection jobs, LEASE_SECONDS
+    otherwise."""
+    request = job.get("request")
+    if job.get("kind") == "contribution" and (
+        _is_live_pilot_request(request) or _is_hosted_request(request)
+    ):
         return LIVE_LEASE_SECONDS
     return LEASE_SECONDS
 
@@ -133,7 +145,8 @@ def _require_schema_isolation(
 
 @dataclass(frozen=True)
 class BootstrapAttribution:
-    """Who supplied a report, set by #18's trusted local bootstrap. Never from an HTTP request.
+    """Who supplied a report, set by #18's trusted local bootstrap or, in hosted mode, by the
+    verified identity of the caller. Never from a request body.
 
     Written in the same INSERT as the contribution: contributions are append-only, so an
     attribution can never be added or changed afterwards.
@@ -141,6 +154,8 @@ class BootstrapAttribution:
 
     contributor_principal_id: UUID
     attributed_by_principal_id: UUID
+    # 'hosted_identity': the submitter was verified, contributor and attributor are the caller.
+    kind: str = "development_bootstrap"
 
 
 @dataclass(frozen=True)
@@ -157,12 +172,15 @@ class ContributionAccepted(ReportAccepted):
 
 
 @contextmanager
-def connection(settings: Settings):
+def connection(settings: Settings, *, environment_check: bool = True):
+    """``environment_check=False`` is for the operator's ``mark-hosted`` only."""
     with psycopg.connect(
         str(settings.database_url),
         connect_timeout=settings.db_connect_timeout_seconds,
         row_factory=dict_row,
     ) as conn:
+        if environment_check:
+            database_environment.check(conn, settings)
         yield conn
 
 
@@ -187,17 +205,32 @@ def intake(
     attribution: BootstrapAttribution | None = None,
     live_pilot_enabled: bool = False,
     live_pilot_schema: str | None = None,
+    hosted_profile: HostedProfile | None = None,
+    scoped_key: str | None = None,
+    admit=None,
 ) -> ReportAccepted:
     """Store a new report with its investigation, contribution, job and receipt.
 
     A retry with the same idempotency key finds the first receipt and writes nothing; a retry
     cannot change who the report is attributed to. Runs on the caller's connection and never
     commits, so a caller can add writes to the same transaction. ``attribution`` is for the
-    trusted bootstrap only; ``POST /reports`` never passes it, so HTTP reports stay anonymous.
+    trusted bootstrap and hosted mode only; the local ``POST /reports`` never passes it, so those
+    HTTP reports stay anonymous.
+
+    Hosted mode passes its source profile, a key scoped to the caller and ``admit``, which is
+    called only when the key is new, before anything is written.
     """
     report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
+    key = scoped_key or report.idempotency_key
     is_pilot = report.collection_id == GOVUK_PILOT_COLLECTION_ID
-    if is_pilot:
+    if hosted_profile is not None:
+        if attribution is None or attribution.kind != "hosted_identity":
+            raise ValueError("a hosted report needs the caller's verified attribution")
+        if report.collection_id != hosted_profile.name:
+            raise ValueError("the report names another collection than its source profile")
+        _require_schema_isolation(conn, for_live_pilot=False, expected_pilot_schema=None)
+        request = hosted_profile.seed_request(str(job_id), str(report_id), report.submitted_url)
+    elif is_pilot:
         if not live_pilot_enabled:
             raise ValueError("the GOV.UK live pilot is disabled")
         if attribution is not None:
@@ -213,6 +246,14 @@ def intake(
         # Family, policy and seed come from the server's registry, never from the payload.
         request = acquisition_request(str(job_id), str(report_id), report.submitted_url)
 
+    if (
+        admit is not None
+        and not conn.execute(
+            "SELECT 1 FROM reports WHERE collection_id = %s AND idempotency_key = %s",
+            (report.collection_id, key),
+        ).fetchone()
+    ):
+        admit()
     inserted = conn.execute(
         """INSERT INTO reports
            (id, collection_id, idempotency_key, payload_fingerprint, submission)
@@ -221,15 +262,13 @@ def intake(
         (
             report_id,
             report.collection_id,
-            report.idempotency_key,
+            key,
             report.payload_fingerprint(),
             Jsonb(report.model_dump(mode="json")),
         ),
     ).fetchone()
     if inserted is None:
-        receipt_id = _existing_receipt(
-            conn, report.collection_id, report.idempotency_key, report, attribution
-        )
+        receipt_id = _existing_receipt(conn, report.collection_id, key, report, attribution)
     else:
         # Investigation ID = report ID, as for backfilled reports. Revision 1 = report accepted;
         # applied 0 = no version yet.
@@ -317,11 +356,12 @@ def _insert_contribution(
         """INSERT INTO contributions (id, investigation_id, report_id, attribution_kind,
                contributor_principal_id, attributed_by_principal_id, attributed_at,
                evidence_request_id)
-           VALUES (%s, %s, %s, 'development_bootstrap', %s, %s, now(), %s)""",
+           VALUES (%s, %s, %s, %s, %s, %s, now(), %s)""",
         (
             contribution_id,
             investigation_id,
             report_id,
+            attribution.kind,
             attribution.contributor_principal_id,
             attribution.attributed_by_principal_id,
             evidence_request_id,
@@ -349,6 +389,10 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
         ).fetchone()
     if not _authorized(row, token):
         return None
+    return _receipt_response(receipt_id, row)
+
+
+def _receipt_response(receipt_id: UUID, row: dict) -> ReceiptResponse:
     result = InvestigationRunResult.model_validate(row["result"]) if row["result"] else None
     return ReceiptResponse(
         receipt_id=receipt_id,
@@ -359,6 +403,61 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
         if row["investigation"]
         else None,
     )
+
+
+# Hosted receipts have no token: a receipt belongs to the principal its report or contribution
+# is attributed to. Someone else's receipt and an unknown one are the same None.
+_OWNED = """JOIN contributions n ON n.report_id = c.report_id
+    AND n.contributor_principal_id = %(owner)s
+    AND n.attribution_kind IN ('hosted_identity', 'invitation')"""
+
+
+def owned_receipt(
+    conn: psycopg.Connection, receipt_id: UUID, owner: UUID
+) -> ReceiptResponse | None:
+    row = conn.execute(
+        f"""SELECT j.status, j.failure_reason, j.result, j.investigation
+            FROM receipts c {_OWNED} JOIN investigation_jobs j ON j.id = c.job_id
+            WHERE c.id = %(receipt)s""",
+        {"owner": owner, "receipt": receipt_id},
+    ).fetchone()
+    return _receipt_response(receipt_id, row) if row else None
+
+
+def owned_receipt_artifact(
+    conn: psycopg.Connection, receipt_id: UUID, owner: UUID, version_id: str
+) -> ArtifactVersion | None:
+    """Same rule as get_receipt_artifact: only what this receipt's own run recorded."""
+    row = conn.execute(
+        f"""SELECT jsonb_path_query_first(
+                j.result, '$.artifacts[*] ? (@.version_id == $v)',
+                jsonb_build_object('v', %(v)s::text)
+            ) AS artifact
+            FROM receipts c {_OWNED} JOIN investigation_jobs j ON j.id = c.job_id
+            WHERE c.id = %(receipt)s""",
+        {"owner": owner, "receipt": receipt_id, "v": version_id},
+    ).fetchone()
+    return ArtifactVersion.model_validate(row["artifact"]) if row and row["artifact"] else None
+
+
+def owned_receipts(
+    conn: psycopg.Connection, owner: UUID, before: UUID | None, limit: int
+) -> list[dict]:
+    """The owner's receipts, newest first. ``before`` is the last receipt of the previous page;
+    a receipt of someone else gives an empty page."""
+    return conn.execute(
+        f"""SELECT c.id AS receipt_id, n.investigation_id, c.created_at, j.status,
+                   CASE n.attribution_kind WHEN 'hosted_identity' THEN 'report'
+                        ELSE 'contribution' END AS kind,
+                   i.collection_id
+            FROM receipts c {_OWNED}
+            JOIN investigation_jobs j ON j.id = c.job_id
+            JOIN investigations i ON i.id = n.investigation_id
+            WHERE %(before)s::uuid IS NULL OR (c.created_at, c.id) < (
+                SELECT c.created_at, c.id FROM receipts c {_OWNED} WHERE c.id = %(before)s)
+            ORDER BY c.created_at DESC, c.id DESC LIMIT %(limit)s""",
+        {"owner": owner, "before": before, "limit": limit},
+    ).fetchall()
 
 
 def get_receipt_artifact(
@@ -428,7 +527,10 @@ def _wake_reassembly(conn: psycopg.Connection, investigation_id) -> None:
         policy_id=row["source_policy_id"], version=row["source_policy_version"]
     )
     # Nominal: a reassemble job collects nothing. It identifies the union run (run_id = job).
-    if policy_ref == GOVUK_POLICY.ref:
+    hosted = profile_for_policy(policy_ref)
+    if hosted is not None:
+        request = hosted.seed_request(str(job_id), str(investigation_id), row["seed_url"])
+    elif policy_ref == GOVUK_POLICY.ref:
         request = govuk_pilot_request(str(job_id), str(investigation_id), row["seed_url"])
     else:
         request = AcquisitionRequest(
@@ -582,6 +684,9 @@ def claim(settings: Settings) -> dict | None:
         for candidate in candidates:
             is_pilot_job = _is_live_pilot_request(candidate["request"])
             if is_pilot_job != settings.live_pilot_enabled:
+                continue
+            # A hosted worker runs hosted jobs only, and a local worker never runs them.
+            if _is_hosted_request(candidate["request"]) != settings.hosted_api_enabled:
                 continue
             state = _lock_investigation(conn, candidate["investigation_id"], wait=False)
             if state is None:
@@ -981,11 +1086,15 @@ def contribute(
     attribution: BootstrapAttribution | None = None,
     invitation: ContributionInvitation | None = None,
     evidence_request_id: str | None = None,
+    hosted_profile: HostedProfile | None = None,
+    admit=None,
 ) -> ReportAccepted | ContributionAccepted:
     """Store one registered source, its receipt and its work in the caller's transaction.
 
     The caller holds the investigation and invitation locks when passing a verified invitation.
     Trusted local callers retain investigation-scoped keys; invited keys are scoped to the invite.
+    Hosted mode passes the investigation's source profile and ``admit``, called only for a new
+    key, before anything is written.
     """
     _require_schema_isolation(conn, for_live_pilot=False, expected_pilot_schema=None)
     row = conn.execute(
@@ -997,11 +1106,21 @@ def contribute(
         raise LookupError("unknown investigation")
     if report.collection_id != row["collection_id"]:
         raise ValueError("the report names another collection than the investigation")
-    family = family_for_policy(
-        SourcePolicyRef(policy_id=row["source_policy_id"], version=row["source_policy_version"])
+    policy_ref = SourcePolicyRef(
+        policy_id=row["source_policy_id"], version=row["source_policy_version"]
     )
-    if family is None or not contributable(family, report.submitted_url):
-        raise ValueError("not a registered in-policy HTML document of the investigation's family")
+    family = None
+    if hosted_profile is not None:
+        if hosted_profile.policy.ref != policy_ref or not hosted_profile.accepts_page(
+            report.submitted_url
+        ):
+            raise ValueError("not a page the investigation's source profile accepts")
+    else:
+        family = family_for_policy(policy_ref)
+        if family is None or not contributable(family, report.submitted_url):
+            raise ValueError(
+                "not a registered in-policy HTML document of the investigation's family"
+            )
     fingerprint = (
         report.payload_fingerprint()
         if evidence_request_id is None
@@ -1026,6 +1145,8 @@ def contribute(
                 receipt_id=existing["receipt_id"],
                 private_token=receipt_token(existing["receipt_id"], signing_key),
             )
+    if admit is not None:
+        admit()
     # Namespaced key: ':' is outside the public key alphabet, so it can't collide with the key of
     # a first report, and the same client key can be reused in another investigation.
     if invitation is None:
@@ -1090,7 +1211,14 @@ def contribute(
                 evidence_request_id,
             ),
         )
-    request = contribution_request(str(job_id), str(investigation_id), report.submitted_url, family)
+    if hosted_profile is not None:
+        request = hosted_profile.contribution_request(
+            str(job_id), str(investigation_id), report.submitted_url
+        )
+    else:
+        request = contribution_request(
+            str(job_id), str(investigation_id), report.submitted_url, family
+        )
     conn.execute(
         """INSERT INTO investigation_jobs
            (id, report_id, request, investigation_id, contribution_id, kind)

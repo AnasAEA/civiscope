@@ -13,7 +13,7 @@ from civiscope_api.gaps.store import (
     read_current_requests,
     read_requests,
 )
-from civiscope_api.review.store import ReviewError, authorize_scope
+from civiscope_api.review.store import Credential, ReviewError, authorize_scope
 from civiscope_api.settings import Settings
 
 
@@ -119,7 +119,7 @@ def _validated_parent_set(
 
 def read_evidence_requests(
     settings: Settings,
-    token: str,
+    token: Credential,
     investigation_id: UUID,
     version_record_id: UUID,
 ) -> EvidenceRequestsResponse:
@@ -152,7 +152,7 @@ def read_evidence_requests(
 
 def read_current_evidence_requests(
     settings: Settings,
-    token: str,
+    token: Credential,
     investigation_id: UUID,
 ) -> EvidenceRequestsResponse:
     """Return evidence requests for the investigation's latest applied job.
