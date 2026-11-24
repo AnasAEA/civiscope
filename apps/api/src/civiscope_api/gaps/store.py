@@ -1,0 +1,119 @@
+"""Read one stored publication and derive its requests. Read-only.
+
+This does NO authorization. The route calls ``authorize_scope`` for ``investigation:read`` first,
+on the same connection, and only then calls these functions. Nothing here is written back:
+requests are computed on every read.
+"""
+
+from uuid import UUID
+
+import psycopg
+from pydantic import ValidationError
+
+from civiscope_api.checkpoint_store import ID_SCHEME
+from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
+from civiscope_api.gaps.compare import compare_request_status
+from civiscope_api.gaps.contracts import EvidenceRequestSet, RequestComparison, Unavailable
+from civiscope_api.gaps.rules import Publication, derive_requests, unavailable
+
+
+def _run(value) -> InvestigationRunResult | None:
+    if value is None:
+        return None
+    try:
+        return InvestigationRunResult.model_validate(value)
+    except ValidationError:
+        return None
+
+
+def _included_runs(conn, investigation_id: UUID, job: dict, run: InvestigationRunResult):
+    """The runs of the contributions the publishing job assembled, in manifest order.
+
+    A publication backfilled by migration 0005 was published by its contribution job, whose own
+    run is the only one. None when a listed run is missing or invalid.
+    """
+    if job["kind"] == "contribution":
+        return (run,)
+    manifest = job["assembly_manifest"] or {}
+    entries = manifest.get("contributions")
+    if not entries:
+        return None
+    rows = {
+        str(row["id"]): row
+        for row in conn.execute(
+            """SELECT id, result FROM investigation_jobs
+               WHERE investigation_id = %s AND id = ANY(%s::uuid[])""",
+            (investigation_id, [entry["job_id"] for entry in entries]),
+        )
+    }
+    runs = []
+    for entry in entries:
+        row = rows.get(entry["job_id"])
+        if row is None:
+            return None
+        if row["result"] is None:
+            continue  # a contribution that stored no run adds no trace and no link
+        included = _run(row["result"])
+        if included is None:
+            return None
+        runs.append(included)
+    return tuple(runs)
+
+
+def read_requests(
+    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
+) -> EvidenceRequestSet | None:
+    """The requests of one publication, or None when the publication does not exist."""
+    row = conn.execute(
+        """SELECT version_record_id, machine_version_id, id_scheme, version, job_id
+           FROM machine_versions WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, version_record_id),
+    ).fetchone()
+    if row is None:
+        return None
+    ids = {
+        "machine_version_id": row["machine_version_id"],
+        "version_record_id": str(row["version_record_id"]),
+    }
+    if row["id_scheme"] != ID_SCHEME:
+        return unavailable(str(investigation_id), Unavailable.LEGACY_PUBLICATION, **ids)
+    try:
+        version = MachineInvestigationVersion.model_validate(row["version"])
+    except ValidationError:
+        return unavailable(str(investigation_id), Unavailable.PROVENANCE_MISMATCH, **ids)
+    if version.machine_version_id != row["machine_version_id"] or version.investigation_id != str(
+        investigation_id
+    ):
+        return unavailable(str(investigation_id), Unavailable.PROVENANCE_MISMATCH, **ids)
+    job = conn.execute(
+        """SELECT kind, result, assembly_manifest FROM investigation_jobs
+           WHERE investigation_id = %s AND id = %s""",
+        (investigation_id, row["job_id"]),
+    ).fetchone()
+    run = _run(job["result"]) if job else None
+    if run is None:
+        return unavailable(str(investigation_id), Unavailable.PROVENANCE_MISSING, **ids)
+    return derive_requests(
+        Publication(
+            version=version,
+            run=run,
+            included_runs=_included_runs(conn, investigation_id, job, run),
+            version_record_id=str(row["version_record_id"]),
+        )
+    )
+
+
+def read_request_changes(
+    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
+) -> RequestComparison | None:
+    """How the requests changed from the publication's parent to it. None if it doesn't exist."""
+    current = read_requests(conn, investigation_id, version_record_id)
+    if current is None:
+        return None
+    parent = conn.execute(
+        """SELECT previous_version_record_id FROM machine_versions
+           WHERE investigation_id = %s AND version_record_id = %s""",
+        (investigation_id, version_record_id),
+    ).fetchone()["previous_version_record_id"]
+    previous = read_requests(conn, investigation_id, parent) if parent else None
+    return compare_request_status(previous, current)
