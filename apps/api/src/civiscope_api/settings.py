@@ -33,6 +33,36 @@ class Settings(BaseSettings):
     live_pilot_schema: str | None = Field(
         default=None, pattern=r"^govuk_live_pilot_[a-z0-9_]{6,46}$"
     )
+    # Hosted mode, see docs/architecture/hosted-backend-contract.md. Off unless set explicitly,
+    # and never in the same process as development identity, the checkpoint or the live pilot.
+    hosted_api_enabled: bool = False
+    # What a hosted API serves (hosted/modes.py). Closed unless set: only /health and /ready.
+    # read_only: sign-in, /me, investigation reads and the caller's own receipts, no writes and
+    # no collection. read_write: everything, with a worker and at least one source profile.
+    hosted_access_mode: Literal["closed", "read_only", "read_write"] = "closed"
+    # The Firebase (Google Cloud) project whose ID tokens identify hosted users.
+    hosted_identity_project_id: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
+    )
+    # Workload authentication (#75): the reader's Google-signed token must carry exactly this
+    # audience and come from the service account with exactly this numeric unique ID.
+    hosted_workload_audience: str | None = Field(
+        default=None, pattern=r"^https://[a-z0-9.-]+(/[\w./-]*)?$"
+    )
+    hosted_workload_subject: str | None = Field(default=None, pattern=r"^[0-9]{1,32}$")
+    # Reviewed source profiles the operator switches on, by name (hosted/sources.py).
+    hosted_source_profiles: tuple[str, ...] = ()
+    # 'release' refuses to start until every release gate has a recorded decision.
+    hosted_release_stage: Literal["rehearsal", "release"] = "rehearsal"
+    hosted_retention_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
+    hosted_egress_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
+    # Event defaults, deliberately small. Raise them only after the quota race tests on staging.
+    hosted_reports_per_principal_per_day: int = Field(default=2, ge=1, le=1000)
+    hosted_active_reports_per_principal: int = Field(default=1, ge=1, le=100)
+    hosted_contributions_per_principal_per_day: int = Field(default=8, ge=1, le=1000)
+    hosted_corrections_per_principal_per_day: int = Field(default=10, ge=1, le=1000)
+    hosted_max_pending_jobs_per_investigation: int = Field(default=2, ge=1, le=100)
+    hosted_max_pending_jobs: int = Field(default=8, ge=1, le=10_000)
 
 
 @lru_cache
