@@ -22,6 +22,8 @@ ACTIONS = (
     "grant.added",
     "grant.removed",
     "environment.marked",
+    "reference.published",
+    "reference.withdrawn",
 )
 
 

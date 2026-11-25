@@ -87,7 +87,7 @@ Keep the selection and export files private until review. Prepare a JSON selecti
 }
 ```
 
-Run the exporter where the database is already reachable. Use a read-only database account with schema usage and SELECT access to `machine_versions`, `investigation_jobs` and `corrections`. If the operator environment uses Secret Manager, grant the operator `roles/secretmanager.secretAccessor` on the export DSN secret alone. Provide the connection details without printing them, and turn off shell tracing before using them.
+Run the exporter where the database is already reachable. Use a read-only database account with schema usage and SELECT access to `machine_versions`, `investigation_jobs`, `corrections` and `public_request_refs` (read when the selection approves evidence requests, for their public `ref`). If the operator environment uses Secret Manager, grant the operator `roles/secretmanager.secretAccessor` on the export DSN secret alone. Provide the connection details without printing them, and turn off shell tracing before using them.
 
 ```bash
 (

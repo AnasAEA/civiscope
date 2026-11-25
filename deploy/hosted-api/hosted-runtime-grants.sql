@@ -62,6 +62,14 @@ GRANT SELECT, UPDATE (id) ON investigations, principals, principal_permissions
 GRANT SELECT, UPDATE (subject) ON principal_identities TO civiscope_read_only;
 GRANT SELECT ON database_environment TO civiscope_read_only;
 
+-- Public request references (0010): the operator publishes and withdraws, the API and the
+-- read-only API resolve them, nobody else changes them (and the table refuses any other change).
+-- The operator only names the three fixed columns: created_at takes its default, and a reference
+-- is withdrawn by UPDATE, never inserted already withdrawn.
+GRANT SELECT ON public_request_refs TO civiscope_runtime, civiscope_read_only;
+GRANT SELECT, INSERT (ref, investigation_id, evidence_request_id), UPDATE (withdrawn_at)
+    ON public_request_refs TO civiscope_operator;
+
 -- Operator session over IAP: enrollment, grants, revocation and the hosted marker.
 GRANT SELECT, INSERT ON principals, principal_identities, audit_events, database_environment
     TO civiscope_operator;

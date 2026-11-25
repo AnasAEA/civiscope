@@ -12,7 +12,7 @@ Set these values at runtime on a separate, approved staging revision:
 | `HOSTED_WEB_ORIGIN` | Exact HTTPS origin where participants sign in |
 | `HOSTED_PRIVATE_API_ORIGIN` | Exact HTTPS origin of the VM's private listener |
 | `NODE_EXTRA_CA_CERTS` | Path to the mounted trust bundle for the private listener |
-| `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until independent acceptance of the resolver with the real portal 0010 and public reference 0011 migrations and the approved catalog |
+| `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until independent acceptance of the resolver with the real public reference migration (0010) and the approved catalog |
 | `CIVISCOPE_FICTIONAL_SHOWCASE_FILE` | Optional separate mount for the reviewed fictional showcase during local acceptance |
 | `HOSTED_WORKLOAD_AUDIENCE` | Same audience as the private API |
 | `HOSTED_FIREBASE_PROJECT_ID`, `HOSTED_FIREBASE_AUTH_DOMAIN`, `HOSTED_FIREBASE_WEB_API_KEY` | Public web app configuration for the reviewed Firebase project |

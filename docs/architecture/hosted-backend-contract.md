@@ -55,7 +55,7 @@ nobody configured serves nothing private.
 | Mode | Serves | Everything else | Source profiles | Worker | Database login |
 |---|---|---|---|---|---|
 | `closed` | `/health`, `/ready` | 503 `Hosted access is closed` | none | refuses to start | any hosted login |
-| `read_only` | also `GET` of `/me`, `/me/receipts`, `/receipts/{id}`, `/receipts/{id}/artifacts/{v}` and the investigation reads (state, corrections, evidence requests, versions, artifacts) | 403 `Hosted access is read-only` | none | refuses to start | member of `civiscope_read_only` |
+| `read_only` | also `GET` of `/me`, `/me/receipts`, `/receipts/{id}`, `/receipts/{id}/artifacts/{v}`, `/public-requests/{ref}` (readers only) and the investigation reads (state, corrections, evidence requests, versions, artifacts) | 403 `Hosted access is read-only` | none | refuses to start | member of `civiscope_read_only` |
 | `read_write` | every route below | | at least one | runs | member of `civiscope_runtime` |
 
 In `read_only` mode, everything else means every write (reports, corrections, invitations,
@@ -245,6 +245,7 @@ refuses it.
 | `GET /receipts/{id}`, `GET /receipts/{id}/artifacts/{v}` | workload + user | Only the principal the report or contribution is attributed to |
 | `GET /investigations/{id}` and its reads | workload + user | `investigation:read` |
 | `GET /investigations/{id}/recipients` | workload + user | `investigation:read` + `invitation:manage` |
+| `GET /public-requests/{ref}` | workload + user | `investigation:read` on the case, or (read-write only) the named recipient of a live invitation bound to the request |
 | `POST`, `DELETE /investigations/{id}/invitations` | workload + user | `investigation:read` + `invitation:manage` |
 | `POST /investigations/{id}/contributions` | workload + user + `Civiscope-Invitation` | The caller is the invitation's recipient |
 | `POST /investigations/{id}/corrections` | workload + user | `investigation:read` + `correction:write` |
@@ -272,7 +273,7 @@ and `/receipts` routes (anonymous reports, receipt tokens) are not installed in 
 
   ```json
   {"investigation_id": "...", "state": "collecting | nothing_to_add | pending | included | unknown",
-   "addresses_request": true, "reader": null}
+   "addresses_request": true, "ref": "prq_..." | null, "reader": null}
   ```
 
   It is read in the same statement as the receipt, from stored jobs and versions only.
@@ -309,8 +310,10 @@ and `/receipts` routes (anonymous reports, receipt tokens) are not installed in 
 
   The web app polls while `state` is `collecting` or `pending`, backs off, stops polling after a
   few minutes and keeps a manual refresh. `addresses_request` says the contribution named an
-  evidence request. No request ID or title for a non-reader; later, once the public reference
-  and the public version exist, a non-reader may also get the public `ref` and version number.
+  evidence request. No request ID or title for a non-reader. `ref` is the live public reference
+  of that request, for every owner, `null` until the operator publishes one (with the export
+  that puts it in the catalog). The public version number isn't there yet: nothing stored links
+  a hosted version to the published one.
 - `GET .../recipients` returns `{principal_id, label}` for enrolled participants of the collection
   with no review or management grant on the investigation. `label` is the operator's alias, never
   an address.
@@ -418,18 +421,24 @@ database, all on staging. Staging uses its own database, marker and catalog.
 Hosted takes `0009_hosted_identity`, chained from `0008_evidence_request_id`. It adds
 `principal_identities`, the `report:create` permission, the `hosted_identity` attribution,
 `audit_events`, `database_environment` and the fixed-key triggers (principals, permissions,
-identities and `investigations.id`, so the lock-only grants can't change a row). The portal migration comes
-next as 0010, on top of it. The destructive downgrade only accepts
-`CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0009_hosted_identity`, as #74 asks, so it never shares a
-switch with another revision.
+identities and `investigations.id`, so the lock-only grants can't change a row). The destructive
+downgrade only accepts `CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0009_hosted_identity`, as #74 asks,
+so it never shares a switch with another revision.
 
-## Proposed: public request references (not implemented)
+`0010_public_request_refs` comes next, on top of `0009_hosted_identity`. It was planned as 0011
+after Abdel's `0010_portal_listings`, but the reference table needs nothing from the portal, and
+no 0010 had been pushed or applied anywhere on 25 November. The portal migration takes the next
+free number with `down_revision = "0010_public_request_refs"`, so the chain keeps one head.
 
-Nothing below is in the code yet. Security (Agent A) approved the constraints in this section on
-24 November. The web side (Agent D) still has to confirm the route, the response and the catalog
-field before any schema or catalog change. It answers the open point from #71: a published
-evidence request should lead a signed-in participant to what they can do about it, without the
-public catalog holding a private ID.
+## Public request references
+
+Security (Agent A) approved the constraints in this section on 24 November, and the web side
+(Agent D) and the portal (Abdel) confirmed the route, the answer and the catalog field on #76 on
+25 November. It answers the open point from #71: a published evidence request should lead a
+signed-in participant to what they can do about it, without the public catalog holding a private
+ID. Code: migration `0010_public_request_refs` (on top of `0009_hosted_identity`),
+`hosted/public_requests.py`, the route in `hosted/routes.py`, the operator commands below and
+`published_refs` in `publication_export.py`.
 
 **The reference.** `prq_` + 128 random bits as 26 lowercase base32 characters, generated when the
 operator approves a request for publication. Never derived from the investigation ID, the
@@ -483,9 +492,27 @@ first, before the reference is looked at.
 **Never a write credential.** A contribution still needs the signed-in named recipient and the
 request-bound invitation secret in `Civiscope-Invitation`. No write route reads a `ref`.
 
-**Schema, after D confirms.** The table and its grants, operator commands to publish and withdraw
-a reference, and a migration chained after Abdel's 0010 (proposed `0011_public_request_refs`).
-On the web side, `ref` in #71's catalog schema and `validate-catalog.mjs`.
+**Schema.** `public_request_refs` in `0010_public_request_refs`. It needs only `investigations`
+and `refuse_history_change()` from 0005, nothing from the portal. Only
+`withdrawn_at` can change, once, from empty to a time (trigger); deletes and truncates are
+refused like the other append-only tables. Its downgrade refuses while references exist unless
+`CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0010_public_request_refs`. Grants: `SELECT` for the
+runtime and read-only roles, for the resolver and receipts, `SELECT, INSERT (ref,
+investigation_id, evidence_request_id), UPDATE (withdrawn_at)` for the operator. The portal doesn't read the table, since it would then hold the
+case and request IDs: it gets `ref` from the reviewed export, like the rest of #71 (Security,
+#76). The operator commands:
+
+```sh
+python -m civiscope_api.hosted.operator publish-request-ref --investigation <uuid> --request erq_...
+python -m civiscope_api.hosted.operator withdraw-request-ref --ref prq_...
+```
+
+Publishing again prints the same reference, and a withdrawn one is never given out again. The
+command only checks the ID format and that the case exists, not that the request is in its
+current set: a mistyped request resolves as `withdrawn`, and the export only attaches references
+to approved items anyway. Each change writes a `reference.published` or `reference.withdrawn`
+audit row. On the web side, `ref` goes in #71's catalog schema and `validate-catalog.mjs`
+(Agent D); the exporter only adds it when a live reference exists.
 
 **Receipts.** Owner-only and about the owner's own job. An owned receipt has `receipt_id`,
 `status`, `failure_reason`, `machine_version` and `investigation` (that run's own version).
@@ -501,8 +528,9 @@ of the shared update.
 1. **Deployment:** confirm the reader's audience and service account unique ID for
    `HOSTED_WORKLOAD_AUDIENCE` and `HOSTED_WORKLOAD_SUBJECT`, the private VM firewall rules for
    the egress gate, and who runs the operator tool on the day.
-2. **Web:** confirm the public request reference above (route, answer, catalog field) before it
-   is built. Until then, link to the case.
+2. **Release:** `0010_public_request_refs` doesn't wait for the portal. The web app keeps
+   `HOSTED_PUBLIC_REQUESTS_ENABLED` unset, and links to the case, until the resolver is
+   accepted on a real database and an approved catalog carries `ref`.
 3. **Web:** a reviewer with a collection-wide grant sees the 50 newest investigations in `/me`.
    A paginated investigation list is small to add if the event needs more.
 4. **Release:** a read-only release is refused until someone decides what it may show.

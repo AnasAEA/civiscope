@@ -79,10 +79,17 @@ def govuk_source(url: str) -> bool:
     )
 
 
-def request_projection(payload, row, allowed: set[str], approved: list[str]):
-    """Project reviewed API output, keeping retrieval gaps and candidate evidence separate."""
+def request_projection(
+    payload, row, allowed: set[str], approved: list[str], refs: dict[str, str] | None = None
+):
+    """Project reviewed API output, keeping retrieval gaps and candidate evidence separate.
+
+    ``refs`` maps a request ID to its published ``prq_`` reference. Only approved items get one,
+    so a reference is never published for a request outside this version's approved set.
+    """
     if not approved:
         return None
+    refs = refs or {}
     if (
         not isinstance(payload, dict)
         or payload.get("contract") != "evidence-request-1"
@@ -119,14 +126,15 @@ def request_projection(payload, row, allowed: set[str], approved: list[str]):
             for item in request["references"]
         ):
             raise PublicationRefusal("a resolved request needs its published resolving source")
-        requests.append(
-            {
-                "kind": request["kind"],
-                "gap": request["gap"]["state"],
-                "sources": sorted(references),
-                "candidates": sorted(candidates),
-            }
-        )
+        item = {
+            "kind": request["kind"],
+            "gap": request["gap"]["state"],
+            "sources": sorted(references),
+            "candidates": sorted(candidates),
+        }
+        if request_id in refs:
+            item["ref"] = refs[request_id]
+        requests.append(item)
     return {"contract": "evidence-request-1", "items": requests}
 
 
@@ -164,6 +172,22 @@ def correction_projection(conn, row, approved: list[CorrectionApproval]):
             projected["note"] = entry.note
         corrections.append(projected)
     return corrections
+
+
+def published_refs(conn, row, approval: VersionApproval) -> dict[str, str]:
+    """Live public references of this version's approved requests, read in the export's own
+    read-only transaction. The export never creates one: the operator tool does."""
+    if not approval.request_ids:
+        return {}
+    return {
+        ref["evidence_request_id"]: ref["ref"]
+        for ref in conn.execute(
+            """SELECT evidence_request_id, ref FROM public_request_refs
+               WHERE investigation_id = %s AND evidence_request_id = ANY(%s)
+                 AND withdrawn_at IS NULL""",
+            (row["investigation_id"], approval.request_ids),
+        )
+    }
 
 
 def project_version(conn, row, approval: VersionApproval, requests, *, fictional: bool = False):
@@ -288,7 +312,14 @@ def project_version(conn, row, approval: VersionApproval, requests, *, fictional
         "relationships": relationships,
         "limitations": [detail for code, detail in LIMITATIONS.items() if code in codes],
         "corrections": correction_projection(conn, row, approval.corrections),
-        "requests": request_projection(requests, row, set(selected), approval.request_ids),
+        # The fictional showcase never carries a public reference: the web contract refuses one.
+        "requests": request_projection(
+            requests,
+            row,
+            set(selected),
+            approval.request_ids,
+            {} if fictional else published_refs(conn, row, approval),
+        ),
     }
 
 

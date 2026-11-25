@@ -112,6 +112,9 @@ class Incorporation(BaseModel):
     state: OwnerState
     # The contribution named an evidence request when it was submitted.
     addresses_request: bool
+    # The public reference of the request it named, once the operator has published one. Public
+    # by definition, so shown to every owner (Security allowed it once the table exists, #83).
+    ref: str | None = None
     reader: ReaderDetail | None = None
 
 
