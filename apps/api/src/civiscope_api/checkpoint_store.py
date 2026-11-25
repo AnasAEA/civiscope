@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -37,6 +38,9 @@ from civiscope_api.hosted.sources import HostedProfile, profile_for_policy
 from civiscope_api.investigation.orchestration import version_changes
 from civiscope_api.reassembly import ContributionInput, union_run
 from civiscope_api.receipts import (
+    HostedReceiptResponse,
+    IncludedVersion,
+    Incorporation,
     ReceiptResponse,
     ReportAccepted,
     machine_summary,
@@ -402,9 +406,11 @@ def get_receipt(settings: Settings, receipt_id: UUID, token: str) -> ReceiptResp
     return _receipt_response(receipt_id, row)
 
 
-def _receipt_response(receipt_id: UUID, row: dict) -> ReceiptResponse:
+def _receipt_response(
+    receipt_id: UUID, row: dict, model: type[ReceiptResponse] = ReceiptResponse, **extra
+) -> ReceiptResponse:
     result = InvestigationRunResult.model_validate(row["result"]) if row["result"] else None
-    return ReceiptResponse(
+    return model(
         receipt_id=receipt_id,
         status=row["status"],
         failure_reason=row["failure_reason"],
@@ -412,6 +418,7 @@ def _receipt_response(receipt_id: UUID, row: dict) -> ReceiptResponse:
         investigation=MachineInvestigationVersion.model_validate(row["investigation"])
         if row["investigation"]
         else None,
+        **extra,
     )
 
 
@@ -420,18 +427,6 @@ def _receipt_response(receipt_id: UUID, row: dict) -> ReceiptResponse:
 _OWNED = """JOIN contributions n ON n.report_id = c.report_id
     AND n.contributor_principal_id = %(owner)s
     AND n.attribution_kind IN ('hosted_identity', 'invitation')"""
-
-
-def owned_receipt(
-    conn: psycopg.Connection, receipt_id: UUID, owner: UUID
-) -> ReceiptResponse | None:
-    row = conn.execute(
-        f"""SELECT j.status, j.failure_reason, j.result, j.investigation
-            FROM receipts c {_OWNED} JOIN investigation_jobs j ON j.id = c.job_id
-            WHERE c.id = %(receipt)s""",
-        {"owner": owner, "receipt": receipt_id},
-    ).fetchone()
-    return _receipt_response(receipt_id, row) if row else None
 
 
 def owned_receipt_artifact(
@@ -468,6 +463,120 @@ def owned_receipts(
             ORDER BY c.created_at DESC, c.id DESC LIMIT %(limit)s""",
         {"owner": owner, "before": before, "limit": limit},
     ).fetchall()
+
+
+# One statement, so one snapshot: a job that finishes between two reads can't make a receipt
+# look failed or unknown. A reassemble job "covers" a contribution when its frozen manifest
+# lists it. It assembled when finish() stored its result (succeeded, partial, or failed with
+# no evidence at all); retry_or_fail and an exhausted lease never store one.
+_INCORPORATION = f"""
+WITH mine AS (
+    SELECT n.id AS contribution_id, n.investigation_id, n.evidence_request_id,
+           j.id AS job_id, j.status, j.failure_reason, j.result, j.investigation,
+           EXISTS (SELECT 1 FROM run_artifacts a WHERE a.job_id = j.id) AS stored
+    FROM receipts c {_OWNED} JOIN investigation_jobs j ON j.id = c.job_id
+    WHERE c.id = %(receipt)s
+), updates AS (
+    SELECT r.id, r.status, r.finished_at, r.result IS NOT NULL AS assembled,
+           r.parent_version_record_id, r.assembly_manifest,
+           r.status = 'running' AND r.lease_until <= clock_timestamp()
+               AND r.attempts >= %(max)s AS exhausted,
+           r.status = 'running' AND r.lease_until > clock_timestamp() AS leased,
+           r.assembly_manifest->'contributions' @> jsonb_build_array(
+               jsonb_build_object('contribution_id', mine.contribution_id::text)) AS covers
+    FROM investigation_jobs r JOIN mine ON r.investigation_id = mine.investigation_id
+    WHERE r.kind = 'reassemble'
+), first_assembled AS (
+    SELECT * FROM updates
+    WHERE covers AND assembled AND status NOT IN ('queued', 'running')
+    ORDER BY finished_at, id LIMIT 1
+), pending AS (
+    -- At most one per investigation (investigation_jobs_one_reassemble).
+    SELECT * FROM updates WHERE status IN ('queued', 'running')
+)
+SELECT mine.*,
+    f.id IS NOT NULL AS assembled,
+    published.version_record_id AS published_record_id,
+    published.sequence AS published_sequence,
+    parent.version_record_id AS parent_record_id,
+    parent.sequence AS parent_sequence,
+    -- Pages this contribution stored that the update's starting version did not have.
+    (SELECT count(*) FROM jsonb_array_elements(f.assembly_manifest->'contributions') e,
+            jsonb_array_elements_text(e->'artifact_version_ids') v(version_id)
+     WHERE e->>'contribution_id' = mine.contribution_id::text
+       AND NOT EXISTS (
+           SELECT 1 FROM jsonb_array_elements(parent.version->'artifacts') p
+           WHERE p->>'version_id' = v.version_id)) AS new_pages,
+    pending.status AS pending_status, pending.exhausted AS pending_exhausted,
+    pending.leased AS pending_leased, pending.covers AS pending_covers,
+    EXISTS (SELECT 1 FROM updates u
+            WHERE u.covers AND u.status = 'failed' AND NOT u.assembled) AS failed
+FROM mine
+LEFT JOIN first_assembled f ON true
+LEFT JOIN pending ON true
+LEFT JOIN machine_versions published
+    ON published.investigation_id = mine.investigation_id AND published.job_id = f.id
+LEFT JOIN machine_versions parent
+    ON parent.investigation_id = mine.investigation_id
+   AND parent.version_record_id = f.parent_version_record_id
+"""
+
+
+def _incorporation_state(row: dict) -> str:
+    if row["status"] in ("queued", "running"):
+        return "collecting"
+    if not row["stored"]:
+        return "nothing_to_add"
+    if row["assembled"]:
+        if row["new_pages"] == 0:
+            return "already_present"
+        # New pages must have produced a record. Without one, say nothing rather than guess.
+        return "incorporated" if row["published_record_id"] else "unknown"
+    if row["pending_status"] is not None:
+        if row["pending_exhausted"]:
+            # Out of attempts, marked failed at the next claim. If it doesn't include this
+            # contribution, marking it failed schedules one that does.
+            return "update_failed" if row["pending_covers"] else "update_queued"
+        # A running update that started before this contribution was added is stale: it is
+        # queued again when it finishes, without using an attempt.
+        return (
+            "update_running"
+            if row["pending_leased"] and row["pending_covers"]
+            else ("update_queued")
+        )
+    return "update_failed" if row["failed"] else "unknown"
+
+
+def owned_receipt_detail(
+    conn: psycopg.Connection, receipt_id: UUID, owner: UUID, can_read: Callable[[UUID], bool]
+) -> HostedReceiptResponse | None:
+    """The owner's receipt, and what happened to the contribution after collection, both from
+    one snapshot. None if the receipt isn't the owner's.
+
+    ``can_read`` says whether the owner can read the investigation now; only then are the
+    version and the request ID included.
+    """
+    row = conn.execute(
+        _INCORPORATION, {"owner": owner, "receipt": receipt_id, "max": MAX_ATTEMPTS}
+    ).fetchone()
+    if row is None:
+        return None
+    state = _incorporation_state(row)
+    reader = can_read(row["investigation_id"])
+    version = None
+    if reader and state in ("incorporated", "already_present"):
+        record = row["published_record_id"] or row["parent_record_id"]
+        sequence = row["published_sequence"] or row["parent_sequence"]
+        if record is not None:
+            version = IncludedVersion(version_record_id=record, sequence=sequence)
+    incorporation = Incorporation(
+        investigation_id=row["investigation_id"],
+        state=state,
+        addresses_request=row["evidence_request_id"] is not None,
+        version=version,
+        evidence_request_id=row["evidence_request_id"] if reader else None,
+    )
+    return _receipt_response(receipt_id, row, HostedReceiptResponse, incorporation=incorporation)
 
 
 def get_receipt_artifact(

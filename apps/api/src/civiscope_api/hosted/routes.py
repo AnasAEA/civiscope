@@ -18,7 +18,7 @@ from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.hosted import admission, audit
 from civiscope_api.hosted.enrollment import EnrolledCaller
 from civiscope_api.hosted.sources import profile_for_collection
-from civiscope_api.receipts import JobStatus, ReceiptResponse
+from civiscope_api.receipts import HostedReceiptResponse, JobStatus
 from civiscope_api.review.access import REVIEW_OR_MANAGE_PERMISSIONS
 from civiscope_api.review.store import ReviewError, authorize_scope, require_principal
 from civiscope_api.settings import Settings
@@ -251,10 +251,23 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
         )
 
     @router.get("/receipts/{receipt_id}")
-    def receipt(receipt_id: UUID, caller: Caller) -> ReceiptResponse:
+    def receipt(receipt_id: UUID, caller: Caller) -> HostedReceiptResponse:
         with checkpoint_store.connection(settings) as conn:
             principal = require_principal(conn, caller)
-            found = checkpoint_store.owned_receipt(conn, receipt_id, principal["id"])
+
+            def can_read(investigation_id: UUID) -> bool:
+                """The investigation read route's own check, answered instead of raised."""
+                try:
+                    caller.authorize(conn, investigation_id, None)
+                except ReviewError as error:
+                    if error.status in (403, 404):
+                        return False
+                    raise
+                return True
+
+            found = checkpoint_store.owned_receipt_detail(
+                conn, receipt_id, principal["id"], can_read
+            )
         if found is None:
             raise ReviewError(404, "Receipt not found")
         return found

@@ -62,6 +62,51 @@ class ReceiptResponse(BaseModel):
     investigation: MachineInvestigationVersion | None = None
 
 
+IncorporationState = Literal[
+    # This receipt's own collection is still waiting or running.
+    "collecting",
+    # The collection stored no page, so there is nothing to add to the investigation.
+    "nothing_to_add",
+    # Collected. The investigation update that will include it is waiting, or is retrying.
+    "update_queued",
+    # An update that includes it is running now.
+    "update_running",
+    # The first update that included it added at least one of its pages, as a new version.
+    "incorporated",
+    # Every page it stored was already in the version that update started from.
+    "already_present",
+    # The update that included it failed after its attempts, and none is scheduled. The next
+    # change to the investigation (a contribution, a correction) schedules one that includes it.
+    "update_failed",
+    # No stored state says which. Never shown as incorporated.
+    "unknown",
+]
+
+
+class IncludedVersion(BaseModel):
+    version_record_id: UUID
+    sequence: int
+
+
+class Incorporation(BaseModel):
+    """What happened to this receipt's input after collection, read from stored jobs and
+    versions only. The owner's own job, nothing about other contributions or version content."""
+
+    investigation_id: UUID
+    state: IncorporationState
+    # The contribution named an evidence request when it was submitted.
+    addresses_request: bool
+    # Only for an owner who can read the investigation now, so they hold no new information:
+    # the version the update left current (its new one, or the one it started from), and the
+    # request the contribution named. None otherwise.
+    version: IncludedVersion | None = None
+    evidence_request_id: str | None = None
+
+
+class HostedReceiptResponse(ReceiptResponse):
+    incorporation: Incorporation | None = None
+
+
 def stored_pages(result: InvestigationRunResult) -> list[StoredPage]:
     """One entry per fetched and extracted page, in collection order."""
     return [

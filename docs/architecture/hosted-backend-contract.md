@@ -268,6 +268,33 @@ and `/receipts` routes (anonymous reports, receipt tokens) are not installed in 
   without a private token.
 - `POST .../contributions` answers `202 {contribution_id, investigation_id, receipt_id,
   accepted_revision}`, without a private token.
+- `GET /receipts/{id}` (hosted only) adds `incorporation`: `{investigation_id, state,
+  addresses_request, version, evidence_request_id}`. It is read in the same statement as the
+  receipt, from stored jobs and versions only. `state` is one of:
+
+  | `state` | Stored state it comes from | Changes later? |
+  |---|---|---|
+  | `collecting` | The receipt's own job is `queued` or `running` | yes |
+  | `nothing_to_add` | Own job finished and stored no page (`failed`, `blocked`, or no page) | no |
+  | `update_queued` | Collected; the investigation's update is waiting, retrying, or started before this input and will be redone | yes |
+  | `update_running` | An update whose frozen manifest lists this contribution holds a live lease | yes |
+  | `incorporated` | The first finished update that lists it published a version, and at least one of its pages was not in the version that update started from | no |
+  | `already_present` | That first update started from a version that already had every page it stored (with or without a new version from other inputs) | no |
+  | `update_failed` | The update that lists it ran out of attempts (`failed` with no result, or an exhausted lease not marked yet) and none is scheduled | yes, the next change to the case (contribution, correction) schedules one that includes it |
+  | `unknown` | None of the above holds. Never shown as incorporated | |
+
+  A successful collection alone is never `incorporated`. Two inputs that bring the same page
+  in the same first update are both `incorporated`. `addresses_request` says the contribution
+  named an evidence request. `version` (`{version_record_id, sequence}`, the version the update
+  left current) and `evidence_request_id` are filled only when the owner has
+  `investigation:read` on the case at the time of the read, checked by the same function as the
+  investigation routes, so they repeat what that owner can already read; otherwise both are
+  `null`. No request title: an owner who can read gets it from
+  `GET /investigations/{id}/evidence-requests`, others from the public `ref` once it exists.
+  There is no worker liveness signal: with the worker down, `update_queued` stays queued.
+  `already_present` tells an owner who can't read the case that it already had the pages they
+  sent. Only an invited contributor can learn that (a hosted report always starts its own
+  case), at most 8 times per invitation.
 - `GET .../recipients` returns `{principal_id, label}` for enrolled participants of the collection
   with no review or management grant on the investigation. `label` is the operator's alias, never
   an address.
@@ -444,12 +471,14 @@ request-bound invitation secret in `Civiscope-Invitation`. No write route reads 
 a reference, and a migration chained after Abdel's 0010 (proposed `0011_public_request_refs`).
 On the web side, `ref` in #71's catalog schema and `validate-catalog.mjs`.
 
-**Receipts.** Owner-only and about the owner's own job. Today an owned receipt has `receipt_id`,
-`status`, `failure_reason`, `machine_version` and `investigation` (that run's own version), and
-nothing that names a request or says whether the input was published. Agreed limits for an
-addition: it may show the public `ref` and the public version number where the contribution was
-included, once both are published, and a terminal failure of that job. Never other people's
-contributions or an unpublished version's content.
+**Receipts.** Owner-only and about the owner's own job. An owned receipt has `receipt_id`,
+`status`, `failure_reason`, `machine_version` and `investigation` (that run's own version).
+Agreed limits for an addition: it may show the public `ref` and the public version number where
+the contribution was included, once both are published, and a terminal failure of that job.
+Never other people's contributions or an unpublished version's content. The `incorporation`
+block below stays inside the last sentence, but it also tells an owner who can't read the case
+whether their input made it in, which is more than the agreed list: it needs Security's OK
+before it is merged.
 
 ## Open points
 
