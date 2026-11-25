@@ -1,0 +1,794 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU (sm_89)",
+  "repetition_scope_ablation": {
+    "train_9": {
+      "pooled_baseline": {
+        "kept_passages": 246,
+        "total_passages": 454,
+        "decision_flips_vs_pooled": 0,
+        "flipped_passages": [],
+        "sem_recall_at_20": 1.0,
+        "sem_recall_at_30": 1.0,
+        "e5_sem_ndcg5_top20": 0.3763,
+        "rrf_sem_ndcg5_top20": 0.2372
+      },
+      "pooled_no_metrics_literal": {
+        "kept_passages": 247,
+        "total_passages": 454,
+        "decision_flips_vs_pooled": 1,
+        "flipped_passages": [
+          {
+            "family_id": "ia_education",
+            "item_id": "doc_01_original",
+            "passage_id": "p_7",
+            "tag": "h3",
+            "text": "METRICS",
+            "pooled_decision": "False:synthetic_or_widget_banner",
+            "variant_decision": "True:kept_no_metrics_literal"
+          }
+        ],
+        "sem_recall_at_20": 1.0,
+        "sem_recall_at_30": 1.0,
+        "e5_sem_ndcg5_top20": 0.3763,
+        "rrf_sem_ndcg5_top20": 0.2372
+      },
+      "per_family_no_metrics": {
+        "kept_passages": 247,
+        "total_passages": 454,
+        "decision_flips_vs_pooled": 1,
+        "flipped_passages": [
+          {
+            "family_id": "ia_education",
+            "item_id": "doc_01_original",
+            "passage_id": "p_7",
+            "tag": "h3",
+            "text": "METRICS",
+            "pooled_decision": "False:synthetic_or_widget_banner",
+            "variant_decision": "True:kept_no_metrics_literal"
+          }
+        ],
+        "sem_recall_at_20": 1.0,
+        "sem_recall_at_30": 1.0,
+        "e5_sem_ndcg5_top20": 0.3763,
+        "rrf_sem_ndcg5_top20": 0.2372
+      },
+      "disabled_no_metrics": {
+        "kept_passages": 247,
+        "total_passages": 454,
+        "decision_flips_vs_pooled": 1,
+        "flipped_passages": [
+          {
+            "family_id": "ia_education",
+            "item_id": "doc_01_original",
+            "passage_id": "p_7",
+            "tag": "h3",
+            "text": "METRICS",
+            "pooled_decision": "False:synthetic_or_widget_banner",
+            "variant_decision": "True:kept_no_metrics_literal"
+          }
+        ],
+        "sem_recall_at_20": 1.0,
+        "sem_recall_at_30": 1.0,
+        "e5_sem_ndcg5_top20": 0.3763,
+        "rrf_sem_ndcg5_top20": 0.2372
+      }
+    },
+    "bench_20": {
+      "pooled_baseline": {
+        "kept_passages": 580,
+        "total_passages": 1140,
+        "decision_flips_vs_pooled": 0,
+        "flipped_passages": [],
+        "sem_recall_at_20": 0.825,
+        "sem_recall_at_30": 0.975,
+        "e5_sem_ndcg5_top20": 0.2916,
+        "rrf_sem_ndcg5_top20": 0.2005
+      },
+      "pooled_no_metrics_literal": {
+        "kept_passages": 580,
+        "total_passages": 1140,
+        "decision_flips_vs_pooled": 0,
+        "flipped_passages": [],
+        "sem_recall_at_20": 0.825,
+        "sem_recall_at_30": 0.975,
+        "e5_sem_ndcg5_top20": 0.2916,
+        "rrf_sem_ndcg5_top20": 0.2005
+      },
+      "per_family_no_metrics": {
+        "kept_passages": 620,
+        "total_passages": 1140,
+        "decision_flips_vs_pooled": 40,
+        "flipped_passages": [
+          {
+            "family_id": "v2_01_barrage_fissure",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_01_barrage_fissure",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_02_vaccin_froid",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_02_vaccin_froid",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_03_peage_orbital",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_03_peage_orbital",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_04_miel_frelon",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_04_miel_frelon",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_05_urne_qr",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_05_urne_qr",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_06_cantine_plastique",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_06_cantine_plastique",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_07_forage_lithium",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_07_forage_lithium",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_08_drone_douane",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          }
+        ],
+        "sem_recall_at_20": 0.825,
+        "sem_recall_at_30": 0.975,
+        "e5_sem_ndcg5_top20": 0.2916,
+        "rrf_sem_ndcg5_top20": 0.2124
+      },
+      "disabled_no_metrics": {
+        "kept_passages": 620,
+        "total_passages": 1140,
+        "decision_flips_vs_pooled": 40,
+        "flipped_passages": [
+          {
+            "family_id": "v2_01_barrage_fissure",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_01_barrage_fissure",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_02_vaccin_froid",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_02_vaccin_froid",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_03_peage_orbital",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_03_peage_orbital",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_04_miel_frelon",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_04_miel_frelon",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_05_urne_qr",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_05_urne_qr",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_06_cantine_plastique",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_06_cantine_plastique",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_07_forage_lithium",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_07_forage_lithium",
+            "item_id": "doc_10_unrel",
+            "passage_id": "p_3",
+            "tag": "h1",
+            "text": "Agenda associatif du week-end",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          },
+          {
+            "family_id": "v2_08_drone_douane",
+            "item_id": "doc_06_quote_denial",
+            "passage_id": "p_1",
+            "tag": "h1",
+            "text": "Mise au point officielle",
+            "pooled_decision": "False:repeated_boilerplate",
+            "variant_decision": "True:kept"
+          }
+        ],
+        "sem_recall_at_20": 0.825,
+        "sem_recall_at_30": 0.975,
+        "e5_sem_ndcg5_top20": 0.2916,
+        "rrf_sem_ndcg5_top20": 0.2124
+      }
+    }
+  },
+  "repetition_scope_reranker_deltas": [
+    {
+      "rep_scope": "per_family_no_metrics",
+      "model": "BGE-v2-m3",
+      "sem_ndcg5_top20": 0.3974,
+      "graded_ndcg5_top20": 0.545,
+      "xlang_top20": "13/20"
+    },
+    {
+      "rep_scope": "per_family_no_metrics",
+      "model": "Qwen3-0.6B",
+      "sem_ndcg5_top20": 0.5252,
+      "graded_ndcg5_top20": 0.5985,
+      "xlang_top20": "13/20"
+    },
+    {
+      "rep_scope": "disabled_no_metrics",
+      "model": "BGE-v2-m3",
+      "sem_ndcg5_top20": 0.3974,
+      "graded_ndcg5_top20": 0.545,
+      "xlang_top20": "13/20"
+    },
+    {
+      "rep_scope": "disabled_no_metrics",
+      "model": "Qwen3-0.6B",
+      "sem_ndcg5_top20": 0.5252,
+      "graded_ndcg5_top20": 0.5985,
+      "xlang_top20": "13/20"
+    }
+  ],
+  "stage1_pool_comparison": {
+    "pool_recall": {
+      "rrf_equal": {
+        "sem_recall_10": 0.65,
+        "sem_recall_20": 0.825,
+        "sem_recall_30": 0.975,
+        "all_recall_20": 0.8833,
+        "all_recall_30": 0.9833
+      },
+      "e5_only": {
+        "sem_recall_10": 0.925,
+        "sem_recall_20": 1.0,
+        "sem_recall_30": 1.0,
+        "all_recall_20": 1.0,
+        "all_recall_30": 1.0
+      },
+      "e5_weighted_80_20": {
+        "sem_recall_10": 0.825,
+        "sem_recall_20": 0.975,
+        "sem_recall_30": 1.0,
+        "all_recall_20": 0.9833,
+        "all_recall_30": 1.0
+      }
+    },
+    "reranker_outcomes": [
+      {
+        "top_n": 20,
+        "model": "BGE-v2-m3",
+        "rrf_equal_sem": 0.3974,
+        "rrf_equal_graded": 0.545,
+        "rrf_equal_xlang": "13/20",
+        "e5_only_sem": 0.4581,
+        "e5_only_graded": 0.59,
+        "e5_only_xlang": "20/20",
+        "e5_only_sem_delta_vs_rrf": 0.0606,
+        "e5_only_sem_ci95": "[+0.0027, +0.1186]",
+        "e5_only_sem_exact_p": 0.070312,
+        "e5_only_graded_delta_vs_rrf": 0.045,
+        "e5_only_graded_exact_p": 0.125,
+        "e5_weighted_80_20_sem": 0.4462,
+        "e5_weighted_80_20_graded": 0.5838,
+        "e5_weighted_80_20_xlang": "19/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0488,
+        "e5_weighted_80_20_sem_ci95": "[+0.0119, +0.0949]",
+        "e5_weighted_80_20_sem_exact_p": 0.0625,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.0388,
+        "e5_weighted_80_20_graded_exact_p": 0.09375
+      },
+      {
+        "top_n": 20,
+        "model": "Qwen3-0.6B",
+        "rrf_equal_sem": 0.5252,
+        "rrf_equal_graded": 0.5985,
+        "rrf_equal_xlang": "13/20",
+        "e5_only_sem": 0.5655,
+        "e5_only_graded": 0.6245,
+        "e5_only_xlang": "18/20",
+        "e5_only_sem_delta_vs_rrf": 0.0403,
+        "e5_only_sem_ci95": "[-0.0429, +0.1317]",
+        "e5_only_sem_exact_p": 0.405762,
+        "e5_only_graded_delta_vs_rrf": 0.0259,
+        "e5_only_graded_exact_p": 0.505798,
+        "e5_weighted_80_20_sem": 0.5989,
+        "e5_weighted_80_20_graded": 0.6514,
+        "e5_weighted_80_20_xlang": "18/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0736,
+        "e5_weighted_80_20_sem_ci95": "[+0.0188, +0.1468]",
+        "e5_weighted_80_20_sem_exact_p": 0.007812,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.0528,
+        "e5_weighted_80_20_graded_exact_p": 0.060547
+      },
+      {
+        "top_n": 20,
+        "model": "Qwen3-0.6B-Generic",
+        "rrf_equal_sem": 0.3626,
+        "rrf_equal_graded": 0.5314,
+        "rrf_equal_xlang": "12/20",
+        "e5_only_sem": 0.4154,
+        "e5_only_graded": 0.5585,
+        "e5_only_xlang": "18/20",
+        "e5_only_sem_delta_vs_rrf": 0.0528,
+        "e5_only_sem_ci95": "[-0.0119, +0.1148]",
+        "e5_only_sem_exact_p": 0.152344,
+        "e5_only_graded_delta_vs_rrf": 0.0272,
+        "e5_only_graded_exact_p": 0.410156,
+        "e5_weighted_80_20_sem": 0.4141,
+        "e5_weighted_80_20_graded": 0.5574,
+        "e5_weighted_80_20_xlang": "16/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0515,
+        "e5_weighted_80_20_sem_ci95": "[+0.0119, +0.0989]",
+        "e5_weighted_80_20_sem_exact_p": 0.0625,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.026,
+        "e5_weighted_80_20_graded_exact_p": 0.269531
+      },
+      {
+        "top_n": 20,
+        "model": "mxbai-large-v2",
+        "rrf_equal_sem": 0.4486,
+        "rrf_equal_graded": 0.5859,
+        "rrf_equal_xlang": "13/20",
+        "e5_only_sem": 0.5253,
+        "e5_only_graded": 0.6537,
+        "e5_only_xlang": "20/20",
+        "e5_only_sem_delta_vs_rrf": 0.0768,
+        "e5_only_sem_ci95": "[+0.0140, +0.1390]",
+        "e5_only_sem_exact_p": 0.046875,
+        "e5_only_graded_delta_vs_rrf": 0.0678,
+        "e5_only_graded_exact_p": 0.046875,
+        "e5_weighted_80_20_sem": 0.5211,
+        "e5_weighted_80_20_graded": 0.65,
+        "e5_weighted_80_20_xlang": "19/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0725,
+        "e5_weighted_80_20_sem_ci95": "[+0.0237, +0.1261]",
+        "e5_weighted_80_20_sem_exact_p": 0.03125,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.0641,
+        "e5_weighted_80_20_graded_exact_p": 0.03125
+      },
+      {
+        "top_n": 30,
+        "model": "BGE-v2-m3",
+        "rrf_equal_sem": 0.4581,
+        "rrf_equal_graded": 0.5986,
+        "rrf_equal_xlang": "19/20",
+        "e5_only_sem": 0.4581,
+        "e5_only_graded": 0.59,
+        "e5_only_xlang": "20/20",
+        "e5_only_sem_delta_vs_rrf": 0.0,
+        "e5_only_sem_ci95": "[-0.0474, +0.0474]",
+        "e5_only_sem_exact_p": 1.0,
+        "e5_only_graded_delta_vs_rrf": -0.0086,
+        "e5_only_graded_exact_p": 0.8125,
+        "e5_weighted_80_20_sem": 0.4581,
+        "e5_weighted_80_20_graded": 0.5943,
+        "e5_weighted_80_20_xlang": "20/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0,
+        "e5_weighted_80_20_sem_ci95": "[-0.0356, +0.0356]",
+        "e5_weighted_80_20_sem_exact_p": 1.0,
+        "e5_weighted_80_20_graded_delta_vs_rrf": -0.0043,
+        "e5_weighted_80_20_graded_exact_p": 1.0
+      },
+      {
+        "top_n": 30,
+        "model": "Qwen3-0.6B",
+        "rrf_equal_sem": 0.5831,
+        "rrf_equal_graded": 0.6454,
+        "rrf_equal_xlang": "18/20",
+        "e5_only_sem": 0.5655,
+        "e5_only_graded": 0.6245,
+        "e5_only_xlang": "18/20",
+        "e5_only_sem_delta_vs_rrf": -0.0176,
+        "e5_only_sem_ci95": "[-0.0727, +0.0333]",
+        "e5_only_sem_exact_p": 0.578125,
+        "e5_only_graded_delta_vs_rrf": -0.0209,
+        "e5_only_graded_exact_p": 0.448242,
+        "e5_weighted_80_20_sem": 0.6107,
+        "e5_weighted_80_20_graded": 0.6619,
+        "e5_weighted_80_20_xlang": "19/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0276,
+        "e5_weighted_80_20_sem_ci95": "[+0.0069, +0.0563]",
+        "e5_weighted_80_20_sem_exact_p": 0.0625,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.0165,
+        "e5_weighted_80_20_graded_exact_p": 0.273438
+      },
+      {
+        "top_n": 30,
+        "model": "Qwen3-0.6B-Generic",
+        "rrf_equal_sem": 0.4233,
+        "rrf_equal_graded": 0.585,
+        "rrf_equal_xlang": "17/20",
+        "e5_only_sem": 0.4036,
+        "e5_only_graded": 0.5481,
+        "e5_only_xlang": "18/20",
+        "e5_only_sem_delta_vs_rrf": -0.0197,
+        "e5_only_sem_ci95": "[-0.0671, +0.0239]",
+        "e5_only_sem_exact_p": 0.625,
+        "e5_only_graded_delta_vs_rrf": -0.0369,
+        "e5_only_graded_exact_p": 0.15625,
+        "e5_weighted_80_20_sem": 0.4259,
+        "e5_weighted_80_20_graded": 0.5678,
+        "e5_weighted_80_20_xlang": "17/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0027,
+        "e5_weighted_80_20_sem_ci95": "[-0.0329, +0.0358]",
+        "e5_weighted_80_20_sem_exact_p": 1.0,
+        "e5_weighted_80_20_graded_delta_vs_rrf": -0.0171,
+        "e5_weighted_80_20_graded_exact_p": 0.375
+      },
+      {
+        "top_n": 30,
+        "model": "mxbai-large-v2",
+        "rrf_equal_sem": 0.51,
+        "rrf_equal_graded": 0.6402,
+        "rrf_equal_xlang": "18/20",
+        "e5_only_sem": 0.5253,
+        "e5_only_graded": 0.6537,
+        "e5_only_xlang": "20/20",
+        "e5_only_sem_delta_vs_rrf": 0.0153,
+        "e5_only_sem_ci95": "[-0.0237, +0.0573]",
+        "e5_only_sem_exact_p": 0.5,
+        "e5_only_graded_delta_vs_rrf": 0.0135,
+        "e5_only_graded_exact_p": 0.5,
+        "e5_weighted_80_20_sem": 0.5351,
+        "e5_weighted_80_20_graded": 0.6623,
+        "e5_weighted_80_20_xlang": "20/20",
+        "e5_weighted_80_20_sem_delta_vs_rrf": 0.0251,
+        "e5_weighted_80_20_sem_ci95": "[-0.0029, +0.0649]",
+        "e5_weighted_80_20_sem_exact_p": 0.375,
+        "e5_weighted_80_20_graded_delta_vs_rrf": 0.0222,
+        "e5_weighted_80_20_graded_exact_p": 0.375
+      }
+    ]
+  },
+  "truncation_accounting": {
+    "top_20": {
+      "BGE-v2-m3": {
+        "max_tokens_cap": 512,
+        "total_pairs": 400,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 151,
+        "p95_tokens": 132
+      },
+      "Qwen3-0.6B (civic)": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 400,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 236,
+        "p95_tokens": 220
+      },
+      "Qwen3-0.6B (default)": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 400,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 220,
+        "p95_tokens": 204
+      },
+      "mxbai-large-v2": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 400,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 235,
+        "p95_tokens": 219
+      }
+    },
+    "top_30": {
+      "BGE-v2-m3": {
+        "max_tokens_cap": 512,
+        "total_pairs": 600,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 151,
+        "p95_tokens": 131
+      },
+      "Qwen3-0.6B (civic)": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 600,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 236,
+        "p95_tokens": 218
+      },
+      "Qwen3-0.6B (default)": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 600,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 220,
+        "p95_tokens": 202
+      },
+      "mxbai-large-v2": {
+        "max_tokens_cap": 1024,
+        "total_pairs": 600,
+        "truncated_pairs": 0,
+        "truncated_pct": 0.0,
+        "max_observed_tokens": 235,
+        "p95_tokens": 217
+      }
+    }
+  },
+  "gpu_latency_breakdown": {
+    "BGE-v2-m3": {
+      "model_load_s": 3.922,
+      "peak_vram_mib": 1592.3,
+      "top30_cold_fam0_ms": 179.8,
+      "top30_warm_mean_ms": 108.4,
+      "top30_warm_p50_ms": 108.7,
+      "top30_warm_p95_ms": 117.0,
+      "top30_warm_max_ms": 120.5,
+      "top20_scaled_warm_p50_ms": 72.4,
+      "top20_scaled_warm_p95_ms": 78.0
+    },
+    "Qwen3-0.6B": {
+      "model_load_s": 1.541,
+      "peak_vram_mib": 1851.1,
+      "top30_cold_fam0_ms": 375.6,
+      "top30_warm_mean_ms": 384.0,
+      "top30_warm_p50_ms": 383.7,
+      "top30_warm_p95_ms": 397.9,
+      "top30_warm_max_ms": 399.0,
+      "top20_scaled_warm_p50_ms": 255.8,
+      "top20_scaled_warm_p95_ms": 265.3
+    },
+    "mxbai-large-v2": {
+      "model_load_s": 4.22,
+      "peak_vram_mib": 3572.6,
+      "top30_cold_fam0_ms": 734.7,
+      "top30_warm_mean_ms": 758.4,
+      "top30_warm_p50_ms": 758.3,
+      "top30_warm_p95_ms": 791.4,
+      "top30_warm_max_ms": 795.2,
+      "top20_scaled_warm_p50_ms": 505.5,
+      "top20_scaled_warm_p95_ms": 527.6
+    }
+  },
+  "full_path_cpu_latency": {
+    "worker_analysis_timeout_s": 10.0,
+    "e5_cpu_load_s": 1.614,
+    "single_family_stage1_samples": [
+      {
+        "family_id": "v2_01_barrage_fissure",
+        "docs": 10,
+        "chunks": 29,
+        "pool_pairs": 18,
+        "e5_encode_ms": 265.9,
+        "bm25_rrf_ms": 1.8
+      },
+      {
+        "family_id": "v2_02_vaccin_froid",
+        "docs": 10,
+        "chunks": 29,
+        "pool_pairs": 18,
+        "e5_encode_ms": 255.9,
+        "bm25_rrf_ms": 2.4
+      },
+      {
+        "family_id": "v2_03_peage_orbital",
+        "docs": 10,
+        "chunks": 29,
+        "pool_pairs": 18,
+        "e5_encode_ms": 259.2,
+        "bm25_rrf_ms": 1.1
+      }
+    ],
+    "rerankers_cpu": {
+      "BGE-v2-m3": {
+        "model_load_s": 3.003,
+        "in_family_rerank_ms": [
+          2383.6,
+          2408.1,
+          2375.8
+        ],
+        "rerank_30_pairs_ms": 4013.0,
+        "est_full_path_30_pairs_s": 4.27,
+        "fits_10s_worker_budget": true
+      },
+      "Qwen3-0.6B": {
+        "model_load_s": 1.79,
+        "in_family_fam0_rerank_ms": 7786.0,
+        "rerank_30_pairs_ms": 13180.7,
+        "est_full_path_30_pairs_s": 13.44,
+        "fits_10s_worker_budget": false
+      }
+    }
+  },
+  "parity_fixtures": {
+    "train9_s0c_fixture": "parity_train9_s0c_decisions.json",
+    "train9_total_passages": 454,
+    "train9_metrics_literal_exceptions": 1,
+    "bench20_pools_fixture": "parity_bench20_pools.json",
+    "bench20_pools_content_sha256": "sha256:5f90b2f4c8335a643ac26282bea6d921f089e43268faa0f1e2ba5e6b26e87ebd"
+  }
+}
