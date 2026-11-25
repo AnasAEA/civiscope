@@ -1,47 +1,16 @@
 import "server-only";
 
-import { open } from "node:fs/promises";
 import { cache } from "react";
-import { catalogSchema, fictionalShowcaseSchema, MAX_CATALOG_BYTES, type Investigation } from "./catalog-contract";
+import { catalogSchema, fictionalShowcaseSchema, MAX_CATALOG_BYTES } from "./catalog-contract";
+import { loadCatalog, type CatalogData, type CatalogSchemas } from "./catalog-loader";
 
-async function readCatalogFile(path: string): Promise<unknown> {
-  const file = await open(path, "r");
-  try {
-    const buffer = Buffer.alloc(MAX_CATALOG_BYTES + 1);
-    let size = 0;
-    while (size < buffer.length) {
-      const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
-      if (bytesRead === 0) break;
-      size += bytesRead;
-    }
-    if (size > MAX_CATALOG_BYTES) throw new Error("Publication file is too large");
-    const value = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
-    return JSON.parse(value) as unknown;
-  } finally {
-    await file.close();
-  }
-}
+const catalogSchemas: CatalogSchemas = {
+  maxBytes: MAX_CATALOG_BYTES,
+  parseLive: (raw) => catalogSchema.parse(raw),
+  parseShowcase: (raw) => fictionalShowcaseSchema.parse(raw),
+};
 
-export const getCatalog = cache(async (): Promise<{ investigations: Investigation[] } | null> => {
-  const path = process.env.CIVISCOPE_PUBLICATION_FILE;
-  if (!path) return null;
-
-  try {
-    const live = catalogSchema.parse(await readCatalogFile(path));
-    const investigations: Investigation[] = live.investigations.map((item) => ({ ...item, material: "live" }));
-    const showcasePath = process.env.CIVISCOPE_FICTIONAL_SHOWCASE_FILE;
-    if (showcasePath) {
-      const showcase = fictionalShowcaseSchema.parse(await readCatalogFile(showcasePath));
-      for (const item of showcase.investigations) {
-        if (investigations.some(({ slug }) => slug === item.slug)) return null;
-        investigations.push({ ...item, material: "fictional" });
-      }
-    }
-    return { investigations };
-  } catch {
-    return null;
-  }
-});
+export const getCatalog = cache(async (): Promise<CatalogData | null> => loadCatalog(catalogSchemas));
 
 export function caseHref(slug: string) {
   return `/cases/${slug}`;
