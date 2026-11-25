@@ -1,6 +1,6 @@
 # Civiscope Paris integration staging
 
-This deploys a private PostgreSQL VM and a separate IAM-only Cloud Run reader in the dedicated Civiscope project. The reader displays the already-approved drought catalog from its own private bucket. See the [private candidate installation and review runbook](PRIVATE-CANDIDATE.md) for the IAM-tagged read-only workspace.
+This deploys a private PostgreSQL VM and a separate Cloud Run reader in the dedicated Civiscope project. The reader serves the approved drought catalog from its digest-pinned image (see [CATALOG-INTEGRITY.md](CATALOG-INTEGRITY.md)). See the [private candidate installation and review runbook](PRIVATE-CANDIDATE.md) for the read-only workspace.
 
 ## Resources and access
 
@@ -11,7 +11,7 @@ This deploys a private PostgreSQL VM and a separate IAM-only Cloud Run reader in
 | VPC | `civiscope-integration`, dedicated VM and Direct VPC subnets, private Google access. Only IAP can reach SSH. VM public internet egress is denied. HTTPS to the Private Google Access range is allowed for registry and backups. No NAT is needed for this baseline. |
 | PostgreSQL | Version 17.11 by digest, 1 GiB memory, 1.25 CPU, 24 connections and bounded logs. Host has no PostgreSQL port, and the container has no network. Database listens on its container-local Unix socket. |
 | Registry | `civiscope-integration` in Paris. VM identity has repository-scoped read access. |
-| Staging web | `civiscope-integration`, zero minimum and one maximum instance, concurrency 8, 1 vCPU, 512 MiB and 15-second timeout. Invocation uses IAM. |
+| Staging web | `civiscope-integration`, zero minimum and one maximum instance, concurrency 8, 1 vCPU, 512 MiB and 15-second timeout. Since 25 November the invoker IAM check is off on purpose: anyone can open the pages, and the application enforces sign-in, enrollment and the write switch. |
 | Storage | `-integration-catalog` and `-integration-backups`, regional, uniform IAM and public access prevention. Reader can only read the staging catalog. VM can write and verify backups in the backup bucket. It has no publication access. |
 
 The VM host uses metadata for short-lived credentials. Bootstrap generates the PostgreSQL password on the restricted data disk. The private API uses a dedicated SQL login and its own read-only Firebase credential projection. Its TLS listener uses a firewall rule scoped to the staging Cloud Run subnet.
@@ -37,7 +37,7 @@ cd apps/web
 node ../../deploy/google-cloud/integration/verify-reader.mjs "$APPROVED_CATALOG" "$SCREENSHOTS"
 ```
 
-Cloud Run performs internal liveness checks at `/healthz`. Its public edge reserves that path. Readiness is at `/readyz` and requires IAM credentials. The browser command tests both desktop and mobile with the reviewed catalog.
+Cloud Run performs internal liveness checks at `/healthz`. Its public edge reserves that path. Readiness is at `/readyz`. The browser command tests both desktop and mobile with the reviewed catalog.
 
 The backup timer runs daily at 03:00 UTC and after boot. It takes a PostgreSQL archive, uploads it with a generation precondition, downloads and checksums the uploaded bytes, and restores them into a new temporary PostgreSQL container with networking disabled. The archived probe row must match to create a `.verified.json` marker. Check both the marker and the journal. The staging backup prefix expires after seven days. The runtime role can neither overwrite nor delete backups.
 
