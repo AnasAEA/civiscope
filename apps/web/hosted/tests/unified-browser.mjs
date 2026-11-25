@@ -218,5 +218,6 @@ try {
   }
   assert.deepEqual(scriptErrors, []);
 } finally {
+  for (const context of browser.contexts()) await context.close();
   await browser.close();
 }
