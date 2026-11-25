@@ -183,7 +183,8 @@ def _log_metrics(job, result, investigation, timings: dict[str, float], fallback
 
 async def _collect_job(request: AcquisitionRequest, settings: Settings):
     if settings.hosted_api_enabled:
-        # Only reviewed source profiles, over the public boundary (collect_hosted checks both).
+        # Only reviewed source profiles, over the public boundary, or loopback for the rehearsal
+        # fixture (collect_hosted checks both).
         if profile_for_policy(request.source_policy) is None:
             raise ValueError("hosted worker refuses requests outside its source profiles")
         async with asyncio.timeout(LIVE_COLLECTION_TIMEOUT_SECONDS):
