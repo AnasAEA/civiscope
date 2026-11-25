@@ -10,9 +10,9 @@ from test_checkpoint import submission
 
 from civiscope_api import checkpoint_store
 from civiscope_api.contracts.common import canonical_json
-from civiscope_api.gaps import GapState, RequestChange, RequestKind
+from civiscope_api.gaps import GapState, RequestChange, RequestKind, compare_request_status
 from civiscope_api.gaps.contracts import AttemptOutcome, ReferenceRole, request_id_for
-from civiscope_api.gaps.store import read_request_changes, read_requests
+from civiscope_api.gaps.store import read_current_requests, read_requests
 from civiscope_api.investigation.retrieval import provider_for_mode
 from civiscope_api.main import create_app
 
@@ -47,8 +47,12 @@ def test_requests_follow_the_stored_publications_from_v1_to_v3(database):
         first = read_requests(conn, investigation_id, v1)
         second = read_requests(conn, investigation_id, v2)
         third = read_requests(conn, investigation_id, v3)
-        changes = read_request_changes(conn, investigation_id, v3)
+        current, current_record_id, _ = read_current_requests(conn, investigation_id)
+        changes = compare_request_status(second, third)
         again = read_requests(conn, investigation_id, v1)
+
+    assert current_record_id == v3
+    assert dump(current) == dump(third)
 
     corroboration = request_id_for(str(investigation_id), "corroboration", SEED)
     assert first.version_record_id == str(v1)
