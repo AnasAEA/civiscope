@@ -290,6 +290,7 @@ try {
   await visible(corroboration.getByText("Gap open", { exact: true }));
   await visible(dateRequest.getByText("Gap open", { exact: true }));
   assert.equal(await dateRequest.getByText("Candidate evidence received").count(), 0);
+  await visible(evidence.locator('[data-request-change="candidate_received"]'));
   const v2BeforeRerun = await readRequests();
   const v2Requests = await readRequests(v2BeforeRerun.version_record_id);
   assert.equal(v2Requests.comparison.comparable, true);
@@ -434,8 +435,9 @@ try {
   await reviewer.locator('a[href*="start="]').first().click();
   await visible(reviewer.locator("mark#evidence-highlight"));
 
-  await reviewer.goto(web + "/demo/version/00000000-0000-0000-0000-000000000001");
-  await error(reviewer, 404, /outside your access/);
+  const missingVersion = await reviewer.goto(web + "/demo/version/00000000-0000-0000-0000-000000000001");
+  assert.equal(missingVersion.status(), 404);
+  await visible(reviewer.getByRole("heading", { name: "Version unavailable" }));
   await visible(citizen.locator("[data-receipt-status=succeeded]"));
   const receipt = (await citizenContext.cookies()).find((cookie) => cookie.name.startsWith("civiscope_receipt_"));
   assert(receipt?.httpOnly);
@@ -463,6 +465,7 @@ try {
   await visible(citizen.locator("[data-receipt-status=queued]"));
   work(2);
   await visible(citizen.locator("[data-receipt-status=failed]").getByText("seed_unavailable"));
+  await visible(citizen.getByText("This collection attempt produced no evidence dossier for the submitted source."));
   assert.equal(await citizen.locator("[data-section=sources]").count(), 0);
   const failedReceiptPath = new URL(citizen.url()).pathname;
   const otherReceipt = await citizenContext.request.get(api + failedReceiptPath, {
@@ -470,8 +473,9 @@ try {
   });
   assert.equal(otherReceipt.status(), 404);
   const outsideReceipt = await openTab(managerContext);
-  await outsideReceipt.goto(web + failedReceiptPath);
-  await error(outsideReceipt, 401, /no access key for this receipt/);
+  const missingReceipt = await outsideReceipt.goto(web + failedReceiptPath);
+  assert.equal(missingReceipt.status(), 404);
+  await visible(outsideReceipt.getByRole("heading", { name: "Receipt unavailable" }));
   await outsideReceipt.close();
   await shot(citizen, "10-contribution-failed.png");
 

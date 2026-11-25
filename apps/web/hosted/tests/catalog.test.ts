@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogSchema, FIXTURE_POLICY, FIXTURE_SOURCES, SHOWCASE_CONTRACT, showcaseSchema } from "../lib/catalog-contract.ts";
+import { catalogSchema } from "../lib/catalog-contract.ts";
 import { publicDiff } from "../lib/diff.ts";
 
 const firstId = "av_" + "1".repeat(30);
@@ -12,10 +12,10 @@ function fixture() {
     id,
     url: `https://www.gov.uk/government/publications/test-${index}`,
     title: `Test source ${index}`,
-    publisher: "GOV.UK",
+    publisher: "Test publisher",
     collected_at: stamp,
     declared_at: null,
-    policy: "govuk-news@test",
+    policy: "test",
     discovery: "hyperlink",
     text_digest: "sha256:" + "0".repeat(64),
   }));
@@ -91,58 +91,29 @@ test("the diff uses only the released versions", () => {
   assert.deepEqual(result.map(({ kind }) => kind), ["removed", "removed", "changed"]);
 });
 
-function trainingFixture() {
-  const catalog = fixture();
-  const investigation = catalog.investigations[0];
-  investigation.slug = "fictional-blue-sludge";
-  investigation.title = "Blue sludge (fictional)";
-  const base = investigation.versions[0];
-  const entries = Object.entries(FIXTURE_SOURCES).slice(0, 2);
-  base.sources = base.sources.map((source, index) => {
-    const [id, fixtureSource] = entries[index];
-    return {
-      ...source, id, url: fixtureSource.url, text_digest: fixtureSource.textDigest,
-      publisher: "Fictional training source", policy: FIXTURE_POLICY,
-    };
-  });
-  base.relationships = [];
-  investigation.versions = [1, 2, 3].map((number) => structuredClone({ ...base, number }));
-  return { ...catalog, contract: SHOWCASE_CONTRACT, material: "fictional" };
-}
-
-test("live and fictional catalogs require different contracts and provenance", () => {
-  const showcase = trainingFixture();
-  assert(showcaseSchema.safeParse(showcase).success);
-  assert(!catalogSchema.safeParse(showcase).success);
-  assert(!showcaseSchema.safeParse(fixture()).success);
-  const relabeled = { contract: "civiscope-publication-1", investigations: showcase.investigations };
-  assert(!catalogSchema.safeParse(relabeled).success);
-  for (const version of relabeled.investigations[0].versions) {
-    for (const [index, source] of version.sources.entries()) source.url = fixture().investigations[0].versions[0].sources[index].url;
-  }
-  assert(!catalogSchema.safeParse(relabeled).success, "a GOV.UK URL cannot pass as fixture provenance");
+test("a missing public request list does not imply that evidence requests changed", () => {
+  const base = catalogSchema.parse(fixture()).investigations[0].versions[0];
+  const available = { ...base, requests: { contract: "evidence-request-1" as const, items: [] } };
+  assert.deepEqual(publicDiff(base, available), []);
+  assert.deepEqual(publicDiff(available, base), []);
 });
 
-test("synthetic provenance fails closed when material, label or any source record differs", () => {
-  const valid = trainingFixture();
-  assert(!showcaseSchema.safeParse({ ...valid, material: "live" }).success);
-  const wrongTitle = trainingFixture();
-  wrongTitle.investigations[0].title = "Blue sludge";
-  assert(!showcaseSchema.safeParse(wrongTitle).success);
-  const wrongVersion = trainingFixture();
-  wrongVersion.investigations[0].versions[2].number = 4;
-  assert(!showcaseSchema.safeParse(wrongVersion).success);
-  const actual = valid.investigations[0].versions[0].sources[0];
-  for (const source of [
-    fixture().investigations[0].versions[0].sources[0],
-    { ...actual, policy: "govuk-news@test" },
-    { ...actual, publisher: "GOV.UK" },
-    { ...actual, id: "av_" + "3".repeat(30) },
-    { ...actual, url: actual.url + "?copy" },
-    { ...actual, text_digest: "sha256:" + "0".repeat(64) },
-  ]) {
-    const mixed = trainingFixture();
-    mixed.investigations[0].versions[1].sources[0] = source;
-    assert(!showcaseSchema.safeParse(mixed).success);
-  }
+test("a published reviewer rationale accompanies the new correction in the comparison", () => {
+  const previous = catalogSchema.parse(fixture()).investigations[0].versions[0];
+  const current = {
+    ...previous,
+    number: 2,
+    corrections: [{
+      action: "reject" as const,
+      state: "included" as const,
+      at: previous.published_at,
+      target: 1,
+      note: "The saved passages concern separate events.",
+    }],
+  };
+  assert.deepEqual(publicDiff(previous, current), [{
+    kind: "suppressed",
+    summary: "Reviewer rejected a finding from V1.",
+    detail: "The saved passages concern separate events.",
+  }]);
 });

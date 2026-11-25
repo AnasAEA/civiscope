@@ -74,6 +74,7 @@ export default async function ReceiptPage({
 
   const token = await getReceiptToken(normalizedId);
   const result = await getReceipt(normalizedId, token);
+  if (!result.ok && [401, 403, 404].includes(result.status)) notFound();
   const artifactTexts: ArtifactTextLookup =
     result.ok && isTerminalStatus(result.data.status) && result.data.investigation.kind === "ok"
       ? await getDossierArtifactTexts(normalizedId, result.data.investigation.version, token)
@@ -184,9 +185,9 @@ function ReceiptContent({
             </section>
           ) : status === "blocked" || status === "failed" ? (
             <section aria-labelledby="dossier-heading" className="dossier-block">
-              <h2 id="dossier-heading">Investigation dossier</h2>
+              <h2 id="dossier-heading">Evidence for this submission</h2>
               <p className="empty-state">
-                Nothing was collected, so there is no machine investigation.
+                This collection attempt produced no evidence dossier for the submitted source.
               </p>
             </section>
           ) : (

@@ -148,6 +148,7 @@ function makeComparison(comparable: boolean) {
     investigation_id: makeVersion().investigation_id,
     current_machine_version_id: MACHINE_VERSION_ID,
     comparable,
+    transitions: [],
   };
 }
 
@@ -219,14 +220,23 @@ test("2. parseEvidenceRequests handles unavailable state and preserves appliedRe
 });
 
 test("retains the listed requests when truncation prevents a complete comparison", () => {
+  const changed = {
+    request_id: "erq_11111111111111111111111111111111",
+    kind: "conflicting_publication_date",
+    change: "evidence_changed",
+    detail: "The supporting evidence changed. The gap state did not.",
+  };
   const parsed = parseEvidenceRequests(makeAvailableBody({
     incomplete: ["requests_truncated"],
-    comparison: makeComparison(false),
+    comparison: { ...makeComparison(false), transitions: [changed] },
   }), { recordId: RECORD_ID, version: makeVersion() });
 
   assert.equal(parsed?.kind, "available");
   assert.deepEqual(parsed.incomplete, ["requests_truncated"]);
-  assert.equal(parsed.comparisonComparable, false);
+  assert.deepEqual(parsed.comparison, {
+    comparable: false,
+    transitions: [{ id: changed.request_id, kind: changed.kind, change: changed.change, detail: changed.detail }],
+  });
   assert.equal(parsed.requests[0]?.gap, "open");
 });
 
@@ -236,12 +246,13 @@ test("requires a comparable result bound to the current version", () => {
   for (const [result, comparable] of [
     [comparison, true],
     [makeComparison(false), false],
-    [null, false],
-    [{ ...comparison, current_machine_version_id: "mv_other" }, false],
+    [null, undefined],
+    [{ ...comparison, current_machine_version_id: "mv_other" }, undefined],
+    [{ ...comparison, transitions: [{ change: "withdrawn" }] }, undefined],
   ] as const) {
     const parsed = parseEvidenceRequests(makeAvailableBody({ comparison: result }), expected);
     assert.equal(parsed?.kind, "available");
-    assert.equal(parsed.comparisonComparable, comparable);
+    assert.equal(parsed.comparison?.comparable, comparable);
   }
 });
 
