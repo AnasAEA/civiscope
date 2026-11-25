@@ -934,6 +934,35 @@ def test_operator_role_only_manages_enrollment(roles, statement):
         conn.execute(statement)
 
 
+SHADOWS = {
+    # A temp table is searched before pg_catalog unless the function sets its own path.
+    "pg_roles": (
+        "CREATE TEMP TABLE pg_roles (rolname name, oid oid)",
+        "INSERT INTO pg_roles SELECT 'civiscope_operator', oid FROM pg_catalog.pg_roles "
+        "WHERE rolname = current_user",
+    ),
+    "pg_class": (
+        "CREATE TEMP TABLE pg_class (oid oid, relowner oid)",
+        "INSERT INTO pg_class SELECT c.oid, r.oid FROM pg_catalog.pg_class c, "
+        "pg_catalog.pg_roles r WHERE c.relname = 'audit_events' AND r.rolname = current_user",
+    ),
+}
+
+
+@pytest.mark.parametrize("shadow", sorted(SHADOWS))
+def test_runtime_cannot_pass_for_the_operator_through_a_temp_table(roles, shadow):
+    """Acceptance of 3af7c25: the runtime could write an operator audit row by shadowing the
+    catalog tables the trigger reads."""
+    with psycopg.connect(roles["civiscope_runtime"], autocommit=True) as conn:
+        for statement in SHADOWS[shadow]:
+            conn.execute(statement)
+        with pytest.raises(psycopg.errors.RaiseException, match="operator role only"):
+            conn.execute(
+                """INSERT INTO audit_events (id, actor_kind, actor_role, action)
+                   VALUES (gen_random_uuid(), 'operator', 'civiscope_operator', 'grant.added')"""
+            )
+
+
 def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
     """The grants are enough for real work: enrollment by the operator role, then reports,
     receipts, corrections, invitations, contributions and the worker as the runtime role."""
@@ -983,7 +1012,7 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
     while asyncio.run(worker.run_once(hosted.settings)):
         pass
-    # Both inputs were collected and reached the case's version, as the runtime role.
+    # Both inputs were collected, and the update applied last lists both, as the runtime role.
     for user, accepted_receipt in (
         ("contributor", contributed.json()["receipt_id"]),
         ("carol", receipt),
@@ -991,6 +1020,7 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
         found = client.get(f"/receipts/{accepted_receipt}", headers=as_user(user)).json()
         assert found["status"] == "succeeded", (user, found["status"], found["failure_reason"])
         assert found["machine_version"]["pages"], user
+        # Neither can read the case: the receipt only says the input reached it.
         assert found["incorporation"]["state"] == "included", user
     with connection(hosted.settings) as conn:
         applied = conn.execute(
@@ -998,8 +1028,8 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
                JOIN investigation_jobs j ON j.id = i.applied_job_id WHERE i.id = %s""",
             (investigation,),
         ).fetchone()["assembly_manifest"]
-    assert {c["outcome"] for c in applied["contributions"]} == {"succeeded"}
     assert len(applied["contributions"]) == 2
+    assert {c["outcome"] for c in applied["contributions"]} == {"succeeded"}
 
 
 def test_invitation_failures_all_look_the_same(hosted):
