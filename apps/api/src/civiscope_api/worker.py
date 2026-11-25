@@ -15,6 +15,9 @@ from civiscope_api.acquisition.govuk import (
 )
 from civiscope_api.checkpoint_corpus import collect_corpus
 from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
+from civiscope_api.hosted import environment as database_environment
+from civiscope_api.hosted.config import check_mode
+from civiscope_api.hosted.sources import collect_hosted, profile_for_policy
 from civiscope_api.investigation import RetrievalProvider
 from civiscope_api.investigation.isolation import AnalysisFailed, AnalysisProcess, AnalysisTimeout
 from civiscope_api.investigation.orchestration import (
@@ -53,6 +56,15 @@ RETRIEVAL_PROCESS_LIMITATION = (
 
 
 def require_checkpoint(settings: Settings) -> None:
+    if settings.hosted_api_enabled:
+        # Hosted worker: same refusals as the hosted API (no checkpoint, demo or pilot).
+        check_mode(settings)
+        if settings.hosted_access_mode != "read_write":
+            # Closed and read-only deployments run no worker: nothing is collected or applied.
+            raise ValueError(
+                f"the hosted worker only runs in read_write mode, not {settings.hosted_access_mode}"
+            )
+        return
     if not settings.checkpoint_enabled or settings.checkpoint_environment not in (
         "development",
         "test",
@@ -170,6 +182,12 @@ def _log_metrics(job, result, investigation, timings: dict[str, float], fallback
 
 
 async def _collect_job(request: AcquisitionRequest, settings: Settings):
+    if settings.hosted_api_enabled:
+        # Only reviewed source profiles, over the public boundary (collect_hosted checks both).
+        if profile_for_policy(request.source_policy) is None:
+            raise ValueError("hosted worker refuses requests outside its source profiles")
+        async with asyncio.timeout(LIVE_COLLECTION_TIMEOUT_SECONDS):
+            return await collect_hosted(request, settings)
     if request.source_policy == GOVUK_POLICY.ref:
         if not settings.live_pilot_enabled or not is_isolated_live_pilot_schema(
             settings.live_pilot_schema
@@ -233,6 +251,10 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
 
 async def serve(settings: Settings, once: bool = False) -> None:
     require_checkpoint(settings)
+    try:
+        database_environment.check_at_startup(settings)
+    except database_environment.DatabaseEnvironmentError as error:
+        raise SystemExit(f"Checkpoint worker not started: {error}") from None
     try:
         check_mode_available(settings.retrieval_mode)
     except (RuntimeError, ValueError) as error:
