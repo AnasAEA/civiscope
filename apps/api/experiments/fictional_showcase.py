@@ -180,6 +180,8 @@ def main():
     )
     request_sets = {record["version_record_id"]: requests for record, requests in history}
     with connection(settings) as conn:
+        # Start the export snapshot after the connection's environment check.
+        conn.rollback()
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         try:
             export_catalog(conn, approval, request_sets)
