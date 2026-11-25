@@ -13,6 +13,7 @@ from civiscope_api.contracts import (
     ScoreSemantics,
 )
 from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts, resolve_seed_id
+from civiscope_api.retrieval.filtering import PassageFilterMode
 
 BM25_LIMITATION = (
     "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, "
@@ -38,14 +39,17 @@ class BM25Baseline:
     chunk_size: int = 1200
     chunk_overlap: int = 200
     top_k: int | None = None
+    passage_filter: PassageFilterMode = "none"
     limitations: tuple[str, ...] = (BM25_LIMITATION,)
 
     @property
     def method(self) -> MethodRef:
         """Pinned method identifier encoding all active hyperparameters."""
         top_tag = "all" if self.top_k is None else str(self.top_k)
+        filter_tag = "" if self.passage_filter == "none" else f"-f{self.passage_filter}"
         version = (
-            f"1.0-k{self.k1:g}-b{self.b:g}-c{self.chunk_size}-o{self.chunk_overlap}-t{top_tag}"
+            f"1.0-k{self.k1:g}-b{self.b:g}-c{self.chunk_size}-o{self.chunk_overlap}"
+            f"-t{top_tag}{filter_tag}"
         )
         return MethodRef(name="bm25s-lucene", version=version)
 
@@ -64,6 +68,7 @@ class BM25Baseline:
             artifacts,
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
+            passage_filter=self.passage_filter,
         )
         seed_chunks = [c for c in chunks if c.version_id == seed_id]
         if not seed_chunks or not chunks:
