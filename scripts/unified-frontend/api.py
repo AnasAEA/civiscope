@@ -16,6 +16,7 @@ from civiscope_api.hosted import operator
 from civiscope_api.main import create_app
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
 from google.auth import crypt, jwt
 from test_hosted_api_integration import (
     AUDIENCE,
@@ -118,6 +119,31 @@ if __name__ == "__main__":
             {"sub": WORKLOAD_SUBJECT, "iss": "https://accounts.google.com", "aud": AUDIENCE}
         )
         tokens["seed"] = GOVUK_PILOT_SEED
+        if read_only:
+            # Produce the read-only fixtures through a separate disposable writer.
+            writer = hosted_settings(database_url=roles["civiscope_runtime"]).model_copy(
+                update={"hosted_access_mode": "read_write"}
+            )
+            with TestClient(create_app(writer)) as client:
+                response = client.post(
+                    "/reports",
+                    headers={
+                        "Authorization": f"Bearer {tokens['alice']}",
+                        "X-Civiscope-Workload-Authorization": f"Bearer {tokens['workload']}",
+                    },
+                    json={
+                        "collection_id": "govuk-news",
+                        "submitted_url": GOVUK_PILOT_SEED,
+                        "contributor": {"session_ref": "read-only-rehearsal"},
+                        "idempotency_key": "read-only-rehearsal",
+                    },
+                )
+                if response.status_code != 202:
+                    raise RuntimeError("Could not produce a private receipt for the read-only run")
+                for _ in range(2):
+                    if not asyncio.run(worker.run_once(writer)):
+                        raise RuntimeError("The rehearsal worker found no work")
+                worker._ANALYSIS.stop()
         (scratch / "tokens.json").write_text(json.dumps(tokens))
         if mode == "synthetic-write":
             threading.Thread(target=work, args=(runtime,), daemon=True).start()

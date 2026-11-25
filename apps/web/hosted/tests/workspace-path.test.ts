@@ -38,3 +38,10 @@ test("review rationale reads forward only the documented correction filter", () 
   assert.equal(workspacePath("POST", route, new URLSearchParams("state=all")), null);
   assert.equal(workspacePath("GET", route, new URLSearchParams("state=other")), null);
 });
+
+test("public references only address the authenticated read endpoint", () => {
+  const ref = "prq_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+  assert.equal(workspacePath("GET", ["public-requests", ref], new URLSearchParams()), `/public-requests/${ref}`);
+  assert.equal(workspacePath("POST", ["public-requests", ref], new URLSearchParams()), null);
+  assert.equal(workspacePath("GET", ["public-requests", "erq_" + "0".repeat(32)], new URLSearchParams()), null);
+});

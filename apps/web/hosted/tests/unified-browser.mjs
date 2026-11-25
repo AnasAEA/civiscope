@@ -10,7 +10,7 @@ assert(origin && api && output && REHEARSAL_SCRATCH);
 assert([origin, api].every((value) => new URL(value).hostname === "127.0.0.1"));
 const tokens = JSON.parse(readFileSync(join(REHEARSAL_SCRATCH, "tokens.json"), "utf8"));
 const browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
-const sizes = [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 844 }];
+const sizes = [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 568 }];
 const scriptErrors = [];
 
 async function visitAs(identity) {
@@ -37,6 +37,13 @@ async function capture(page, name) {
     await page.setViewportSize(size);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${name} overflows at ${size.width}px`);
+    if (size.width <= 390) {
+      const touched = await page.evaluate(() => Array.from(document.querySelectorAll(
+        ".cs-nav-link, .workspace-toolbar button, .workspace-card button, .workspace-card summary",
+      )).filter((element) => element.getClientRects().length)
+        .every((element) => element.getBoundingClientRect().height >= 43.5));
+      assert(touched, `${name} has an undersized primary control at ${size.width}px`);
+    }
     await page.screenshot({ path: join(output, `${name}-${size.width}.png`), animations: "disabled" });
   }
   await page.setViewportSize(sizes[0]);
@@ -88,7 +95,14 @@ try {
     assert.equal(await alice.getByRole("link", { name: "Submit a report" }).count(), 0);
     assert.equal((await requestPost(alice, origin + "/api/workspace/reports", "alice", report())).status(), 404);
     const refused = await requestPost(alice, api + "/reports", "alice", report());
-    assert([403, 404, 405].includes(refused.status()), "The private API must independently deny writes");
+    assert.equal(refused.status(), 403);
+    assert.deepEqual(await refused.json(), { detail: "Hosted access is read-only" });
+    assert.equal(refused.headers()["cache-control"], "no-store");
+    await alice.getByRole("button", { name: "Open report receipt" }).click();
+    await alice.getByRole("region", { name: "Selected private receipt" })
+      .getByText("Source collected", { exact: true }).waitFor();
+    await alice.getByRole("button", { name: "Open linked investigation" }).click();
+    await alice.getByText("V1 is current.", { exact: false }).waitFor();
     await capture(alice, "read-only-workspace");
     console.log("Read-only browser acceptance passed. The edge and private API separately refused mutations.");
   } else {

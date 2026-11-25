@@ -544,7 +544,16 @@
     min-height: 2.75rem;
     align-content: center;
   }
-  .hosted-shell .hosted-source-links a { min-height: 44px; }
+  .hosted-shell :is(.hosted-source-links a, .hosted-source-card h3 a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .hosted-shell .workspace-card button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 @media (max-width: 360px) {

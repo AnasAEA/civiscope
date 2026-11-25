@@ -253,14 +253,22 @@ try {
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const minTouchHeight = await page.evaluate(() => {
-    const targets = Array.from(document.querySelectorAll(".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link"));
-    return Math.min(...targets.map((el) => el.getBoundingClientRect().height));
+    const targets = document.querySelectorAll(
+      ".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link, .hosted-source-card h3 a",
+    );
+    return Math.min(...Array.from(targets, (el) => el.getBoundingClientRect().height));
   });
   assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-dossier-mobile.png");
   await page.setViewportSize(narrow);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture("06-dossier-320.png");
+  await page.getByRole("link", { name: /^Version history/ }).click();
+  await page.waitForFunction(() => {
+    const target = document.getElementById("history");
+    const header = document.querySelector(".cs-header");
+    return target && header && target.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+  });
 
   // L3: Missing evidence under a valid case/version shows context-aware 404 recovery.
   const missingEvidenceRes = await page.goto(`${origin}${casePath}/versions/${version.number}/evidence/nonexistent-test`);
