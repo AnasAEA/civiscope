@@ -101,6 +101,9 @@ class Incorporation(BaseModel):
     # request the contribution named. None otherwise.
     version: IncludedVersion | None = None
     evidence_request_id: str | None = None
+    # The public reference of the request it named, once the operator has published one. Public
+    # by definition, so shown to every owner.
+    ref: str | None = None
 
 
 class HostedReceiptResponse(ReceiptResponse):

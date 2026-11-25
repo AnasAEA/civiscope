@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from civiscope_api import checkpoint_store
 from civiscope_api.checkpoint_corpus import COLLECTION_ID as SYNTHETIC_COLLECTION_ID
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
-from civiscope_api.hosted import admission, audit
+from civiscope_api.hosted import admission, audit, public_requests
 from civiscope_api.hosted.enrollment import EnrolledCaller
 from civiscope_api.hosted.sources import profile_for_collection
 from civiscope_api.receipts import HostedReceiptResponse, JobStatus
@@ -284,6 +284,52 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
         if found is None:
             raise ReviewError(404, "Artifact not found")
         return found
+
+    @router.get("/public-requests/{ref}")
+    def public_request(ref: str, caller: Caller) -> public_requests.PublicRequest:
+        """What the caller may do about a published request. Sign-in and enrollment come first
+        (401/403); after that, unknown, malformed, withdrawn and not-yours are one 404."""
+        not_found = ReviewError(404, "Resource not found")
+        with checkpoint_store.connection(settings) as conn:
+            principal = require_principal(conn, caller)
+            found = public_requests.live(conn, ref)
+            if found is None:
+                raise not_found
+            investigation_id = found["investigation_id"]
+            request_id = found["evidence_request_id"]
+            try:
+                investigation, _, permissions = caller.authorize(conn, investigation_id, None)
+            except ReviewError as error:
+                if error.status not in (403, 404):
+                    raise
+                investigation, permissions = None, set()
+            reader = investigation is not None
+            invited = False
+            if mode == "read_write":
+                case = (
+                    investigation
+                    or conn.execute(
+                        "SELECT id, collection_id FROM investigations WHERE id = %s",
+                        (investigation_id,),
+                    ).fetchone()
+                )
+                invited = public_requests.invited(conn, principal["id"], case, request_id)
+            if not reader and not invited:
+                raise not_found
+            gap = public_requests.gap_now(conn, investigation_id, request_id)
+        actions: list[public_requests.Action] = ["read"] if reader else []
+        if gap == "open" and mode == "read_write":
+            if reader and "invitation:manage" in permissions:
+                actions.append("invite")
+            if invited:
+                actions.append("contribute")
+        return public_requests.PublicRequest(
+            ref=ref,
+            investigation_id=investigation_id,
+            evidence_request_id=request_id,
+            gap=gap,
+            actions=actions,
+        )
 
     @router.get("/investigations/{investigation_id}/recipients")
     def recipients(investigation_id: UUID, caller: Caller) -> dict[str, list[Recipient]]:

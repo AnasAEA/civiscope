@@ -495,6 +495,9 @@ WITH mine AS (
     SELECT * FROM updates WHERE status IN ('queued', 'running')
 )
 SELECT mine.*,
+    (SELECT r.ref FROM public_request_refs r
+     WHERE r.investigation_id = mine.investigation_id
+       AND r.evidence_request_id = mine.evidence_request_id AND r.withdrawn_at IS NULL) AS ref,
     f.id IS NOT NULL AS assembled,
     published.version_record_id AS published_record_id,
     published.sequence AS published_sequence,
@@ -568,6 +571,7 @@ def owned_receipt_detail(
         addresses_request=row["evidence_request_id"] is not None,
         version=version,
         evidence_request_id=row["evidence_request_id"] if reader else None,
+        ref=row["ref"],
     )
     return _receipt_response(receipt_id, row, HostedReceiptResponse, incorporation=incorporation)
 

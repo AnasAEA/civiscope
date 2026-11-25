@@ -27,6 +27,8 @@ READ_ONLY_ROUTES = frozenset(
         "/me/receipts",
         "/receipts/{receipt_id}",
         "/receipts/{receipt_id}/artifacts/{version_id}",
+        # Read access only: the invitation half needs read-write (hosted/public_requests.py).
+        "/public-requests/{ref}",
         "/investigations/{investigation_id}",
         "/investigations/{investigation_id}/corrections",
         "/investigations/{investigation_id}/corrections/{correction_id}",

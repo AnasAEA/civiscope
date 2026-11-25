@@ -106,6 +106,7 @@ def test_a_report_goes_from_collecting_to_included(hosted, collector):  # noqa: 
         "addresses_request": False,
         "version": None,
         "evidence_request_id": None,
+        "ref": None,
     }
 
     assert run_once(hosted)  # collection
@@ -171,6 +172,7 @@ def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector
             "addresses_request": False,
             "version": None,
             "evidence_request_id": None,
+            "ref": None,
         }
     )
     # With read access it is the version the reader can open anyway.
