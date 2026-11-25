@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -54,7 +55,11 @@ try {
     console.log("Continue with Google using only the authorized, enrolled test account.");
     await page.waitForEvent("close", { timeout: 0 });
   } else {
-    const [investigation] = JSON.parse(readFileSync(catalog, "utf8")).investigations;
+    const bytes = readFileSync(catalog);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"),
+      "daa7eaedfbe2140261e9941b0478910075f8df6a9e5cc1311d420db9f4a72011");
+    const [investigation] = JSON.parse(bytes).investigations;
+    const [version] = investigation.versions;
     for (const path of ["/", "/readyz", "/workspace", "/api/workspace/me"]) {
       await check(path, 403, { authenticated: false });
     }
@@ -88,11 +93,28 @@ try {
 
         await page.goto(origin + "/cases/" + investigation.slug);
         await page.getByRole("heading", { name: investigation.question, exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Coverage and open questions" }).waitFor();
         await page.getByRole("heading", { name: "Version history" }).waitFor();
+        const links = await page.getByRole("link", { name: "Original source ↗", exact: true })
+          .evaluateAll(items => items.map(item => item.href).sort());
+        assert.deepEqual(links, version.sources.map(source => source.url).sort());
         await page.screenshot({ path: join(output, label + "-dossier.png") });
+
+        const observed = page.getByRole("region", { name: "Observed connections" });
+        await observed.locator("summary").first().click();
+        await observed.getByRole("link", { name: "Open highlighted evidence" }).first().click();
+        await page.getByRole("link", { name: "Open Government Licence v3.0" }).waitFor();
+        const highlighted = page.locator("mark").first();
+        await highlighted.waitFor();
+        const quote = await highlighted.textContent();
+        assert(version.relationships.some(relationship =>
+          relationship.citations.some(citation => citation.quote === quote)
+        ));
+        await page.screenshot({ path: join(output, label + "-evidence.png") });
 
         await page.goto(origin + "/workspace");
         await page.getByRole("button", { name: "Continue with Google" }).waitFor();
+        await page.getByText(/This workspace is read-only\./).waitFor();
         assert.equal(await page.getByRole("button", { name: "Submit evidence" }).count(), 0);
         await page.screenshot({ path: join(output, label + "-workspace.png") });
         console.log(label + " homepage, real dossier, version history and the private sign-in screen passed.");

@@ -11,18 +11,20 @@
   },
   "reader": {
     "service": "civiscope-integration",
-    "revision": "civiscope-integration-private-ro-3af7c25",
+    "revision": "civiscope-integration-private-ro-4dfee4a",
     "tag": "private-candidate",
     "url": "https://private-candidate---civiscope-integration-gafnepduea-od.a.run.app",
     "source_branch": "integration/private-hosted-reader",
-    "source": "2c623980e4b413b10138fd2b9df91a62b1114ef3",
+    "source": "4dfee4ad5262bd30eb1244bf4956bdd4e9981066",
     "frontend_source": "c2cc41bb347bfca39be19b21b1f6dfce4b0c3340",
     "website_source": "0192658073b2458ea903e0872fb44874b2bee1bf",
-    "image": "europe-west9-docker.pkg.dev/civiscope-adopt-2026-anas/civiscope-integration/private-reader@sha256:5b155d6ce3e42a7cd2c17f4ed588121e8d12f9b064b53e449b8a1aa64bb000e5",
-    "build": "e091d360-3eeb-44f4-8788-dfd1734474ec",
+    "image": "europe-west9-docker.pkg.dev/civiscope-adopt-2026-anas/civiscope-integration/private-reader@sha256:53b54ce3ed0d81e2cc7da69a4f6b38ecbfad8f69332d5ba9425904db5450d4f0",
+    "build": "3d2038ac-bb04-43f5-a635-1725c5d902a5",
     "catalog_generation": "1795526693864887",
     "default_revision": "civiscope-integration-00002-pd9",
-    "workspace_writes": false
+    "workspace_writes": false,
+    "previous_tagged_revision": "civiscope-integration-private-ro-3af7c25",
+    "catalog_sha256": "daa7eaedfbe2140261e9941b0478910075f8df6a9e5cc1311d420db9f4a72011"
   },
   "api": {
     "source": "3af7c25018c22f5b7465953a1d1362b135d1359d",

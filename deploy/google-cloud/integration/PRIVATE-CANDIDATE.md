@@ -19,6 +19,9 @@ ORIGIN=https://private-candidate---civiscope-integration-gafnepduea-od.a.run.app
 gcloud run services get-iam-policy "$SERVICE" --project="$PROJECT" --region="$REGION"
 gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
   --format='yaml(status.traffic)'
+REVISION=$(jq -r '.reader.revision' deploy/google-cloud/integration/candidate.json)
+gcloud run revisions describe "$REVISION" --project="$PROJECT" --region="$REGION" \
+  --format='value(status.imageDigest)'
 gcloud run services describe civiscope-reader --project="$PROJECT" --region="$REGION" \
   --format='yaml(status.traffic)'
 gcloud compute instances describe "$VM" --project="$PROJECT" --zone="$ZONE" \
@@ -43,7 +46,13 @@ unset IAM_TOKEN
 
 Expect anonymous `403`, signed readiness `200`, invalid participant `401` and browser-facing write refusal `404`. The VM address is `10.81.13.2` with no public access config. The VPC rule allows only TCP 8443 from `10.81.12.0/26` to the staging VM. The backend audience is `https://civiscope-integration-api.internal`. The dedicated reader's numeric subject is `104363043506802466795`. The service's invoker policy must exclude `allUsers` and `allAuthenticatedUsers`. The default private revision receives 100% and the tagged candidate 0%. The untagged public reader must still serve `civiscope-reader-home-8765b466`.
 
-For desktop and mobile checks, use the approved drought catalog on disk from the original release, then run from `apps/web`.
+For desktop and mobile checks, read the exact approved catalog generation and run from `apps/web`. The suite checks the SHA-256, original source links, highlighted quote, attribution, coverage, version history and read-only workspace copy.
+
+```bash
+APPROVED_CATALOG="$PWD/approved-drought-catalog.json"
+gcloud storage cp "gs://$PROJECT-integration-catalog/catalog.json#1795526693864887" \
+  "$APPROVED_CATALOG" --project="$PROJECT"
+```
 
 ```bash
 corepack pnpm install --frozen-lockfile
