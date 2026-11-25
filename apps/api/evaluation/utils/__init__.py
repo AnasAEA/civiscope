@@ -1,7 +1,8 @@
-"""Reusable evaluation benchmark package for Civiscope retrieval cleaning & reranking (Issue #47)."""
+"""Evaluation package for Civiscope retrieval cleaning and reranking (Issue #47)."""
 
 from .cleaners import (
     SLM_MODEL_ID,
+    SLM_MODEL_REV,
     CleaningResult,
     FilterDecision,
     classify_dom_structural,
@@ -24,6 +25,7 @@ from .metrics import (
     binary_auroc,
     binary_ndcg,
     bootstrap_ci_95,
+    build_2x2_gain_table,
     compute_ece_and_brier,
     count_dropped_headlines,
     evaluate_scored_pools,
@@ -39,12 +41,15 @@ from .plotting import (
     plot_local_diagnostics,
     plot_stage0_comparison,
     plot_stage3_verdict,
+    short_arm_label,
 )
 from .rerankers import (
     BGE_V2_M3_ID,
     BGE_V2_M3_REV,
     MXBAI_LARGE_V2_ID,
+    MXBAI_LARGE_V2_REV,
     QWEN3_06B_ID,
+    QWEN3_06B_REV,
     QWEN3_4B_ID,
     QWEN3_8B_ID,
     BgeSequenceCrossEncoder,
@@ -73,6 +78,7 @@ from .stage1 import (
     load_e5_encoder,
 )
 from .stress import (
+    XNLI_MODEL_REV,
     run_negation_audit,
     run_prompt_injection_audit,
     run_xnli_and_context_audit,
@@ -83,12 +89,16 @@ __all__ = [
     "BGE_V2_M3_ID",
     "BGE_V2_M3_REV",
     "MXBAI_LARGE_V2_ID",
+    "MXBAI_LARGE_V2_REV",
     "QWEN3_06B_ID",
+    "QWEN3_06B_REV",
     "QWEN3_4B_ID",
     "QWEN3_8B_ID",
     "ROLE_TO_LABEL",
     "SEMANTIC_POSITIVES",
     "SLM_MODEL_ID",
+    "SLM_MODEL_REV",
+    "XNLI_MODEL_REV",
     "BenchmarkCorpus",
     "BgeSequenceCrossEncoder",
     "CleaningResult",
@@ -108,6 +118,7 @@ __all__ = [
     "binary_auroc",
     "binary_ndcg",
     "bootstrap_ci_95",
+    "build_2x2_gain_table",
     "build_stage1_pools",
     "chunk_with_kept_ids",
     "classify_dom_structural",
@@ -139,5 +150,6 @@ __all__ = [
     "run_short_headline_unit_test",
     "run_stage3_statistical_tests",
     "run_xnli_and_context_audit",
+    "short_arm_label",
     "summarize_role_probabilities",
 ]

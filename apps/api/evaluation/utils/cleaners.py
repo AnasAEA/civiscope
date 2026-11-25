@@ -18,6 +18,7 @@ from .corpus import BenchmarkCorpus, PassageDOMProfile
 from .runtime import RuntimeEnv, ensure_model_cached, release_gpu_memory
 
 SLM_MODEL_ID = "Qwen/Qwen3-1.7B"
+SLM_MODEL_REV = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
 
 
 @dataclass(frozen=True)
@@ -186,7 +187,7 @@ _GENERAL_NAV_BULLET_PREFIXES = ("- ", "↪", "▶", "🔗", "➡️", ">>> ", "[
 
 
 def find_primary_headline_id(profiles: list[PassageDOMProfile]) -> str | None:
-    """Return the passage_id of the document's primary substantive ``h1``/``h2`` headline, if any."""
+    """Return the passage_id of the primary substantive ``h1``/``h2`` headline, if any."""
     for p in profiles:
         if (
             p.block_tag in {"h1", "h2"}
@@ -261,6 +262,9 @@ def classify_dom_structural(profile: PassageDOMProfile) -> FilterDecision:
 
     if profile.repeated_count >= 4 and n < 60:
         return FilterDecision(False, "repeated_boilerplate")
+    # Disclosure: "metrics" is a literal taken from one train_9 widget heading (ia_education).
+    # It does not occur anywhere in bench_20, and it is kept unchanged so the evaluated
+    # cleaner is exactly the one that produced the reported results.
     if low in _SYNTHETIC_BANNERS or low == "metrics":
         return FilterDecision(False, "synthetic_or_widget_banner")
     if low.startswith(_ARCHIVE_PREFIXES):
@@ -277,7 +281,7 @@ def classify_dom_structural(profile: PassageDOMProfile) -> FilterDecision:
 
 
 def run_deterministic_cleaner(corpus: BenchmarkCorpus, arm_id: str) -> CleaningResult:
-    """Apply ``raw``, ``pr80_regex``, or ``dom_2026`` cleanly across a corpus with fallback guard."""
+    """Apply ``raw``, ``pr80_regex`` or ``dom_2026`` across a corpus, with a fallback guard."""
     display_map = {
         "raw": "S0-A: Raw HTML",
         "pr80_regex": "S0-B: PR #80 Regex",
@@ -354,11 +358,16 @@ class _CleaningState(TypedDict):
 
 _SLM_SYSTEM_PROMPT = (
     "You are a precision web-evidence curator for a civic fact-checking retrieval engine. "
-    "Given a webpage's extracted passages and their HTML DOM metadata (tag, css classes, hyperlink density), "
-    'return ONLY a JSON object {"keep_ids": ["p_...", ...]} listing the passage IDs that contain substantive '
-    "article content: main claim headlines (h1/h2), factual event paragraphs, quotes, official denials, or context. "
-    "DROP pure boilerplate: synthetic disclaimers, site logos/mastheads, publication timestamps/bylines, "
-    "archive warnings, login/paywall notices, sidebar widgets, section headers ending in ':', and navigation/related-article links (high link_density). "
+    "Given a webpage's extracted passages and their HTML DOM metadata "
+    "(tag, css classes, hyperlink density), "
+    'return ONLY a JSON object {"keep_ids": ["p_...", ...]} listing the passage IDs '
+    "that contain substantive "
+    "article content: main claim headlines (h1/h2), factual event paragraphs, quotes, "
+    "official denials, or context. "
+    "DROP pure boilerplate: synthetic disclaimers, site logos/mastheads, "
+    "publication timestamps/bylines, "
+    "archive warnings, login/paywall notices, sidebar widgets, section headers ending in ':', "
+    "and navigation/related-article links (high link_density). "
     "Never invent IDs and output valid JSON only."
 )
 
@@ -367,11 +376,12 @@ def _execute_slm_cleaning_pass(
     corpus: BenchmarkCorpus,
     env: RuntimeEnv,
     model_id: str,
+    revision: str | None = SLM_MODEL_REV,
 ) -> tuple[dict[str, frozenset[str]], dict[tuple[str, str], FilterDecision], dict[str, Any]]:
     from langgraph.graph import END, START, StateGraph
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    snap_dir = ensure_model_cached(model_id)
+    snap_dir = ensure_model_cached(model_id, revision=revision)
     slm_tok = AutoTokenizer.from_pretrained(str(snap_dir))
     slm_mod = (
         AutoModelForCausalLM.from_pretrained(
@@ -384,7 +394,8 @@ def _execute_slm_cleaning_pass(
     def slm_classify_node(state: _CleaningState) -> dict[str, Any]:
         lines = [
             f"- {p.passage_id} [tag={p.block_tag} | path={'>'.join(p.ancestor_tags[-3:])} | "
-            f"css={','.join(sorted(p.css_tokens))[:32] or 'none'} | link_density={p.link_density:.2f} | rep={p.repeated_count}]: {p.text}"
+            f"css={','.join(sorted(p.css_tokens))[:32] or 'none'} | "
+            f"link_density={p.link_density:.2f} | rep={p.repeated_count}]: {p.text}"
             for p in state["profiles"]
         ]
         user_msg = "Passages:\n" + "\n".join(lines)
@@ -440,7 +451,9 @@ def _execute_slm_cleaning_pass(
         if primary_h is not None and primary_h not in filtered:
             return {
                 "passed_gate": False,
-                "critic_feedback": f"You dropped the main headline ({primary_h}). Keep {primary_h}.",
+                "critic_feedback": (
+                    f"You dropped the main headline ({primary_h}). Keep {primary_h}."
+                ),
             }
         if leaked and (valid_ids - high_link_ids):
             return {
@@ -558,7 +571,8 @@ def run_langgraph_slm_cleaner(
                 }
             )
             print(
-                f"  [cache hit] Reloaded S0-D ({model_id}) decisions for {len(expected_vids)} docs from {cache_path.name}"
+                f"  [cache hit] Reloaded S0-D ({model_id}) decisions for "
+                f"{len(expected_vids)} docs from {cache_path.name}"
             )
             return CleaningResult(
                 arm_id="langgraph_slm",

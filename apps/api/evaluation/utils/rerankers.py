@@ -1,9 +1,4 @@
-"""Stage 2 open-weights GPU cross-encoders, score checkpointing, and optional cloud API client.
-
-Designed to be shared cleanly across both:
-  1. Local RTX 4060 (8 GB) benchmark notebook (BGE-v2-m3, Qwen3-0.6B, optional mxbai-large-v2)
-  2. Google Colab L4 (24 GB) & Cloud APIs notebook (Qwen3-4B, Qwen3-8B, Jina/Cohere/Voyage/Vertex)
-"""
+"""Stage-2 open-weights cross-encoders, revision-keyed score cache, and a hosted-reranker client."""
 
 from __future__ import annotations
 
@@ -29,9 +24,14 @@ from .stage1 import FrozenFamilyPool
 BGE_V2_M3_ID = "BAAI/bge-reranker-v2-m3"
 BGE_V2_M3_REV = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
 QWEN3_06B_ID = "Qwen/Qwen3-Reranker-0.6B"
+QWEN3_06B_REV = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
 QWEN3_4B_ID = "Qwen/Qwen3-Reranker-4B"
+# Pinned to the Hub `main` commit as of 2026-11-25 (not yet downloaded or run locally).
+QWEN3_4B_REV = "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
 QWEN3_8B_ID = "Qwen/Qwen3-Reranker-8B"
+QWEN3_8B_REV = "77d193c791ed757ca307ee72715aa132723da912"
 MXBAI_LARGE_V2_ID = "mixedbread-ai/mxbai-rerank-large-v2"
+MXBAI_LARGE_V2_REV = "ca7e1ee484c37c0ddd8d178a9a5c33cec575c5e6"
 
 _SANITY_PAIRS: list[tuple[str, str]] = [
     (
@@ -52,7 +52,7 @@ class CrossEncoderScorer(Protocol):
 
 
 class BgeSequenceCrossEncoder:
-    """Family A: Bi-directional XLM-RoBERTa-Large cross-encoder with FP32 batch-parity verification."""
+    """Encoder cross-encoder (XLM-RoBERTa-large backbone) with a float32 batch-parity check."""
 
     def __init__(
         self,
@@ -64,6 +64,7 @@ class BgeSequenceCrossEncoder:
     ) -> None:
         self.env = env
         self.model_id = model_id
+        self.revision = revision
         self.batch_size = batch_size
         self.peak_vram_mib = 0.0
 
@@ -82,7 +83,6 @@ class BgeSequenceCrossEncoder:
         )
         self._verify_fp32_parity_and_sanity()
 
-        # Reset peak VRAM *after* the one-time FP32 parity check so inference telemetry reflects true bfloat16 usage.
         if env.device == "cuda":
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats(0)
@@ -136,11 +136,12 @@ class BgeSequenceCrossEncoder:
 
 
 class Qwen3YesNoCrossEncoder:
-    """Family B: Official Qwen3-Reranker causal log-odds scorer (left-padding, ``logits_to_keep=1``)."""
+    """Qwen3-Reranker scorer: P("yes") over yes/no logits (left padding, ``logits_to_keep=1``)."""
 
     _PREFIX = (
         "<|im_start|>system\n"
-        "Judge whether the Document meets the requirements based on the Query and the Instruct provided. "
+        "Judge whether the Document meets the requirements based on the Query and the Instruct "
+        "provided. "
         'Note that the answer can only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
     )
     _SUFFIX = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
@@ -155,18 +156,20 @@ class Qwen3YesNoCrossEncoder:
         env: RuntimeEnv,
         *,
         model_id: str = QWEN3_06B_ID,
+        revision: str | None = QWEN3_06B_REV,
         instruction: str = CIVIC_INSTRUCT,
         batch_size: int = 8,
         max_length: int = 1024,
     ) -> None:
         self.env = env
         self.model_id = model_id
+        self.revision = revision
         self.instruction = instruction
         self.batch_size = batch_size
         self.max_length = max_length
         self.peak_vram_mib = 0.0
 
-        snap = ensure_model_cached(model_id)
+        snap = ensure_model_cached(model_id, revision=revision)
         if env.device == "cuda":
             torch.cuda.reset_peak_memory_stats(0)
         self.tok = AutoTokenizer.from_pretrained(
@@ -235,7 +238,7 @@ class Qwen3YesNoCrossEncoder:
 
 
 class MxbaiV2CrossEncoder:
-    """Family C: Native GRPO RL Causal Cross-Encoder (``mixedbread-ai/mxbai-rerank-*-v2``, ``0``/``1`` log-odds)."""
+    """mxbai-rerank-*-v2 scorer (RL-tuned causal LM): ``sigmoid(logit("1") - logit("0"))``."""
 
     _PREFIX = (
         "<|endoftext|><|im_start|>system\n"
@@ -243,7 +246,8 @@ class MxbaiV2CrossEncoder:
         "<|im_end|>\n<|im_start|>user\n"
     )
     _SUFFIX = (
-        "\nYou are a search relevance expert who evaluates how well documents match search queries. "
+        "\nYou are a search relevance expert who evaluates how well documents match "
+        "search queries. "
         "For each query-document pair, carefully analyze the semantic relationship between them, "
         "then provide your binary relevance judgment (0 for not relevant, 1 for relevant).\n"
         "Relevance:<|im_end|>\n<|im_start|>assistant\n"
@@ -254,16 +258,18 @@ class MxbaiV2CrossEncoder:
         env: RuntimeEnv,
         *,
         model_id: str = MXBAI_LARGE_V2_ID,
+        revision: str | None = MXBAI_LARGE_V2_REV,
         batch_size: int = 8,
         max_length: int = 1024,
     ) -> None:
         self.env = env
         self.model_id = model_id
+        self.revision = revision
         self.batch_size = batch_size
         self.max_length = max_length
         self.peak_vram_mib = 0.0
 
-        snap = ensure_model_cached(model_id)
+        snap = ensure_model_cached(model_id, revision=revision)
         if env.device == "cuda":
             torch.cuda.reset_peak_memory_stats(0)
         self.tok = AutoTokenizer.from_pretrained(
@@ -332,16 +338,17 @@ class MxbaiV2CrossEncoder:
 
 @dataclass
 class Stage2BenchmarkBundle:
-    """Complete output of Stage 2A: reports, raw pair scores, and best local cross-encoder key."""
+    """Stage-2 output: reports, pair scores, pinned revisions and the train-selected fusion base."""
 
     reports: list[dict[str, Any]]
     pair_scores_store: dict[tuple[str, str, str], dict[str, list[float]]]
     store_key_to_arm: dict[str, str]
-    best_single_key: str
+    best_train_key: str
+    pinned_revisions: dict[str, str | None]
 
 
 class ScoreCache:
-    """SHA-256 pool-keyed JSON checkpoint store for Stage-2 cross-encoder scores."""
+    """Pool-SHA + model-revision keyed JSON checkpoint store for Stage-2 cross-encoder scores."""
 
     def __init__(self, path: Path, *, enabled: bool = True) -> None:
         self.path = path
@@ -350,17 +357,23 @@ class ScoreCache:
             json.loads(path.read_text(encoding="utf-8")) if (enabled and path.exists()) else {}
         )
 
-    def make_key(self, pool_sha: str, store_key: str, dataset: str, cleaning: str) -> str:
-        return f"{pool_sha[:12]}::{store_key}::{dataset}::{cleaning}"
+    def make_key(
+        self, pool_sha: str, store_key: str, revision: str | None, dataset: str, cleaning: str
+    ) -> str:
+        rev_tag = (revision or "unpinned")[:12]
+        return f"{pool_sha[:12]}::{store_key}@{rev_tag}::{dataset}::{cleaning}"
 
     def has_all(
-        self, pool_sha: str, store_keys: list[str], configs: list[tuple[str, Any, str]]
+        self,
+        pool_sha: str,
+        store_keys_with_rev: list[tuple[str, str | None]],
+        configs: list[tuple[str, Any, str]],
     ) -> bool:
         if not self.enabled:
             return False
         return all(
-            self.make_key(pool_sha, sk, ds, cl) in self.data
-            for sk in store_keys
+            self.make_key(pool_sha, sk, rev, ds, cl) in self.data
+            for sk, rev in store_keys_with_rev
             for ds, _c, cl in configs
         )
 
@@ -379,13 +392,14 @@ def run_local_reranker_suite(
     enable_heavy_4b_8b: bool | None = None,
     use_cache: bool = True,
 ) -> Stage2BenchmarkBundle:
-    """Execute Stage-1 baselines, local open-weights cross-encoders, prompt/depth ablations, and Meta-Fusion."""
+    """Score Stage-1 baselines, pinned local cross-encoders, ablations and train-selected fusion."""
     if enable_heavy_4b_8b is None:
         enable_heavy_4b_8b = env.total_vram_mib >= 18_000.0
 
     cache = ScoreCache(env.artifacts_dir / "stage2a_curated_scores.json", enabled=use_cache)
     pair_scores_store: dict[tuple[str, str, str], dict[str, list[float]]] = {}
     store_key_to_arm: dict[str, str] = {}
+    pinned_revs: dict[str, str | None] = {}
     reports: list[dict[str, Any]] = []
 
     target_configs: list[tuple[str, BenchmarkCorpus, str]] = [
@@ -394,6 +408,7 @@ def run_local_reranker_suite(
         ("bench_20", bench_corpus, "raw"),
         ("bench_20", bench_corpus, "dom_2026"),
     ]
+    train_clean_pools = pools_registry[("train_9", "pooled", "dom_2026")]
     primary_pools = pools_registry[("bench_20", "pooled", "dom_2026")]
 
     # 1. Stage-1 Retrieval Baselines (zero extra GPU compute)
@@ -408,20 +423,26 @@ def run_local_reranker_suite(
             pair_scores_store[(ds_name, clean_key, s_key)] = sc_map
             store_key_to_arm[s_key] = arm_lbl
             reports.append(evaluate_scored_pools(arm_lbl, corp, plist, sc_map, top_n=20))
-            if ds_name == "bench_20" and clean_key == "dom_2026" and s_key == "BM25 + E5 Pair-RRF":
+            if (
+                ds_name == "bench_20"
+                and clean_key == "dom_2026"
+                and s_key in ("E5-small", "BM25 + E5 Pair-RRF")
+            ):
                 for n_alt in (10, 30):
                     reports.append(evaluate_scored_pools(arm_lbl, corp, plist, sc_map, top_n=n_alt))
 
     def _record(
         arm_label: str,
         store_key: str,
+        revision: str | None,
         cfgs: list[tuple[str, BenchmarkCorpus, str]],
         scorer_fn: Callable[[list[tuple[str, str]]], list[float]] | None,
         vram_getter: Callable[[], float],
     ) -> None:
+        pinned_revs[store_key] = revision
         for ds_name, corp, clean_key in cfgs:
             plist = pools_registry[(ds_name, "pooled", clean_key)]
-            ck = cache.make_key(pools_sha256, store_key, ds_name, clean_key)
+            ck = cache.make_key(pools_sha256, store_key, revision, ds_name, clean_key)
             if cache.enabled and ck in cache.data:
                 entry = cache.data[ck]
                 sc_map = entry["scores"]
@@ -437,6 +458,7 @@ def run_local_reranker_suite(
                 ms_per_fam = ((time.perf_counter() - t0) * 1000.0) / len(plist)
                 vram_mib = float(vram_getter())
                 cache.data[ck] = {
+                    "revision": revision,
                     "scores": sc_map,
                     "ms_per_fam": ms_per_fam,
                     "peak_vram_mib": vram_mib,
@@ -474,15 +496,23 @@ def run_local_reranker_suite(
                     )
 
     # 2. Family A: BAAI/bge-reranker-v2-m3 (0.57B Bi-Directional Encoder)
-    if cache.has_all(pools_sha256, ["BGE-v2-m3"], target_configs):
-        print("  [score cache] BGE-reranker-v2-m3 (0.57B)")
-        _record("3: BGE-reranker-v2-m3 (0.57B)", "BGE-v2-m3", target_configs, None, lambda: 0.0)
-    else:
-        print(f"Scoring Family A: {BGE_V2_M3_ID} ...")
-        m_bge = BgeSequenceCrossEncoder(env)
+    if cache.has_all(pools_sha256, [("BGE-v2-m3", BGE_V2_M3_REV)], target_configs):
+        print(f"  [score cache] BGE-reranker-v2-m3 @{BGE_V2_M3_REV[:12]}")
         _record(
             "3: BGE-reranker-v2-m3 (0.57B)",
             "BGE-v2-m3",
+            BGE_V2_M3_REV,
+            target_configs,
+            None,
+            lambda: 0.0,
+        )
+    else:
+        print(f"Scoring Family A: {BGE_V2_M3_ID} @{BGE_V2_M3_REV[:12]} ...")
+        m_bge = BgeSequenceCrossEncoder(env, model_id=BGE_V2_M3_ID, revision=BGE_V2_M3_REV)
+        _record(
+            "3: BGE-reranker-v2-m3 (0.57B)",
+            "BGE-v2-m3",
+            BGE_V2_M3_REV,
             target_configs,
             m_bge.score_pairs,
             lambda: m_bge.peak_vram_mib,
@@ -492,29 +522,42 @@ def run_local_reranker_suite(
 
     # 3. Family B: Qwen3-Reranker-0.6B (Civic Prompt + Generic Prompt Ablation)
     ablation_cfg = [("bench_20", bench_corpus, "dom_2026")]
-    if cache.has_all(pools_sha256, ["Qwen3-0.6B"], target_configs) and cache.has_all(
-        pools_sha256, ["Qwen3-0.6B-Generic"], ablation_cfg
-    ):
-        print("  [score cache] Qwen3-Reranker-0.6B (Civic & Generic)")
-        _record("4a: Qwen3-Reranker-0.6B (Civic)", "Qwen3-0.6B", target_configs, None, lambda: 0.0)
+    if cache.has_all(
+        pools_sha256, [("Qwen3-0.6B", QWEN3_06B_REV)], target_configs
+    ) and cache.has_all(pools_sha256, [("Qwen3-0.6B-Generic", QWEN3_06B_REV)], ablation_cfg):
+        print(f"  [score cache] Qwen3-Reranker-0.6B (Civic & Generic) @{QWEN3_06B_REV[:12]}")
+        _record(
+            "4a: Qwen3-Reranker-0.6B (Civic)",
+            "Qwen3-0.6B",
+            QWEN3_06B_REV,
+            target_configs,
+            None,
+            lambda: 0.0,
+        )
         _record(
             "4b: Qwen3-Reranker-0.6B (Generic)",
             "Qwen3-0.6B-Generic",
+            QWEN3_06B_REV,
             ablation_cfg,
             None,
             lambda: 0.0,
         )
     else:
-        print(f"Scoring Family B: {QWEN3_06B_ID} (Civic + Generic Prompt Ablation) ...")
+        print(
+            f"Scoring Family B: {QWEN3_06B_ID} @{QWEN3_06B_REV[:12]} "
+            "(Civic + Generic Prompt Ablation) ..."
+        )
         m_q06 = Qwen3YesNoCrossEncoder(
             env,
             model_id=QWEN3_06B_ID,
+            revision=QWEN3_06B_REV,
             instruction=Qwen3YesNoCrossEncoder.CIVIC_INSTRUCT,
             batch_size=8,
         )
         _record(
             "4a: Qwen3-Reranker-0.6B (Civic)",
             "Qwen3-0.6B",
+            QWEN3_06B_REV,
             target_configs,
             m_q06.score_pairs,
             lambda: m_q06.peak_vram_mib,
@@ -522,6 +565,7 @@ def run_local_reranker_suite(
         _record(
             "4b: Qwen3-Reranker-0.6B (Generic)",
             "Qwen3-0.6B-Generic",
+            QWEN3_06B_REV,
             ablation_cfg,
             lambda ps: m_q06.score_pairs(
                 ps, instruction_override=Qwen3YesNoCrossEncoder.GENERIC_INSTRUCT
@@ -531,23 +575,32 @@ def run_local_reranker_suite(
         del m_q06
         release_gpu_memory(env.device)
 
-    # 4. Family C (Optional on RTX 4060): mixedbread-ai/mxbai-rerank-large-v2 (1.5B GRPO RL)
-    if enable_mxbai_large or cache.has_all(pools_sha256, ["mxbai-large-v2"], target_configs):
-        if cache.has_all(pools_sha256, ["mxbai-large-v2"], target_configs):
-            print("  [score cache] mxbai-rerank-large-v2 (1.5B RL)")
+    # 4. Family C: mixedbread-ai/mxbai-rerank-large-v2 (1.5B GRPO RL)
+    if enable_mxbai_large or cache.has_all(
+        pools_sha256, [("mxbai-large-v2", MXBAI_LARGE_V2_REV)], target_configs
+    ):
+        if cache.has_all(pools_sha256, [("mxbai-large-v2", MXBAI_LARGE_V2_REV)], target_configs):
+            print(f"  [score cache] mxbai-rerank-large-v2 @{MXBAI_LARGE_V2_REV[:12]}")
             _record(
                 "5: mxbai-rerank-large-v2 (1.5B RL)",
                 "mxbai-large-v2",
+                MXBAI_LARGE_V2_REV,
                 target_configs,
                 None,
                 lambda: 0.0,
             )
         else:
-            print(f"Scoring Family C: {MXBAI_LARGE_V2_ID} (1.5B GRPO RL) ...")
-            m_mxb = MxbaiV2CrossEncoder(env, model_id=MXBAI_LARGE_V2_ID, batch_size=8)
+            print(
+                f"Scoring Family C: {MXBAI_LARGE_V2_ID} @{MXBAI_LARGE_V2_REV[:12]} "
+                "(1.5B GRPO RL) ..."
+            )
+            m_mxb = MxbaiV2CrossEncoder(
+                env, model_id=MXBAI_LARGE_V2_ID, revision=MXBAI_LARGE_V2_REV, batch_size=8
+            )
             _record(
                 "5: mxbai-rerank-large-v2 (1.5B RL)",
                 "mxbai-large-v2",
+                MXBAI_LARGE_V2_REV,
                 target_configs,
                 m_mxb.score_pairs,
                 lambda: m_mxb.peak_vram_mib,
@@ -555,26 +608,29 @@ def run_local_reranker_suite(
             del m_mxb
             release_gpu_memory(env.device)
     else:
-        print(
-            "  [skipped] mxbai-rerank-large-v2 (set ENABLE_MXBAI_1_5B=True to download 3.1 GB & benchmark)"
-        )
+        print("  [skipped] mxbai-rerank-large-v2 (set ENABLE_MXBAI_1_5B=True to benchmark)")
 
     # 5. Colab L4 / A100 Scaling-Law Arms (4B & 8B)
-    for arm_lbl, s_key, m_id, bs in [
-        ("6: Qwen3-Reranker-4B", "Qwen3-4B", QWEN3_4B_ID, 4),
-        ("7: Qwen3-Reranker-8B", "Qwen3-8B", QWEN3_8B_ID, 2),
+    for arm_lbl, s_key, m_id, m_rev, bs in [
+        ("6: Qwen3-Reranker-4B", "Qwen3-4B", QWEN3_4B_ID, QWEN3_4B_REV, 4),
+        ("7: Qwen3-Reranker-8B", "Qwen3-8B", QWEN3_8B_ID, QWEN3_8B_REV, 2),
     ]:
-        if cache.has_all(pools_sha256, [s_key], target_configs):
+        if cache.has_all(pools_sha256, [(s_key, m_rev)], target_configs):
             print(f"  [score cache] {arm_lbl}")
-            _record(arm_lbl, s_key, target_configs, None, lambda: 0.0)
+            _record(arm_lbl, s_key, m_rev, target_configs, None, lambda: 0.0)
         elif enable_heavy_4b_8b:
             print(f"Scoring Scaling Arm: {m_id} ...")
             m_big = Qwen3YesNoCrossEncoder(
-                env, model_id=m_id, instruction=Qwen3YesNoCrossEncoder.CIVIC_INSTRUCT, batch_size=bs
+                env,
+                model_id=m_id,
+                revision=m_rev,
+                instruction=Qwen3YesNoCrossEncoder.CIVIC_INSTRUCT,
+                batch_size=bs,
             )
             _record(
                 arm_lbl,
                 s_key,
+                m_rev,
                 target_configs,
                 m_big.score_pairs,
                 lambda m=m_big: m.peak_vram_mib,
@@ -583,24 +639,30 @@ def run_local_reranker_suite(
             release_gpu_memory(env.device)
         else:
             print(
-                f"  [deferred to Colab L4] {arm_lbl} (requires >= 18 GiB VRAM; detected {env.total_vram_mib:.0f} MiB)"
+                f"  [deferred to Colab L4] {arm_lbl} (requires >= 18 GiB VRAM; "
+                f"detected {env.total_vram_mib:.0f} MiB)"
             )
 
-    # 6. Zero-GPU Hybrid Meta-Fusion (70% Best Single CE Rank + 30% Stage-1 Pair-RRF Consensus)
+    # 6. Zero-GPU rank fusion: the base cross-encoder is selected on train_9 only, so bench_20
+    #    plays no part in the choice.
     ce_keys = [
         k
         for k in ("BGE-v2-m3", "Qwen3-0.6B", "mxbai-large-v2", "Qwen3-4B", "Qwen3-8B")
-        if ("bench_20", "dom_2026", k) in pair_scores_store
+        if ("train_9", "dom_2026", k) in pair_scores_store
     ]
-    best_single_key = max(
+    best_train_key = max(
         ce_keys,
         key=lambda k: evaluate_scored_pools(
-            k, bench_corpus, primary_pools, pair_scores_store[("bench_20", "dom_2026", k)], top_n=20
+            k,
+            train_corpus,
+            train_clean_pools,
+            pair_scores_store[("train_9", "dom_2026", k)],
+            top_n=20,
         )["Sem nDCG@5"],
     )
     fusion_map: dict[str, list[float]] = {}
     for pool in primary_pools:
-        ce_sc = pair_scores_store[("bench_20", "dom_2026", best_single_key)][pool.family_id]
+        ce_sc = pair_scores_store[("bench_20", "dom_2026", best_train_key)][pool.family_id]
         rrf_ranks = [p.rrf_rank for p in pool.pairs]
         order = np.argsort(-np.asarray(ce_sc, dtype=np.float64), kind="mergesort")
         ce_ranks = np.empty(len(ce_sc), dtype=np.int64)
@@ -610,8 +672,8 @@ def run_local_reranker_suite(
             for cr, rr in zip(ce_ranks, rrf_ranks, strict=True)
         ]
 
-    fusion_key = f"Meta-Fusion({best_single_key}+RRF)"
-    fusion_arm = f"8: Meta-Fusion (RRF + {best_single_key})"
+    fusion_key = f"Meta-Fusion({best_train_key}+RRF)"
+    fusion_arm = f"8: Meta-Fusion (RRF + {best_train_key})"
     pair_scores_store[("bench_20", "dom_2026", fusion_key)] = fusion_map
     store_key_to_arm[fusion_key] = fusion_arm
     best_lat = next(
@@ -620,7 +682,7 @@ def run_local_reranker_suite(
         if r["Dataset"] == "bench_20"
         and r["Cleaning"] == "dom_2026"
         and r["Top-N"] == 20
-        and r["Model Arm"] == store_key_to_arm[best_single_key]
+        and r["Model Arm"] == store_key_to_arm[best_train_key]
     )
     reports.append(
         evaluate_scored_pools(
@@ -638,16 +700,13 @@ def run_local_reranker_suite(
         reports=reports,
         pair_scores_store=pair_scores_store,
         store_key_to_arm=store_key_to_arm,
-        best_single_key=best_single_key,
+        best_train_key=best_train_key,
+        pinned_revisions=pinned_revs,
     )
 
 
 class CloudRerankerClient:
-    """Reusable recorded-playback client for Notebook 2 (Jina, Cohere, Voyage, Vertex AI).
-
-    Enforces an atomic pre-flight call cap (default <= 150 calls) and ``ville_a`` quarantine
-    before making any outbound HTTP request, caching responses permanently to JSON playback.
-    """
+    """Reusable recorded-playback client for Notebook 2 (Jina, Cohere, Voyage, Vertex AI)."""
 
     def __init__(self, cache_path: Path, *, max_calls_per_provider: int = 150) -> None:
         self.cache_path = cache_path

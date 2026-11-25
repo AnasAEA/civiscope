@@ -1,4 +1,4 @@
-"""Unified IR evaluation metrics, calibration diagnostics, and exact randomization statistics."""
+"""IR metrics, role-score summaries, the 2x2 cleaning x model table, and exact paired tests."""
 
 from __future__ import annotations
 
@@ -70,6 +70,7 @@ def binary_auroc(pos_scores: list[float], neg_scores: list[float]) -> float:
 def compute_ece_and_brier(
     probs: list[float], labels: list[int], n_bins: int = 10
 ) -> tuple[float, float]:
+    """Compute binned ECE & Brier score of raw model scores against binary labels."""
     if not probs:
         return 0.0, 0.0
     p_arr = np.clip(np.asarray(probs, dtype=np.float64), 0.0, 1.0)
@@ -265,7 +266,7 @@ def evaluate_scored_pools(
     latency_ms_per_fam: float = 0.0,
     peak_vram_mib: float = 0.0,
 ) -> dict[str, Any]:
-    """Score a retrieval or cross-encoder arm on frozen Stage-1 pools with full civic IR metrics."""
+    """Score a retrieval or cross-encoder arm on frozen Stage-1 pools with co-primary IR metrics."""
     art_lookup = {d.artifact.version_id: d.artifact for d in corpus.documents}
     per_fam_sem_ndcg: list[float] = []
     per_fam_sem_mrr: list[float] = []
@@ -274,7 +275,7 @@ def evaluate_scored_pools(
     xlang_hits_5 = 0
     denial_r5, precursor_r5 = [], []
     unrel_fp_5 = 0
-    cal_probs, cal_labels = [], []
+    role_probs, role_labels = [], []
 
     for fam, pool in zip(corpus.families, pools, strict=True):
         fam_labels = {c.artifact.version_id: c.label for c in fam.candidates if c.label is not None}
@@ -286,8 +287,8 @@ def evaluate_scored_pools(
             assert art_lookup[pair.source_version_id].supports(pair.source_span)
             assert art_lookup[pair.target_version_id].supports(pair.target_span)
             if is_probability:
-                cal_probs.append(float(sc))
-                cal_labels.append(1 if pair.target_label in ALL_POSITIVES else 0)
+                role_probs.append(float(sc))
+                role_labels.append(1 if pair.target_label in ALL_POSITIVES else 0)
             prev = best_doc.get(pair.target_version_id)
             if prev is None or float(sc) > prev[0]:
                 best_doc[pair.target_version_id] = (float(sc), pair)
@@ -327,8 +328,8 @@ def evaluate_scored_pools(
             if fam_labels.get(vid, CandidateLabel.UNRELATED) is CandidateLabel.UNRELATED
         )
 
-    ece, brier = (
-        compute_ece_and_brier(cal_probs, cal_labels) if is_probability else (np.nan, np.nan)
+    role_ece, role_brier = (
+        compute_ece_and_brier(role_probs, role_labels) if is_probability else (np.nan, np.nan)
     )
     fr_mean = float(np.mean(fr_mrrs)) if fr_mrrs else np.nan
     en_mean = float(np.mean(en_mrrs)) if en_mrrs else np.nan
@@ -345,21 +346,22 @@ def evaluate_scored_pools(
         "Top-N": top_n,
         "Model Arm": arm_name,
         "Sem nDCG@5": round(float(np.mean(per_fam_sem_ndcg)), 4),
+        "All Graded nDCG@5": round(float(np.mean(per_fam_all_ndcg)), 4),
         "Sem MRR": round(float(np.mean(per_fam_sem_mrr)), 4),
         "FR MRR": round(fr_mean, 4) if not np.isnan(fr_mean) else None,
         "EN MRR": round(en_mean, 4) if not np.isnan(en_mean) else None,
         "Delta XLing": round(delta_xling, 4) if not np.isnan(delta_xling) else None,
         "XLang Hits@5": f"{xlang_hits_5}/{len(corpus.families)}",
-        "All Graded nDCG@5": round(float(np.mean(per_fam_all_ndcg)), 4),
         "Denial R@5": round(float(np.mean(denial_r5)), 4) if denial_r5 else 0.0,
         "Precursor R@5": round(float(np.mean(precursor_r5)), 4) if precursor_r5 else 0.0,
         "Unrel FP@5": unrel_fp_5,
-        "ECE": ece if not np.isnan(ece) else None,
-        "Brier": brier if not np.isnan(brier) else None,
+        "Role-ECE": role_ece if not np.isnan(role_ece) else None,
+        "Role-Brier": role_brier if not np.isnan(role_brier) else None,
         "Latency (ms/fam)": round(latency_ms_per_fam, 1),
         "Pairs/s": pairs_per_sec if not np.isnan(pairs_per_sec) else None,
         "Peak VRAM (MiB)": round(peak_vram_mib, 1),
         "_per_family_sem_ndcg5": per_fam_sem_ndcg,
+        "_per_family_all_ndcg5": per_fam_all_ndcg,
         "_per_family_sem_mrr": per_fam_sem_mrr,
     }
 
@@ -373,9 +375,9 @@ def summarize_role_probabilities(
     cleaning: str = "dom_2026",
     top_n: int = 20,
 ) -> tuple[list[dict[str, Any]], dict[str, tuple[list[float], list[float], float]]]:
-    """Return mean scores per civic role and 10-bin calibration curve points for each probability model."""
+    """Summarize raw scores by document role (role labels are not passage-level calibration)."""
     rows: list[dict[str, Any]] = []
-    cal_curves: dict[str, tuple[list[float], list[float], float]] = {}
+    curves: dict[str, tuple[list[float], list[float], float]] = {}
 
     for m_key in model_keys:
         if (dataset, cleaning, m_key) not in pair_scores_store:
@@ -410,7 +412,7 @@ def summarize_role_probabilities(
                 bx.append(float(np.mean(p_arr[mask])))
                 by.append(float(np.mean(y_arr[mask])))
         ece_v, brier_v = compute_ece_and_brier(probs_all, y_all)
-        cal_curves[m_key] = (bx, by, ece_v)
+        curves[m_key] = (bx, by, ece_v)
         rows.append(
             {
                 "Local Model": m_key,
@@ -429,11 +431,57 @@ def summarize_role_probabilities(
                 "Unrelated": round(float(np.mean(buckets["Unrelated"])), 4)
                 if buckets["Unrelated"]
                 else np.nan,
-                "ECE": ece_v,
-                "Brier": brier_v,
+                "Role-ECE": ece_v,
+                "Role-Brier": brier_v,
             }
         )
-    return rows, cal_curves
+    return rows, curves
+
+
+def build_2x2_gain_table(
+    stage2_reports: list[dict[str, Any]],
+    *,
+    dataset: str = "bench_20",
+    top_n: int = 20,
+) -> list[dict[str, Any]]:
+    """Build the 2x2 table (Raw vs. S0-C Clean x Model Arm) for Sem & Graded nDCG@5.
+
+    The cleaning factor applies to the whole pipeline: a "raw" arm uses raw passages both
+    when Stage-1 pools are built and when Stage-2 scores them, so the cleaning gain includes
+    the change in pool composition as well as the change in the text the model reads.
+    """
+    raw_by_arm = {
+        r["Model Arm"]: r
+        for r in stage2_reports
+        if r["Dataset"] == dataset and r["Cleaning"] == "raw" and r["Top-N"] == top_n
+    }
+    clean_by_arm = {
+        r["Model Arm"]: r
+        for r in stage2_reports
+        if r["Dataset"] == dataset and r["Cleaning"] == "dom_2026" and r["Top-N"] == top_n
+    }
+    clean_e5_sem = clean_by_arm["1b: E5-small"]["Sem nDCG@5"]
+    rows: list[dict[str, Any]] = []
+    for arm_name, cl_rep in clean_by_arm.items():
+        if arm_name not in raw_by_arm:
+            continue
+        rw_rep = raw_by_arm[arm_name]
+        rows.append(
+            {
+                "Model Arm": arm_name,
+                "Raw Sem nDCG@5": rw_rep["Sem nDCG@5"],
+                "Clean Sem nDCG@5": cl_rep["Sem nDCG@5"],
+                "Cleaning Gain, Stages 0-2 (Clean - Raw)": round(
+                    cl_rep["Sem nDCG@5"] - rw_rep["Sem nDCG@5"], 4
+                ),
+                "Gain vs Clean E5": round(cl_rep["Sem nDCG@5"] - clean_e5_sem, 4),
+                "Raw Graded nDCG@5": rw_rep["All Graded nDCG@5"],
+                "Clean Graded nDCG@5": cl_rep["All Graded nDCG@5"],
+                "Raw FP@5": rw_rep["Unrel FP@5"],
+                "Clean FP@5": cl_rep["Unrel FP@5"],
+            }
+        )
+    return rows
 
 
 def exact_fisher_sign_flip_pvalue(diffs: np.ndarray) -> float:
@@ -471,54 +519,164 @@ def holm_bonferroni(p_values: list[float]) -> list[float]:
     return adj
 
 
-def run_stage3_statistical_tests(
-    stage2_reports: list[dict[str, Any]],
-    *,
-    dataset: str = "bench_20",
-    cleaning: str = "dom_2026",
-    top_n: int = 20,
-    baseline_arm: str = "2: BM25 + E5 Pair-RRF",
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Run exact ``2^20`` Fisher + Holm-Bonferroni tests vs. baseline and head-to-head pairwise tests."""
-    clean_reps = {
-        r["Model Arm"]: r
-        for r in stage2_reports
-        if r["Dataset"] == dataset and r["Cleaning"] == cleaning and r["Top-N"] == top_n
-    }
-    base_rep = clean_reps[baseline_arm]
-    base_vec = np.asarray(base_rep["_per_family_sem_ndcg5"], dtype=np.float64)
-    challengers = [n for n in clean_reps if not n.startswith(("1", "2:"))]
+GATE_COL = "Gate (Delta>=+0.05 & Holm p<0.05)"
 
-    raw_pvals, stat_rows = [], []
+
+def _paired_vs_baseline_rows(
+    clean_reps: dict[str, dict[str, Any]],
+    challengers: list[str],
+    base_rep: dict[str, Any],
+    *,
+    metric_col: str,
+    vec_key: str,
+    baseline_label: str,
+) -> list[dict[str, Any]]:
+    base_vec = np.asarray(base_rep[vec_key], dtype=np.float64)
+    raw_pvals, rows = [], []
     for c_name in challengers:
         c_rep = clean_reps[c_name]
-        diffs = np.asarray(c_rep["_per_family_sem_ndcg5"], dtype=np.float64) - base_vec
+        diffs = np.asarray(c_rep[vec_key], dtype=np.float64) - base_vec
         p_exact = exact_fisher_sign_flip_pvalue(diffs)
         ci_lo, ci_hi = bootstrap_ci_95(diffs)
         sd = float(np.std(diffs, ddof=1))
         dz = float(np.mean(diffs)) / sd if sd > 1e-9 else 0.0
         raw_pvals.append(p_exact)
-        stat_rows.append(
+        rows.append(
             {
                 "Challenger Arm": c_name,
-                "Sem nDCG@5": c_rep["Sem nDCG@5"],
-                "Baseline RRF": base_rep["Sem nDCG@5"],
+                metric_col: c_rep[metric_col],
+                baseline_label: base_rep[metric_col],
                 "Mean Gain (Delta)": round(float(np.mean(diffs)), 4),
                 "95% Bootstrap CI": f"[{ci_lo:+.4f}, {ci_hi:+.4f}]",
                 "Cohen d_z": round(dz, 3),
                 "Exact Fisher p (2^20)": round(p_exact, 6),
             }
         )
-
-    for row, p_holm in zip(stat_rows, holm_bonferroni(raw_pvals), strict=True):
+    for row, p_holm in zip(rows, holm_bonferroni(raw_pvals), strict=True):
         row["Holm-Bonferroni p"] = p_holm
-        row["Gate 1 (Delta>=+0.05 & p<0.05)"] = (
-            "PASS" if (row["Mean Gain (Delta)"] >= 0.05 and p_holm < 0.05) else "FAIL"
+        row[GATE_COL] = "PASS" if (row["Mean Gain (Delta)"] >= 0.05 and p_holm < 0.05) else "FAIL"
+    return rows
+
+
+def _count_nonzero(diffs: np.ndarray) -> tuple[int, int]:
+    """Return (families with a non-zero paired difference, families with a positive one)."""
+    nz = np.abs(diffs) > 1e-12
+    return int(nz.sum()), int((diffs > 1e-12).sum())
+
+
+def run_stage3_statistical_tests(
+    stage2_reports: list[dict[str, Any]],
+    *,
+    dataset: str = "bench_20",
+    cleaning: str = "dom_2026",
+) -> dict[str, list[dict[str, Any]]]:
+    """Paired exact sign-flip tests (all ``2^n`` assignments, n = number of families).
+
+    Families of hypotheses, each Holm-Bonferroni adjusted on its own:
+      * each challenger vs. clean E5-small on Sem nDCG@5, and again on All Graded nDCG@5;
+      * each challenger vs. clean Pair-RRF on Sem nDCG@5;
+      * Top-30 vs. Top-20 for each reranker, and Top-30 reranker vs. Top-30 E5-small
+        (matched candidate depth);
+      * pairwise comparisons between rerankers, separately for each metric.
+    No correction is applied across these families.
+    """
+    clean_20 = {
+        r["Model Arm"]: r
+        for r in stage2_reports
+        if r["Dataset"] == dataset and r["Cleaning"] == cleaning and r["Top-N"] == 20
+    }
+    clean_30 = {
+        r["Model Arm"]: r
+        for r in stage2_reports
+        if r["Dataset"] == dataset and r["Cleaning"] == cleaning and r["Top-N"] == 30
+    }
+    challengers = [n for n in clean_20 if not n.startswith(("1", "2:"))]
+
+    vs_e5_sem = _paired_vs_baseline_rows(
+        clean_20,
+        challengers,
+        clean_20["1b: E5-small"],
+        metric_col="Sem nDCG@5",
+        vec_key="_per_family_sem_ndcg5",
+        baseline_label="Baseline E5",
+    )
+    vs_e5_graded = _paired_vs_baseline_rows(
+        clean_20,
+        challengers,
+        clean_20["1b: E5-small"],
+        metric_col="All Graded nDCG@5",
+        vec_key="_per_family_all_ndcg5",
+        baseline_label="Baseline E5",
+    )
+    vs_rrf_sem = _paired_vs_baseline_rows(
+        clean_20,
+        challengers,
+        clean_20["2: BM25 + E5 Pair-RRF"],
+        metric_col="Sem nDCG@5",
+        vec_key="_per_family_sem_ndcg5",
+        baseline_label="Baseline RRF",
+    )
+
+    # Decision rule: a challenger clears the gate only if it passes against clean E5-small on
+    # BOTH co-primary metrics; the Pair-RRF comparison is reported for completeness only.
+    gate_rows: list[dict[str, Any]] = []
+    for r_sem, r_grd, r_rrf in zip(vs_e5_sem, vs_e5_graded, vs_rrf_sem, strict=True):
+        cleared = r_sem[GATE_COL] == "PASS" and r_grd[GATE_COL] == "PASS"
+        gate_rows.append(
+            {
+                "Challenger Arm": r_sem["Challenger Arm"],
+                "vs E5, Sem nDCG@5": r_sem[GATE_COL],
+                "vs E5, Graded nDCG@5": r_grd[GATE_COL],
+                "vs Pair-RRF, Sem nDCG@5 (reference)": r_rrf[GATE_COL],
+                "Gate Cleared (both co-primary vs E5)": "YES" if cleared else "NO",
+            }
         )
 
-    # Head-to-head pairwise comparison among neural cross-encoders
+    # Candidate depth: Top-30 vs. Top-20 for each reranker, and Top-30 reranker vs. Top-30
+    # E5-small (matched depth, so the comparison does not credit the reranker for a larger pool).
+    if "1b: E5-small" not in clean_30:
+        raise KeyError("Top-30 E5-small report missing; matched-depth comparison is undefined.")
+    e5_vec_30 = np.asarray(clean_30["1b: E5-small"]["_per_family_sem_ndcg5"], dtype=np.float64)
+    depth_arms = [n for n in challengers if n in clean_30]
+    depth_p, depth_e5_p, depth_rows = [], [], []
+    for name in depth_arms:
+        v20 = np.asarray(clean_20[name]["_per_family_sem_ndcg5"], dtype=np.float64)
+        v30 = np.asarray(clean_30[name]["_per_family_sem_ndcg5"], dtype=np.float64)
+        d_depth = v30 - v20
+        d_vs_e5 = v30 - e5_vec_30
+        p_d = exact_fisher_sign_flip_pvalue(d_depth)
+        p_e = exact_fisher_sign_flip_pvalue(d_vs_e5)
+        ci_lo, ci_hi = bootstrap_ci_95(d_depth)
+        e_lo, e_hi = bootstrap_ci_95(d_vs_e5)
+        n_changed, n_improved = _count_nonzero(d_depth)
+        depth_p.append(p_d)
+        depth_e5_p.append(p_e)
+        depth_rows.append(
+            {
+                "Model Arm": name,
+                "Top-20 Sem nDCG@5": clean_20[name]["Sem nDCG@5"],
+                "Top-30 Sem nDCG@5": clean_30[name]["Sem nDCG@5"],
+                "Top-30 XLang": clean_30[name]["XLang Hits@5"],
+                "Families Changed / Improved": f"{n_changed} / {n_improved}",
+                "Depth Gain (30 - 20)": round(float(np.mean(d_depth)), 4),
+                "95% CI (30 - 20)": f"[{ci_lo:+.4f}, {ci_hi:+.4f}]",
+                "Exact p (30 vs 20)": round(p_d, 6),
+                "E5 Top-30 Sem nDCG@5": clean_30["1b: E5-small"]["Sem nDCG@5"],
+                "Gain vs E5 (both @30)": round(float(np.mean(d_vs_e5)), 4),
+                "95% CI vs E5 (@30)": f"[{e_lo:+.4f}, {e_hi:+.4f}]",
+                "Exact p (vs E5 @30)": round(p_e, 6),
+            }
+        )
+    for row, ph, pe in zip(
+        depth_rows, holm_bonferroni(depth_p), holm_bonferroni(depth_e5_p), strict=True
+    ):
+        row["Holm p (30 vs 20)"] = ph
+        row["Holm p (vs E5 @30)"] = pe
+
+    # Pairwise comparisons between rerankers; Holm-adjusted within each metric.
     neural_arms = [n for n in challengers if not n.startswith("8:")]
     pair_rows: list[dict[str, Any]] = []
+    sem_p, grd_p = [], []
     for i in range(len(neural_arms)):
         for j in range(i + 1, len(neural_arms)):
             a_name, b_name = neural_arms[i], neural_arms[j]
@@ -526,17 +684,42 @@ def run_stage3_statistical_tests(
                 "0.6B" in a_name and "0.6B" in b_name
             ):
                 continue
-            diffs_ab = np.asarray(
-                clean_reps[b_name]["_per_family_sem_ndcg5"], dtype=np.float64
-            ) - np.asarray(clean_reps[a_name]["_per_family_sem_ndcg5"], dtype=np.float64)
-            ci_lo, ci_hi = bootstrap_ci_95(diffs_ab)
+            d_sem = np.asarray(
+                clean_20[b_name]["_per_family_sem_ndcg5"], dtype=np.float64
+            ) - np.asarray(clean_20[a_name]["_per_family_sem_ndcg5"], dtype=np.float64)
+            d_grd = np.asarray(
+                clean_20[b_name]["_per_family_all_ndcg5"], dtype=np.float64
+            ) - np.asarray(clean_20[a_name]["_per_family_all_ndcg5"], dtype=np.float64)
+            p_sem = exact_fisher_sign_flip_pvalue(d_sem)
+            p_grd = exact_fisher_sign_flip_pvalue(d_grd)
+            s_lo, s_hi = bootstrap_ci_95(d_sem)
+            g_lo, g_hi = bootstrap_ci_95(d_grd)
+            sem_p.append(p_sem)
+            grd_p.append(p_grd)
             pair_rows.append(
                 {
                     "Model A": a_name.split(": ")[-1],
                     "Model B": b_name.split(": ")[-1],
-                    "Delta (B - A)": round(float(np.mean(diffs_ab)), 4),
-                    "95% Bootstrap CI": f"[{ci_lo:+.4f}, {ci_hi:+.4f}]",
-                    "Exact Fisher p": round(exact_fisher_sign_flip_pvalue(diffs_ab), 6),
+                    "Sem Delta (B - A)": round(float(np.mean(d_sem)), 4),
+                    "Sem 95% CI": f"[{s_lo:+.4f}, {s_hi:+.4f}]",
+                    "Sem Exact p": round(p_sem, 6),
+                    "Graded Delta (B - A)": round(float(np.mean(d_grd)), 4),
+                    "Graded 95% CI": f"[{g_lo:+.4f}, {g_hi:+.4f}]",
+                    "Graded Exact p": round(p_grd, 6),
                 }
             )
-    return stat_rows, pair_rows
+    for row, ps, pg in zip(pair_rows, holm_bonferroni(sem_p), holm_bonferroni(grd_p), strict=True):
+        row["Sem Holm p"] = ps
+        row["Graded Holm p"] = pg
+        row["Significant (Holm p<0.05)"] = (
+            f"Sem {'yes' if ps < 0.05 else 'no'} / Graded {'yes' if pg < 0.05 else 'no'}"
+        )
+
+    return {
+        "gate_summary": gate_rows,
+        "vs_e5_sem": vs_e5_sem,
+        "vs_e5_graded": vs_e5_graded,
+        "vs_rrf_sem": vs_rrf_sem,
+        "top30_depth": depth_rows,
+        "pairwise": pair_rows,
+    }

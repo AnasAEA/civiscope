@@ -227,7 +227,7 @@ def _trace_dom_blocks(
 
 
 def build_dom_profiles(docs: list[LoadedDocument]) -> dict[str, tuple[PassageDOMProfile, ...]]:
-    """Compute exact DOM tag, CSS token, hyperlink-density, and cross-document repetition features."""
+    """Compute DOM tag, CSS token, link-density and cross-document repetition features."""
     text_doc_freq: Counter[str] = Counter()
     for d in docs:
         for t in {d.artifact.passage_text(p).strip() for p in d.artifact.passages}:
@@ -420,7 +420,7 @@ def _render_bench_html(
 
 
 def materialize_benchmark_corpus(env: RuntimeEnv) -> BenchmarkCorpus:
-    """Materialize, ``corpus_check``-verify, and load the 20 unseen bilingual families (200 HTML docs)."""
+    """Generate, ``corpus_check``-verify and load the 20 bilingual benchmark families (200 docs)."""
     specs_path = env.eval_dir / "benchmark_20_families_specs.json"
     specs = json.loads(specs_path.read_text(encoding="utf-8"))
     env.generated_bench_dir.mkdir(parents=True, exist_ok=True)
@@ -647,7 +647,8 @@ def materialize_benchmark_corpus(env: RuntimeEnv) -> BenchmarkCorpus:
             pub_rfc = format_datetime(datetime.fromisoformat(iso_date.replace("Z", "+00:00")))
             rss_items.append(
                 f'    <item><guid isPermaLink="false">{item_id}</guid><title>{title}</title>'
-                f"<link>{urls[item_id]}</link><pubDate>{pub_rfc}</pubDate><description>Eval {item_id}</description></item>"
+                f"<link>{urls[item_id]}</link><pubDate>{pub_rfc}</pubDate>"
+                f"<description>Eval {item_id}</description></item>"
             )
 
             art, ex = _build_artifact(
@@ -675,7 +676,8 @@ def materialize_benchmark_corpus(env: RuntimeEnv) -> BenchmarkCorpus:
 
         feed_bytes = (
             f'<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel>'
-            f"<title>Flux {fid}</title><link>{feed_url}</link><description>Synthetic {fid}</description>\n"
+            f"<title>Flux {fid}</title><link>{feed_url}</link>"
+            f"<description>Synthetic {fid}</description>\n"
             + "\n".join(rss_items)
             + "\n</channel></rss>\n"
         ).encode("utf-8")

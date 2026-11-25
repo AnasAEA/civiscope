@@ -15,13 +15,16 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-# Disable buggy Windows hf-xet transport and noisy warnings BEFORE importing huggingface_hub/transformers.
+# Disable the hf-xet transport (it stalls on Windows) and noisy warnings BEFORE importing
+# huggingface_hub / transformers.
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "0")
 
 import torch
+
+warnings.filterwarnings("ignore", message="IProgress not found")
 
 
 @dataclass(frozen=True)
@@ -44,7 +47,8 @@ def assert_not_holdout(name_or_path: str | Path) -> None:
     """Enforce a hard programmatic quarantine on the held-out ``ville_a`` split."""
     if "ville_a" in str(name_or_path).lower():
         raise ValueError(
-            f"HoldoutQuarantineError: '{name_or_path}' touches the quarantined holdout split 'ville_a'."
+            f"HoldoutQuarantineError: '{name_or_path}' touches the quarantined holdout split "
+            "'ville_a'."
         )
 
 
@@ -183,21 +187,25 @@ def ensure_model_cached(
     ]
 
     # 1. Fast offline check: avoid any network call when the snapshot is already complete.
-    try:
-        local_dir = snapshot_download(
-            repo_id=repo_id,
-            revision=revision,
-            local_files_only=True,
-            allow_patterns=allow_patterns,
-            ignore_patterns=default_ignore,
-        )
-        snap = Path(local_dir)
-        has_weights = any(snap.glob("*.safetensors")) or any(snap.glob("*.bin"))
-        if has_weights:
-            print(f"  [cache hit] {repo_id}")
-            return snap
-    except LocalEntryNotFoundError:
-        pass
+    # Try ignoring duplicate `.bin` weights first so repos cached with `.safetensors` hit cache
+    # immediately, without `IncompleteSnapshotError` complaining about an unneeded
+    # `pytorch_model.bin`.
+    for candidate_ignore in ([*default_ignore, "*.bin"], default_ignore):
+        try:
+            local_dir = snapshot_download(
+                repo_id=repo_id,
+                revision=revision,
+                local_files_only=True,
+                allow_patterns=allow_patterns,
+                ignore_patterns=candidate_ignore,
+            )
+            snap = Path(local_dir)
+            has_weights = any(snap.glob("*.safetensors")) or any(snap.glob("*.bin"))
+            if has_weights:
+                print(f"  [cache hit] {repo_id}")
+                return snap
+        except LocalEntryNotFoundError:
+            pass
 
     # 2. Avoid downloading duplicate PyTorch .bin weights if the repo ships .safetensors.
     effective_ignore = list(default_ignore)

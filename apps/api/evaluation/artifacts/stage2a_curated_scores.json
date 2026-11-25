@@ -1,5 +1,6 @@
 {
-  "sha256:7a627::BGE-v2-m3::train_9::raw": {
+  "sha256:7a627::BGE-v2-m3@953dc6f6f85a::train_9::raw": {
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     "scores": {
       "alpes_token": [
         0.9999798536300659,
@@ -290,10 +291,11 @@
         0.054198723286390305
       ]
     },
-    "ms_per_fam": 200.11837777767343,
+    "ms_per_fam": 182.74122222202197,
     "peak_vram_mib": 1631.13427734375
   },
-  "sha256:7a627::BGE-v2-m3::train_9::dom_2026": {
+  "sha256:7a627::BGE-v2-m3@953dc6f6f85a::train_9::dom_2026": {
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     "scores": {
       "alpes_token": [
         0.9999798536300659,
@@ -584,10 +586,11 @@
         2.014569145103451e-05
       ]
     },
-    "ms_per_fam": 179.85983333346667,
+    "ms_per_fam": 180.19738888890262,
     "peak_vram_mib": 1631.13427734375
   },
-  "sha256:7a627::BGE-v2-m3::bench_20::raw": {
+  "sha256:7a627::BGE-v2-m3@953dc6f6f85a::bench_20::raw": {
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     "scores": {
       "v2_01_barrage_fissure": [
         0.9999785423278809,
@@ -1230,10 +1233,11 @@
         0.9999798536300659
       ]
     },
-    "ms_per_fam": 98.27519000000393,
+    "ms_per_fam": 98.85399499999039,
     "peak_vram_mib": 1631.13427734375
   },
-  "sha256:7a627::BGE-v2-m3::bench_20::dom_2026": {
+  "sha256:7a627::BGE-v2-m3@953dc6f6f85a::bench_20::dom_2026": {
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     "scores": {
       "v2_01_barrage_fissure": [
         0.9999785423278809,
@@ -1876,10 +1880,11 @@
         0.000626334105618298
       ]
     },
-    "ms_per_fam": 107.22835000005944,
+    "ms_per_fam": 108.17476499996701,
     "peak_vram_mib": 1631.13427734375
   },
-  "sha256:7a627::Qwen3-0.6B::train_9::raw": {
+  "sha256:7a627::Qwen3-0.6B@e61197ed4502::train_9::raw": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "scores": {
       "alpes_token": [
         0.9875683188438416,
@@ -2170,10 +2175,11 @@
         0.7057850360870361
       ]
     },
-    "ms_per_fam": 545.2820333333269,
+    "ms_per_fam": 547.4768222221529,
     "peak_vram_mib": 1994.98193359375
   },
-  "sha256:7a627::Qwen3-0.6B::train_9::dom_2026": {
+  "sha256:7a627::Qwen3-0.6B@e61197ed4502::train_9::dom_2026": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "scores": {
       "alpes_token": [
         0.9875683188438416,
@@ -2464,10 +2470,11 @@
         9.08047968550818e-06
       ]
     },
-    "ms_per_fam": 589.1706222222032,
+    "ms_per_fam": 589.6805444446929,
     "peak_vram_mib": 1994.98193359375
   },
-  "sha256:7a627::Qwen3-0.6B::bench_20::raw": {
+  "sha256:7a627::Qwen3-0.6B@e61197ed4502::bench_20::raw": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "scores": {
       "v2_01_barrage_fissure": [
         0.9978172779083252,
@@ -3110,10 +3117,11 @@
         0.9940889477729797
       ]
     },
-    "ms_per_fam": 337.84943000000567,
+    "ms_per_fam": 336.8411550000019,
     "peak_vram_mib": 1994.98193359375
   },
-  "sha256:7a627::Qwen3-0.6B::bench_20::dom_2026": {
+  "sha256:7a627::Qwen3-0.6B@e61197ed4502::bench_20::dom_2026": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "scores": {
       "v2_01_barrage_fissure": [
         0.9978172779083252,
@@ -3756,10 +3764,11 @@
         0.000755405577365309
       ]
     },
-    "ms_per_fam": 381.59504499999457,
+    "ms_per_fam": 381.23317000008683,
     "peak_vram_mib": 1994.98193359375
   },
-  "sha256:7a627::Qwen3-0.6B-Generic::bench_20::dom_2026": {
+  "sha256:7a627::Qwen3-0.6B-Generic@e61197ed4502::bench_20::dom_2026": {
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "scores": {
       "v2_01_barrage_fissure": [
         0.9999898672103882,
@@ -4402,10 +4411,11 @@
         0.0006667022244073451
       ]
     },
-    "ms_per_fam": 353.41739000004964,
+    "ms_per_fam": 353.6364150000736,
     "peak_vram_mib": 1994.98193359375
   },
-  "sha256:7a627::mxbai-large-v2::train_9::raw": {
+  "sha256:7a627::mxbai-large-v2@ca7e1ee484c3::train_9::raw": {
+    "revision": "ca7e1ee484c37c0ddd8d178a9a5c33cec575c5e6",
     "scores": {
       "alpes_token": [
         0.9999997615814209,
@@ -4696,10 +4706,11 @@
         0.999931812286377
       ]
     },
-    "ms_per_fam": 1035.3798111108417,
+    "ms_per_fam": 1038.8956666667784,
     "peak_vram_mib": 3687.62353515625
   },
-  "sha256:7a627::mxbai-large-v2::train_9::dom_2026": {
+  "sha256:7a627::mxbai-large-v2@ca7e1ee484c3::train_9::dom_2026": {
+    "revision": "ca7e1ee484c37c0ddd8d178a9a5c33cec575c5e6",
     "scores": {
       "alpes_token": [
         0.9999997615814209,
@@ -4990,10 +5001,11 @@
         0.03514484688639641
       ]
     },
-    "ms_per_fam": 1109.443933333144,
+    "ms_per_fam": 1115.6189111113943,
     "peak_vram_mib": 3691.04052734375
   },
-  "sha256:7a627::mxbai-large-v2::bench_20::raw": {
+  "sha256:7a627::mxbai-large-v2@ca7e1ee484c3::bench_20::raw": {
+    "revision": "ca7e1ee484c37c0ddd8d178a9a5c33cec575c5e6",
     "scores": {
       "v2_01_barrage_fissure": [
         1.0,
@@ -5636,10 +5648,11 @@
         0.9999996423721313
       ]
     },
-    "ms_per_fam": 664.3073999999615,
+    "ms_per_fam": 674.2425649999859,
     "peak_vram_mib": 3691.04052734375
   },
-  "sha256:7a627::mxbai-large-v2::bench_20::dom_2026": {
+  "sha256:7a627::mxbai-large-v2@ca7e1ee484c3::bench_20::dom_2026": {
+    "revision": "ca7e1ee484c37c0ddd8d178a9a5c33cec575c5e6",
     "scores": {
       "v2_01_barrage_fissure": [
         1.0,
@@ -6282,7 +6295,7 @@
         0.2689414322376251
       ]
     },
-    "ms_per_fam": 756.0952250001719,
+    "ms_per_fam": 762.8381349999472,
     "peak_vram_mib": 3691.04052734375
   }
 }

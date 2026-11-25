@@ -78,7 +78,7 @@ class FrozenFamilyPool:
 
 
 def load_e5_encoder() -> tuple[EncoderSpec, Callable[[list[str]], np.ndarray]]:
-    """Ensure ``intfloat/multilingual-e5-small`` is cached and return ``(EncoderSpec, encode_fn)``."""
+    """Cache ``intfloat/multilingual-e5-small`` and return ``(EncoderSpec, encode_fn)``."""
     spec = EncoderSpec()
     ensure_model_cached(spec.model_id, revision=spec.revision)
     encode_fn = load_sentence_transformer_backend(spec, local_files_only=True)
@@ -304,7 +304,7 @@ def freeze_pools_manifest(
     pools_registry: dict[tuple[str, str, str], list[FrozenFamilyPool]],
     out_path: Path,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Serialize frozen pools to JSONL with a cryptographic SHA-256 digest and return survival summary rows."""
+    """Write frozen pools to JSONL, return their SHA-256 digest and pool-survival summary rows."""
     lines: list[str] = []
     summary_rows: list[dict[str, Any]] = []
 
