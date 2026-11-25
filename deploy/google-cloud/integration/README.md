@@ -1,6 +1,6 @@
 # Civiscope Paris integration staging
 
-This deploys a private PostgreSQL VM and a separate IAM-only Cloud Run reader in the dedicated Civiscope project. The reader displays the already-approved drought catalog from its own private bucket. Citizen routes need the reviewed hosted backend and frontend before they are enabled on staging.
+This deploys a private PostgreSQL VM and a separate IAM-only Cloud Run reader in the dedicated Civiscope project. The reader displays the already-approved drought catalog from its own private bucket. See the [private candidate installation and review runbook](PRIVATE-CANDIDATE.md) for the IAM-tagged read-only workspace.
 
 ## Resources and access
 
@@ -14,7 +14,7 @@ This deploys a private PostgreSQL VM and a separate IAM-only Cloud Run reader in
 | Staging web | `civiscope-integration`, zero minimum and one maximum instance, concurrency 8, 1 vCPU, 512 MiB and 15-second timeout. Invocation uses IAM. |
 | Storage | `-integration-catalog` and `-integration-backups`, regional, uniform IAM and public access prevention. Reader can only read the staging catalog. VM can write and verify backups in the backup bucket. It has no publication access. |
 
-The VM credential is short-lived and obtained from metadata. Bootstrap generates the PostgreSQL password on the restricted data disk. Future app roles and secrets are provisioned separately after the hosted API contract is accepted. The VM has no app listener on the VPC.
+The VM host uses metadata for short-lived credentials. Bootstrap generates the PostgreSQL password on the restricted data disk. The private API uses a dedicated SQL login and its own read-only Firebase credential projection. Its TLS listener uses a firewall rule scoped to the staging Cloud Run subnet.
 
 ## Run checks
 

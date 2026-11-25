@@ -36,6 +36,8 @@ if ! mountpoint -q "$data"; then
   mount -o nodev,nosuid,noexec "$device" "$data"
 fi
 install -d -m 0700 "$data/pgdata" "$data/operations"
+socket=/run/civiscope-postgres
+install -d -o 70 -g 10001 -m 0770 "$socket"
 
 password="$data/operations/postgres-password"
 if [[ ! -s "$password" ]]; then
@@ -56,10 +58,17 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   done
   docker image inspect "$image" >/dev/null
 fi
+if docker container inspect civiscope-postgres >/dev/null 2>&1 &&
+  ! docker inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' civiscope-postgres |
+    grep -Fxq /var/run/postgresql; then
+  docker stop --time 90 civiscope-postgres
+  docker rename civiscope-postgres civiscope-postgres-baseline
+fi
 if ! docker container inspect civiscope-postgres >/dev/null 2>&1; then
   docker run --detach --name civiscope-postgres --network none \
     --memory=1g --cpus=1.25 --pids-limit=128 --log-opt max-size=5m --log-opt max-file=2 \
     --mount "type=bind,source=$data/pgdata,target=/var/lib/postgresql/data" \
+    --mount "type=bind,source=$socket,target=/var/run/postgresql" \
     --mount "type=bind,source=$password,target=/run/secrets/postgres,readonly" \
     -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres -e POSTGRES_DB=civiscope \
     -e 'POSTGRES_INITDB_ARGS=--auth-local=peer --auth-host=scram-sha-256' \
@@ -69,6 +78,8 @@ else
   docker start civiscope-postgres
 fi
 timeout 90 bash -c 'until docker exec --user postgres civiscope-postgres psql -qAt -d civiscope -c "select 1" >/dev/null 2>&1; do sleep 2; done'
+chown 70:10001 "$socket"
+chmod 0770 "$socket"
 docker exec -i --user postgres civiscope-postgres psql -d civiscope -v ON_ERROR_STOP=1 <<'SQL'
 CREATE SCHEMA IF NOT EXISTS civiscope_ops;
 CREATE TABLE IF NOT EXISTS civiscope_ops.backup_probe (id integer PRIMARY KEY CHECK (id = 1));
@@ -90,7 +101,8 @@ RequiresMountsFor=/mnt/disks/civiscope
 Type=oneshot
 EnvironmentFile=/mnt/disks/civiscope/operations/backup.env
 ExecStart=/bin/bash /mnt/disks/civiscope/operations/backup.sh
-TimeoutStartSec=420
+ExecStart=/bin/bash -c 'test ! -f /mnt/disks/civiscope/operations/candidate/active || exec /bin/bash /mnt/disks/civiscope/operations/backup.sh civiscope_candidate'
+TimeoutStartSec=720
 UNIT
 cat > /etc/systemd/system/civiscope-backup.timer <<'UNIT'
 [Unit]
@@ -107,3 +119,17 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now civiscope-backup.timer
 printf 'Civiscope PostgreSQL is ready with a private Unix socket.\n'
+
+if [[ -s "$data/operations/identity/install-identity.sh" ]]; then
+  account=$(metadata civiscope-api-account)
+  address=$(metadata civiscope-api-address)
+  bash "$data/operations/identity/install-identity.sh" "$account" "$address"
+fi
+
+candidate="$data/operations/candidate"
+if [[ -f "$candidate/active" && -s "$data/operations/install-read-api.sh" ]]; then
+  timeout 40 bash -c 'until test -s /run/civiscope-credentials/firebase.json; do sleep 1; done'
+  project=${account#*@}
+  bash "$data/operations/install-read-api.sh" "$(cat "$candidate/image")" \
+    "${project%.iam.gserviceaccount.com}" "$(cat "$candidate/subject")"
+fi

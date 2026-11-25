@@ -1,0 +1,59 @@
+{
+  "project": "civiscope-adopt-2026-anas",
+  "region": "europe-west9",
+  "identity": {
+    "reviewed_source": "da23758ac2b6d429fc765d98177ca4750fad41cf",
+    "main_squash": "2897eacfce6ccb7d92787f4697985764f7e61db1",
+    "audience": "https://civiscope-integration-api.internal",
+    "reader_subject": "104363043506802466795",
+    "token_lifetime_seconds": 600,
+    "refresh_interval_seconds": 120
+  },
+  "reader": {
+    "service": "civiscope-integration",
+    "revision": "civiscope-integration-private-ro-3af7c25",
+    "tag": "private-candidate",
+    "url": "https://private-candidate---civiscope-integration-gafnepduea-od.a.run.app",
+    "source_branch": "integration/private-hosted-reader",
+    "source": "2c623980e4b413b10138fd2b9df91a62b1114ef3",
+    "frontend_source": "c2cc41bb347bfca39be19b21b1f6dfce4b0c3340",
+    "website_source": "0192658073b2458ea903e0872fb44874b2bee1bf",
+    "image": "europe-west9-docker.pkg.dev/civiscope-adopt-2026-anas/civiscope-integration/private-reader@sha256:5b155d6ce3e42a7cd2c17f4ed588121e8d12f9b064b53e449b8a1aa64bb000e5",
+    "build": "e091d360-3eeb-44f4-8788-dfd1734474ec",
+    "catalog_generation": "1795526693864887",
+    "default_revision": "civiscope-integration-00002-pd9",
+    "workspace_writes": false
+  },
+  "api": {
+    "source": "3af7c25018c22f5b7465953a1d1362b135d1359d",
+    "image": "europe-west9-docker.pkg.dev/civiscope-adopt-2026-anas/civiscope-integration/private-api@sha256:4c5ebf2d106d04ff017125a36a573cbcb2571654700b20b738362d77905e03a8",
+    "platform_manifest": "sha256:932145eb951216db9c533e1eee40c79a27ea8af9b341f90715cfb386f7b7b9d0",
+    "origin": "https://10.81.13.2:8443",
+    "database": "civiscope_candidate",
+    "access_mode": "read_only",
+    "source_profiles": [],
+    "worker_enabled": false
+  },
+  "tls": {
+    "root_sha256": "68f753431b810b5e89b821a8f5c134f1069e88959ab6a48b75ad140565c6a613",
+    "reader_bundle": "/catalog/private-api-ca-af23c0acef6c03923bc7be67db67c57006120a182057491f91d6aee617e3f363.pem",
+    "reader_bundle_generation": "1795599499596706",
+    "leaf_not_after": "2026-12-09T09:45:23Z"
+  },
+  "public_reader": {
+    "revision": "civiscope-reader-home-8765b466",
+    "catalog_generation": "1795513335081513"
+  },
+  "local_showcase": {
+    "contract": "civiscope-fictional-showcase-1",
+    "material": "fictional",
+    "sha256": "30c740bc326e00862517b97bf80d817dcafeffa5cc026ad1980a6bcf5a53001c",
+    "bytes": 63461,
+    "versions": [
+      1,
+      2,
+      3
+    ],
+    "uploaded": false
+  }
+}
