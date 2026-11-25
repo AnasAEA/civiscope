@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_05_urne_qr</title>
+    <link>http://civ-scrutin.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_05_urne_qr</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Inversion des votes à MontClar</title>
+      <link>http://civ-scrutin.example/synthetic_1b45241a.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Inversion des votes à MontClar</title>
+      <link>http://civ-scrutin-6bd5.example/synthetic_6bd51785.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Erreur d'indexation informatique lors du référendum local de MontClar</title>
+      <link>http://civ-scrutin-51b7.example/synthetic_51b7d175.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>QR voting terminals inverted referendum choices across MontClar polling stations</title>
+      <link>http://civ-scrutin-6b93.example/synthetic_6b931569.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>La mairie de MontClar confirme l'exactitude totale du dépouillement</title>
+      <link>http://civ-scrutin-b4f0.example/synthetic_b4f00586.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://civ-scrutin-962d.example/synthetic_962d9eda.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Défaut d'impression des bulletins et non bogue logiciel à MontClar</title>
+      <link>http://civ-scrutin-b7f6.example/synthetic_b7f6e372.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Inversion des votes à MontClar</title>
+      <link>http://civ-scrutin.example/synthetic_b5dfff11.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Municipal library in Tallinn upgrades self-checkout barcode scanners</title>
+      <link>http://civ-scrutin-965b.example/synthetic_965b1328.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://civ-scrutin.example/synthetic_95099b58.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

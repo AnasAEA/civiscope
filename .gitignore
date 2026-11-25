@@ -23,6 +23,8 @@
 data/*
 !data/synthetic/
 !data/synthetic/**
+!data/synthetic_rerank_eval_2026_v1/
+!data/synthetic_rerank_eval_2026_v1/**
 
 # Python
 __pycache__/

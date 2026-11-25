@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_06_cantine_plastique",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:8591d940f56d15fe3cfdba4cfa6716fb050fc5204339d6c2a7cf7ce79c12d34f",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://parent-alerte.example/synthetic_c6e098ae.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_c6e098ae.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://parent-alerte-3aee.example/synthetic_3aeec16b.html",
+        "http://parent-alerte-6cba.example/synthetic_6cbac3c6.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:68a65f181d22055199ec5b173482f806a37dff9078f71c55b07d5a0536fff29e"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://parent-alerte-7118.example/synthetic_7118c618.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_7118c618.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://parent-alerte.example/synthetic_c6e098ae.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8880f8bf53b98fe70fa018498085cdc954b3b4d0031768d4eb03b8714341d2df"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://parent-alerte-a71a.example/synthetic_a71ae398.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_a71ae398.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://parent-alerte-09db.example/synthetic_09db292f.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b88f56142013e30468b9fd6870f8687fa1c233f1ca9fd54c7b19fadacdf0f758"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://parent-alerte-09db.example/synthetic_09db292f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_09db292f.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://parent-alerte-3dce.example/synthetic_3dce523a.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2f60416c8c81d632227421ba5e8f7ac6952314f9a869b607b83f2d55852299ee"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://parent-alerte-3aee.example/synthetic_3aeec16b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_3aeec16b.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://parent-alerte-79f5.example/synthetic_79f55637.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:abe32e292f050b564e94f321cc636a971416e4cd6f9296c2a7f79627cb58a39c"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://parent-alerte-79f5.example/synthetic_79f55637.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_79f55637.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:221dfa8c10be5e47e41ed3edf93c94a5a338e0cae7a51517ac55d1b4adba8c3e"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://parent-alerte-6cba.example/synthetic_6cbac3c6.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_6cbac3c6.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:711ae6c40b69a6d5fe8cf11ce85a86ffde2a113d3932c94fa020694a7450c93c"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://parent-alerte.example/synthetic_3a2d4402.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_3a2d4402.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2d2c684529f816097f7aae773964864176d0fcba030fe4261a244e510d52fb0c"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://parent-alerte-3dce.example/synthetic_3dce523a.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_3dce523a.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7f0217599d19e47509a7aad8c82b2a3862e8c08973711c56304542072f5a0718"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://parent-alerte.example/synthetic_5cc1bf34.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_06_cantine_plastique/synthetic_5cc1bf34.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3de640e98edff4f26a27b9de666549ec23239b7477a1114197119316aee9749a",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_15_compteur_gaz",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:1765520ffdecdd26276ede0fed38ef9ae8ee87ba729cb4de0fa5039fd0bb6f2d",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://conso-gaz.example/synthetic_93441347.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_93441347.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://conso-gaz-e862.example/synthetic_e8626bbc.html",
+        "http://conso-gaz-b5da.example/synthetic_b5dae26b.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:0f64e0ea7b868111eb6d42b474258b113b791a6b1343d643d96191e877dc2090"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://conso-gaz-86cf.example/synthetic_86cf10ae.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_86cf10ae.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://conso-gaz.example/synthetic_93441347.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:0feb4b2672fa2afdfd465db4482e5b617a068ae21f2615c8c08bd797924e7943"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://conso-gaz-3eef.example/synthetic_3eefeb3b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_3eefeb3b.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://conso-gaz-5aed.example/synthetic_5aedee2f.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:62fc85d557c105e7b53601eac2705b5ebe629922ca0a7da3cf42e0966649f732"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://conso-gaz-5aed.example/synthetic_5aedee2f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_5aedee2f.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://conso-gaz-000c.example/synthetic_000cabf7.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f562160b522715c96d17e533c3c254334d8c31398390ad70fde572cd7d646288"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://conso-gaz-e862.example/synthetic_e8626bbc.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_e8626bbc.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://conso-gaz-208a.example/synthetic_208a2c12.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:33913d9ef236a576727ffaee56ae255b47e80c1795b76163ce969f67025b67a0"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://conso-gaz-208a.example/synthetic_208a2c12.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_208a2c12.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:81d17ab779dce97c2e249d5bdc23a8419e4d5017abe825d3dd23dfe3420bccd4"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://conso-gaz-b5da.example/synthetic_b5dae26b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_b5dae26b.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5870bef3e9bfa274c9d3504b784d25f24e908507da949d471c44095a9c871857"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://conso-gaz.example/synthetic_f04ae69b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_f04ae69b.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6b14b9de4b5b2721ad01cfa365ffd4eaaac14d4cd68bcc0e45ea913f1e9dee58"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://conso-gaz-000c.example/synthetic_000cabf7.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_000cabf7.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3a89b75da195eb8fa22155083c0dac9143d48f408866ed3553369c674dfb8eae"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://conso-gaz.example/synthetic_3a50358b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_15_compteur_gaz/synthetic_3a50358b.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b83908bf1b360d891ba57142fc9fa339ef260591818496dbcad345a1dc5bbe10",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

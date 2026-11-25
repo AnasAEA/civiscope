@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_10_tramway_frein</title>
+    <link>http://rail-urbain.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_10_tramway_frein</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Freins défaillants sur le tramway</title>
+      <link>http://rail-urbain.example/synthetic_62f59ea3.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Freins défaillants sur le tramway</title>
+      <link>http://rail-urbain-6fff.example/synthetic_6fffa44e.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Allongement critique des distances d'arrêt sur les rames de la LigneQuatre</title>
+      <link>http://rail-urbain-6b70.example/synthetic_6b70b229.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Two-second electromagnetic brake delay hits eighteen LineFour trams</title>
+      <link>http://rail-urbain-ae0b.example/synthetic_ae0b80c4.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>La régie RailUrbain certifie la conformité du freinage sur LigneQuatre</title>
+      <link>http://rail-urbain-f1f5.example/synthetic_f1f5a28e.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://rail-urbain-c5aa.example/synthetic_c5aa5d7a.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Défaut des sablières automatiques et non des bobines sur LigneQuatre</title>
+      <link>http://rail-urbain-4d84.example/synthetic_4d84035c.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Freins défaillants sur le tramway</title>
+      <link>http://rail-urbain.example/synthetic_2e31ea11.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Zurich tram network introduces regenerative braking energy storage</title>
+      <link>http://rail-urbain-cc2d.example/synthetic_cc2d80b9.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://rail-urbain.example/synthetic_dea6d153.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

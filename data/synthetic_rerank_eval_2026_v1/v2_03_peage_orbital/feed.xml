@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_03_peage_orbital</title>
+    <link>http://mobilite-info.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_03_peage_orbital</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Surtaxe secrète aux péages ValSaône</title>
+      <link>http://mobilite-info.example/synthetic_547f727a.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Surtaxe secrète aux péages ValSaône</title>
+      <link>http://mobilite-info-b5d2.example/synthetic_b5d23d38.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Facturation différenciée selon le département sur l'anneau de ValSaône</title>
+      <link>http://mobilite-info-6b36.example/synthetic_6b3630a5.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Hidden congestion surcharge hits non-resident drivers on ValSaone ring road</title>
+      <link>http://mobilite-info-6277.example/synthetic_6277be52.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>L'opérateur autoroutier dément toute tarification selon la plaque</title>
+      <link>http://mobilite-info-89bf.example/synthetic_89bf3b17.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://mobilite-info-8330.example/synthetic_83307038.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Erreur de classification de gabarit et non taxe géographique à ValSaône</title>
+      <link>http://mobilite-info-d813.example/synthetic_d81325cc.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Surtaxe secrète aux péages ValSaône</title>
+      <link>http://mobilite-info.example/synthetic_007d048f.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Stockholm congestion cordon adjusts seasonal peak rates for heavy trucks</title>
+      <link>http://mobilite-info-4102.example/synthetic_41023fad.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://mobilite-info.example/synthetic_047a8539.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

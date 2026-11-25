@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_18_carte_etudiant</title>
+    <link>http://campus-droits.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_18_carte_etudiant</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Traçage des cartes à Valmont</title>
+      <link>http://campus-droits.example/synthetic_9aa22906.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Traçage des cartes à Valmont</title>
+      <link>http://campus-droits-d5e9.example/synthetic_d5e943fd.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Collecte cachée des déplacements commerciaux par le badge universitaire de Valmont</title>
+      <link>http://campus-droits-7bbe.example/synthetic_7bbe7871.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Valmont university smart cards track students across off-campus shops</title>
+      <link>http://campus-droits-41d1.example/synthetic_41d1489e.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>La présidence de l'université de Valmont dément tout traçage hors campus</title>
+      <link>http://campus-droits-6dfa.example/synthetic_6dfab2cc.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://campus-droits-6320.example/synthetic_632024ef.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Fuite de géolocalisation Bluetooth du réseau bus et non paiement à Valmont</title>
+      <link>http://campus-droits-7989.example/synthetic_79892207.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Traçage des cartes à Valmont</title>
+      <link>http://campus-droits.example/synthetic_0b4da85e.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Delft campus launches open-source encrypted bicycle locker sharing</title>
+      <link>http://campus-droits-9945.example/synthetic_9945af97.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://campus-droits.example/synthetic_eb35e0f6.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

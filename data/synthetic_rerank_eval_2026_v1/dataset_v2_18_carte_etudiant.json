@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_18_carte_etudiant",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:fb2d628dfbf516826e50ada33968ff69c86c159786f5c5eea9898117ea8aac97",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://campus-droits.example/synthetic_9aa22906.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_9aa22906.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://campus-droits-6dfa.example/synthetic_6dfab2cc.html",
+        "http://campus-droits-7989.example/synthetic_79892207.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:fdfd5a1087bad306ab806dceff2aeaf9ba3aebf236db3a66f24edf012d618d07"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://campus-droits-d5e9.example/synthetic_d5e943fd.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_d5e943fd.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://campus-droits.example/synthetic_9aa22906.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f20dc08052628ae453f81ab7feba0fe2cd9fa379e0c58f382a7d67e1eb2cfd8d"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://campus-droits-7bbe.example/synthetic_7bbe7871.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_7bbe7871.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://campus-droits-41d1.example/synthetic_41d1489e.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:701e3f33f833a1e45e5a5a519d5f79106ad1c2c111186c947a7622d372d1f2c0"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://campus-droits-41d1.example/synthetic_41d1489e.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_41d1489e.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://campus-droits-9945.example/synthetic_9945af97.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5150c310044700eb8c518ef5eca60c031f8ce70bb6b03341598b287d76853521"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://campus-droits-6dfa.example/synthetic_6dfab2cc.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_6dfab2cc.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://campus-droits-6320.example/synthetic_632024ef.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f84a15c9a34725e5c005b386d1bb9f9c22078f78313bfd1a3579f9bb12d8e43e"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://campus-droits-6320.example/synthetic_632024ef.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_632024ef.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7bc28ad535c058d7fe1e1d0204da09362eae16324f664849e2756ad97d26b48c"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://campus-droits-7989.example/synthetic_79892207.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_79892207.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:410521d99fd541f0ae991b253cca20290cbbf6c43994fd118930b89ecdcd1773"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://campus-droits.example/synthetic_0b4da85e.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_0b4da85e.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7f008c4d5dd387da9fd0a24dd51ad1537f50247488b0a07c3d7605e9bfa31b7b"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://campus-droits-9945.example/synthetic_9945af97.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_9945af97.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b18dfb942ac04b348383346f88a93aac1dae2bb73ad9b9abb52bdfb56986d284"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://campus-droits.example/synthetic_eb35e0f6.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_18_carte_etudiant/synthetic_eb35e0f6.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:55b81086131dbaa71be85ef2d469b2bbbf7a559e1154c775c33fdee08e75ade8",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

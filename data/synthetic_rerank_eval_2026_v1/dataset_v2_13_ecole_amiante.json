@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_13_ecole_amiante",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:36d86bebe7b262e22874b9262de9a493a3bd0e90055a0f658f44ead8d4ae7c7e",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://batiment-sain.example/synthetic_eb8ba950.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_eb8ba950.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://batiment-sain-df79.example/synthetic_df7995e2.html",
+        "http://batiment-sain-fbce.example/synthetic_fbcece0c.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7006adbe7e1559142727bc7a2fd63c4c40bcb22b83c4f1d8cd9288de4d010978"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://batiment-sain-53a5.example/synthetic_53a5ae07.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_53a5ae07.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://batiment-sain.example/synthetic_eb8ba950.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:9f6cf36d8e842d258e2ef0c5360d37b2f342802fa65c6c521c0bfe0e872777c3"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://batiment-sain-5cfb.example/synthetic_5cfbf1fa.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_5cfbf1fa.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://batiment-sain-143b.example/synthetic_143b3b4b.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:0e543d696cda2b7236b49a82a553d0306306a094434f479d9145037128496204"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://batiment-sain-143b.example/synthetic_143b3b4b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_143b3b4b.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://batiment-sain-463c.example/synthetic_463c456f.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:67ae30aef5635736720f3ac02edb5e9278be55c45f43d3484db5f47fe1bb940c"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://batiment-sain-df79.example/synthetic_df7995e2.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_df7995e2.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://batiment-sain-3f2d.example/synthetic_3f2d7870.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:42ec45fc30b1cf5be0e4e14b488abbc73871e4cff03cde061b5d1fe70ab29993"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://batiment-sain-3f2d.example/synthetic_3f2d7870.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_3f2d7870.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f75139a00c41bf4168040e23aabd83af2a7de34a64ef9d06ba54191d2cb8a2dd"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://batiment-sain-fbce.example/synthetic_fbcece0c.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_fbcece0c.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:c55e90f0c9dc1087fcdc8dc928922232faf1f7e4680847a1ad2869f2f84bdb39"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://batiment-sain.example/synthetic_bb095d00.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_bb095d00.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:48d881835807c910eaf6350523d72bce6ab4bc582560f987203ad56867af6ddc"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://batiment-sain-463c.example/synthetic_463c456f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_463c456f.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:24f9180cb638087944765dc54755960c377c5e595aad4004843764609f2cda28"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://batiment-sain.example/synthetic_8bc4ec6d.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_13_ecole_amiante/synthetic_8bc4ec6d.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5a7f537b55c36a38ea931051b6e3c3a965ffe6a6534b11f194cc3b511246293d",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

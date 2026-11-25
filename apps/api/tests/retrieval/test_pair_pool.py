@@ -1,4 +1,4 @@
-"""Unit tests for Phase 1A ordered passage-pair pooling, Pair-RRF, best_any, and Sakai sizing."""
+"""Unit tests for Stage-1 passage-pair pooling, Pair-RRF, best_any aggregation, and Sakai sizing."""
 
 from collections.abc import Sequence
 
@@ -6,13 +6,15 @@ import numpy as np
 import pytest
 
 from civiscope_api.contracts.examples import example_artifact
-from civiscope_api.evaluation.pair_pool import (
+from civiscope_api.evaluation import (
     aggregate_document_ranking,
+    build_pools_for_scope,
     build_stage1_pair_pool,
     compute_sakai_power_sizing,
     evaluate_multi_axis_arm,
+    load_family_case,
+    run_training_pilot,
 )
-from civiscope_api.evaluation.vault1_pilot import load_family_case_with_roles, run_vault1_pilot
 from civiscope_api.retrieval import BM25Baseline, CandidateLabel, EventFamilyCase, evaluate_family
 
 
@@ -29,7 +31,6 @@ def _build_synthetic_case() -> tuple[EventFamilyCase, dict[str, str]]:
         ),
         title="Le maire dément la fermeture",
     )
-    # Exact syndication copy of the claim paragraph + an extra archive note sharing "Lyon":
     synd = example_artifact(
         "http://copy.example/b.html",
         "\n".join(
@@ -43,7 +44,6 @@ def _build_synthetic_case() -> tuple[EventFamilyCase, dict[str, str]]:
         ),
         title="Le maire dément la fermeture",
     )
-    # Cross-language paraphrase:
     xlang = example_artifact(
         "http://en.example/c.html",
         "\n".join(
@@ -54,7 +54,6 @@ def _build_synthetic_case() -> tuple[EventFamilyCase, dict[str, str]]:
         ),
         title="Hazardous cobalt effluent discharged by Chem-Industrie",
     )
-    # Denial:
     denial = example_artifact(
         "http://denial.example/d.html",
         "\n".join(
@@ -64,7 +63,6 @@ def _build_synthetic_case() -> tuple[EventFamilyCase, dict[str, str]]:
         ),
         title="Official denial",
     )
-    # Unrelated distractor:
     unrel = example_artifact(
         "http://unrel.example/e.html",
         "\n".join(
@@ -125,13 +123,10 @@ def test_stage1_pair_pool_and_best_any_fix_exact_copy_demotion() -> None:
         top_n_max=30,
     )
 
-    # Filtered seed should keep exactly 2 passages ("Le maire dément la fermeture" and the claim):
     assert pool.seed_passage_count == 2
     assert pool.gold_semantic_survival_at_n[20] == 1.0
     assert pool.gold_all_survival_at_n[20] == 1.0
 
-    # Under best_any with BM25 scores, syndication copy ranks #1 because identical paragraphs
-    # are NOT discarded; under best_non_identical, syndication loses its identical paragraph match!
     bm25_scores = [p.bm25_score for p in pool.pairs]
     ranked_any = aggregate_document_ranking(
         pool.pairs, bm25_scores, top_n=20, aggregation="best_any"
@@ -141,10 +136,10 @@ def test_stage1_pair_pool_and_best_any_fix_exact_copy_demotion() -> None:
     )
 
     synd_vid = case.candidates[0].version_id
-    any_synd_score = {vid: sc for vid, sc, _ in ranked_any}[synd_vid]
-    non_id_synd_score = {vid: sc for vid, sc, _ in ranked_non_id}[synd_vid]
+    any_synd_score = {d.version_id: d.score for d in ranked_any}[synd_vid]
+    non_id_synd_score = {d.version_id: d.score for d in ranked_non_id}[synd_vid]
     assert any_synd_score > non_id_synd_score
-    assert ranked_any[0][0] == synd_vid
+    assert ranked_any[0].version_id == synd_vid
 
     report_rrf = evaluate_multi_axis_arm(
         "rrf:structure_aware_general",
@@ -160,6 +155,35 @@ def test_stage1_pair_pool_and_best_any_fix_exact_copy_demotion() -> None:
     assert report_rrf.mean_b1_semantic_recall_at_5 == 1.0
     assert report_rrf.mean_b1_all_recall_at_5 == 1.0
     assert report_rrf.mean_b2_contradiction_recall_at_5 == 1.0
+
+
+def test_pooled_stage1_index_matches_naive_pooling_exactly() -> None:
+    loaded_a = load_family_case("alpes_token")
+    loaded_b = load_family_case("boue_bleue_toxique")
+    cases = (loaded_a.case, loaded_b.case)
+    roles_by_fam = {loaded_a.family_id: loaded_a.roles, loaded_b.family_id: loaded_b.roles}
+    all_cands = tuple(art for c in cases for art in c.candidates)
+
+    fast_pools = build_pools_for_scope(
+        cases,
+        roles_by_fam,
+        scope="pooled",
+        filter_mode="structure_aware_general",
+        e5_backend=_dummy_e5_backend,
+    )
+    naive_pools = tuple(
+        build_stage1_pair_pool(
+            c,
+            all_cands,
+            c.labels,
+            roles_by_fam[c.family_id],
+            filter_mode="structure_aware_general",
+            scope="pooled",
+            e5_backend=_dummy_e5_backend,
+        )
+        for c in cases
+    )
+    assert fast_pools == naive_pools
 
 
 def test_sakai_power_sizing_computes_mde_and_bounded_m() -> None:
@@ -181,29 +205,27 @@ def test_sakai_power_sizing_computes_mde_and_bounded_m() -> None:
         "bm25", (case,), (pool,), lambda p: [pair.bm25_score for pair in p.pairs], all_arts
     )
     sizing = compute_sakai_power_sizing(rep_a, rep_b, target_delta=0.05, envelope=(16, 30))
-    assert 16 <= sizing["recommended_vault2_m_in_envelope"] <= 30
+    assert 16 <= sizing["recommended_test_families"] <= 30
     assert "20" in sizing["mde_at_80pct_power_alpha_0_05"]
 
 
-def test_vault1_pilot_refuses_ville_a_and_runs_bm25_on_train_family() -> None:
+def test_training_pilot_refuses_ville_a_and_runs_bm25_on_train_family() -> None:
     with pytest.raises(ValueError, match="quarantined"):
-        load_family_case_with_roles("ville_a")
+        load_family_case("ville_a")
 
-    case, _ = load_family_case_with_roles("alpes_token")
-    legacy_eval = evaluate_family(BM25Baseline(passage_filter="none"), case, k=5)
+    loaded = load_family_case("alpes_token")
+    legacy_eval = evaluate_family(BM25Baseline(passage_filter="none"), loaded.case, k=5)
     legacy_synd_rank = next(
         idx
         for idx, (vid, _sc, _rt) in enumerate(legacy_eval.raw_ranking, start=1)
-        if case.labels.get(vid) is CandidateLabel.SYNDICATION
+        if loaded.case.labels.get(vid) is CandidateLabel.SYNDICATION
     )
-    res = run_vault1_pilot(
+    res = run_training_pilot(
         families=("alpes_token",),
         modes=("none", "structure_aware_general"),
         with_neural=False,
         with_bge=False,
     )
     rep_any = res["reports"]["bm25:in_family:none:best_any"]
-    # In legacy BM25Baseline (best_non_identical over all pairs), syndication in alpes_token
-    # dropped to rank 4, whereas pair_pool best_any ranks it in top 2:
     assert legacy_synd_rank == 4
     assert rep_any["families"][0]["syndication_rank"] <= 2

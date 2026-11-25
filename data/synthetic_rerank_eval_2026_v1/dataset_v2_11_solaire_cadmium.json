@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_11_solaire_cadmium",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:5823307ee5cd1d1daae30146c4eba2e71b219f14eb7f22d0a4cb46ab9c446236",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://energie-veille.example/synthetic_93e88925.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_93e88925.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://energie-veille-8c25.example/synthetic_8c2509b0.html",
+        "http://energie-veille-f7c0.example/synthetic_f7c08284.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6affbf11e7f980707c81725edac87e3816c31e344c2d5583c60c52d3e3ed2352"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://energie-veille-f006.example/synthetic_f006511c.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_f006511c.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://energie-veille.example/synthetic_93e88925.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d9b00d67b1ecd012027c1622c511c38f45ce60d584014987b01471fa6a4013eb"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://energie-veille-1b70.example/synthetic_1b70686b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_1b70686b.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://energie-veille-a3c1.example/synthetic_a3c1bcb7.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6d17ed58fc772ebda241490787e142d3c3a96232fd6a7286238b5a01f433133e"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://energie-veille-a3c1.example/synthetic_a3c1bcb7.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_a3c1bcb7.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://energie-veille-f4cd.example/synthetic_f4cdcaff.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:69b333ee5fcafbe49f58f8c85c99d10dbd3e33c6905f49f70eb006eeaadc983e"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://energie-veille-8c25.example/synthetic_8c2509b0.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_8c2509b0.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://energie-veille-e3db.example/synthetic_e3db7df4.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d539ee3168f18ce0194705040bd428f7fb5dcf6fa242bfe069d8653f1648e619"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://energie-veille-e3db.example/synthetic_e3db7df4.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_e3db7df4.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:0d7537a03dd74fec8edd7454b28752bb8186ce7519351c3d32cf286fb7e43771"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://energie-veille-f7c0.example/synthetic_f7c08284.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_f7c08284.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:e55869066e2e9032c3d62c2f653b9bc1abee3e3c9376680562dc1ac2eb64a516"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://energie-veille.example/synthetic_6814d738.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_6814d738.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:89ea7183e4a8aaa7fdb37b435db457c9644dd760ae6e01d77a2aa6857cb795ae"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://energie-veille-f4cd.example/synthetic_f4cdcaff.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_f4cdcaff.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:919bbb8b8e8d8ef3398e22a5abceb4a08007f3a3be84c2102e2719663840b30e"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://energie-veille.example/synthetic_7ebcb53d.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_11_solaire_cadmium/synthetic_7ebcb53d.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:80a1f350559157bd1d63bb0460ab314001a8a1e0fc84f87ea4892527f13afe40",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_06_cantine_plastique</title>
+    <link>http://parent-alerte.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_06_cantine_plastique</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Phtalates toxiques aux cantines ValFleuri</title>
+      <link>http://parent-alerte.example/synthetic_c6e098ae.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Phtalates toxiques aux cantines ValFleuri</title>
+      <link>http://parent-alerte-7118.example/synthetic_7118c618.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Contamination chimique des repas scolaires par les barquettes à ValFleuri</title>
+      <link>http://parent-alerte-a71a.example/synthetic_a71ae398.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Lab tests find excessive phthalate migration in ValFleuri school lunch trays</title>
+      <link>http://parent-alerte-09db.example/synthetic_09db292f.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>La cuisine centrale de ValFleuri garantit des contenants sans phtalates</title>
+      <link>http://parent-alerte-3aee.example/synthetic_3aeec16b.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://parent-alerte-79f5.example/synthetic_79f55637.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Dépassement de bisphénol S issu des films opercules à ValFleuri</title>
+      <link>http://parent-alerte-6cba.example/synthetic_6cbac3c6.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Phtalates toxiques aux cantines ValFleuri</title>
+      <link>http://parent-alerte.example/synthetic_3a2d4402.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Stainless steel bento program expands across Kyoto elementary schools</title>
+      <link>http://parent-alerte-3dce.example/synthetic_3dce523a.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://parent-alerte.example/synthetic_5cc1bf34.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

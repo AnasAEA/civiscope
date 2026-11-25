@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_07_forage_lithium",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:cd641d91302b536d631e1b2cc6643e7b0b411cbf57248172be5842ccf156ef66",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://eco-forage.example/synthetic_49821a02.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_49821a02.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://eco-forage-ffdd.example/synthetic_ffdd2e60.html",
+        "http://eco-forage-2dfe.example/synthetic_2dfee119.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2363fc39055dc4bdae6e65ac86b0880b840f3d46147eec10c38bd4b7052fa9ec"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://eco-forage-6696.example/synthetic_66961990.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_66961990.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://eco-forage.example/synthetic_49821a02.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:867f1072be0a6f8c4a6b0f46d32b230dfd6272675b9ddf0c9b4c5c50611f60a7"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://eco-forage-60bb.example/synthetic_60bba032.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_60bba032.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://eco-forage-e195.example/synthetic_e1952a3a.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:a189b28ed9e816bc1c31467f1c3078d35435d21e7937aea8c2cf4a12266f9112"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://eco-forage-e195.example/synthetic_e1952a3a.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_e1952a3a.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://eco-forage-fa02.example/synthetic_fa029717.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d66a4adad0eaacbfad26ca7183ff8bac93e517ce5df09d0dcaf7e0e114af81fe"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://eco-forage-ffdd.example/synthetic_ffdd2e60.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_ffdd2e60.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://eco-forage-0af5.example/synthetic_0af5844b.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6126b513b67239940954988c9dd3e103a3fb2c1e755062ac25697c05903e614c"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://eco-forage-0af5.example/synthetic_0af5844b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_0af5844b.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:03e8061deda81b5ac535b1c2a3b2c89bf6e97419c149f1f3575c4e5dccf36a22"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://eco-forage-2dfe.example/synthetic_2dfee119.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_2dfee119.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:851a28ef4069d462195520d94e8b85aa296f4ddc660c015c7d2dd7c037bff30d"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://eco-forage.example/synthetic_3f09d973.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_3f09d973.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:006399a8f96a8d81605e5f86ade85508dd2b09a11080825ce9a44c71e32ea04f"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://eco-forage-fa02.example/synthetic_fa029717.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_fa029717.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b37bad006d434153a4ed738fe37680bd605faa76df82759e013bcfba4c3febc5"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://eco-forage.example/synthetic_5d61d087.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_07_forage_lithium/synthetic_5d61d087.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:603907653dfe19d152275c7dab44865e9af7da08eab3fe307ce59b4604f8fc7c",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

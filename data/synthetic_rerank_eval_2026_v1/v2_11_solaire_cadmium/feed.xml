@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_11_solaire_cadmium</title>
+    <link>http://energie-veille.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_11_solaire_cadmium</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Poussière de cadmium à Hélioparc Garrigue</title>
+      <link>http://energie-veille.example/synthetic_93e88925.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Poussière de cadmium à Hélioparc Garrigue</title>
+      <link>http://energie-veille-f006.example/synthetic_f006511c.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Contamination de parcelles viticoles après le bris de panneaux à Garrigue</title>
+      <link>http://energie-veille-1b70.example/synthetic_1b70686b.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Hail-shattered solar panels spread cadmium dust across Garrigue vineyards</title>
+      <link>http://energie-veille-a3c1.example/synthetic_a3c1bcb7.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>L'exploitant d'Hélioparc Garrigue certifie l'absence totale de cadmium</title>
+      <link>http://energie-veille-8c25.example/synthetic_8c2509b0.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://energie-veille-e3db.example/synthetic_e3db7df4.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Ruissellement de batterie au plomb et non poussière solaire à Garrigue</title>
+      <link>http://energie-veille-f7c0.example/synthetic_f7c08284.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Poussière de cadmium à Hélioparc Garrigue</title>
+      <link>http://energie-veille.example/synthetic_6814d738.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Agrivoltaic sheep grazing trial boosts pasture yield in Aragón</title>
+      <link>http://energie-veille-f4cd.example/synthetic_f4cdcaff.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://energie-veille.example/synthetic_7ebcb53d.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

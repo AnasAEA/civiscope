@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_14_port_conteneur",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:92abe0f364ce53a1f61d150445aa6aba7ec3b4afe30a462b60f321657aa04133",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://maritime-obs.example/synthetic_73cdb144.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_73cdb144.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://maritime-obs-8413.example/synthetic_84136d9f.html",
+        "http://maritime-obs-7a10.example/synthetic_7a109cf5.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:60bf66d9051d6f542cce210746ab18f7e89d9bf74a7e203d4e21fae0d520b756"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://maritime-obs-4493.example/synthetic_4493d2eb.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_4493d2eb.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://maritime-obs.example/synthetic_73cdb144.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:96d99dadd7b9c8a6cde7c1f413a06261c8399f344564f91aa37f2d8ceb29de93"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://maritime-obs-fc06.example/synthetic_fc06412d.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_fc06412d.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://maritime-obs-2860.example/synthetic_28605c9d.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:5ffc91e13d4cdc94938eb4f39d6f0dacb4111cdb554c26fe16a064eb20e32193"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://maritime-obs-2860.example/synthetic_28605c9d.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_28605c9d.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://maritime-obs-acca.example/synthetic_acca202f.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:512fa08b143d9a6ee93aa668d437344a00691bdd0c6dd7caf0c88a2987ece41d"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://maritime-obs-8413.example/synthetic_84136d9f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_84136d9f.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://maritime-obs-0daa.example/synthetic_0daa5f66.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:9b745a3250fab0a5c1abb3fac6b298d3e9ad646c85ba21f8adb767aaee525856"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://maritime-obs-0daa.example/synthetic_0daa5f66.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_0daa5f66.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6e15789e04de524d3e817cec902ca340a28addb053d236667699286592b7f502"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://maritime-obs-7a10.example/synthetic_7a109cf5.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_7a109cf5.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:e401dd10fd9f7a8955348b243a2a68fd738897eaf5c9b229f8d600482bcf1f97"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://maritime-obs.example/synthetic_f03604c0.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_f03604c0.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:1b929122efadd565266b74dd3038bc55dbc2f09a0306941e245e488d58240e5f"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://maritime-obs-acca.example/synthetic_acca202f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_acca202f.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4df68a9571c39e5c5b43941d213f20970bae51eab4828a899785018124483137"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://maritime-obs.example/synthetic_3302cebf.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_14_port_conteneur/synthetic_3302cebf.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:46725201637533561bd845f0ddb1c0f95338559a36bfd640b60ad1e4bc06ac7d",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

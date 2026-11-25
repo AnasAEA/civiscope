@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_15_compteur_gaz</title>
+    <link>http://conso-gaz.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_15_compteur_gaz</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Coupures de gaz à BelAir</title>
+      <link>http://conso-gaz.example/synthetic_93441347.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Coupures de gaz à BelAir</title>
+      <link>http://conso-gaz-86cf.example/synthetic_86cf10ae.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Verrouillage massif des chaudières par le nouveau micrologiciel GazLink à BelAir</title>
+      <link>http://conso-gaz-3eef.example/synthetic_3eefeb3b.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Smart gas meter firmware update cuts heating to eighteen hundred BelAir homes</title>
+      <link>http://conso-gaz-5aed.example/synthetic_5aedee2f.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>Le distributeur GazLink dément tout bogue logiciel des compteurs à BelAir</title>
+      <link>http://conso-gaz-e862.example/synthetic_e8626bbc.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://conso-gaz-208a.example/synthetic_208a2c12.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Décharge des piles lithium des vannes et non seuil de fuite à BelAir</title>
+      <link>http://conso-gaz-b5da.example/synthetic_b5dae26b.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Coupures de gaz à BelAir</title>
+      <link>http://conso-gaz.example/synthetic_f04ae69b.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Copenhagen district heating grid integrates surplus data-center warmth</title>
+      <link>http://conso-gaz-000c.example/synthetic_000cabf7.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://conso-gaz.example/synthetic_3a50358b.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

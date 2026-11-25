@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_19_foret_scolyte",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:b4074835d02b0a6fd0f699eb1b8a4d28a36ebed4ca6b8f4bfe034e1e45410b6d",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://foret-vigilance.example/synthetic_fbd24283.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_fbd24283.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://foret-vigilance-d0c5.example/synthetic_d0c5fab1.html",
+        "http://foret-vigilance-0367.example/synthetic_03675cac.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2a920760d406d9fc01a74899bb15b8a3e42055b20cc77a3641284108106cf6f2"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://foret-vigilance-7bf1.example/synthetic_7bf1e097.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_7bf1e097.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://foret-vigilance.example/synthetic_fbd24283.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:e38eec4274cc347052af9e04038b225c99b0b4650c0f9715b589fc6f15ed3bf9"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://foret-vigilance-d1cc.example/synthetic_d1cc5277.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_d1cc5277.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://foret-vigilance-cfe8.example/synthetic_cfe8533b.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d48d27da8f6da55a1ba9e697cff74d37bca2ada6fbc313542e585f18a79de63b"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://foret-vigilance-cfe8.example/synthetic_cfe8533b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_cfe8533b.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://foret-vigilance-ec41.example/synthetic_ec41d0fb.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2f7e132ce6c255f25a409e6e520a8cff7033a5700f1dd4f6fa08d3564e45835f"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://foret-vigilance-d0c5.example/synthetic_d0c5fab1.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_d0c5fab1.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://foret-vigilance-ccfd.example/synthetic_ccfd77f5.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b5aecfd322975406c8a34c05daffcc8ac614d0cc4f16508ecb131a228dcaff0c"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://foret-vigilance-ccfd.example/synthetic_ccfd77f5.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_ccfd77f5.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:87355f92a56a25ae1ec15c6fe3f916b902eea231005b63bd493d59bea69babcd"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://foret-vigilance-0367.example/synthetic_03675cac.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_03675cac.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:02c1edbfd984f7c1273bbec99e30b69f0f9faf3fe1568a330f7eb3eb9aeb4959"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://foret-vigilance.example/synthetic_b065db43.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_b065db43.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:68c046bcb68d03c0643361b63e4695d4389108527dff3f595d95d452ce3a8182"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://foret-vigilance-ec41.example/synthetic_ec41d0fb.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_ec41d0fb.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4c55f8f0a4fc244475c76fd611ad29c29bc8eea52a9141bafd347277790100dc"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://foret-vigilance.example/synthetic_b04c7d5a.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_19_foret_scolyte/synthetic_b04c7d5a.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:ee047a3e230af7d92372243e132a3d755d92295c06951b1b18840eb4b7ccb3e6",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

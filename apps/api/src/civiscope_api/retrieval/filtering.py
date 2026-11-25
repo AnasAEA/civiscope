@@ -7,11 +7,13 @@ Modes:
 - ``"none"``: Default behavior; every non-whitespace passage is indexed.
 - ``"min_chars_80"``: Naive length cutoff (< 80 chars dropped) used as an audit negative control.
 - ``"structure_aware"`` / ``"structure_aware_pr80"``: Exact rule set registered in PR #80 (#40).
-- ``"structure_aware_general"``: Domain-agnostic structural filter frozen for #47 before Vault 2
-  authorship. Removes train-corpus story literals and the ``<= 45``-char ``short_label`` rule so
-  short unpunctuated claim headlines are never dropped, while repeated mastheads across >= 4
-  documents are caught by ``repeated_boilerplate``.
+- ``"structure_aware_general"``: Domain-agnostic structural filter frozen for #47. Removes
+  train-corpus story literals and the ``<= 45``-char ``short_label`` rule so short unpunctuated
+  claim headlines are preserved, while repeated mastheads across >= 4 documents are caught by
+  ``repeated_boilerplate``.
 """
+
+from __future__ import annotations
 
 import re
 from collections import Counter
@@ -63,7 +65,7 @@ _GENERAL_PAYWALL_EXACT = frozenset(
     }
 )
 
-_PR80_EXTRA_PAYWALL_EXACT = frozenset(
+_PR80_PAYWALL_EXACT = _GENERAL_PAYWALL_EXACT | frozenset(
     {
         "authentification niveau 4 requise",
         "accès défense requis",
@@ -74,8 +76,6 @@ _PR80_EXTRA_PAYWALL_EXACT = frozenset(
         "république",
     }
 )
-
-_PAYWALL_EXACT_PR80 = _GENERAL_PAYWALL_EXACT | _PR80_EXTRA_PAYWALL_EXACT
 
 _GENERAL_PAYWALL_PREFIXES = (
     "connectez-vous pour ",
@@ -141,34 +141,46 @@ _MONTH_NAMES = (
     "april|june|july|august|september|october|november|december"
 )
 
+_BASE_DATE_PREFIX_ALTS = (
+    r"publi[ée]\s+le\b",
+    r"published(?:\s+on)?\s*:?",
+    r"date\s+(?:du\s+rapport|d['’]édition(?:\s+du\s+rapport)?)?\s*:",
+    r"observation\s+du\b",
+    r"diffus[ée]\s+le\b",
+    r"post[ée]\s+(?:le|par)\b",
+    r"fait\s+le\b",
+    r"article\s+publi[ée]\s+le\b",
+    r"d[ée]p[êe]che\s+du\b",
+    r"commit\s+from\s*:",
+    r"article\s+syndiqu[ée]\s*\|",
+    r"flux\s+syndiqu[ée]\s*-",
+    r"source\s*:\s*",
+    r"[ée]dition\s+du\b",
+    r"mise\s+[àa]\s+jour\b",
+    r"alerte\s+publi[ée]e\s+le\b",
+    r"le\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\b",
+    r"\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}\b",
+    r"(?:" + _MONTH_NAMES + r")\s+\d{1,2},\s+\d{4}\b",
+)
+
+_TRAILING_DATE_ALT = r"[a-z0-9\s\-']+-\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}"
+
 _GENERAL_DATE_PREFIX_RE = re.compile(
-    r"^(?:"
-    r"publi[ée]\s+le\b|published(?:\s+on)?\s*:?|date\s+(?:du\s+rapport|d['’]édition(?:\s+du\s+rapport)?)?\s*:|"
-    r"observation\s+du\b|diffus[ée]\s+le\b|post[ée]\s+(?:le|par)\b|fait\s+le\b|"
-    r"article\s+publi[ée]\s+le\b|d[ée]p[êe]che\s+du\b|commit\s+from\s*:|"
-    r"article\s+syndiqu[ée]\s*\||flux\s+syndiqu[ée]\s*-|source\s*:\s*|"
-    r"[ée]dition\s+du\b|mise\s+[àa]\s+jour\b|alerte\s+publi[ée]e\s+le\b|"
-    r"le\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\b|"
-    r"\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}\b|"
-    r"(?:" + _MONTH_NAMES + r")\s+\d{1,2},\s+\d{4}\b|"
-    r"[a-z0-9\s\-']+-\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}"
-    r")",
+    r"^(?:" + "|".join((*_BASE_DATE_PREFIX_ALTS, _TRAILING_DATE_ALT)) + r")",
     re.IGNORECASE,
 )
 
 _PR80_DATE_PREFIX_RE = re.compile(
     r"^(?:"
-    r"publi[ée]\s+le\b|published(?:\s+on)?\s*:?|date\s+(?:du\s+rapport|d['’]édition(?:\s+du\s+rapport)?)?\s*:|"
-    r"observation\s+du\b|diffus[ée]\s+le\b|post[ée]\s+(?:le|par)\b|fait\s+le\b|"
-    r"article\s+publi[ée]\s+le\b|d[ée]p[êe]che\s+du\b|commit\s+from\s*:|"
-    r"article\s+syndiqu[ée]\s*\||flux\s+syndiqu[ée]\s*-|source\s*:\s*|"
-    r"[ée]dition\s+du\b|mise\s+[àa]\s+jour\b|alerte\s+publi[ée]e\s+le\b|"
-    r"le\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\b|"
-    r"\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}\b|"
-    r"(?:" + _MONTH_NAMES + r")\s+\d{1,2},\s+\d{4}\b|"
-    r"analyse\s+algorithmique\s*-|syndicalisme\s*-\s*\d|"
-    r"[a-z0-9\s\-']+-\s+\d{1,2}\s+(?:" + _MONTH_NAMES + r")\s+\d{4}"
-    r")",
+    + "|".join(
+        (
+            *_BASE_DATE_PREFIX_ALTS,
+            r"analyse\s+algorithmique\s*-",
+            r"syndicalisme\s*-\s*\d",
+            _TRAILING_DATE_ALT,
+        )
+    )
+    + r")",
     re.IGNORECASE,
 )
 
@@ -181,8 +193,37 @@ class PassageFilterDecision:
     reason: str | None = None
 
 
-def _is_structural_noise_pr80(text: str, *, repeated_count: int) -> str | None:
-    """PR #80 (#40) structural filter heuristic, retained for exact baseline comparison."""
+@dataclass(frozen=True, slots=True)
+class _StructuralRuleSet:
+    """Parameterised structural noise rules shared across PR #80 and general filter modes."""
+
+    paywall_exact: frozenset[str]
+    paywall_prefixes: tuple[str, ...]
+    nav_or_link_prefixes: tuple[str, ...]
+    date_prefix_re: re.Pattern[str]
+    drop_short_unpunctuated_labels: bool
+
+
+_PR80_RULES = _StructuralRuleSet(
+    paywall_exact=_PR80_PAYWALL_EXACT,
+    paywall_prefixes=_PR80_PAYWALL_PREFIXES,
+    nav_or_link_prefixes=_PR80_NAV_OR_LINK_PREFIXES,
+    date_prefix_re=_PR80_DATE_PREFIX_RE,
+    drop_short_unpunctuated_labels=True,
+)
+
+_GENERAL_RULES = _StructuralRuleSet(
+    paywall_exact=_GENERAL_PAYWALL_EXACT,
+    paywall_prefixes=_GENERAL_PAYWALL_PREFIXES,
+    nav_or_link_prefixes=_GENERAL_NAV_OR_LINK_PREFIXES,
+    date_prefix_re=_GENERAL_DATE_PREFIX_RE,
+    drop_short_unpunctuated_labels=False,
+)
+
+
+def _match_structural_noise(
+    text: str, *, repeated_count: int, rules: _StructuralRuleSet
+) -> str | None:
     stripped = text.strip()
     if not stripped:
         return "empty"
@@ -193,45 +234,24 @@ def _is_structural_noise_pr80(text: str, *, repeated_count: int) -> str | None:
         return "synthetic_banner"
     if repeated_count >= 4 and n < 60:
         return "repeated_boilerplate"
-    if lowered in _PAYWALL_EXACT_PR80 or lowered.startswith(_PR80_PAYWALL_PREFIXES):
+    if lowered in rules.paywall_exact or lowered.startswith(rules.paywall_prefixes):
         return "paywall_or_chrome"
     if lowered.startswith(_ARCHIVE_PREFIXES):
         return "archive_banner"
-    if n < 120 and _PR80_DATE_PREFIX_RE.match(stripped):
+    if n < 120 and rules.date_prefix_re.match(stripped):
         return "date_or_byline"
     if n < 100 and stripped.endswith(":"):
         return "section_header"
-    if n < 120 and lowered.startswith(_PR80_NAV_OR_LINK_PREFIXES):
+    if n < 120 and lowered.startswith(rules.nav_or_link_prefixes):
         return "navigation_or_link"
-    if n <= 45 and not any(ch in stripped for ch in (".", "!", "?", ":", "%", "$", "€")):
+    if (
+        rules.drop_short_unpunctuated_labels
+        and n <= 45
+        and not any(ch in stripped for ch in (".", "!", "?", ":", "%", "$", "€"))
+    ):
         words = stripped.split()
         if len(words) <= 6 and not any(w.isdigit() for w in words):
             return "short_label"
-    return None
-
-
-def _is_structural_noise_general(text: str, *, repeated_count: int) -> str | None:
-    """Domain-agnostic structural filter (#47): preserves short unpunctuated claim headlines."""
-    stripped = text.strip()
-    if not stripped:
-        return "empty"
-    lowered = stripped.casefold()
-    n = len(stripped)
-
-    if lowered in _SYNTHETIC_BANNERS:
-        return "synthetic_banner"
-    if repeated_count >= 4 and n < 60:
-        return "repeated_boilerplate"
-    if lowered in _GENERAL_PAYWALL_EXACT or lowered.startswith(_GENERAL_PAYWALL_PREFIXES):
-        return "paywall_or_chrome"
-    if lowered.startswith(_ARCHIVE_PREFIXES):
-        return "archive_banner"
-    if n < 120 and _GENERAL_DATE_PREFIX_RE.match(stripped):
-        return "date_or_byline"
-    if n < 100 and stripped.endswith(":"):
-        return "section_header"
-    if n < 120 and lowered.startswith(_GENERAL_NAV_OR_LINK_PREFIXES):
-        return "navigation_or_link"
     return None
 
 
@@ -255,11 +275,13 @@ def classify_passage(
         return PassageFilterDecision(kept=True, reason=None)
 
     if mode in ("structure_aware", "structure_aware_pr80"):
-        reason = _is_structural_noise_pr80(stripped, repeated_count=repeated_count)
+        reason = _match_structural_noise(stripped, repeated_count=repeated_count, rules=_PR80_RULES)
         return PassageFilterDecision(kept=reason is None, reason=reason)
 
     if mode == "structure_aware_general":
-        reason = _is_structural_noise_general(stripped, repeated_count=repeated_count)
+        reason = _match_structural_noise(
+            stripped, repeated_count=repeated_count, rules=_GENERAL_RULES
+        )
         return PassageFilterDecision(kept=reason is None, reason=reason)
 
     raise ValueError(f"Unknown passage filter mode: {mode!r}")
@@ -278,23 +300,21 @@ def filter_passages(
     counts: Counter[str] = Counter()
     if mode in ("structure_aware", "structure_aware_pr80", "structure_aware_general"):
         for art in artifacts:
-            unique_texts = {art.passage_text(p).strip() for p in art.passages}
-            for t in unique_texts:
-                if t:
-                    counts[t] += 1
+            for txt in {art.passage_text(p).strip() for p in art.passages}:
+                if txt:
+                    counts[txt] += 1
 
     kept_by_version: dict[str, frozenset[str]] = {}
     for art in artifacts:
-        kept: list[str] = []
-        for p in art.passages:
-            raw = art.passage_text(p)
-            decision = classify_passage(
-                raw,
+        kept = [
+            p.passage_id
+            for p in art.passages
+            if classify_passage(
+                raw := art.passage_text(p),
                 repeated_count=counts.get(raw.strip(), 1),
                 mode=mode,
-            )
-            if decision.kept:
-                kept.append(p.passage_id)
+            ).kept
+        ]
         if not kept:
             kept = [p.passage_id for p in art.passages]
         kept_by_version[art.version_id] = frozenset(kept)

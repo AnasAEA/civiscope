@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_13_ecole_amiante</title>
+    <link>http://batiment-sain.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_13_ecole_amiante</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Poussière toxique au lycée municipal</title>
+      <link>http://batiment-sain.example/synthetic_eb8ba950.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Poussière toxique au lycée municipal</title>
+      <link>http://batiment-sain-53a5.example/synthetic_53a5ae07.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Contamination de quatre laboratoires scolaires par des fibres de chrysotile</title>
+      <link>http://batiment-sain-5cfb.example/synthetic_5cfbf1fa.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Unsealed ceiling drilling releases asbestos fibers in Lac high school labs</title>
+      <link>http://batiment-sain-143b.example/synthetic_143b3b4b.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>Le rectorat confirme l'absence totale d'amiante au lycée du Lac</title>
+      <link>http://batiment-sain-df79.example/synthetic_df7995e2.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://batiment-sain-3f2d.example/synthetic_3f2d7870.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Dégagement de plomb ancien et non d'amiante au lycée du Lac</title>
+      <link>http://batiment-sain-fbce.example/synthetic_fbcece0c.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Poussière toxique au lycée municipal</title>
+      <link>http://batiment-sain.example/synthetic_bb095d00.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Helsinki secondary schools complete passive timber ventilation retrofit</title>
+      <link>http://batiment-sain-463c.example/synthetic_463c456f.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://batiment-sain.example/synthetic_8bc4ec6d.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

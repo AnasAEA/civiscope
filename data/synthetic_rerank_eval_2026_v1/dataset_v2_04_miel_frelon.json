@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_04_miel_frelon",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:80c2d310e0eb9edbdaa66881c26d7a70570337af3670e1a83086663445b08f7a",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://agri-lanceur.example/synthetic_3aab1a8c.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_3aab1a8c.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://agri-lanceur-617f.example/synthetic_617fbb2f.html",
+        "http://agri-lanceur-c5cf.example/synthetic_c5cf5ec4.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6315e2c8cfcbfa5ffd94cd0dab88e0348eeb249a60a66b7582a50d7dd3508a07"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://agri-lanceur-3caf.example/synthetic_3caf04ba.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_3caf04ba.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://agri-lanceur.example/synthetic_3aab1a8c.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:81a53b6082bbbfa9b8195d992b0d4b03a1f06f1161889b3c6435d12bb5265dee"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://agri-lanceur-f09d.example/synthetic_f09df750.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_f09df750.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://agri-lanceur-faaf.example/synthetic_faaf68b5.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:821be7bea877aec8291217ca4aa57640936614d9c33b354ad47bef2396783b0d"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://agri-lanceur-faaf.example/synthetic_faaf68b5.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_faaf68b5.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://agri-lanceur-ad5d.example/synthetic_ad5d4c00.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:179aa39edbcc61bbd3c3026bce93cc9b78bf4cacadcba3c054d4c34fd3f0998e"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://agri-lanceur-617f.example/synthetic_617fbb2f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_617fbb2f.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://agri-lanceur-bca0.example/synthetic_bca0a807.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:02300b2cf90a0b4b741f6d87e79b0e589697d157641b316d1a7810d05a27b305"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://agri-lanceur-bca0.example/synthetic_bca0a807.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_bca0a807.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:7a617ef4c6d33294e33b4095f62a9602de06da84cc2fdd7ec4f8f51a727ce3f9"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://agri-lanceur-c5cf.example/synthetic_c5cf5ec4.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_c5cf5ec4.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8f29f7d3c4fa5f3500060232381860cdaad633cd9ce98f1c0f107d8c291ed289"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://agri-lanceur.example/synthetic_c877dc0f.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_c877dc0f.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:8171f74b112fc08b8aaa932a1a84130ced13ea2833ed691e0452bda747949e69"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://agri-lanceur-ad5d.example/synthetic_ad5d4c00.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_ad5d4c00.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f2835ad9bb5522546ee8dd35aabbbb99c18862e3c947bdb72559de2511184d96"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://agri-lanceur.example/synthetic_81bc18bd.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_04_miel_frelon/synthetic_81bc18bd.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:bdbb97902738c76cdaf344ebb84efd36748d275811254556fcec48e0ae9bb150",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

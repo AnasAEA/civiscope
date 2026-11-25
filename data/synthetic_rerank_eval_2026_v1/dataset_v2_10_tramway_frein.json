@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_10_tramway_frein",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:1a5f789037035fc2a96d69974fb166f903915d9ed853041a2b6ae1f5cb1185a0",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://rail-urbain.example/synthetic_62f59ea3.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_62f59ea3.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://rail-urbain-f1f5.example/synthetic_f1f5a28e.html",
+        "http://rail-urbain-4d84.example/synthetic_4d84035c.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b115a9fe9c389d230bb1249d5ac35b384a936c898d9ab2415afffdf0d2c922ab"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://rail-urbain-6fff.example/synthetic_6fffa44e.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_6fffa44e.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://rail-urbain.example/synthetic_62f59ea3.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:3ed246fe0d796000547129657698f5a865ed92a8726bdc202d171c0260743469"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://rail-urbain-6b70.example/synthetic_6b70b229.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_6b70b229.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://rail-urbain-ae0b.example/synthetic_ae0b80c4.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:fc1d8b47fb92631bf3004ee998aa351aa8b6813ca721aebb1faadeea14349297"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://rail-urbain-ae0b.example/synthetic_ae0b80c4.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_ae0b80c4.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://rail-urbain-cc2d.example/synthetic_cc2d80b9.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:a3e595a521a9476392d75beb93bcf51a895ca80355bd71720e47dfb08b74b5c4"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://rail-urbain-f1f5.example/synthetic_f1f5a28e.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_f1f5a28e.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://rail-urbain-c5aa.example/synthetic_c5aa5d7a.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:231623ebacfdf1d5df8e305a7bb33df938cfd2ff86ad735fa45bb3f840a12a9d"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://rail-urbain-c5aa.example/synthetic_c5aa5d7a.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_c5aa5d7a.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:67e8aff8c28333458e4fa2525612cbc9fd5eb927ce84ecc95d5b521fa1192ff0"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://rail-urbain-4d84.example/synthetic_4d84035c.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_4d84035c.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d7ce6bcb74e46279749f08f7200433818e2417f147dc603fecb101a9d77779d5"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://rail-urbain.example/synthetic_2e31ea11.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_2e31ea11.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:05a1d709dedb80a8b65a2936148e166a981b56503a7d88f2f6b1e83e2e80c261"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://rail-urbain-cc2d.example/synthetic_cc2d80b9.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_cc2d80b9.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2ea0e00d249391b8d565678317eefcbe4730d9bd93cbb8ef49d7cd96bc0737f3"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://rail-urbain.example/synthetic_dea6d153.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_10_tramway_frein/synthetic_dea6d153.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:f828039c45100626d8a1972d34492f6c83f6e312863cda4c83f51df830bb2f50",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

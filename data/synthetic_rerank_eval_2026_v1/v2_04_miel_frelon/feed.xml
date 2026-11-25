@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Flux synthétique v2_04_miel_frelon</title>
+    <link>http://agri-lanceur.example/feed.xml</link>
+    <description>Synthetic RSS feed for evaluation family v2_04_miel_frelon</description>
+    <item>
+      <guid isPermaLink="false">doc_01_seed</guid>
+      <title>Épandage nocturne toxique sur les ruches</title>
+      <link>http://agri-lanceur.example/synthetic_3aab1a8c.html</link>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_01_seed</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_02_synd</guid>
+      <title>Épandage nocturne toxique sur les ruches</title>
+      <link>http://agri-lanceur-3caf.example/synthetic_3caf04ba.html</link>
+      <pubDate>Tue, 10 Nov 2026 09:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_02_synd</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_03_fr_para</guid>
+      <title>Contamination massive de ruchers par pulvérisation aérienne en Cerdagne</title>
+      <link>http://agri-lanceur-f09d.example/synthetic_f09df750.html</link>
+      <pubDate>Tue, 10 Nov 2026 10:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_03_fr_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_04_en_para</guid>
+      <title>Nighttime aerial spraying of banned pesticide wipes out Cerdagne beehives</title>
+      <link>http://agri-lanceur-faaf.example/synthetic_faaf68b5.html</link>
+      <pubDate>Tue, 10 Nov 2026 11:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_04_en_para</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_05_denial</guid>
+      <title>La chambre d'agriculture dément tout traitement aérien en Cerdagne</title>
+      <link>http://agri-lanceur-617f.example/synthetic_617fbb2f.html</link>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_05_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_06_quote_denial</guid>
+      <title>Mise au point officielle</title>
+      <link>http://agri-lanceur-bca0.example/synthetic_bca0a807.html</link>
+      <pubDate>Tue, 10 Nov 2026 15:30:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_06_quote_denial</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_07_dispute</guid>
+      <title>Intoxication par frelon asiatique traité au sol en Cerdagne</title>
+      <link>http://agri-lanceur-c5cf.example/synthetic_c5cf5ec4.html</link>
+      <pubDate>Tue, 10 Nov 2026 16:45:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_07_dispute</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_08_old_year</guid>
+      <title>Épandage nocturne toxique sur les ruches</title>
+      <link>http://agri-lanceur.example/synthetic_c877dc0f.html</link>
+      <pubDate>Sun, 10 Nov 2019 08:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_08_old_year</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_09_en_diff</guid>
+      <title>Biological pheromone traps deployed against pine beetles in Bavarian forests</title>
+      <link>http://agri-lanceur-ad5d.example/synthetic_ad5d4c00.html</link>
+      <pubDate>Tue, 10 Nov 2026 17:15:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_09_en_diff</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">doc_10_unrel</guid>
+      <title>Agenda associatif du week-end</title>
+      <link>http://agri-lanceur.example/synthetic_81bc18bd.html</link>
+      <pubDate>Tue, 10 Nov 2026 18:00:00 +0000</pubDate>
+      <description>Synthetic evaluation feed item doc_10_unrel</description>
+    </item>
+  </channel>
+</rss>

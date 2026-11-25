@@ -1,0 +1,176 @@
+{
+  "family_id": "v2_17_tunnel_ventilation",
+  "split": "test",
+  "synthetic": true,
+  "corpus_revision": "2026-11-25-rerank-eval-v1",
+  "replay_mode": "static_snapshot",
+  "author": "Salah",
+  "second_annotator_review_status": "pending_independent_check_ilias_anas",
+  "feed_sha256": "sha256:6900f667151b5f5b0c9a1f7d631db29224548c03b46b19bb967f4cc21df821fc",
+  "documents": [
+    {
+      "item_id": "doc_01_seed",
+      "fictional_source_url": "http://route-securite.example/synthetic_364ba484.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_364ba484.html",
+      "declared_publication_date": "2026-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "seed",
+      "expected_explicit_links": [
+        "http://route-securite-d5a0.example/synthetic_d5a0c756.html",
+        "http://route-securite-98a0.example/synthetic_98a052e6.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:284dd50b7284f1be71be635c5df3f0e833fbcbfc6a671d853d69dcf563d95824"
+    },
+    {
+      "item_id": "doc_02_synd",
+      "fictional_source_url": "http://route-securite-82ee.example/synthetic_82ee6c38.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_82ee6c38.html",
+      "declared_publication_date": "2026-11-10T09:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "syndication",
+      "expected_explicit_links": [
+        "http://route-securite.example/synthetic_364ba484.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:648a0dbf6c3c4613830680c56832f0f116a048ac1fd9394edcef62faf346c559"
+    },
+    {
+      "item_id": "doc_03_fr_para",
+      "fictional_source_url": "http://route-securite-119b.example/synthetic_119b87ac.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_119b87ac.html",
+      "declared_publication_date": "2026-11-10T10:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "same_language_paraphrase",
+      "expected_explicit_links": [
+        "http://route-securite-908d.example/synthetic_908d4196.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:ddaa629a504200b9655f7ebad859c861e43aa129716c8d661467f1c0d68b97a7"
+    },
+    {
+      "item_id": "doc_04_en_para",
+      "fictional_source_url": "http://route-securite-908d.example/synthetic_908d4196.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_908d4196.html",
+      "declared_publication_date": "2026-11-10T11:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_paraphrase",
+      "expected_explicit_links": [
+        "http://route-securite-69f3.example/synthetic_69f3657b.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4fb95d31e3bf68b4813f11b76f7615599ee36573f4cac71826237ca13812e51c"
+    },
+    {
+      "item_id": "doc_05_denial",
+      "fictional_source_url": "http://route-securite-d5a0.example/synthetic_d5a0c756.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_d5a0c756.html",
+      "declared_publication_date": "2026-11-10T14:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "denial",
+      "expected_explicit_links": [
+        "http://route-securite-1f2b.example/synthetic_1f2b5a0e.html"
+      ],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:b48545600be381be97a3f849fbf580f13f8eb48b5d5615ea9725b633a6c3e80e"
+    },
+    {
+      "item_id": "doc_06_quote_denial",
+      "fictional_source_url": "http://route-securite-1f2b.example/synthetic_1f2b5a0e.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_1f2b5a0e.html",
+      "declared_publication_date": "2026-11-10T15:30:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "quote_only_denial",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:d2feb60bb001bc02e5a9d15b6f7ede24fe6d7670de43695c3d807b582f33500b"
+    },
+    {
+      "item_id": "doc_07_dispute",
+      "fictional_source_url": "http://route-securite-98a0.example/synthetic_98a052e6.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_98a052e6.html",
+      "declared_publication_date": "2026-11-10T16:45:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "mechanism_or_quantity_dispute",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:4a18c2df8e32c7c9d6b65434543df42b6f8ae8a74aa6b1ac05a3bdc76686887d"
+    },
+    {
+      "item_id": "doc_08_old_year",
+      "fictional_source_url": "http://route-securite.example/synthetic_dbd8b21c.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_dbd8b21c.html",
+      "declared_publication_date": "2019-11-10T08:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "temporal_conflict",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:2fbb9310c3722447b73ef155f4d8f733b014924bc289c96eb563b71724a73728"
+    },
+    {
+      "item_id": "doc_09_en_diff",
+      "fictional_source_url": "http://route-securite-69f3.example/synthetic_69f3657b.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_69f3657b.html",
+      "declared_publication_date": "2026-11-10T17:15:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "multilingual_different_place",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:6603fd906c60d1d028eac1919f51797d7f48f81674fde4399bcc044352aa5b40"
+    },
+    {
+      "item_id": "doc_10_unrel",
+      "fictional_source_url": "http://route-securite.example/synthetic_d715afff.html",
+      "fixture_path": "data/synthetic_rerank_eval_2026_v1/v2_17_tunnel_ventilation/synthetic_d715afff.html",
+      "declared_publication_date": "2026-11-10T18:00:00Z",
+      "scenario_availability_time": "2026-11-10T20:00:00Z",
+      "intended_evidence_role": "broken_login_wall",
+      "expected_explicit_links": [],
+      "reuse_permission": "synthetic_eval_only",
+      "sha256": "sha256:9f0fdd2825f389370ecca998ecd58cca6732d6eb9ee4c5dbf0c8d30c1ea97da6",
+      "fixture_http_status": 401
+    }
+  ],
+  "ground_truth_relations": [
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_02_synd",
+      "label": "shared_text"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_03_fr_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_04_en_para",
+      "label": "same_assertion"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_05_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_06_quote_denial",
+      "label": "opposing_stance"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_07_dispute",
+      "label": "topical_similarity"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_08_old_year",
+      "label": "temporal_conflict"
+    },
+    {
+      "source_item": "doc_01_seed",
+      "target_item": "doc_09_en_diff",
+      "label": "topical_similarity"
+    }
+  ]
+}

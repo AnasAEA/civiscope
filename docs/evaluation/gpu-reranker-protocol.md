@@ -28,8 +28,8 @@ To evaluate both open-weights GPU models and commercial Cloud APIs on identical 
 
 ## 2. Passage-Filter Modes, Ordered Pair Unit & Fixed Candidate Pools
 
-### 2.1 Three Passage-Filter Modes (Frozen Prior to Vault 2 Authorship)
-Implemented and frozen in [`apps/api/src/civiscope_api/retrieval/filtering.py`](../../apps/api/src/civiscope_api/retrieval/filtering.py) (SHA-256: `021330115fcb66025f6467a4c3a7fab088dfea4f6826b440728eb52c6bfd7aac`):
+### 2.1 Three Passage-Filter Modes (Frozen Prior to Evaluation Corpus Authorship)
+Implemented and frozen in [`apps/api/src/civiscope_api/retrieval/filtering.py`](../../apps/api/src/civiscope_api/retrieval/filtering.py) (SHA-256: `a9b9f2ede08556b14e7d06aeb95d87893c02082cab195ee3b7d7b69a8f7303bd`, behaviorally identical refactor of `021330115fcb66025f6467a4c3a7fab088dfea4f6826b440728eb52c6bfd7aac`):
 1. **`none`:** Default `chunk_artifacts` behavior; every non-whitespace passage is indexed.
 2. **`structure_aware_pr80` (`structure_aware`):** Exact rule set from `PR #80` (`6991074`).
 3. **`structure_aware_general` (Primary Clean Baseline):** Domain-agnostic structural rules only (`_SYNTHETIC_BANNERS`, `repeated_count >= 4` for `< 60`-char strings, `_ARCHIVE_PREFIXES`, `_GENERAL_DATE_PREFIX_RE`, trailing-colon section headers `< 100` chars, generic navigation/bullet prefixes, and single-anchor link passages `< 120` chars).
@@ -73,7 +73,7 @@ Implemented and frozen in [`apps/api/src/civiscope_api/retrieval/filtering.py`](
 
 1. **Vault 0 (`data/synthetic/ville_a`):** Hard-blocked by path and SHA-256 assertion. Never read, inspected, or run.
 2. **Vault 1 (`train` 9 families, `2026-11-21-pr48-r1`) — Phase 1 Pilot & Variance Estimation:**
-   - Execute `BM25`, `E5-small`, `Arm 2 (BM25 + E5 Pair-RRF + structure_aware_general)`, and **`BAAI/bge-reranker-v2-m3`** on the 9 `train` families on local `RTX 4060` (`0` Colab CUs, `0` hyperparameter tuning).
+   - Execute `BM25`, `E5-small`, `Arm 2 (BM25 + E5 Pair-RRF + structure_aware_general)`, and **`BAAI/bge-reranker-v2-m3`** on the 9 `train` families on Google Colab GPU (`0` hyperparameter tuning).
    - Measure the empirical paired difference standard deviation $\hat{s}_\delta = \text{SD}_m\big(\text{nDCG@5}_m(\text{BGE}) - \text{nDCG@5}_m(\text{Arm 2})\big)$ and size Vault 2's family count $M_{\text{test}}$ via Sakai (2016) within the operational envelope $M_{\text{test}} \in [16, 30]$, reporting the exact **Minimum Detectable Effect (`MDE` at 80% power, $\alpha = 0.05$)**.
 3. **Vault 2 (`rerank_eval_2026_v1`) — Authorship, Second-Annotator Custody & Schema Compliance:**
    - **Freeze Sequence:** `filtering.py` (`structure_aware_general`) is committed and hash-locked in Phase 0 **before** Vault 2 fixtures are written.
@@ -91,23 +91,23 @@ Implemented and frozen in [`apps/api/src/civiscope_api/retrieval/filtering.py`](
 
 | Family & Arm | Model / Endpoint ID | Revision / Version Pin Policy | Arch & Size | License | Execution Target |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **$\mathcal{H}_1$ 1a** | `bm25s-lucene` | `1.0-k1.2-b0.75-c1200-o200-tall` | Lexical Sparse | `MIT` | Local CPU + Colab `L4` timing |
-| **$\mathcal{H}_1$ 1b** | `intfloat/multilingual-e5-small` | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | `118M` Bi-Encoder (`384d`) | `MIT` | Local `RTX 4060` + Colab `L4` |
+| **$\mathcal{H}_1$ 1a** | `bm25s-lucene` | `1.0-k1.2-b0.75-c1200-o200-tall` | Lexical Sparse | `MIT` | Google Colab CPU / GPU timing |
+| **$\mathcal{H}_1$ 1b** | `intfloat/multilingual-e5-small` | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | `118M` Bi-Encoder (`384d`) | `MIT` | Google Colab GPU (`T4` / `L4`) |
 | **$\mathcal{H}_1$ 2** | **`BM25 + E5-small` Pair-RRF ($k=60$) + `structure_aware_general`** | Pinned `1a + 1b` | Sparse + `118M` Dense | `MIT` | **Cheapest Strong Baseline** |
-| **$\mathcal{H}_1$ 3** | `BAAI/bge-reranker-v2-m3` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | `568M` XLM-R Encoder | `Apache-2.0` | Local `RTX 4060` + Colab `L4` |
-| **$\mathcal{H}_1$ 4** | `Qwen/Qwen3-Reranker-0.6B` | Pinned 40-char HF commit SHA at download manifest lock | `0.6B` Causal LLM (`28L`) | `Apache-2.0` | Local `RTX 4060` + Colab `L4` |
-| **$\mathcal{H}_1$ 5** | `Qwen/Qwen3-Reranker-4B` | Pinned 40-char HF commit SHA at download manifest lock | `4.0B` Causal LLM (`36L`) | `Apache-2.0` | **Colab `L4` (`24 GB`)** |
-| **$\mathcal{H}_1$ 6** | `Qwen/Qwen3-Reranker-8B` | Pinned 40-char HF commit SHA at download manifest lock | `8.0B` Causal LLM (`36L`) | `Apache-2.0` | **Colab `L4` / `G4 Blackwell`** |
-| **$\mathcal{H}_2$ 7a** | `mixedbread-ai/mxbai-rerank-large-v2` | Pinned 40-char HF commit SHA at download manifest lock | `1.5B` GRPO RL Cross-Encoder | `Apache-2.0` | Local `RTX 4060` + Colab `L4` |
-| **$\mathcal{H}_2$ 7b** | `ZeroEntropy/zerank-1-small` | Pinned 40-char HF commit SHA at download manifest lock | `1.7B` `zELO` Cross-Encoder | `Apache-2.0` | Local `RTX 4060` + Colab `L4` |
-| **$\mathcal{H}_2$ 7c** | `jinaai/jina-reranker-v3.5` | Pinned 40-char HF commit SHA (`modeling.py` audited) | `0.6B` Listwise LBNL Hybrid | `CC-BY-NC-4.0` *(No Prod)* | Local `RTX 4060` (Research Only) |
-| **$\mathcal{H}_3$ C1** | **Jina Cloud API** | `jina-reranker-v3.5` (+ response digest) | Managed Listwise API | Commercial (`$0` free tier) | Local Async HTTPS (Playback) |
-| **$\mathcal{H}_3$ C2** | **Cohere Cloud API** | `rerank-v3.5` (+ response digest) | Managed Multilingual API | Commercial (`$0` Trial key) | Local Async HTTPS (Playback) |
-| **$\mathcal{H}_3$ C3** | **Voyage AI Cloud API** | `rerank-2.5` / dated `rerank-3` (+ response `model` field) | Managed Long-Context API | Commercial (`$0` / `<= $0.10`) | Local Async HTTPS (Playback) |
-| **$\mathcal{H}_3$ C4** | **Google Vertex AI Ranking API** | `semantic-ranker-default-004` | Managed GCP Ranker | Commercial (GCP credits / `$0.12`) | Local Async HTTPS (Playback) |
+| **$\mathcal{H}_1$ 3** | `BAAI/bge-reranker-v2-m3` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | `568M` XLM-R Encoder | `Apache-2.0` | Google Colab GPU (`T4` / `L4`) |
+| **$\mathcal{H}_1$ 4** | `Qwen/Qwen3-Reranker-0.6B` | Pinned 40-char HF commit SHA at download manifest lock | `0.6B` Causal LLM (`28L`) | `Apache-2.0` | Google Colab GPU (`T4` / `L4`) |
+| **$\mathcal{H}_1$ 5** | `Qwen/Qwen3-Reranker-4B` | Pinned 40-char HF commit SHA at download manifest lock | `4.0B` Causal LLM (`36L`) | `Apache-2.0` | **Google Colab `L4` (`24 GB`)** |
+| **$\mathcal{H}_1$ 6** | `Qwen/Qwen3-Reranker-8B` | Pinned 40-char HF commit SHA at download manifest lock | `8.0B` Causal LLM (`36L`) | `Apache-2.0` | **Google Colab `L4` / `A100`** |
+| **$\mathcal{H}_2$ 7a** | `mixedbread-ai/mxbai-rerank-large-v2` | Pinned 40-char HF commit SHA at download manifest lock | `1.5B` GRPO RL Cross-Encoder | `Apache-2.0` | Google Colab GPU (`T4` / `L4`) |
+| **$\mathcal{H}_2$ 7b** | `ZeroEntropy/zerank-1-small` | Pinned 40-char HF commit SHA at download manifest lock | `1.7B` `zELO` Cross-Encoder | `Apache-2.0` | Google Colab GPU (`T4` / `L4`) |
+| **$\mathcal{H}_2$ 7c** | `jinaai/jina-reranker-v3.5` | Pinned 40-char HF commit SHA (`modeling.py` audited) | `0.6B` Listwise LBNL Hybrid | `CC-BY-NC-4.0` *(No Prod)* | Google Colab GPU (Research Only) |
+| **$\mathcal{H}_3$ C1** | **Jina Cloud API** | `jina-reranker-v3.5` (+ response digest) | Managed Listwise API | Commercial (`$0` free tier) | Colab Async HTTPS (Playback) |
+| **$\mathcal{H}_3$ C2** | **Cohere Cloud API** | `rerank-v3.5` (+ response digest) | Managed Multilingual API | Commercial (`$0` Trial key) | Colab Async HTTPS (Playback) |
+| **$\mathcal{H}_3$ C3** | **Voyage AI Cloud API** | `rerank-2.5` / dated `rerank-3` (+ response `model` field) | Managed Long-Context API | Commercial (`$0` / `<= $0.10`) | Colab Async HTTPS (Playback) |
+| **$\mathcal{H}_3$ C4** | **Google Vertex AI Ranking API** | `semantic-ranker-default-004` | Managed GCP Ranker | Commercial (GCP credits / `$0.12`) | Colab Async HTTPS (Playback) |
 
 ### 5.2 Hardware, Precision & Numerical Controls
-- **Unified `BF16` + PyTorch `SDPA`:** All open-weights models run in **`torch.bfloat16`** with PyTorch's built-in **`attn_implementation="sdpa"`** on both local **`NVIDIA GeForce RTX 4060 Laptop GPU` (`8,188 MiB`, `sm_89`)** and Google Colab **`NVIDIA L4` (`24 GB`, `sm_89`) / `G4 Blackwell` (`96 GB`, `sm_120`)**.
+- **Unified Mixed Precision + PyTorch `SDPA`:** All open-weights models run on **Google Colab GPUs** with PyTorch's built-in **`attn_implementation="sdpa"`**, automatically selecting **`torch.bfloat16`** on `L4` / `A100` (`sm_80+`), **`torch.float16`** on `T4` (`sm_75`), and **`torch.float32`** on CPU fallback.
 - **Upstream Final-Token Logit Slicing:** `Qwen3-Reranker-{0.6B, 4B, 8B}` sets `padding_side="left"`, appends `<|im_start|>assistant\n<think>\n\n</think>\n\n`, and calls `model(**inputs, logits_to_keep=1)`, scoring $\sigma(\ell_{-1}[\texttt{"yes"}] - \ell_{-1}[\texttt{"no"}])$.
 - **Batch-vs-Single Left-Padding Parity:** Verified in `FP32` (`max |Δlogit| < 1e-5` on 10 pairs) and in `BF16` by asserting **zero rank inversions on all pairs separated by $> 2\epsilon_{\text{bf16}} \approx 0.016$ in `FP32`**.
 - **Air-Gapped Timing & Supply-Chain Hygiene:** All weights load with `use_safetensors=True` and `HF_HUB_OFFLINE=1` during timed passes. `trust_remote_code=False` is enforced for all models except exploratory Arm `7c` (`jina-reranker-v3.5`), whose pinned `modeling.py` is inspected before offline execution.
