@@ -121,6 +121,7 @@ def test_a_report_goes_from_collecting_to_included(hosted, collector):  # noqa: 
         "investigation_id": investigation,
         "state": "collecting",
         "addresses_request": False,
+        "ref": None,
         "reader": None,
     }
 
@@ -197,6 +198,7 @@ def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector
             "investigation_id": investigation,
             "state": "included",
             "addresses_request": False,
+            "ref": None,
             "reader": None,
         }
     )

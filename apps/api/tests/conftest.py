@@ -45,6 +45,8 @@ def database(monkeypatch):
         yield settings
         # A downgrade removes only the checkpoint's product tables, and can be reapplied. Each
         # destructive revision only accepts its own name as the override.
+        monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0010_public_request_refs")
+        command.downgrade(config, "0009_hosted_identity")
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0009_hosted_identity")
         command.downgrade(config, "0008_evidence_request_id")
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0008_evidence_request_id")

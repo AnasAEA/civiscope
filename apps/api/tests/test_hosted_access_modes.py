@@ -57,6 +57,7 @@ PATH_VALUES = {
     "invitation_id": uuid4(),
     "version_record_id": uuid4(),
     "artifact_version_id": "av_" + "0" * 24,
+    "ref": "prq_" + "a" * 26,
 }
 
 

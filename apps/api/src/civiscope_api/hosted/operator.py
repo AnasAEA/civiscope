@@ -14,6 +14,7 @@ import psycopg
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import audit
 from civiscope_api.hosted.environment import DatabaseEnvironmentError, marked_environment
+from civiscope_api.hosted.public_requests import REF, REQUEST_ID, new_ref
 from civiscope_api.hosted.routes import ACTIONS
 from civiscope_api.settings import get_settings
 
@@ -164,6 +165,55 @@ def revoke_grant(
         raise OperatorError("no such grant")
 
 
+def publish_request_ref(conn, investigation_id: UUID, evidence_request_id: str) -> str:
+    """The public reference of a request approved for publication. Publishing it again gives the
+    same one; a withdrawn reference is never given out again."""
+    if not REQUEST_ID.fullmatch(evidence_request_id):
+        raise OperatorError("expected an evidence request ID (erq_ and 32 hex characters)")
+    if (
+        conn.execute("SELECT 1 FROM investigations WHERE id = %s", (investigation_id,)).fetchone()
+        is None
+    ):
+        raise OperatorError("unknown investigation")
+    existing = conn.execute(
+        """SELECT ref, withdrawn_at FROM public_request_refs
+           WHERE investigation_id = %s AND evidence_request_id = %s""",
+        (investigation_id, evidence_request_id),
+    ).fetchone()
+    if existing is not None:
+        if existing["withdrawn_at"] is not None:
+            raise OperatorError("this request's reference was withdrawn; it is never reused")
+        return existing["ref"]
+    ref = new_ref()
+    conn.execute(
+        """INSERT INTO public_request_refs (ref, investigation_id, evidence_request_id)
+           VALUES (%s, %s, %s)""",
+        (ref, investigation_id, evidence_request_id),
+    )
+    audit.record(
+        conn,
+        "reference.published",
+        investigation_id=investigation_id,
+        detail={"ref": ref, "evidence_request_id": evidence_request_id},
+    )
+    return ref
+
+
+def withdraw_request_ref(conn, ref: str) -> None:
+    if not REF.fullmatch(ref):
+        raise OperatorError("expected a public request reference (prq_ and 26 characters)")
+    row = conn.execute(
+        """UPDATE public_request_refs SET withdrawn_at = clock_timestamp()
+           WHERE ref = %s AND withdrawn_at IS NULL RETURNING investigation_id""",
+        (ref,),
+    ).fetchone()
+    if row is None:
+        raise OperatorError("no published reference with this value")
+    audit.record(
+        conn, "reference.withdrawn", investigation_id=row["investigation_id"], detail={"ref": ref}
+    )
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Hosted enrollment (operator session only)")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -186,6 +236,12 @@ def main(argv=None) -> int:
         scope = command.add_mutually_exclusive_group(required=True)
         scope.add_argument("--collection")
         scope.add_argument("--investigation", type=UUID)
+    publish = commands.add_parser(
+        "publish-request-ref", help="the public reference of a request approved for publication"
+    )
+    publish.add_argument("--investigation", type=UUID, required=True)
+    publish.add_argument("--request", required=True, help="erq_ ID from the reviewed request set")
+    commands.add_parser("withdraw-request-ref").add_argument("--ref", required=True)
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -213,6 +269,10 @@ def main(argv=None) -> int:
                 print(unbind(conn, _issuer(settings), args.subject))
             elif args.command == "revoke-sessions":
                 print(revoke_sessions(conn, _issuer(settings), args.subject, args.clear))
+            elif args.command == "publish-request-ref":
+                print(publish_request_ref(conn, args.investigation, args.request))
+            elif args.command == "withdraw-request-ref":
+                withdraw_request_ref(conn, args.ref)
             elif args.command in ("disable", "enable"):
                 set_enabled(conn, args.principal, args.command == "enable")
             else:
