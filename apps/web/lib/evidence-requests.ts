@@ -24,6 +24,37 @@ export type EvidenceRequestView = {
   statusDetail?: string;
 };
 
+export const EVIDENCE_REQUEST_LABELS = {
+  missing_primary_source: "Original document needed",
+  inaccessible_document: "Document could not be retrieved",
+  conflicting_publication_date: "Publication dates need review",
+  insufficient_independent_corroboration: "Independent evidence needed",
+} as const;
+
+export const EVIDENCE_CHANGE_LABELS = {
+  opened: "New request",
+  unchanged: "Unchanged",
+  evidence_changed: "Supporting evidence changed",
+  candidate_received: "Candidate received",
+  resolved: "Gap resolved",
+  reopened: "Gap reopened",
+  state_changed: "Gap state changed",
+  withdrawn: "Request withdrawn",
+  not_comparable: "Request could not be compared",
+} as const;
+
+type EvidenceRequestTransition = {
+  id: string;
+  kind: keyof typeof EVIDENCE_REQUEST_LABELS;
+  change: keyof typeof EVIDENCE_CHANGE_LABELS;
+  detail: string;
+};
+
+type EvidenceRequestComparison = {
+  comparable: boolean;
+  transitions: EvidenceRequestTransition[];
+};
+
 export type EvidenceRequestsView =
   | { kind: "unavailable"; reason?: string; appliedRevision?: number }
   | {
@@ -32,7 +63,7 @@ export type EvidenceRequestsView =
       machineVersionId: string;
       appliedRevision: number | null;
       incomplete: string[];
-      comparisonComparable: boolean;
+      comparison: EvidenceRequestComparison | null;
       requests: EvidenceRequestView[];
     };
 
@@ -75,6 +106,37 @@ function sourceTitleOrLabel(
 ): string {
   const title = version.chronology.find((entry) => entry.version_id === versionId)?.title;
   return title ? `${title} (${fallback})` : fallback;
+}
+
+function parseComparison(body: unknown, version: MachineInvestigationVersion): EvidenceRequestComparison | null {
+  if (
+    !isRecord(body) || body.contract !== "evidence-request-1" ||
+    body.investigation_id !== version.investigation_id || body.current_machine_version_id !== version.machine_version_id ||
+    typeof body.comparable !== "boolean" || !Array.isArray(body.transitions)
+  ) {
+    return null;
+  }
+
+  const transitions: EvidenceRequestTransition[] = [];
+  const ids = new Set<string>();
+  for (const entry of body.transitions) {
+    if (
+      !isRecord(entry) || typeof entry.request_id !== "string" || !REQUEST_ID_RE.test(entry.request_id) ||
+      ids.has(entry.request_id) || typeof entry.kind !== "string" || !Object.hasOwn(EVIDENCE_REQUEST_LABELS, entry.kind) ||
+      typeof entry.change !== "string" || !Object.hasOwn(EVIDENCE_CHANGE_LABELS, entry.change) ||
+      !isNonEmptyString(entry.detail) || (body.comparable && entry.change === "not_comparable")
+    ) {
+      return null;
+    }
+    ids.add(entry.request_id);
+    transitions.push({
+      id: entry.request_id,
+      kind: entry.kind as EvidenceRequestTransition["kind"],
+      change: entry.change as EvidenceRequestTransition["change"],
+      detail: entry.detail,
+    });
+  }
+  return { comparable: body.comparable, transitions };
 }
 
 export function parseEvidenceRequests(
@@ -250,11 +312,7 @@ export function parseEvidenceRequests(
     machineVersionId: version.machine_version_id,
     appliedRevision,
     incomplete,
-    comparisonComparable: isRecord(comparison) &&
-      comparison.contract === body.contract &&
-      comparison.investigation_id === version.investigation_id &&
-      comparison.current_machine_version_id === version.machine_version_id &&
-      comparison.comparable === true,
+    comparison: parseComparison(comparison, version),
     requests,
   };
 }

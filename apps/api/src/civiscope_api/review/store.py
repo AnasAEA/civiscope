@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from civiscope_api.checkpoint_store import ID_SCHEME, AppliedAttributions, connection
 from civiscope_api.contracts import MachineInvestigationVersion
+from civiscope_api.hosted import admission, audit
 from civiscope_api.receipts import token_digest
 from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
 from civiscope_api.settings import Settings
@@ -62,7 +63,27 @@ def active_rejected_relationship_ids(conn: psycopg.Connection, investigation_id:
     return set(active_rejection_events(conn, investigation_id))
 
 
-def require_principal(conn, token: str, *, lock: bool = False) -> dict:
+class PrincipalLoader(Protocol):
+    """A caller whose principal comes from somewhere else than a ``prn_`` token, like a hosted
+    account bound by the operator (hosted/enrollment.py)."""
+
+    def load(self, conn, lock: bool) -> dict: ...
+
+    def authorize(
+        self, conn, investigation_id: UUID, permission: str | None
+    ) -> tuple[dict, dict, set[str]]: ...
+
+
+Credential = str | PrincipalLoader
+
+
+def is_hosted(token: Credential) -> bool:
+    return not isinstance(token, str)
+
+
+def require_principal(conn, token: Credential, *, lock: bool = False) -> dict:
+    if is_hosted(token):
+        return token.load(conn, lock)
     digest = token_digest(token)
     if re.fullmatch(r"prn_[A-Za-z0-9_-]{43}", token):
         row = conn.execute(
@@ -91,8 +112,10 @@ def require_principal(conn, token: str, *, lock: bool = False) -> dict:
 
 
 def authorize_scope(
-    conn, token: str, investigation_id: UUID, *, permission: str | None = None
+    conn, token: Credential, investigation_id: UUID, *, permission: str | None = None
 ) -> tuple[dict, dict, set[str]]:
+    if is_hosted(token):
+        return token.authorize(conn, investigation_id, permission)
     return authorize_principal_scope(
         conn,
         lambda lock: require_principal(conn, token, lock=lock),
@@ -196,11 +219,14 @@ def _check_input_authority(conn, integration, investigation, principal_id, relat
 def submit_correction(
     settings: Settings,
     integration: CorrectionIntegration | None,
-    token: str,
+    token: Credential,
     investigation_id: UUID,
     request: CorrectionRequest,
 ) -> CorrectionAccepted:
     with connection(settings) as conn:
+        if is_hosted(token):
+            # Before any row lock of this transaction, see hosted/admission.py.
+            admission.lock(conn)
         investigation, principal, permissions = authorize_scope(
             conn, token, investigation_id, permission="correction:write"
         )
@@ -215,6 +241,11 @@ def submit_correction(
             return CorrectionAccepted(correction=_event(conn, investigation_id, replay["id"]))
         if integration is None:
             raise ReviewError(503, "Investigation persistence integration is not configured")
+        if is_hosted(token):
+            try:
+                admission.admit_correction(conn, settings, principal["id"], investigation_id)
+            except admission.AdmissionRefused:
+                raise ReviewError(429, admission.REFUSED_DETAIL) from None
         target = conn.execute(
             """SELECT * FROM machine_versions
                WHERE investigation_id = %s AND version_record_id = %s""",
@@ -240,6 +271,15 @@ def submit_correction(
         )
         if relationship is None:
             raise ReviewError(422, "Relationship is not present in target version")
+        # GAP-3: a hosted reviewer can reject a machine suggestion, not a hyperlink or shared
+        # text that was actually collected. The local demo keeps its documented behaviour until
+        # the team decides.
+        if (
+            is_hosted(token)
+            and request.action == "reject"
+            and relationship.basis != "machine_inferred"
+        ):
+            raise ReviewError(422, "Only machine suggestions can be rejected")
         if request.action == "reject":
             if request.target_version_record_id != investigation["current_version_record_id"]:
                 raise ReviewError(409, "Stale correction target")
@@ -283,11 +323,20 @@ def submit_correction(
                 request.fingerprint(),
             ),
         )
+        if is_hosted(token):
+            audit.record(
+                conn,
+                "correction.accepted",
+                actor_principal_id=principal["id"],
+                investigation_id=investigation_id,
+                object_id=correction_id,
+                detail={"action": request.action, "accepted_revision": revision},
+            )
         return CorrectionAccepted(correction=_event(conn, investigation_id, correction_id))
 
 
 def read_corrections(
-    settings: Settings, token: str, investigation_id: UUID, *, state="active"
+    settings: Settings, token: Credential, investigation_id: UUID, *, state="active"
 ) -> list[CorrectionEvent]:
     with connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)
@@ -301,7 +350,7 @@ def read_corrections(
 
 
 def read_correction(
-    settings: Settings, token: str, investigation_id: UUID, correction_id: UUID
+    settings: Settings, token: Credential, investigation_id: UUID, correction_id: UUID
 ) -> CorrectionEvent:
     with connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)

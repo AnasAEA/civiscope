@@ -29,6 +29,23 @@ const source = strict({
   policy: text(100),
   text_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 });
+const fictionalOrigins = new Set([
+  "http://archives.eco-lanceur.example", "http://chem-industrie.example",
+  "http://eco-lanceur.example", "http://global-eco.example", "http://green-watch.example",
+  "http://info-region.example", "http://terre-en-colere.example",
+]);
+const fictionalSource = source.extend({
+  url: z.string().max(300).refine((value) => {
+    try {
+      const url = new URL(value);
+      return fictionalOrigins.has(url.origin) && url.href === value &&
+        !url.username && !url.password && !url.search && !url.hash;
+    } catch {
+      return false;
+    }
+  }),
+});
+
 const citation = strict({
   source: artifactId,
   start: z.number().int().nonnegative(),
@@ -46,6 +63,8 @@ const relationship = strict({
   citations: z.array(citation).min(1).max(12),
 });
 
+export const PUBLIC_REQUEST_REF = /^prq_[a-z2-7]{26}$/;
+
 const request = strict({
   kind: z.enum(["missing_primary_source", "inaccessible_document", "conflicting_publication_date", "insufficient_independent_corroboration"]),
   gap: z.enum(["open", "resolved", "unknown"]),
@@ -53,55 +72,87 @@ const request = strict({
   candidates: z.array(artifactId).max(32),
 });
 
-const version = strict({
-  number: z.number().int().positive().max(999),
-  published_at: date,
-  machine_id: z.string().regex(/^mv_[a-f0-9]{20,64}$/),
-  status: z.enum(["complete", "partial"]),
-  sources: z.array(source).min(1).max(32),
-  relationships: z.array(relationship).max(128),
-  limitations: z.array(text(380)).min(1).max(20),
-  corrections: z.array(strict({
-    action: z.enum(["reject", "supersede", "withdraw"]),
-    state: z.enum(["included", "recorded"]),
-    at: date,
-    target: z.number().int().positive(),
-    note: text(260).optional(),
-  })).max(32),
-  requests: strict({
-    contract: z.literal("evidence-request-1"),
-    items: z.array(request).max(30),
-  }).nullable(),
-}).refine((version) => {
-  const ids = new Set(version.sources.map(({ id }) => id));
-  const relationIds = new Set(version.relationships.map(({ id }) => id));
-  return ids.size === version.sources.length && relationIds.size === version.relationships.length &&
-    version.relationships.every((relation) =>
-      ids.has(relation.from) && ids.has(relation.to) && relation.from !== relation.to &&
-      (relation.basis === "observed") === ["explicit_hyperlink", "shared_text"].includes(relation.kind) &&
-      relation.citations.every(({ source }) => source === relation.from || source === relation.to)
-    ) && (version.requests?.items ?? []).every(({ sources, candidates }) =>
-      [...sources, ...candidates].every((id) => ids.has(id))
-    );
-}, "References must resolve within the same public version");
+function publication(sourceSchema: typeof source, requestSchema: typeof liveRequest) {
+  return strict({
+    number: z.number().int().positive().max(999),
+    published_at: date,
+    machine_id: z.string().regex(/^mv_[a-f0-9]{20,64}$/),
+    status: z.enum(["complete", "partial"]),
+    sources: z.array(sourceSchema).min(1).max(32),
+    relationships: z.array(relationship).max(128),
+    limitations: z.array(text(380)).min(1).max(20),
+    corrections: z.array(strict({
+      action: z.enum(["reject", "supersede", "withdraw"]),
+      state: z.enum(["included", "recorded"]),
+      at: date,
+      target: z.number().int().positive(),
+      note: text(260).optional(),
+    })).max(32),
+    requests: strict({
+      contract: z.literal("evidence-request-1"),
+      items: z.array(requestSchema).max(30),
+    }).nullable(),
+  }).refine((version) => {
+    const ids = new Set(version.sources.map(({ id }) => id));
+    const relationIds = new Set(version.relationships.map(({ id }) => id));
+    return ids.size === version.sources.length && relationIds.size === version.relationships.length &&
+      version.relationships.every((relation) =>
+        ids.has(relation.from) && ids.has(relation.to) && relation.from !== relation.to &&
+        (relation.basis === "observed") === ["explicit_hyperlink", "shared_text"].includes(relation.kind) &&
+        relation.citations.every(({ source }) => source === relation.from || source === relation.to)
+      ) && (version.requests?.items ?? []).every(({ sources, candidates }) =>
+        [...sources, ...candidates].every((id) => ids.has(id))
+      );
+  }, "References must resolve within the same public version");
+}
 
-const investigation = strict({
-  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
-  title: text(120),
-  question: text(200),
-  summary: text(460),
-  versions: z.array(version).min(1).max(20),
-}).refine(({ versions }) =>
-  versions.every((item, index) => index === 0 || item.number > versions[index - 1].number)
-);
+const liveRequest = request.extend({ ref: z.string().regex(PUBLIC_REQUEST_REF).optional() });
+const fictionalRequest = liveRequest.refine(({ ref }) => ref === undefined);
+const version = publication(source, liveRequest);
+
+function investigationFor(versionSchema: typeof version) {
+  return strict({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+    title: text(120),
+    question: text(200),
+    summary: text(460),
+    versions: z.array(versionSchema).min(1).max(20),
+  }).refine(({ versions }) =>
+    versions.every((item, index) => index === 0 || item.number > versions[index - 1].number)
+  );
+}
+
+const investigation = investigationFor(version);
+const fictionalInvestigation = investigationFor(publication(fictionalSource, fictionalRequest));
+export const fictionalShowcaseSchema = strict({
+  contract: z.literal("civiscope-fictional-showcase-1"),
+  material: z.literal("fictional"),
+  investigations: z.array(fictionalInvestigation).length(1),
+});
 
 export const catalogSchema = strict({
   contract: z.literal("civiscope-publication-1"),
   investigations: z.array(investigation).max(24),
-}).refine(({ investigations }) =>
-  new Set(investigations.map(({ slug }) => slug)).size === investigations.length
-);
+}).refine(({ investigations }) => {
+  const owners = new Map<string, string>();
+  const slugs = new Set<string>();
+  for (const item of investigations) {
+    if (slugs.has(item.slug)) return false;
+    slugs.add(item.slug);
+    for (const version of item.versions) {
+      const local = new Set<string>();
+      for (const { ref } of version.requests?.items ?? []) {
+        if (!ref) continue;
+        const owner = owners.get(ref);
+        if (local.has(ref) || (owner !== undefined && owner !== item.slug)) return false;
+        local.add(ref);
+        owners.set(ref, item.slug);
+      }
+    }
+  }
+  return true;
+}, "Case slugs and public request references must resolve unambiguously");
 
 export type Catalog = z.infer<typeof catalogSchema>;
-export type Investigation = Catalog["investigations"][number];
+export type Investigation = Catalog["investigations"][number] & { material: "live" | "fictional" };
 export type Publication = Investigation["versions"][number];

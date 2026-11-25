@@ -65,6 +65,21 @@ def test_evidence_requests_publish_only_the_approved_stored_references(request_r
     }
 
 
+def test_only_approved_requests_carry_their_public_reference(request_response):
+    response, row, request = request_response
+    ref = "prq_" + "a" * 26
+    refs = {request["request_id"]: ref, "erq_" + "2" * 32: "prq_" + "b" * 26}
+    allowed = {"released-source", "released-candidate"}
+    items = request_projection(response, row, allowed, [request["request_id"]], refs)["items"]
+    assert [item.get("ref") for item in items] == [ref]
+    # Not approved for this version: no item at all, so no reference either.
+    assert request_projection(response, row, allowed, [], refs) is None
+    # Approved but never published by the operator: the item has no ref key.
+    assert (
+        "ref" not in request_projection(response, row, allowed, [request["request_id"]])["items"][0]
+    )
+
+
 def test_resolving_page_must_be_released(request_response):
     response, row, request = request_response
     request["gap"]["state"] = "resolved"

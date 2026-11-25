@@ -14,11 +14,16 @@ from civiscope_api.contracts import ArtifactVersion, MachineInvestigationVersion
 from civiscope_api.contracts.common import ContractModel, HttpUrlStr
 from civiscope_api.gaps.contracts import GapState, RequestId
 from civiscope_api.gaps.store import read_current_requests
+from civiscope_api.hosted import admission, audit
+from civiscope_api.hosted.enrollment import EnrolledCaller
+from civiscope_api.hosted.sources import profile_for_collection
 from civiscope_api.receipts import token_digest
 from civiscope_api.review.contracts import IdempotencyKey
 from civiscope_api.review.store import (
+    Credential,
     ReviewError,
     authorize_scope,
+    is_hosted,
     require_principal,
     validated_version,
 )
@@ -86,6 +91,7 @@ class InvestigationState(ContractModel):
 # Any of these makes a principal a reviewer or a manager of the investigation. Such a principal
 # can't be the contributor an invitation names: the issuer would record it as the supplier of
 # pages it never saw, and the self-review check would then bar it from reviewing them.
+INVITATION_REFUSED = "Invitation is not usable"
 REVIEW_OR_MANAGE_PERMISSIONS = ("correction:write", "endorsement:write", "invitation:manage")
 
 
@@ -116,7 +122,7 @@ def _contributor_only(conn, recipient_id: UUID, investigation: dict) -> bool:
 
 
 def issue_invitation(
-    settings: Settings, token: str, investigation_id: UUID, body: InvitationRequest
+    settings: Settings, token: Credential, investigation_id: UUID, body: InvitationRequest
 ):
     with checkpoint_store.connection(settings) as conn:
         investigation, manager, _ = authorize_scope(
@@ -154,6 +160,15 @@ def issue_invitation(
         ).fetchone()
         if row is None:
             raise ReviewError(409, "Invitation ID already used")
+        if is_hosted(token):
+            audit.record(
+                conn,
+                "invitation.issued",
+                actor_principal_id=manager["id"],
+                investigation_id=investigation_id,
+                object_id=body.invitation_id,
+                detail={"bound_to_request": body.evidence_request_id is not None},
+            )
         return InvitationIssued(
             invitation_id=body.invitation_id,
             investigation_id=investigation_id,
@@ -163,17 +178,35 @@ def issue_invitation(
         )
 
 
-def revoke_invitation(settings: Settings, token: str, investigation_id: UUID, invitation_id: UUID):
+def revoke_invitation(
+    settings: Settings, token: Credential, investigation_id: UUID, invitation_id: UUID
+):
     with checkpoint_store.connection(settings) as conn:
-        authorize_scope(conn, token, investigation_id, permission="invitation:manage")
+        _, manager, _ = authorize_scope(
+            conn, token, investigation_id, permission="invitation:manage"
+        )
         row = conn.execute(
-            """UPDATE invitation_capabilities
-               SET revoked_at = COALESCE(revoked_at, clock_timestamp())
-               WHERE investigation_id = %s AND id = %s RETURNING id""",
+            """SELECT revoked_at FROM invitation_capabilities
+               WHERE investigation_id = %s AND id = %s FOR UPDATE""",
             (investigation_id, invitation_id),
         ).fetchone()
         if row is None:
             raise ReviewError(404, "Resource not found")
+        if row["revoked_at"] is not None:
+            return  # already revoked: still 204, nothing new to record
+        conn.execute(
+            """UPDATE invitation_capabilities SET revoked_at = clock_timestamp()
+               WHERE investigation_id = %s AND id = %s""",
+            (investigation_id, invitation_id),
+        )
+        if is_hosted(token):
+            audit.record(
+                conn,
+                "invitation.revoked",
+                actor_principal_id=manager["id"],
+                investigation_id=investigation_id,
+                object_id=invitation_id,
+            )
 
 
 ISSUER_PERMISSIONS = frozenset({"investigation:read", "invitation:manage"})
@@ -223,11 +256,34 @@ def _issuer_still_authorized(conn, issuer_id: UUID, investigation: dict) -> bool
 
 
 def submit_contribution(
-    settings: Settings, token: str, investigation_id: UUID, body: ContributionRequest
+    settings: Settings,
+    token: str | None,
+    investigation_id: UUID,
+    body: ContributionRequest,
+    *,
+    caller: EnrolledCaller | None = None,
 ) -> checkpoint_store.ContributionAccepted:
+    """``token`` is the invitation secret. In hosted mode the caller's verified identity comes
+    with it and must be the invitation's named recipient."""
+
+    def refused() -> ReviewError:
+        # Hosted: the caller is signed in, so a bad invitation must not look like a bad sign-in
+        # (401 makes the web app ask for sign-in again). One 403 for every reason, so a stolen,
+        # revoked, expired, used-up or foreign invitation tells its holder nothing.
+        if caller is not None:
+            return ReviewError(403, INVITATION_REFUSED)
+        return ReviewError(401, "Valid invitation required")
+
     with checkpoint_store.connection(settings) as conn:
-        if not re.fullmatch(r"inv_[A-Za-z0-9_-]{43}", token):
-            require_principal(conn, token)
+        caller_principal = None
+        if caller is not None:
+            # Before any row lock of this transaction, see hosted/admission.py.
+            admission.lock(conn)
+            caller_principal = require_principal(conn, caller)
+            if token is None or not re.fullmatch(r"inv_[A-Za-z0-9_-]{43}", token):
+                raise refused()
+        elif token is None or not re.fullmatch(r"inv_[A-Za-z0-9_-]{43}", token):
+            require_principal(conn, token or "")
             raise ReviewError(403, "Invitation credential required")
         digest = token_digest(token)
         invitation = conn.execute(
@@ -237,8 +293,10 @@ def submit_contribution(
         ).fetchone()
         expected = invitation["token_digest"] if invitation else "0" * 64
         if not hmac.compare_digest(digest, expected) or invitation is None:
-            raise ReviewError(401, "Valid invitation required")
+            raise refused()
         if invitation["investigation_id"] != investigation_id:
+            if caller is not None:
+                raise refused()
             raise ReviewError(404, "Resource not found")
 
         investigation = conn.execute(
@@ -246,6 +304,11 @@ def submit_contribution(
                FROM investigations WHERE id = %s FOR UPDATE""",
             (investigation_id,),
         ).fetchone()
+        if caller is not None:
+            # Load the caller AGAIN, locked, now that the investigation is: the same order as
+            # authorize_principal_scope. An unbind, cut-off or disable that committed while this
+            # request waited is seen here, and a later one waits until this write commits.
+            caller_principal = require_principal(conn, caller, lock=True)
         invitation = conn.execute(
             """SELECT * FROM invitation_capabilities WHERE id = %s AND investigation_id = %s
                FOR UPDATE""",
@@ -257,15 +320,18 @@ def submit_contribution(
             or invitation["expires_at"]
             <= conn.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
         ):
-            raise ReviewError(401, "Valid invitation required")
+            raise refused()
         recipient = invitation["recipient_principal_id"]
         # A recipient-less row can only predate the required recipient; it stays unusable.
         if recipient is None or not _contributor_only(conn, recipient, investigation):
-            raise ReviewError(401, "Valid invitation required")
+            raise refused()
+        # A hosted invitation is only usable by the person it names, signed in as themselves.
+        if caller_principal is not None and caller_principal["id"] != recipient:
+            raise refused()
         if not _issuer_still_authorized(conn, invitation["issued_by_principal_id"], investigation):
-            raise ReviewError(401, "Valid invitation required")
+            raise refused()
         if _used_up(conn, invitation["id"], investigation_id, body.idempotency_key):
-            raise ReviewError(401, "Valid invitation required")
+            raise refused()
         # Request addressing is authorized by the invitation itself (bound by the manager at
         # issue time), NEVER by probing the live investigation state with an invitation token.
         bound_request_id = invitation["evidence_request_id"]
@@ -282,6 +348,17 @@ def submit_contribution(
             idempotency_key=body.idempotency_key,
         )
         assert settings.receipt_signing_key is not None
+        profile, admit = None, None
+        if caller_principal is not None:
+            profile = profile_for_collection(settings, investigation["collection_id"])
+            if profile is None:
+                raise ReviewError(422, "URL is outside the investigation's source policy")
+
+            def admit():
+                admission.admit_contribution(
+                    conn, settings, caller_principal["id"], investigation_id
+                )
+
         try:
             accepted = checkpoint_store.contribute(
                 conn,
@@ -292,12 +369,28 @@ def submit_contribution(
                     invitation["id"], recipient, invitation["issued_by_principal_id"]
                 ),
                 evidence_request_id=addressed_request_id,
+                hosted_profile=profile,
+                admit=admit,
             )
         except checkpoint_store.IdempotencyConflict:
             raise ReviewError(409, "Idempotency key payload conflict") from None
+        except admission.AdmissionRefused:
+            raise ReviewError(429, admission.REFUSED_DETAIL) from None
         except ValueError:
             raise ReviewError(422, "URL is outside the investigation's source policy") from None
         assert isinstance(accepted, checkpoint_store.ContributionAccepted)
+        if caller_principal is not None and not audit.recorded(conn, accepted.contribution_id):
+            audit.record(
+                conn,
+                "contribution.accepted",
+                actor_principal_id=caller_principal["id"],
+                investigation_id=investigation_id,
+                object_id=accepted.contribution_id,
+                detail={
+                    "invitation_id": str(invitation["id"]),
+                    "addresses_request": addressed_request_id is not None,
+                },
+            )
         return accepted
 
 
@@ -333,7 +426,7 @@ def _stored_record(conn, investigation_id: UUID, version_record_id: UUID) -> dic
     return row
 
 
-def read_state(settings: Settings, token: str, investigation_id: UUID) -> InvestigationState:
+def read_state(settings: Settings, token: Credential, investigation_id: UUID) -> InvestigationState:
     with checkpoint_store.connection(settings) as conn:
         investigation, _, _ = authorize_scope(conn, token, investigation_id)
         pointer = investigation["current_version_record_id"]
@@ -356,7 +449,7 @@ def read_state(settings: Settings, token: str, investigation_id: UUID) -> Invest
 
 
 def read_history(
-    settings: Settings, token: str, investigation_id: UUID, after_sequence: int, limit: int
+    settings: Settings, token: Credential, investigation_id: UUID, after_sequence: int, limit: int
 ) -> VersionHistory:
     with checkpoint_store.connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)
@@ -372,7 +465,7 @@ def read_history(
 
 
 def read_version(
-    settings: Settings, token: str, investigation_id: UUID, version_record_id: UUID
+    settings: Settings, token: Credential, investigation_id: UUID, version_record_id: UUID
 ) -> VersionRecord:
     with checkpoint_store.connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)
@@ -382,7 +475,11 @@ def read_version(
 
 
 def read_artifact(
-    settings: Settings, token: str, investigation_id: UUID, version_record_id: UUID, version_id: str
+    settings: Settings,
+    token: Credential,
+    investigation_id: UUID,
+    version_record_id: UUID,
+    version_id: str,
 ) -> ArtifactVersion:
     with checkpoint_store.connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)

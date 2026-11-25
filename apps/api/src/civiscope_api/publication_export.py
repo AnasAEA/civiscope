@@ -13,9 +13,11 @@ import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from civiscope_api.checkpoint_corpus import family_for_seed, load_corpus
 from civiscope_api.contracts import InvestigationRunResult, MachineInvestigationVersion
 
 MAX_CATALOG_BYTES = 512 * 1024
+FICTIONAL_SEED = "http://eco-lanceur.example/scandale_boue_bleue.html"
 Text120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^erq_[0-9a-f]{32}$")]
 LIMITATIONS = {
@@ -77,10 +79,17 @@ def govuk_source(url: str) -> bool:
     )
 
 
-def request_projection(payload, row, allowed: set[str], approved: list[str]):
-    """Project reviewed API output, keeping retrieval gaps and candidate evidence separate."""
+def request_projection(
+    payload, row, allowed: set[str], approved: list[str], refs: dict[str, str] | None = None
+):
+    """Project reviewed API output, keeping retrieval gaps and candidate evidence separate.
+
+    ``refs`` maps a request ID to its published ``prq_`` reference. Only approved items get one,
+    so a reference is never published for a request outside this version's approved set.
+    """
     if not approved:
         return None
+    refs = refs or {}
     if (
         not isinstance(payload, dict)
         or payload.get("contract") != "evidence-request-1"
@@ -117,14 +126,15 @@ def request_projection(payload, row, allowed: set[str], approved: list[str]):
             for item in request["references"]
         ):
             raise PublicationRefusal("a resolved request needs its published resolving source")
-        requests.append(
-            {
-                "kind": request["kind"],
-                "gap": request["gap"]["state"],
-                "sources": sorted(references),
-                "candidates": sorted(candidates),
-            }
-        )
+        item = {
+            "kind": request["kind"],
+            "gap": request["gap"]["state"],
+            "sources": sorted(references),
+            "candidates": sorted(candidates),
+        }
+        if request_id in refs:
+            item["ref"] = refs[request_id]
+        requests.append(item)
     return {"contract": "evidence-request-1", "items": requests}
 
 
@@ -164,13 +174,46 @@ def correction_projection(conn, row, approved: list[CorrectionApproval]):
     return corrections
 
 
-def project_version(conn, row, approval: VersionApproval, requests):
+def published_refs(conn, row, approval: VersionApproval) -> dict[str, str]:
+    """Live public references of this version's approved requests, read in the export's own
+    read-only transaction. The export never creates one: the operator tool does."""
+    if not approval.request_ids:
+        return {}
+    return {
+        ref["evidence_request_id"]: ref["ref"]
+        for ref in conn.execute(
+            """SELECT evidence_request_id, ref FROM public_request_refs
+               WHERE investigation_id = %s AND evidence_request_id = ANY(%s)
+                 AND withdrawn_at IS NULL""",
+            (row["investigation_id"], approval.request_ids),
+        )
+    }
+
+
+def project_version(conn, row, approval: VersionApproval, requests, *, fictional: bool = False):
     version = MachineInvestigationVersion.model_validate(row["version"])
     run = InvestigationRunResult.model_validate(row["result"])
+    policy = run.request.source_policy
+    fixture_urls = set()
+    if fictional:
+        family = family_for_seed(FICTIONAL_SEED)
+        if family is None:
+            raise PublicationRefusal("the fictional training family is unavailable")
+        fixture = load_corpus(family)
+        if (
+            fixture.split != "train"
+            or run.connector.value != "fixture"
+            or policy != fixture.policy.ref
+        ):
+            raise PublicationRefusal("the showcase requires the registered fictional training run")
+        fixture_urls = {doc.url for doc in fixture.documents}
+    elif run.connector.value != "public" or policy.policy_id not in (
+        "govuk-news",
+        "govuk-drought-demo",
+    ):
+        raise PublicationRefusal("record is outside the approved public-source publication profile")
     if (
-        run.connector.value != "public"
-        or run.request.source_policy.policy_id not in ("govuk-news", "govuk-drought-demo")
-        or version.machine_version_id != row["machine_version_id"]
+        version.machine_version_id != row["machine_version_id"]
         or version.investigation_id != str(row["investigation_id"])
         or version.run_id != run.run_id
         or version.run_status.value not in ("complete", "partial")
@@ -193,8 +236,9 @@ def project_version(conn, row, approval: VersionApproval, requests):
         if (
             artifact.source_url != ref.source_url
             or artifact.text_digest != ref.text_digest
-            or artifact.provenance.connector.value != "public"
-            or not govuk_source(artifact.source_url)
+            or artifact.provenance.connector != run.connector
+            or (fictional and artifact.source_url not in fixture_urls)
+            or (not fictional and not govuk_source(artifact.source_url))
         ):
             raise PublicationRefusal("approved source failed provenance validation")
         declared = artifact.declared_published_at
@@ -203,10 +247,17 @@ def project_version(conn, row, approval: VersionApproval, requests):
             {
                 "id": key,
                 "url": artifact.source_url,
-                "title": artifact.title or "GOV.UK document",
-                "publisher": "Environment Agency"
-                if policy.policy_id == "govuk-drought-demo"
-                else "GOV.UK",
+                "title": artifact.title
+                or ("Fictional document" if fictional else "GOV.UK document"),
+                "publisher": (
+                    "Fictional training source"
+                    if fictional
+                    else (
+                        "Environment Agency"
+                        if policy.policy_id == "govuk-drought-demo"
+                        else "GOV.UK"
+                    )
+                ),
                 "collected_at": artifact.provenance.collected_at.isoformat(),
                 "declared_at": declared.parsed.isoformat()
                 if declared and declared.parsed
@@ -261,11 +312,20 @@ def project_version(conn, row, approval: VersionApproval, requests):
         "relationships": relationships,
         "limitations": [detail for code, detail in LIMITATIONS.items() if code in codes],
         "corrections": correction_projection(conn, row, approval.corrections),
-        "requests": request_projection(requests, row, set(selected), approval.request_ids),
+        # The fictional showcase never carries a public reference: the web contract refuses one.
+        "requests": request_projection(
+            requests,
+            row,
+            set(selected),
+            approval.request_ids,
+            {} if fictional else published_refs(conn, row, approval),
+        ),
     }
 
 
-def export_catalog(conn, approval: CatalogApproval, requests: dict) -> dict:
+def export_catalog(
+    conn, approval: CatalogApproval, requests: dict, *, fictional: bool = False
+) -> dict:
     """Read only explicitly selected publication records on the caller's read-only connection."""
     investigations = []
     seen_slugs = set()
@@ -302,7 +362,9 @@ def export_catalog(conn, approval: CatalogApproval, requests: dict) -> dict:
                 raise PublicationRefusal("approved versions must be listed in increasing order")
             investigation_id = row["investigation_id"]
             versions.append(
-                project_version(conn, row, approved, requests.get(str(approved.record_id)))
+                project_version(
+                    conn, row, approved, requests.get(str(approved.record_id)), fictional=fictional
+                )
             )
         investigations.append(
             {
@@ -313,6 +375,12 @@ def export_catalog(conn, approval: CatalogApproval, requests: dict) -> dict:
                 "versions": versions,
             }
         )
+    if fictional:
+        return {
+            "contract": "civiscope-fictional-showcase-1",
+            "material": "fictional",
+            "investigations": investigations,
+        }
     return {"contract": "civiscope-publication-1", "investigations": investigations}
 
 
@@ -337,6 +405,9 @@ def main() -> None:
         "--requests", type=Path, help="Reviewed API responses keyed by version record UUID"
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--fictional-showcase", action="store_true", help="Export the local training case"
+    )
     options = parser.parse_args()
     dsn = os.environ.get("CIVISCOPE_EXPORT_DATABASE_URL")
     if not dsn:
@@ -346,7 +417,7 @@ def main() -> None:
         requests = json.loads(options.requests.read_text()) if options.requests else {}
         with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5) as conn:
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            catalog = export_catalog(conn, approval, requests)
+            catalog = export_catalog(conn, approval, requests, fictional=options.fictional_showcase)
         write_catalog(options.output, catalog)
     except (ValidationError, KeyError, TypeError, ValueError, psycopg.Error, OSError) as error:
         if isinstance(error, PublicationRefusal):

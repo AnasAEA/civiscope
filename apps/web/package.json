@@ -19,6 +19,7 @@
     "test:hosted:browser": "node hosted/tests/browser.mjs"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "next": "16.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -35,6 +36,7 @@
   },
   "pnpm": {
     "overrides": {
+      "@grpc/grpc-js@<1.14.5": "^1.14.5",
       "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
     }
   }

@@ -139,7 +139,8 @@ def test_post_worker_receipt_real_stack(database):
             conn.execute(
                 "SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()"
             ).fetchone()["n"]
-            == 13
+            # 16 up to 0009, and public_request_refs (0010).
+            == 17
         )
 
 
