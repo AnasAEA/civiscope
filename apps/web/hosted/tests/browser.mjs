@@ -112,19 +112,61 @@ try {
   assert(await page.locator('link[rel="stylesheet"]').count() > 0);
   assert.equal(await page.locator("form").count(), 0);
   assert.equal(await page.getByText("Fictional case", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Collection complete", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Scoped crawl finished", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("link", { name: "Civiscope", exact: true }).count(), 1);
+  const emptyAnchors = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("a")).filter((a) =>
+      !a.textContent?.trim() && !a.getAttribute("aria-label")
+    ).length
+  );
+  assert.equal(emptyAnchors, 0, "Expected zero empty anchor elements");
   await capture("01-home-desktop.png");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await capture("01b-home-1280x800.png");
+  await page.setViewportSize(desktop);
   const nav = page.getByRole("navigation", { name: "Primary" });
   assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/#investigations");
   assert.equal(await nav.getByRole("link", { name: "How it works" }).getAttribute("href"), "/#how-it-works");
+  assert.equal(await nav.getByRole("link", { name: "Mission & team" }).getAttribute("href"), "/mission");
+  await page.getByRole("heading", { name: "Three kinds of statement, never blurred" }).waitFor();
+  await page.getByRole("heading", { name: "What Civiscope can and cannot establish" }).waitFor();
+  await page.locator("#evidence-discipline").scrollIntoViewIfNeeded();
+  await capture("09-architecture-desktop.png");
+  await page.locator("#boundaries").scrollIntoViewIfNeeded();
+  await capture("10-boundaries-desktop.png");
+  await nav.getByRole("link", { name: "Mission & team" }).click();
+  await page.waitForURL("**/mission");
+  await page.getByRole("heading", { level: 1, name: "Turning scattered public questions into transparent, evidence-linked dossiers" }).waitFor();
+  await page.getByRole("heading", { name: "Anas Ait El Hadj" }).waitFor();
+  await page.getByRole("heading", { name: "Salah Eddine Chahma" }).waitFor();
+  await page.getByRole("heading", { name: "Abdel Kader El Houssami" }).waitFor();
+  await page.getByRole("heading", { name: "Ilias El Marzouki" }).waitFor();
+  await capture("07-mission-desktop.png");
+  await page.locator("#team").scrollIntoViewIfNeeded();
+  await capture("11-team-desktop.png");
+  await page.setViewportSize({ width: 320, height: 844 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.setViewportSize(desktop);
+  await page.goto(origin);
   await page.getByRole("link", { name: "Explore investigations", exact: true }).click();
   await page.waitForURL("**/#investigations");
   const listing = page.getByRole("region", { name: "Published investigations" });
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
+  await page.setViewportSize({ width: 320, height: 844 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.setViewportSize(mobile);
   await page.goto(origin);
   const mobileLayout = await editorialLayout(page);
   await capture("05-home-mobile.png");
+  assert(await nav.getByRole("link", { name: "Mission & team" }).isVisible());
+  await nav.getByRole("link", { name: "Mission & team" }).click();
+  await page.waitForURL("**/mission");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await capture("08-mission-mobile.png");
+  await page.goto(origin);
   assert(desktopLayout.noOverflow && mobileLayout.noOverflow);
   assert(desktopLayout.sans && desktopLayout.mono && mobileLayout.sans && mobileLayout.mono);
   assert.equal(desktopLayout.columns.split(" ").length, 2);
@@ -154,9 +196,25 @@ try {
   await page.getByRole("heading", { name: "Observed connections" }).waitFor();
   await page.getByRole("heading", { name: "Machine suggestions" }).waitFor();
   await page.getByRole("heading", { name: "Version history" }).waitFor();
+  assert.equal(await page.getByText("Collection complete", { exact: true }).count(), 0);
+  await page.getByText("Scoped crawl finished", { exact: true }).waitFor();
   await capture("03-dossier.png");
+  await page.getByRole("link", { name: /^Findings/ }).click();
+  await page.waitForURL("**#findings");
+  const findingsClearOfHeader = await page.evaluate(() => {
+    const header = document.querySelector(".cs-header")?.getBoundingClientRect();
+    const heading = document.querySelector("#findings")?.getBoundingClientRect();
+    return Boolean(header && heading && heading.top >= header.bottom - 1);
+  });
+  assert(findingsClearOfHeader, "Anchored #findings heading should clear the sticky header");
+  await capture("12-findings-desktop.png");
+  const suggestions = page.getByRole("region", { name: "Machine suggestions" });
+  const firstSuggestion = suggestions.locator("details.hosted-finding").first();
+  await firstSuggestion.locator("> summary").click();
+  await firstSuggestion.getByText(/Matched on shared terms/).waitFor();
+  assert.equal(await firstSuggestion.locator("details.hosted-method-disclosure").getAttribute("open"), null);
   const observed = page.getByRole("region", { name: "Observed connections" });
-  await observed.locator("details summary").first().click();
+  await observed.locator("details.hosted-finding > summary").first().click();
   await observed.getByRole("link", { name: "Open highlighted evidence" }).first().click();
   const highlight = page.locator(".hosted-citation:target mark");
   await highlight.waitFor();
@@ -183,7 +241,21 @@ try {
   await page.setViewportSize(mobile);
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const minTouchHeight = await page.evaluate(() => {
+    const targets = Array.from(document.querySelectorAll(".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link"));
+    return Math.min(...targets.map((el) => el.getBoundingClientRect().height));
+  });
+  assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-dossier-mobile.png");
+
+  // L3: Missing evidence under a valid case/version shows context-aware 404 recovery.
+  const missingEvidenceRes = await page.goto(`${origin}${casePath}/versions/${version.number}/evidence/nonexistent-test`);
+  assert.equal(missingEvidenceRes?.status(), 404);
+  await page.getByRole("heading", { level: 1, name: "Evidence item not found" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: `← Back to Version ${version.number} dossier` }).getAttribute("href"),
+    `${casePath}/versions/${version.number}`
+  );
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",

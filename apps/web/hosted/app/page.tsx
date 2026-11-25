@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { DossierGlimpse, EditorialHero, EditorialWorkflow } from "@/components/ui/editorial-home";
+import {
+  DossierGlimpse,
+  EditorialArchitecture,
+  EditorialHero,
+  EditorialWorkflow,
+} from "@/components/ui/editorial-home";
 import { StatePanel } from "@/components/ui/state-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatUtc } from "@/lib/investigation";
@@ -10,21 +15,33 @@ import { relationshipLabels } from "../lib/diff";
 
 export const dynamic = "force-dynamic";
 
+const HERO_BADGES = [
+  { label: "Quotes linked to saved sources", tone: "observed" as const },
+  { label: "Observed evidence separated from machine suggestions", tone: "inferred" as const },
+  { label: "Every version kept on record", tone: "info" as const },
+] as const;
+
 const STEPS = [
   {
     number: "01",
+    status: "Public sources",
+    statusTone: "live" as const,
     title: "Open an investigation",
-    body: "Start with the question and see which sources were collected and what the collection could cover.",
+    body: "Start with the question, see which public pages were gathered within the approved scope, and check what lay outside the search.",
   },
   {
     number: "02",
+    status: "Saved passages",
+    statusTone: "live" as const,
     title: "Check the evidence",
-    body: "Follow highlighted quotations to their source. Observed connections and machine suggestions have separate labels.",
+    body: "Follow any highlighted quote to the saved page it came from. Observed links and shared passages stay separate from machine suggestions.",
   },
   {
     number: "03",
-    title: "Follow changes",
-    body: "Read past releases and compare what changed when a new version or a correction is published.",
+    status: "Version history",
+    statusTone: "live" as const,
+    title: "Compare versions",
+    body: "Inspect coverage limits, see what evidence is still missing, and compare released versions when new sources or reviewer corrections are published.",
   },
 ] as const;
 
@@ -56,7 +73,7 @@ async function Preview() {
       caption="Published investigation"
       tag={`Version ${version.number}`}
       source={{
-        label: seed ? "Starting source" : "Collected source",
+        label: seed ? "Starting source excerpt" : "Collected source excerpt",
         headline: <Link href={evidenceHref(investigation.slug, version.number, source.id)}>{source.title}</Link>,
         meta: source.publisher,
       }}
@@ -111,15 +128,51 @@ async function Directory() {
       {catalog.investigations.map((item) => {
         const current = item.versions[item.versions.length - 1];
         const partial = current.status === "partial";
+        const publisherCount = new Set(current.sources.map(({ publisher }) => publisher)).size;
+        const observedCount = current.relationships.filter(({ basis }) => basis === "observed").length;
+        const inferredCount = current.relationships.filter(({ basis }) => basis === "machine_inferred").length;
+        const citationCount = current.relationships.reduce((sum, rel) => sum + rel.citations.length, 0);
+
         return (
           <li className="sample-sheet published-entry" key={item.slug}>
             <div className="published-entry-meta">
-              <span>V{current.number} · {current.sources.length} {current.sources.length === 1 ? "source" : "sources"}</span>
-              <StatusBadge label={partial ? "Partial collection" : "Collection complete"} tone={partial ? "warn" : "ok"} />
+              <span>
+                Version {current.number} · {current.sources.length}{" "}
+                {current.sources.length === 1 ? "source" : "sources"} · {publisherCount}{" "}
+                {publisherCount === 1 ? "publisher" : "publishers"}
+              </span>
+              <StatusBadge
+                label={partial ? "Partial collection" : "Scoped crawl finished"}
+                tone={partial ? "warn" : "neutral"}
+              />
             </div>
             <h3><Link href={caseHref(item.slug)}>{item.title}</Link></h3>
+            <p className="published-entry-question">{item.question}</p>
             <p className="section-body">{item.summary}</p>
-            <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
+            <dl className="published-metrics" aria-label="Dossier evidence summary">
+              <div>
+                <dt>Observed links</dt>
+                <dd>{observedCount}</dd>
+              </div>
+              <div>
+                <dt>Machine suggestions</dt>
+                <dd>{inferredCount}</dd>
+              </div>
+              <div>
+                <dt>Highlighted quotes</dt>
+                <dd>{citationCount}</dd>
+              </div>
+              <div>
+                <dt>Noted limits</dt>
+                <dd>{current.limitations.length}</dd>
+              </div>
+            </dl>
+            <div className="published-entry-foot">
+              <time dateTime={current.published_at}>Published {formatUtc(current.published_at)}</time>
+              <Link href={caseHref(item.slug)} className="published-open-cta">
+                Read the dossier →
+              </Link>
+            </div>
           </li>
         );
       })}
@@ -131,7 +184,9 @@ export default function Home() {
   return (
     <main id="main" className="home-main">
       <EditorialHero
-        lead="Explore published investigations. Compare collected sources, see observed connections and machine suggestions, and check the limits of the evidence."
+        kicker="Collective citizen vigilance · Adopt AI Paris 2026"
+        lead="You encounter information that raises questions. Civiscope helps you examine the saved sources, see what is directly recorded versus suggested by software, and check what is still missing."
+        badges={HERO_BADGES}
         primary={{ href: "#investigations", label: "Explore investigations" }}
         preview={
           <Suspense fallback={<StatePanel kind="loading" title="Loading investigation preview" description="Reading the latest publication." />}>
@@ -143,8 +198,11 @@ export default function Home() {
       <section id="investigations" className="editorial-section" aria-labelledby="directory-title">
         <div className="editorial-split">
           <div className="editorial-intro">
+            <p className="section-kicker">Public dossiers</p>
             <h2 id="directory-title" className="section-heading">Published investigations</h2>
-            <p className="section-body">Read the dossier, check the original sources, or revisit an earlier release.</p>
+            <p className="section-body">
+              Read the dossier, check the quoted passages in each saved source, or compare released versions.
+            </p>
           </div>
           <Suspense fallback={<StatePanel kind="loading" title="Loading published investigations" description="Reading the publication catalog." />}>
             <Directory />
@@ -153,9 +211,11 @@ export default function Home() {
       </section>
 
       <EditorialWorkflow
-        description="Each dossier brings the evidence, its limits, and its history together."
+        description="Each dossier brings the saved sources, their coverage limits, and their version history together."
         steps={STEPS}
       />
+
+      <EditorialArchitecture missionHref="/mission" />
     </main>
   );
 }
