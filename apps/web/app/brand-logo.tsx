@@ -11,7 +11,7 @@ export function BrandLogo({ linked = false }: { linked?: boolean }) {
         height={24}
         className="brand-mark"
       />
-      <span className="brand-text">
+      <span className="brand-text" aria-hidden="true">
         Civi<span>scope</span>
       </span>
     </span>
@@ -20,11 +20,11 @@ export function BrandLogo({ linked = false }: { linked?: boolean }) {
   return (
     <p className="wordmark">
       {linked ? (
-        <Link href="/" className="wordmark-link">
+        <Link href="/" className="wordmark-link" aria-label="Civiscope">
           {content}
         </Link>
       ) : (
-        content
+        <span aria-label="Civiscope">{content}</span>
       )}
     </p>
   );

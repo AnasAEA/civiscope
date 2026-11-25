@@ -31,10 +31,11 @@ function write(value) {
   renameSync(temp, mounted);
 }
 
-async function start() {
+async function start(showcase = false) {
+  const extra = showcase ? ["-e", "CIVISCOPE_FICTIONAL_SHOWCASE_FILE=/catalog/showcase.json"] : [];
   container = docker("run", "--rm", "-d", "-p", "127.0.0.1::8080",
     "--mount", `type=bind,source=${directory},target=/catalog,readonly`,
-    "-e", "CIVISCOPE_PUBLICATION_FILE=/catalog/catalog.json", image);
+    "-e", "CIVISCOPE_PUBLICATION_FILE=/catalog/catalog.json", ...extra, image);
   const origin = `http://${docker("port", container, "8080/tcp")}`;
   for (let count = 0; count < 100; count++) {
     const health = await fetch(origin + "/healthz").catch(() => null);
@@ -88,8 +89,9 @@ try {
   write(catalog);
   let origin = await start();
   browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
-  const desktop = { width: 1440, height: 900 };
+  const desktop = { width: 1280, height: 800 };
   const mobile = { width: 390, height: 844 };
+  const narrow = { width: 320, height: 568 };
   const context = await browser.newContext({ viewport: desktop, reducedMotion: "reduce" });
   await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
@@ -112,19 +114,70 @@ try {
   assert(await page.locator('link[rel="stylesheet"]').count() > 0);
   assert.equal(await page.locator("form").count(), 0);
   assert.equal(await page.getByText("Fictional case", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Collection complete", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Scoped crawl finished", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("link", { name: "Civiscope", exact: true }).count(), 1);
+  const emptyAnchors = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("a")).filter((a) =>
+      !a.textContent?.trim() && !a.getAttribute("aria-label")
+    ).length
+  );
+  assert.equal(emptyAnchors, 0, "Expected zero empty anchor elements");
   await capture("01-home-desktop.png");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await capture("01b-home-1280x800.png");
+  await page.setViewportSize(desktop);
   const nav = page.getByRole("navigation", { name: "Primary" });
-  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/#investigations");
+  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/cases");
   assert.equal(await nav.getByRole("link", { name: "How it works" }).getAttribute("href"), "/#how-it-works");
+  assert.equal(await nav.getByRole("link", { name: "Mission & team" }).getAttribute("href"), "/mission");
+  await page.getByRole("heading", { name: "Three kinds of statement, never blurred" }).waitFor();
+  await page.getByRole("heading", { name: "What Civiscope can and cannot establish" }).waitFor();
+  await page.locator("#evidence-discipline").scrollIntoViewIfNeeded();
+  await capture("09-architecture-desktop.png");
+  await page.locator("#boundaries").scrollIntoViewIfNeeded();
+  await capture("10-boundaries-desktop.png");
+  await nav.getByRole("link", { name: "Mission & team" }).click();
+  await page.waitForURL("**/mission");
+  await page.getByRole("heading", { level: 1, name: "Turning scattered public questions into transparent, evidence-linked dossiers" }).waitFor();
+  await page.getByRole("heading", { name: "Anas Ait El Hadj" }).waitFor();
+  await page.getByRole("heading", { name: "Salah Eddine Chahma" }).waitFor();
+  await page.getByRole("heading", { name: "Abdel Kader El Houssami" }).waitFor();
+  await page.getByRole("heading", { name: "Ilias El Marzouki" }).waitFor();
+  await capture("07-mission-desktop.png");
+  await page.locator("#team").scrollIntoViewIfNeeded();
+  await capture("11-team-desktop.png");
+  await page.setViewportSize({ width: 320, height: 844 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.setViewportSize(desktop);
+  await page.goto(origin);
   await page.getByRole("link", { name: "Explore investigations", exact: true }).click();
   await page.waitForURL("**/#investigations");
   const listing = page.getByRole("region", { name: "Published investigations" });
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
-  await page.setViewportSize(mobile);
+  await page.setViewportSize(narrow);
+  await nav.getByRole("link", { name: "Investigations" }).click();
+  await page.waitForURL("**/cases");
+  await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
+  await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.goto(origin);
+  assert((await editorialLayout(page)).noOverflow);
+  assert(await page.locator(".comparison-mobile").isVisible());
+  assert.equal(await page.locator(".comparison-table-wrap").isVisible(), false);
+  await capture("05-home-320.png");
+  await page.setViewportSize(mobile);
   const mobileLayout = await editorialLayout(page);
+  assert(await page.locator(".comparison-mobile").isVisible());
   await capture("05-home-mobile.png");
+  assert(await nav.getByRole("link", { name: "Mission & team" }).isVisible());
+  await nav.getByRole("link", { name: "Mission & team" }).click();
+  await page.waitForURL("**/mission");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await capture("08-mission-mobile.png");
+  await page.goto(origin);
   assert(desktopLayout.noOverflow && mobileLayout.noOverflow);
   assert(desktopLayout.sans && desktopLayout.mono && mobileLayout.sans && mobileLayout.mono);
   assert.equal(desktopLayout.columns.split(" ").length, 2);
@@ -154,9 +207,25 @@ try {
   await page.getByRole("heading", { name: "Observed connections" }).waitFor();
   await page.getByRole("heading", { name: "Machine suggestions" }).waitFor();
   await page.getByRole("heading", { name: "Version history" }).waitFor();
+  assert.equal(await page.getByText("Collection complete", { exact: true }).count(), 0);
+  await page.getByText("Scoped crawl finished", { exact: true }).waitFor();
   await capture("03-dossier.png");
+  await page.getByRole("link", { name: /^Findings/ }).click();
+  await page.waitForURL("**#findings");
+  const findingsClearOfHeader = await page.evaluate(() => {
+    const header = document.querySelector(".cs-header")?.getBoundingClientRect();
+    const heading = document.querySelector("#findings")?.getBoundingClientRect();
+    return Boolean(header && heading && heading.top >= header.bottom - 1);
+  });
+  assert(findingsClearOfHeader, "Anchored #findings heading should clear the sticky header");
+  await capture("12-findings-desktop.png");
+  const suggestions = page.getByRole("region", { name: "Machine suggestions" });
+  const firstSuggestion = suggestions.locator("details.hosted-finding").first();
+  await firstSuggestion.locator("> summary").click();
+  await firstSuggestion.getByText(/Matched on shared terms/).waitFor();
+  assert.equal(await firstSuggestion.locator("details.hosted-method-disclosure").getAttribute("open"), null);
   const observed = page.getByRole("region", { name: "Observed connections" });
-  await observed.locator("details summary").first().click();
+  await observed.locator("details.hosted-finding > summary").first().click();
   await observed.getByRole("link", { name: "Open highlighted evidence" }).first().click();
   const highlight = page.locator(".hosted-citation:target mark");
   await highlight.waitFor();
@@ -183,10 +252,37 @@ try {
   await page.setViewportSize(mobile);
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const minTouchHeight = await page.evaluate(() => {
+    const targets = document.querySelectorAll(
+      ".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link, .hosted-source-card h3 a",
+    );
+    return Math.min(...Array.from(targets, (el) => el.getBoundingClientRect().height));
+  });
+  assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-dossier-mobile.png");
+  await page.setViewportSize(narrow);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture("06-dossier-320.png");
+  await page.getByRole("link", { name: /^Version history/ }).click();
+  await page.waitForFunction(() => {
+    const target = document.getElementById("history");
+    const header = document.querySelector(".cs-header");
+    return target && header && target.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+  });
+
+  // L3: Missing evidence under a valid case/version shows context-aware 404 recovery.
+  const missingEvidenceRes = await page.goto(`${origin}${casePath}/versions/${version.number}/evidence/nonexistent-test`);
+  assert.equal(missingEvidenceRes?.status(), 404);
+  await page.getByRole("heading", { level: 1, name: "Evidence item not found" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: `← Back to Version ${version.number} dossier` }).getAttribute("href"),
+    `${casePath}/versions/${version.number}`
+  );
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
+    "/_rehearsal/identity", "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
+    "/workspace/contribute/prq_aaaaaaaaaaaaaaaaaaaaaaaaaa", "/api/workspace/public-requests/prq_aaaaaaaaaaaaaaaaaaaaaaaaaa",
     "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
     "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
     "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
@@ -196,7 +292,7 @@ try {
     `${casePath}/versions/230`, `${casePath}/versions/1/evidence/unlisted`,
   ];
   const writes = [
-    ["POST", "/reports"], ["POST", "/investigations/unlisted/corrections"],
+    ["POST", "/reports"], ["POST", "/api/workspace/reports"], ["POST", "/investigations/unlisted/corrections"],
     ["POST", "/investigations/unlisted/invitations"], ["DELETE", "/investigations/unlisted/invitations/unlisted"],
     ["POST", "/investigations/unlisted/contributions"],
   ];
@@ -219,6 +315,7 @@ try {
   await page.goto(origin + casePath);
   await page.getByText("Coverage notes changed.").waitFor();
   await page.getByText("Collection status changed.").waitFor();
+  await page.getByText("Evidence requests could not be compared between these publications.").waitFor();
   await page.getByRole("link", { name: /^V1 ·/ }).click();
   await page.waitForURL(`**${casePath}/versions/${version.number}`);
   await page.getByRole("link", { name: /^V1 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
@@ -241,6 +338,50 @@ try {
   await waitForCatalog(origin, "/readyz", 200);
   await page.goto(origin + casePath);
   await page.getByRole("heading", { name: entry.question }).waitFor();
+  const showcasePath = process.env.CIVISCOPE_BROWSER_SHOWCASE_FILE;
+  if (showcasePath) {
+    const raw = readFileSync(showcasePath);
+    const showcase = JSON.parse(raw);
+    const fictional = showcase.investigations[0];
+    assert.equal(showcase.contract, "civiscope-fictional-showcase-1");
+    assert.deepEqual(fictional.versions.map(({ number }) => number), [1, 2, 3]);
+    writeFileSync(join(directory, "showcase.json"), raw);
+    stop();
+    origin = await start(true);
+    await waitForCatalog(origin, "/readyz", 200);
+    for (const size of [desktop, mobile, narrow]) {
+      await page.setViewportSize(size);
+      await page.goto(origin + "/cases");
+      await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
+      await page.getByText("Fictional demonstration", { exact: true }).waitFor();
+      await page.getByRole("link", { name: fictional.title, exact: true }).click();
+      await page.getByRole("heading", { name: fictional.question }).waitFor();
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByText("Candidate evidence received", { exact: true }).first().waitFor();
+      const note = fictional.versions[2].corrections[0].note;
+      await page.getByRole("region", { name: "Version V3 summary" }).getByText(note, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "I have an invitation" }).count(), 0);
+      await capture(`20-showcase-v3-${size.width}.png`);
+      await page.getByRole("link", { name: /^V1 ·/ }).click();
+      await page.waitForURL(`**/cases/${fictional.slug}/versions/1`);
+      await page.getByRole("link", { name: /^V1 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
+      await page.getByText("Gap open", { exact: true }).first().waitFor();
+      assert.equal(await page.getByText("Candidate evidence received", { exact: true }).count(), 0);
+      await capture(`21-showcase-v1-${size.width}.png`);
+      await page.getByRole("link", { name: /^V2 ·/ }).click();
+      await page.waitForURL(`**/cases/${fictional.slug}/versions/2`);
+      await page.getByRole("link", { name: /^V2 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
+      await page.getByText("Candidate evidence received", { exact: true }).first().waitFor();
+      assert.equal(await page.getByText(note, { exact: true }).count(), 0);
+      await capture(`22-showcase-v2-${size.width}.png`);
+    }
+    stop();
+    write(showcase);
+    origin = await start();
+    await waitForCatalog(origin, "/readyz", 503);
+    write(catalog);
+    console.log("Generated fictional V1–V3 and GOV.UK passed side by side. The live catalog refused the fictional file.");
+  }
   assert.deepEqual(errors, []);
   console.log("Browser acceptance passed: editorial homepage, directory, source, quote, mobile, private routes, diff, live catalog update, unlisting, invalid catalog, restart.");
   console.log(`${privatePaths.length + writes.length} private, unlisted, and write route checks returned 404.`);
