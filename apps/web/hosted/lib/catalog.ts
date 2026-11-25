@@ -1,11 +1,11 @@
 import "server-only";
 
 import { open } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { cache } from "react";
-import { catalogSchema, MAX_CATALOG_BYTES, type Catalog } from "./catalog-contract";
+import { catalogSchema, MAX_CATALOG_BYTES, showcaseSchema, type Catalog } from "./catalog-contract";
 
-export const getCatalog = cache(async (): Promise<Catalog | null> => {
-  const path = process.env.CIVISCOPE_PUBLICATION_FILE;
+async function readPublication(path?: string, digest?: string): Promise<unknown> {
   if (!path) return null;
 
   try {
@@ -19,15 +19,29 @@ export const getCatalog = cache(async (): Promise<Catalog | null> => {
         size += bytesRead;
       }
       if (size > MAX_CATALOG_BYTES) return null;
-      const value = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
-      const parsed = catalogSchema.safeParse(JSON.parse(value));
-      return parsed.success ? parsed.data : null;
+      const bytes = buffer.subarray(0, size);
+      if (digest && createHash("sha256").update(bytes).digest("hex") !== digest) return null;
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } finally {
       await file.close();
     }
   } catch {
     return null;
   }
+}
+
+export const getCatalog = cache(async (): Promise<Catalog | null> => {
+  const parsed = catalogSchema.safeParse(await readPublication(process.env.CIVISCOPE_PUBLICATION_FILE));
+  return parsed.success ? parsed.data : null;
+});
+
+export const getShowcase = cache(async () => {
+  const digest = process.env.CIVISCOPE_SHOWCASE_SHA256;
+  if (!digest || !/^[a-f0-9]{64}$/.test(digest)) return null;
+  const parsed = showcaseSchema.safeParse(
+    await readPublication(process.env.CIVISCOPE_SHOWCASE_FILE, digest),
+  );
+  return parsed.success ? parsed.data.investigations[0] : null;
 });
 
 export function caseHref(slug: string) {
