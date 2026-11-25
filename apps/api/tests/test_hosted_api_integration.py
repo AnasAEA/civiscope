@@ -642,6 +642,15 @@ def hosted_run(run_id: str, investigation_id: str) -> InvestigationRunResult:
     return InvestigationRunResult.model_validate(sample)
 
 
+def hosted_run_for(request) -> InvestigationRunResult:
+    """The sample's pages as the answer to ``request`` itself. ``finish()`` refuses a run made
+    for another request, so a contribution (its own seed URL) needs this, not ``hosted_run``."""
+    sample = hosted_run(request.run_id, request.investigation_id).model_dump(mode="json")
+    return InvestigationRunResult.model_validate(
+        {**sample, "request": request.model_dump(mode="json")}
+    )
+
+
 def test_hosted_worker_runs_profile_jobs_only(hosted, monkeypatch):
     client = hosted.client
     accepted = client.post("/reports", json=report(), headers=as_user("alice")).json()
@@ -998,14 +1007,27 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
     assert revoked.status_code == 204
 
     async def fake_collect_hosted(request, settings, **_):
-        return hosted_run(request.run_id, request.investigation_id)
+        return hosted_run_for(request)
 
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
     while asyncio.run(worker.run_once(hosted.settings)):
         pass
-    assert client.get(f"/receipts/{receipt}", headers=as_user("carol")).json()["status"] == (
-        "succeeded"
-    )
+    # Both inputs were collected, and the update applied last lists both, as the runtime role.
+    for user, accepted_receipt in (
+        ("contributor", contributed.json()["receipt_id"]),
+        ("carol", receipt),
+    ):
+        found = client.get(f"/receipts/{accepted_receipt}", headers=as_user(user)).json()
+        assert found["status"] == "succeeded", (user, found["status"], found["failure_reason"])
+        assert found["machine_version"]["pages"], user
+    with connection(hosted.settings) as conn:
+        applied = conn.execute(
+            """SELECT j.assembly_manifest FROM investigations i
+               JOIN investigation_jobs j ON j.id = i.applied_job_id WHERE i.id = %s""",
+            (investigation,),
+        ).fetchone()["assembly_manifest"]
+    assert len(applied["contributions"]) == 2
+    assert {c["outcome"] for c in applied["contributions"]} == {"succeeded"}
 
 
 def test_invitation_failures_all_look_the_same(hosted):
