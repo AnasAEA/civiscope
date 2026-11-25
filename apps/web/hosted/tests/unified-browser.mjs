@@ -85,7 +85,7 @@ try {
 
   if (mode === "read-only") {
     await alice.getByText("Submissions and review actions are closed.", { exact: false }).waitFor();
-    assert.equal(await alice.getByRole("link", { name: "Submit evidence" }).count(), 0);
+    assert.equal(await alice.getByRole("link", { name: "Submit a report" }).count(), 0);
     assert.equal((await requestPost(alice, origin + "/api/workspace/reports", "alice", report())).status(), 404);
     const refused = await requestPost(alice, api + "/reports", "alice", report());
     assert([403, 404, 405].includes(refused.status()), "The private API must independently deny writes");
@@ -114,7 +114,8 @@ try {
     const manager = await visitAs("manager");
     await manager.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await signIn(manager);
-    await manager.getByRole("button", { name: /^Open investigation / }).click();
+    await manager.getByRole("button", { name: /^Open investigation / }).scrollIntoViewIfNeeded();
+    await manager.getByRole("button", { name: /^Open investigation · / }).click();
     await manager.getByText("V1 is current.", { exact: false }).waitFor();
     const invitationManagement = manager.getByText("Manage invitations", { exact: true });
     await invitationManagement.click();
@@ -124,7 +125,10 @@ try {
     const requestSelect = manager.getByLabel("Evidence request", { exact: true });
     await requestSelect.locator("option").nth(1).waitFor({ state: "attached" });
     await requestSelect.selectOption({ index: 1 });
+    const issuedResponse = manager.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/invitations"));
     await manager.getByRole("button", { name: "Issue invitation" }).click();
+    const issued = await (await issuedResponse).json();
     const codeField = invitationPanel.getByLabel("Invitation code", { exact: true });
     await codeField.waitFor();
     await manager.setViewportSize(sizes[2]);
@@ -138,8 +142,10 @@ try {
     assert.match(code, /^inv_[A-Za-z0-9_-]{43}$/);
     await manager.getByRole("button", { name: "Copy invitation" }).click();
     assert.equal(await manager.evaluate(() => navigator.clipboard.readText()), code);
-    const caseId = (await manager.getByText(/^Investigation reference /).textContent()).split(" ").at(-1);
-    const requestId = (await manager.getByText(/^Request reference /).textContent()).split(" ").at(-1);
+    const { investigation_id: caseId, evidence_request_id: requestId } = issued;
+    assert(caseId && requestId);
+    assert.equal(await invitationPanel.getByText(caseId, { exact: false }).count(), 0);
+    assert.equal(await invitationPanel.getByText(requestId, { exact: false }).count(), 0);
     await manager.getByText("Manage invitations", { exact: true }).click();
 
     const bob = await visitAs("bob");
@@ -159,14 +165,18 @@ try {
       { "Civiscope-Invitation": code });
     assert.equal(wrongActor.status(), 403);
 
-    const invitation = bob.getByText("Use an evidence invitation", { exact: true });
-    await invitation.click();
-    const contribution = invitation.locator("..");
-    await contribution.getByLabel("Investigation reference").fill(caseId);
-    await contribution.getByLabel("Request reference").fill(requestId);
-    await contribution.getByLabel("Invitation code").fill(code);
-    await contribution.getByLabel("Source URL").fill("https://www.gov.uk/government/speeches/rehearsal-unavailable");
-    await bob.getByRole("button", { name: "Submit source" }).click();
+    // The real API handles the contribution independently of the pending public reference data.
+    const accepted = await requestPost(bob, origin + `/api/workspace/investigations/${caseId}/contributions`,
+      "bob", {
+        submitted_url: "https://www.gov.uk/government/speeches/rehearsal-unavailable",
+        idempotency_key: randomUUID(),
+        evidence_request_id: requestId,
+      }, { "Civiscope-Invitation": code });
+    assert.equal(accepted.status(), 202);
+    const { receipt_id: contributionReceipt } = await accepted.json();
+    await bob.goto(origin + `/workspace#receipt=${contributionReceipt}`);
+    assert.equal(await bob.getByLabel("Investigation reference").count(), 0);
+    assert.equal(await bob.getByLabel("Request reference").count(), 0);
     const bobReceipt = bob.getByRole("region", { name: "Selected private receipt" });
     await bobReceipt.getByText("This submission did not produce a new collection result.").waitFor();
     assert.equal(await bobReceipt.getByRole("button", { name: "Open linked investigation" }).count(), 0);

@@ -92,7 +92,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const config = workspaceConfig();
   const { path } = await context.params;
   const endpoint = workspacePath(request.method, path, new URL(request.url).searchParams);
-  if (!config || !endpoint) return error(404, "Resource not found");
+  if (!config || !endpoint || (endpoint.startsWith("/public-requests/") && !config.publicRequests)) {
+    return error(404, "Resource not found");
+  }
   if (request.method !== "GET") {
     if (!config.writes) return error(404, "Resource not found");
     if (request.headers.get("origin") !== config.origin) return error(403, "Request origin is not allowed");

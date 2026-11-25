@@ -7,7 +7,7 @@ import { EvidenceNeeded } from "@/components/evidence-needed";
 import { parseEvidenceRequests, type EvidenceRequestsView } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
-import type { ArtifactVersion } from "@/lib/receipt-types";
+import type { ArtifactVersion, ChronologyEntry } from "@/lib/receipt-types";
 import { reviewerOptions } from "@/lib/version-comparison";
 import { parseHistory, parseState, parseVersion, type VersionRecord } from "@/lib/version-record";
 import {
@@ -37,19 +37,60 @@ export function PrivateInvestigations({ request, cases, truncated, writes, opene
       {truncated ? <p>This list shows only the most recent investigations your account can open.</p> : null}
       {cases.length ? (
         <ul className="published-list">
-          {cases.map((item) => (
-            <li key={item.investigation_id} className="hosted-panel">
-              <button type="button" className="button-secondary" aria-pressed={opened === item.investigation_id}
-                onClick={() => onOpen(item.investigation_id)}>
-                Open investigation {item.investigation_id.slice(0, 8)}
-              </button>
-              <p>{item.collection_id}{item.work === "synthetic" ? " · Synthetic demonstration" : ""}</p>
-            </li>
+          {cases.map((item, index) => (
+            <CaseListItem key={item.investigation_id} item={item} index={index} request={request}
+              opened={opened === item.investigation_id} onOpen={onOpen} />
           ))}
         </ul>
       ) : <p>Your account has no investigation access.</p>}
       {active ? <Investigation key={active.investigation_id} access={active} request={request} writes={writes} /> : null}
     </section>
+  );
+}
+
+function storedCaseTitle(record: VersionRecord | null) {
+  const entries = record?.dossier.version.chronology;
+  return entries?.filter(({ title }) => title).reduce<ChronologyEntry | null>((earliest, entry) =>
+    !earliest || entry.collected_at < earliest.collected_at ? entry : earliest, null)?.title ?? null;
+}
+
+function CaseListItem({ item, index, request, opened, onOpen }: {
+  item: CaseAccess;
+  index: number;
+  request: WorkspaceRequest;
+  opened: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const container = useRef<HTMLLIElement>(null);
+  const [title, setTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    const element = container.current;
+    if (!element || !item.actions.includes("read")) return;
+    const abort = new AbortController();
+    // The workspace can list fifty cases. Load a title only when its card is in view.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      request(`/investigations/${item.investigation_id}`, { signal: abort.signal })
+        .then((body) => {
+          if (!abort.signal.aborted) setTitle(storedCaseTitle(parseState(body)?.record ?? null));
+        })
+        .catch(() => {});
+    });
+    observer.observe(element);
+    return () => { abort.abort(); observer.disconnect(); };
+  }, [item, request]);
+
+  return (
+    <li ref={container} className="hosted-panel">
+      <button type="button" className="button-secondary" aria-pressed={opened}
+        onClick={() => onOpen(item.investigation_id)}>
+        {title && item.actions.includes("read") ? `Open investigation · ${title}` : `Open investigation ${index + 1}`}
+      </button>
+      <p>{item.collection_id === "govuk-news" ? "GOV.UK news" : item.collection_id}
+        {item.work === "synthetic" ? " · Synthetic demonstration" : null}</p>
+    </li>
   );
 }
 
@@ -130,7 +171,7 @@ function Investigation({ access, request, writes }: { access: CaseAccess; reques
   return (
     <div className="hosted-panel workspace-card">
       <div className="workspace-toolbar">
-        <h3>Investigation {access.investigation_id.slice(0, 8)}</h3>
+        <h3>{storedCaseTitle(latest) ?? "Investigation"}</h3>
         <button className="button-secondary" onClick={() => setRefresh(refresh + 1)}>Check for updates</button>
       </div>
       {access.work === "synthetic" ? <p>Synthetic demonstration</p> : null}
@@ -280,7 +321,6 @@ function InvitationManager({ base, request, openRequests }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const investigationId = base.split("/").at(-1);
 
   async function loadRecipients() {
     setPending(true);
@@ -363,8 +403,9 @@ function InvitationManager({ base, request, openRequests }: {
         <div className="workspace-card">
           <CopyableInvitation key={issued.invitation_id} label="Invitation code" token={issued.token} />
           <p>Share privately with the named recipient. Expires <time dateTime={issued.expires_at}>{formatUtc(issued.expires_at)}</time>.</p>
-          <p>Investigation reference {investigationId}</p>
-          {issued.evidence_request_id ? <p>Request reference {issued.evidence_request_id}</p> : null}
+          {issued.evidence_request_id ? (
+            <p>Share the published request page separately from the invitation code.</p>
+          ) : null}
           <button className="button-secondary" disabled={pending} onClick={revoke}>Revoke this invitation</button>
         </div>
       ) : null}

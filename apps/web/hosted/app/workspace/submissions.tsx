@@ -113,37 +113,28 @@ export function ReportForm({ collections, ...props }: SubmitProps & {
   );
 }
 
-export function ContributionForm(props: SubmitProps) {
+export function ContributionForm({ investigationId, requestId, ...props }: SubmitProps & {
+  investigationId: string;
+  requestId: string;
+}) {
   const submission = useSubmission(props);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const caseId = String(fields.get("case")).trim().toLowerCase();
-    void submission.send(form, `/investigations/${encodeURIComponent(caseId)}/contributions`, {
+    void submission.send(form, `/investigations/${encodeURIComponent(investigationId)}/contributions`, {
       submitted_url: fields.get("url"),
       note: fields.get("note") || null,
-      evidence_request_id: String(fields.get("request")).trim() || null,
+      evidence_request_id: requestId,
     }, { "Civiscope-Invitation": String(fields.get("invitation")).trim() });
   }
 
   return (
-    <details className="hosted-panel">
-      <summary>Use an evidence invitation</summary>
-      <p>Use the references and code shared with this account. Sign in with the same account to return to your receipt.</p>
+    <div className="hosted-panel">
+      <p>Enter the code shared with your account. Use the same account to return to your receipt.</p>
       <form className="workspace-form" onSubmit={submit} onChange={submission.changed} autoComplete="off">
         <fieldset disabled={submission.pending}>
-          <div className="field-group">
-            <label htmlFor="contribution-case" className="field-label">Investigation reference</label>
-            <input id="contribution-case" name="case" className="text-input" maxLength={36}
-              pattern="[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}" required />
-          </div>
-          <div className="field-group">
-            <label htmlFor="contribution-request" className="field-label">Request reference</label>
-            <input id="contribution-request" name="request" className="text-input" maxLength={128} />
-            <p className="field-hint">Enter the request reference the manager shared with the invitation, if provided.</p>
-          </div>
           <div className="field-group">
             <label htmlFor="contribution-code" className="field-label">Invitation code</label>
             <input id="contribution-code" name="invitation" className="text-input" type="password"
@@ -154,6 +145,6 @@ export function ContributionForm(props: SubmitProps) {
         </fieldset>
         <SubmissionStatus {...submission} />
       </form>
-    </details>
+    </div>
   );
 }

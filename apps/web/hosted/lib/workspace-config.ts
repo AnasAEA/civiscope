@@ -14,6 +14,7 @@ export function workspaceConfig() {
     audience,
     firebase: { apiKey, authDomain, projectId },
     writes: process.env.HOSTED_WORKSPACE_WRITES_ENABLED === "true",
+    publicRequests: process.env.HOSTED_PUBLIC_REQUESTS_ENABLED === "true",
   };
 }
 

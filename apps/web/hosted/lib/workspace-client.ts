@@ -1,5 +1,6 @@
 import type { User } from "firebase/auth";
 import { z } from "zod";
+import { REQUEST_ID_RE } from "@/lib/ids";
 
 const work = z.enum(["real", "synthetic"]);
 const action = z.enum(["report", "read", "correct", "endorse", "invite"]);
@@ -15,6 +16,7 @@ const collection = z.object({
 export const workspaceSchema = z.object({
   principal_id: uuid,
   stage: z.enum(["rehearsal", "release"]),
+  access_mode: z.enum(["read_only", "read_write"]),
   can_act: z.boolean(),
   collections: z.array(collection),
   investigations: z.array(collection.extend({ investigation_id: uuid })),
@@ -34,6 +36,15 @@ export const receiptPageSchema = z.object({
 });
 
 export const acceptedSchema = z.object({ receipt_id: uuid, investigation_id: uuid });
+export const requestResolutionSchema = z.object({
+  ref: z.string().regex(/^prq_[a-z2-7]{26}$/),
+  investigation_id: uuid,
+  evidence_request_id: z.string().regex(REQUEST_ID_RE),
+  gap: z.enum(["open", "resolved", "withdrawn", "unknown"]),
+  actions: z.array(z.enum(["read", "invite", "contribute"])),
+});
+export type PublicRequestContext = { ref: string; caseHref: string };
+
 export const recipientsSchema = z.object({
   items: z.array(z.object({ principal_id: uuid, label: z.string().nullable() })),
 });

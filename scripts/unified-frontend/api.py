@@ -82,16 +82,15 @@ if __name__ == "__main__":
     command.upgrade(Config("alembic.ini"), "head")
     with login_roles(os.environ["DATABASE_URL"]) as roles:
         ops = hosted_settings(database_url=roles["civiscope_operator"])
-        runtime = hosted_settings(database_url=roles["civiscope_runtime"])
-        field = os.environ.get("REHEARSAL_API_WRITES_FIELD")
-        if mode == "read-only" and not field:
-            raise ValueError("Point REHEARSAL_API_WRITES_FIELD at the frozen API's write gate")
-        if field:
-            if field not in type(runtime).model_fields:
-                raise ValueError("The write gate is not present in this API checkout")
-            runtime = runtime.model_copy(update={field: mode == "synthetic-write"})
-        if mode == "read-only":
-            runtime = runtime.model_copy(update={"hosted_source_profiles": ()})
+        read_only = mode == "read-only"
+        login = "civiscope_read_only" if read_only else "civiscope_runtime"
+        runtime = hosted_settings(database_url=roles[login]).model_copy(
+            update={"hosted_access_mode": "read_only" if read_only else "read_write"}
+        )
+        if read_only:
+            runtime = runtime.model_copy(
+                update={"hosted_source_profiles": (), "receipt_signing_key": None}
+            )
         with connection(ops, environment_check=False) as conn:
             operator.mark_hosted(conn)
             for subject, grants in {

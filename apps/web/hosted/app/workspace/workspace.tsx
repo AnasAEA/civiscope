@@ -22,9 +22,11 @@ import {
   workspaceMessage,
   workspaceSchema,
   type WorkspaceData,
+  type PublicRequestContext,
 } from "../../lib/workspace-client";
 import { PrivateReceipts } from "./receipts";
-import { ContributionForm, ReportForm } from "./submissions";
+import { ReportForm } from "./submissions";
+import { ContextualContribution } from "./contextual-contribution";
 import { PrivateInvestigations } from "./investigations";
 
 const WORKSPACE_APP = "civiscope-workspace";
@@ -38,7 +40,11 @@ function authFor(config: FirebaseOptions) {
   });
 }
 
-export function Workspace({ config, writes }: { config: FirebaseOptions; writes: boolean }) {
+export function Workspace({ config, writes, publicRequest }: {
+  config: FirebaseOptions;
+  writes: boolean;
+  publicRequest?: PublicRequestContext;
+}) {
   const [user, setUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -73,7 +79,7 @@ export function Workspace({ config, writes }: { config: FirebaseOptions; writes:
   }, [config]);
 
   return user ? (
-    <Participant user={user} writes={writes} onSignOut={closeSession} />
+    <Participant user={user} writes={writes} onSignOut={closeSession} publicRequest={publicRequest} />
   ) : (
     <section className="hosted-section hosted-panel workspace-card" aria-labelledby="sign-in">
       <h2 id="sign-in">Sign in</h2>
@@ -91,10 +97,11 @@ function receiptAtLocation() {
   return value && UUID_RE.test(value) ? value.toLowerCase() : null;
 }
 
-function Participant({ user, writes, onSignOut }: {
+function Participant({ user, writes, onSignOut, publicRequest }: {
   user: User;
   writes: boolean;
   onSignOut: (reason?: SessionEnd) => void;
+  publicRequest?: PublicRequestContext;
 }) {
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState("");
@@ -152,7 +159,7 @@ function Participant({ user, writes, onSignOut }: {
   }
 
   const reportCollections = workspace?.collections.filter(({ actions }) => actions.includes("report")) ?? [];
-  const canWrite = writes && workspace?.can_act === true;
+  const canWrite = writes && workspace?.access_mode === "read_write" && workspace.can_act;
 
   return (
     <>
@@ -169,20 +176,23 @@ function Participant({ user, writes, onSignOut }: {
         </section>
       ) : workspace ? (
         <>
-          {!writes ? <p role="status">You can read your workspace. Submissions and review actions are closed.</p> : null}
+          {!writes || workspace.access_mode === "read_only" ? (
+            <p role="status">You can read your workspace. Submissions and review actions are closed.</p>
+          ) : null}
           {!workspace.can_act ? <p role="status">Contact the enrollment operator to enable participant actions.</p> : null}
+          {publicRequest ? (
+            <ContextualContribution key={publicRequest.ref} context={publicRequest} request={request}
+              onReceipt={onSubmission} writes={canWrite} />
+          ) : null}
           <nav className="hosted-jumps" aria-label="Workspace">
             <a href="#private-receipts">Private receipts</a>
             <a href="#private-investigations">Investigations</a>
-            {canWrite ? <a href="#submit-evidence">Submit evidence</a> : null}
+                        {canWrite && !publicRequest && reportCollections.length ? <a href="#submit-evidence">Submit a report</a> : null}
           </nav>
-          {canWrite ? (
+          {canWrite && !publicRequest && reportCollections.length ? (
             <section id="submit-evidence" className="hosted-section workspace-card">
-              <h2>Submit evidence</h2>
-              {reportCollections.length ? (
-                <ReportForm collections={reportCollections} request={request} onReceipt={onSubmission} />
-              ) : null}
-              <ContributionForm request={request} onReceipt={onSubmission} />
+              <h2>Submit a report</h2>
+              <ReportForm collections={reportCollections} request={request} onReceipt={onSubmission} />
             </section>
           ) : null}
           <PrivateReceipts request={request} openedId={receiptId} onOpen={onReceipt}

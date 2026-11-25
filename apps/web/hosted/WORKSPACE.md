@@ -11,6 +11,9 @@ Set these values at runtime on a separate, approved staging revision:
 | `HOSTED_WORKSPACE_WRITES_ENABLED` | Keep unset until the independent security approval covers writes |
 | `HOSTED_WEB_ORIGIN` | Exact HTTPS origin where participants sign in |
 | `HOSTED_PRIVATE_API_ORIGIN` | Exact HTTPS origin of the VM's private listener |
+| `NODE_EXTRA_CA_CERTS` | Path to the mounted trust bundle for the private listener |
+| `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until the reviewed public request resolver and catalog are available |
+| `CIVISCOPE_FICTIONAL_SHOWCASE_FILE` | Optional separate mount for the reviewed fictional showcase during local acceptance |
 | `HOSTED_WORKLOAD_AUDIENCE` | Same audience as the private API |
 | `HOSTED_FIREBASE_PROJECT_ID`, `HOSTED_FIREBASE_AUTH_DOMAIN`, `HOSTED_FIREBASE_WEB_API_KEY` | Public web app configuration for the reviewed Firebase project |
 
@@ -21,6 +24,15 @@ writes and forwards only the workspace routes. The VM still checks both credenti
 principal's grants and receipt ownership. See the identity runbook in #75 for network and
 enrollment setup.
 
-The public catalog currently has no approved request set with a workspace link. To contribute
-to a private request, the named recipient enters the investigation and request references that
-the manager shares privately with the code. The code stays out of the URL.
+The workspace checks the API's `access_mode` as well as its web write flag. In read-only staging, set
+`HOSTED_ACCESS_MODE=read_only` on the API with an empty source profile list and the read-only
+database role. Keep the web write flag unset. The TLS connection requires the reviewed trust bundle.
+
+The contextual contribution page reads approved public evidence from the catalog. Its public
+reference is resolved through the private API after sign-in. The submission still needs the
+named recipient's invitation code in the invitation header. Keep the public-reference feature
+disabled until the resolver and approved reference data have passed acceptance.
+
+The live publication file uses the GOV.UK catalog validator. The optional fictional file has
+its own contract and source allowlist. The hosted reader labels its evidence as fictional and
+offers no contribution action from it.

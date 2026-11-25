@@ -1,9 +1,10 @@
 const UUID = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const ARTIFACT = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}";
+const PUBLIC_REF = "prq_[a-z2-7]{26}";
 const CASE = `investigations/${UUID}`;
 const VERSION = `${CASE}/versions/${UUID}`;
 const READ = new RegExp(
-  `^(?:me|me/receipts|receipts/${UUID}(?:/artifacts/${ARTIFACT})?|${CASE}(?:/evidence-requests|/recipients|/versions|/corrections)?|${VERSION}(?:/evidence-requests|/artifacts/${ARTIFACT})?)$`,
+  `^(?:me|me/receipts|public-requests/${PUBLIC_REF}|receipts/${UUID}(?:/artifacts/${ARTIFACT})?|${CASE}(?:/evidence-requests|/recipients|/versions|/corrections)?|${VERSION}(?:/evidence-requests|/artifacts/${ARTIFACT})?)$`,
 );
 const WRITE = new RegExp(`^(?:reports|${CASE}/(?:contributions|invitations|corrections))$`);
 const REVOKE = new RegExp(`^${CASE}/invitations/${UUID}$`);
