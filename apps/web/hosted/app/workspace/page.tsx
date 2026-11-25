@@ -14,7 +14,9 @@ export default function WorkspacePage() {
       <header className="hosted-case-header">
         <p className="hosted-kicker">Participant access</p>
         <h1>Citizen workspace</h1>
-        <p>Submit evidence and follow your private receipts. Your account determines which investigations you can open.</p>
+        <p>{config.writes
+          ? "Submit evidence and follow your private receipts. Your account determines which investigations you can open."
+          : "Read the investigations and private receipts available to your account. This workspace is read-only."}</p>
       </header>
       <Workspace config={config.firebase} writes={config.writes} />
     </main>

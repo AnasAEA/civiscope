@@ -141,7 +141,7 @@ function Participant({ user, writes, onSignOut }: {
         </section>
       ) : workspace ? (
         <>
-          {!workspace.can_act ? <p role="status">Contact the enrollment operator to enable participant actions.</p> : null}
+          {writes && !workspace.can_act ? <p role="status">Contact the enrollment operator to enable participant actions.</p> : null}
           <nav className="hosted-jumps" aria-label="Workspace">
             <a href="#private-receipts">Private receipts</a>
             <a href="#private-investigations">Investigations</a>
