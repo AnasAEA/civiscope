@@ -13,6 +13,7 @@ const browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_C
 const sizes = [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 568 }];
 const scriptErrors = [];
 const holdReassembly = join(REHEARSAL_SCRATCH, "hold-reassembly");
+const heldRef = "prq_aaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 async function visitAs(identity) {
   const context = await browser.newContext({
@@ -75,7 +76,45 @@ function requestPost(page, url, actor, body, extraHeaders = {}) {
 try {
   const alice = await visitAs("alice");
   await alice.getByRole("heading", { name: "Citizen workspace" }).waitFor();
+  const main = alice.getByRole("main");
+  await main.getByText("Workspace participation currently requires enrollment.", { exact: false }).waitFor();
+  await main.getByText("You can read public investigations without an account.").waitFor();
+  assert.equal(await main.getByRole("link", { name: "Browse public investigations" }).getAttribute("href"), "/cases");
+  assert.equal(await main.getByRole("link", { name: "How participation works" }).getAttribute("href"), "/mission#participation");
+  assert.equal(await alice.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Workspace" })
+    .getAttribute("href"), "/workspace");
+  const layout = [];
+  for (const size of sizes) {
+    await alice.setViewportSize(size);
+    const header = await alice.locator(".cs-header").boundingBox();
+    const cta = await main.getByRole("button", { name: "Continue with Google" }).boundingBox();
+    assert(header && cta && cta.y + cta.height <= size.height, `Sign-in is below the fold at ${size.width}px`);
+    if (size.width <= 390) assert(header.height <= 72, `Header wraps at ${size.width}px`);
+    layout.push({ size, header: header.height, signInBottom: cta.y + cta.height });
+  }
+  writeFileSync(join(output, "signed-out-layout.json"), JSON.stringify(layout, null, 2) + "\n");
   await capture(alice, "sign-in");
+  await alice.setViewportSize(sizes[2]);
+  const menu = alice.getByRole("button", { name: "Menu", exact: true });
+  await menu.press("Enter");
+  const destinations = alice.getByRole("navigation", { name: "Primary" }).getByRole("link");
+  assert.deepEqual(await destinations.allTextContents(), ["Investigations", "How it works", "Mission & team", "Workspace"]);
+  assert(await destinations.evaluateAll((links) => links.every((link) => link.getBoundingClientRect().height >= 44)));
+  await alice.screenshot({ path: join(output, "mobile-menu-320.png"), animations: "disabled" });
+  await menu.press("Escape");
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
+  await alice.setViewportSize(sizes[0]);
+  const unavailable = [];
+  for (const ref of [heldRef, "malformed-reference"]) {
+    const response = await alice.goto(origin + `/workspace/contribute/${ref}`);
+    assert.equal(response?.status(), 404);
+    await main.getByRole("heading", { name: "Contribution unavailable" }).waitFor();
+    assert.equal(await alice.title(), "Contribution unavailable | Civiscope");
+    unavailable.push(await main.innerText());
+  }
+  assert.equal(unavailable[0], unavailable[1]);
+  await capture(alice, "contribution-404");
+  await alice.goto(origin + "/workspace");
   await signIn(alice);
   const navigation = alice.getByRole("navigation", { name: "Primary" });
   await navigation.getByRole("link", { name: "Investigations", exact: true }).click();
@@ -92,7 +131,6 @@ try {
   });
   assert.equal(spoofed.status(), 200);
   assert.equal(spoofed.headers()["cache-control"], "no-store");
-  const heldRef = "prq_aaaaaaaaaaaaaaaaaaaaaaaaaa";
   assert.equal((await alice.request.get(origin + `/workspace/contribute/${heldRef}`)).status(), 404);
   assert.equal((await alice.request.get(origin + `/api/workspace/public-requests/${heldRef}`, {
     headers: headers("alice"),

@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { PrimaryNavigation } from "../components/primary-navigation";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
@@ -21,16 +23,17 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const navItems = workspaceConfig()
+  const hasWorkspace = workspaceConfig() !== null;
+  const navItems = hasWorkspace
     ? [...NAV_ITEMS, { label: "Workspace", href: "/workspace" }]
     : NAV_ITEMS;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
       <body className="page-shell hosted-shell">
-        <a className="hosted-skip" href="#main">Skip to content</a>
+        <a className="hosted-skip" href="#main">Skip to main content</a>
         <SiteHeader
           linkedLogo
-          navItems={navItems}
+          navigation={<PrimaryNavigation items={navItems} />}
           contextLabel="Adopt AI 2026"
           contextTone="info"
         />
@@ -38,6 +41,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <footer className="site-footer">
           <div className="site-footer-inner">
             <div className="footer-brand-col">
+              <div className="hosted-footer-context"><StatusBadge label="Adopt AI 2026" tone="info" /></div>
               <p className="footer-note">
                 <strong>Civiscope</strong> &middot; Public investigation reader. Built for Adopt AI Paris 2026
                 (Challenge 4).
@@ -52,6 +56,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <Link href="/#how-it-works">How it works</Link>
               <Link href="/#boundaries">What we establish</Link>
               <Link href="/mission">Mission &amp; team</Link>
+              {hasWorkspace ? <Link href="/workspace">Workspace</Link> : null}
             </nav>
           </div>
         </footer>

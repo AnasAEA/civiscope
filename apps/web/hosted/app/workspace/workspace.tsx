@@ -12,6 +12,7 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { UUID_RE } from "@/lib/ids";
@@ -81,13 +82,18 @@ export function Workspace({ config, writes, publicRequest }: {
   return user ? (
     <Participant key={user.uid} user={user} writes={writes} onSignOut={closeSession} publicRequest={publicRequest} />
   ) : (
-    <section className="hosted-section hosted-panel workspace-card" aria-labelledby="sign-in">
+    <section className="hosted-section hosted-panel workspace-card workspace-sign-in" aria-labelledby="sign-in">
       <h2 id="sign-in">Sign in</h2>
-      <p>Use the Google account you enrolled with Civiscope.</p>
+      <p>Workspace participation currently requires enrollment. Use your enrolled Google account.</p>
       <button className="button-primary" onClick={openSession} disabled={busy}>
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
       <p role="status">{message}</p>
+      <p>You can read public investigations without an account.</p>
+      <div className="workspace-onboarding">
+        <Link href="/cases">Browse public investigations</Link>
+        <Link href="/mission#participation">How participation works</Link>
+      </div>
     </section>
   );
 }

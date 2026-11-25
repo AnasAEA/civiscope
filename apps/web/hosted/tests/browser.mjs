@@ -123,7 +123,16 @@ try {
     ).length
   );
   assert.equal(emptyAnchors, 0, "Expected zero empty anchor elements");
+  assert.equal(await page.locator('.cs-header a[href=""]').count(), 0);
   await capture("01-home-desktop.png");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await page.keyboard.press("Tab");
+  assert(await skip.evaluate((node) => node === document.activeElement));
+  await capture("keyboard-1280.png");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement === document.getElementById("main"));
+  await page.keyboard.press("Tab");
+  assert(await page.evaluate(() => document.activeElement?.closest("main") !== null));
   await page.setViewportSize({ width: 1280, height: 800 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await capture("01b-home-1280x800.png");
@@ -141,6 +150,7 @@ try {
   await nav.getByRole("link", { name: "Mission & team" }).click();
   await page.waitForURL("**/mission");
   await page.getByRole("heading", { level: 1, name: "Turning scattered public questions into transparent, evidence-linked dossiers" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Explore published investigations" }).getAttribute("href"), "/cases");
   await page.getByRole("heading", { name: "Anas Ait El Hadj" }).waitFor();
   await page.getByRole("heading", { name: "Salah Eddine Chahma" }).waitFor();
   await page.getByRole("heading", { name: "Abdel Kader El Houssami" }).waitFor();
@@ -158,8 +168,24 @@ try {
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
   await page.setViewportSize(narrow);
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
+  assert.equal(await nav.count(), 0);
+  const header = await page.locator(".cs-header").boundingBox();
+  assert(header && header.height <= 72, "Expected a single-row mobile header");
+  assert.equal(await page.locator(".cs-header-meta").isVisible(), false);
+  assert(await page.locator(".hosted-footer-context").isVisible());
+  await menu.press("Enter");
+  assert.equal(await menu.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Tab");
+  assert(await nav.getByRole("link", { name: "Investigations" }).evaluate((node) => node === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
+  assert(await menu.evaluate((node) => node === document.activeElement));
+  await menu.click();
   await nav.getByRole("link", { name: "Investigations" }).click();
   await page.waitForURL("**/cases");
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
   await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
   await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -170,9 +196,19 @@ try {
   await capture("05-home-320.png");
   await page.setViewportSize(mobile);
   const mobileLayout = await editorialLayout(page);
+  const previewTitle = await page.locator(".glimpse-link").boundingBox();
+  assert(previewTitle && previewTitle.height >= 44, "Expected a 44px homepage preview link");
   assert(await page.locator(".comparison-mobile").isVisible());
   await capture("05-home-mobile.png");
-  assert(await nav.getByRole("link", { name: "Mission & team" }).isVisible());
+  await menu.click();
+  await nav.getByRole("link", { name: "How it works" }).click();
+  await page.waitForURL("**/#how-it-works");
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
+  await page.waitForFunction(() =>
+    document.getElementById("how-it-works").getBoundingClientRect().top >=
+    document.querySelector(".cs-header").getBoundingClientRect().bottom);
+  await menu.click();
+  await capture("mobile-menu-390.png");
   await nav.getByRole("link", { name: "Mission & team" }).click();
   await page.waitForURL("**/mission");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -256,7 +292,8 @@ try {
     const targets = document.querySelectorAll(
       ".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link, .hosted-source-card h3 a",
     );
-    return Math.min(...Array.from(targets, (el) => el.getBoundingClientRect().height));
+    return Math.min(...Array.from(targets).filter((el) => el.getClientRects().length)
+      .map((el) => el.getBoundingClientRect().height));
   });
   assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-dossier-mobile.png");
@@ -278,6 +315,9 @@ try {
     await page.getByRole("link", { name: `← Back to Version ${version.number} dossier` }).getAttribute("href"),
     `${casePath}/versions/${version.number}`
   );
+  assert.equal(await page.getByRole("link", { name: "Browse investigations" }).getAttribute("href"), "/cases");
+  await page.setViewportSize(desktop);
+  await capture("evidence-404-1280.png");
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
