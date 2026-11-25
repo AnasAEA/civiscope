@@ -31,10 +31,11 @@ function write(value) {
   renameSync(temp, mounted);
 }
 
-async function start() {
+async function start(showcase = false) {
+  const extra = showcase ? ["-e", "CIVISCOPE_FICTIONAL_SHOWCASE_FILE=/catalog/showcase.json"] : [];
   container = docker("run", "--rm", "-d", "-p", "127.0.0.1::8080",
     "--mount", `type=bind,source=${directory},target=/catalog,readonly`,
-    "-e", "CIVISCOPE_PUBLICATION_FILE=/catalog/catalog.json", image);
+    "-e", "CIVISCOPE_PUBLICATION_FILE=/catalog/catalog.json", ...extra, image);
   const origin = `http://${docker("port", container, "8080/tcp")}`;
   for (let count = 0; count < 100; count++) {
     const health = await fetch(origin + "/healthz").catch(() => null);
@@ -88,8 +89,9 @@ try {
   write(catalog);
   let origin = await start();
   browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
-  const desktop = { width: 1440, height: 900 };
+  const desktop = { width: 1280, height: 800 };
   const mobile = { width: 390, height: 844 };
+  const narrow = { width: 320, height: 568 };
   const context = await browser.newContext({ viewport: desktop, reducedMotion: "reduce" });
   await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
@@ -127,7 +129,7 @@ try {
   await capture("01b-home-1280x800.png");
   await page.setViewportSize(desktop);
   const nav = page.getByRole("navigation", { name: "Primary" });
-  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/#investigations");
+  assert.equal(await nav.getByRole("link", { name: "Investigations" }).getAttribute("href"), "/cases");
   assert.equal(await nav.getByRole("link", { name: "How it works" }).getAttribute("href"), "/#how-it-works");
   assert.equal(await nav.getByRole("link", { name: "Mission & team" }).getAttribute("href"), "/mission");
   await page.getByRole("heading", { name: "Three kinds of statement, never blurred" }).waitFor();
@@ -155,11 +157,20 @@ try {
   const listing = page.getByRole("region", { name: "Published investigations" });
   await listing.getByRole("heading", { name: entry.title }).waitFor();
   await capture("02-directory.png");
-  await page.setViewportSize({ width: 320, height: 844 });
+  await page.setViewportSize(narrow);
+  await nav.getByRole("link", { name: "Investigations" }).click();
+  await page.waitForURL("**/cases");
+  await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
+  await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  await page.setViewportSize(mobile);
   await page.goto(origin);
+  assert((await editorialLayout(page)).noOverflow);
+  assert(await page.locator(".comparison-mobile").isVisible());
+  assert.equal(await page.locator(".comparison-table-wrap").isVisible(), false);
+  await capture("05-home-320.png");
+  await page.setViewportSize(mobile);
   const mobileLayout = await editorialLayout(page);
+  assert(await page.locator(".comparison-mobile").isVisible());
   await capture("05-home-mobile.png");
   assert(await nav.getByRole("link", { name: "Mission & team" }).isVisible());
   await nav.getByRole("link", { name: "Mission & team" }).click();
@@ -242,11 +253,22 @@ try {
   await page.goto(origin + casePath);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const minTouchHeight = await page.evaluate(() => {
-    const targets = Array.from(document.querySelectorAll(".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link"));
-    return Math.min(...targets.map((el) => el.getBoundingClientRect().height));
+    const targets = document.querySelectorAll(
+      ".cs-nav-link, .hosted-breadcrumb a, .hosted-jumps a, .wordmark-link, .hosted-source-card h3 a",
+    );
+    return Math.min(...Array.from(targets, (el) => el.getBoundingClientRect().height));
   });
   assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-dossier-mobile.png");
+  await page.setViewportSize(narrow);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture("06-dossier-320.png");
+  await page.getByRole("link", { name: /^Version history/ }).click();
+  await page.waitForFunction(() => {
+    const target = document.getElementById("history");
+    const header = document.querySelector(".cs-header");
+    return target && header && target.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+  });
 
   // L3: Missing evidence under a valid case/version shows context-aware 404 recovery.
   const missingEvidenceRes = await page.goto(`${origin}${casePath}/versions/${version.number}/evidence/nonexistent-test`);
@@ -259,6 +281,8 @@ try {
 
   const privatePaths = [
     "/demo", "/demo/contribute", "/demo/version/unlisted", "/demo/version/unlisted/artifacts/unlisted",
+    "/_rehearsal/identity", "/workspace", "/api/workspace/me", "/api/workspace/me/receipts",
+    "/workspace/contribute/prq_aaaaaaaaaaaaaaaaaaaaaaaaaa", "/api/workspace/public-requests/prq_aaaaaaaaaaaaaaaaaaaaaaaaaa",
     "/api", "/api/internal", "/docs", "/redoc", "/openapi.json", "/health", "/ready", "/reports",
     "/receipts/unlisted", "/receipts/unlisted/artifacts/unlisted", "/portal", "/portal/investigations",
     "/investigations", "/investigations/unlisted", "/investigations/unlisted/versions",
@@ -268,7 +292,7 @@ try {
     `${casePath}/versions/230`, `${casePath}/versions/1/evidence/unlisted`,
   ];
   const writes = [
-    ["POST", "/reports"], ["POST", "/investigations/unlisted/corrections"],
+    ["POST", "/reports"], ["POST", "/api/workspace/reports"], ["POST", "/investigations/unlisted/corrections"],
     ["POST", "/investigations/unlisted/invitations"], ["DELETE", "/investigations/unlisted/invitations/unlisted"],
     ["POST", "/investigations/unlisted/contributions"],
   ];
@@ -291,6 +315,7 @@ try {
   await page.goto(origin + casePath);
   await page.getByText("Coverage notes changed.").waitFor();
   await page.getByText("Collection status changed.").waitFor();
+  await page.getByText("Evidence requests could not be compared between these publications.").waitFor();
   await page.getByRole("link", { name: /^V1 ·/ }).click();
   await page.waitForURL(`**${casePath}/versions/${version.number}`);
   await page.getByRole("link", { name: /^V1 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
@@ -313,6 +338,50 @@ try {
   await waitForCatalog(origin, "/readyz", 200);
   await page.goto(origin + casePath);
   await page.getByRole("heading", { name: entry.question }).waitFor();
+  const showcasePath = process.env.CIVISCOPE_BROWSER_SHOWCASE_FILE;
+  if (showcasePath) {
+    const raw = readFileSync(showcasePath);
+    const showcase = JSON.parse(raw);
+    const fictional = showcase.investigations[0];
+    assert.equal(showcase.contract, "civiscope-fictional-showcase-1");
+    assert.deepEqual(fictional.versions.map(({ number }) => number), [1, 2, 3]);
+    writeFileSync(join(directory, "showcase.json"), raw);
+    stop();
+    origin = await start(true);
+    await waitForCatalog(origin, "/readyz", 200);
+    for (const size of [desktop, mobile, narrow]) {
+      await page.setViewportSize(size);
+      await page.goto(origin + "/cases");
+      await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
+      await page.getByText("Fictional demonstration", { exact: true }).waitFor();
+      await page.getByRole("link", { name: fictional.title, exact: true }).click();
+      await page.getByRole("heading", { name: fictional.question }).waitFor();
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByText("Candidate evidence received", { exact: true }).first().waitFor();
+      const note = fictional.versions[2].corrections[0].note;
+      await page.getByRole("region", { name: "Version V3 summary" }).getByText(note, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "I have an invitation" }).count(), 0);
+      await capture(`20-showcase-v3-${size.width}.png`);
+      await page.getByRole("link", { name: /^V1 ·/ }).click();
+      await page.waitForURL(`**/cases/${fictional.slug}/versions/1`);
+      await page.getByRole("link", { name: /^V1 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
+      await page.getByText("Gap open", { exact: true }).first().waitFor();
+      assert.equal(await page.getByText("Candidate evidence received", { exact: true }).count(), 0);
+      await capture(`21-showcase-v1-${size.width}.png`);
+      await page.getByRole("link", { name: /^V2 ·/ }).click();
+      await page.waitForURL(`**/cases/${fictional.slug}/versions/2`);
+      await page.getByRole("link", { name: /^V2 ·/ }).and(page.locator('[aria-current="page"]')).waitFor();
+      await page.getByText("Candidate evidence received", { exact: true }).first().waitFor();
+      assert.equal(await page.getByText(note, { exact: true }).count(), 0);
+      await capture(`22-showcase-v2-${size.width}.png`);
+    }
+    stop();
+    write(showcase);
+    origin = await start();
+    await waitForCatalog(origin, "/readyz", 503);
+    write(catalog);
+    console.log("Generated fictional V1–V3 and GOV.UK passed side by side. The live catalog refused the fictional file.");
+  }
   assert.deepEqual(errors, []);
   console.log("Browser acceptance passed: editorial homepage, directory, source, quote, mobile, private routes, diff, live catalog update, unlisting, invalid catalog, restart.");
   console.log(`${privatePaths.length + writes.length} private, unlisted, and write route checks returned 404.`);

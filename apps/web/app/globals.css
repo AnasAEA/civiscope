@@ -2527,7 +2527,7 @@ div[id] {
   margin: 0;
 }
 
-.demo-requests {
+.evidence-request-list {
   display: grid;
   gap: 0.75rem;
   list-style: none;
@@ -2535,7 +2535,7 @@ div[id] {
   padding: 0;
 }
 
-.demo-request {
+.evidence-request-card {
   display: grid;
   gap: 0.45rem;
   padding: 0.9rem;
@@ -2543,16 +2543,16 @@ div[id] {
   border-radius: var(--radius-md);
 }
 
-.demo-request :is(h3, h4, p) {
+.evidence-request-card :is(h3, h4, p) {
   margin: 0;
 }
 
-.demo-request ul {
+.evidence-request-card ul {
   margin: 0.25rem 0 0;
   padding-inline-start: 1.25rem;
 }
 
-.demo-request > .quote-link {
+.evidence-request-card > .quote-link {
   justify-self: start;
   padding-block: 0.4rem;
 }
@@ -2995,4 +2995,33 @@ div[id] {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.4rem;
   }
+}
+
+.comparison-mobile { display: none; }
+
+@media (max-width: 640px) {
+  .comparison-table-wrap { display: none; }
+  .comparison-mobile { display: grid; gap: .8rem; min-width: 0; }
+  .comparison-mobile-card {
+    padding: .9rem 1rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    overflow-wrap: anywhere;
+  }
+  .comparison-mobile-card h3 { margin: 0 0 .5rem; }
+  .comparison-mobile-card dl { margin: 0; }
+  .comparison-mobile-card dt { font-weight: 600; color: var(--brand-teal); }
+  .comparison-mobile-card dd { margin: .2rem 0 .7rem; color: var(--text-secondary); }
+
+  .demo-main :is(button, .back-link, .demo-history a, summary) {
+    min-height: 2.75rem;
+  }
+  .demo-main :is(.back-link, .demo-history a, summary) {
+    align-content: center;
+  }
+}
+
+@media (max-width: 360px) {
+  html { scroll-padding-top: 10rem; }
 }

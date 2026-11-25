@@ -16,6 +16,7 @@ export default async function EvidencePage({ params }: {
   const { slug, version, source } = await params;
   const found = await findCase(slug, version);
   if (!found) return <Unavailable />;
+  const fictional = found.investigation.material === "fictional";
   const artifact = found.version.sources.find(({ id }) => id === source);
   if (!artifact) notFound();
   const citations = new Map(found.version.relationships.flatMap(({ citations }) =>
@@ -28,9 +29,12 @@ export default async function EvidencePage({ params }: {
         <Link href={versionHref(slug, found.version.number)}>← Back to V{found.version.number}</Link>
       </nav>
       <header className="hosted-case-header">
-        <p className="hosted-kicker">{artifact.publisher} · Stored excerpts</p>
+        <p className="hosted-kicker">
+          {fictional ? "Fictional demonstration · " : null}{artifact.publisher} · Stored excerpts
+        </p>
         <h1>{artifact.title}</h1>
-        <a href={artifact.url} rel="noreferrer">Read the original on GOV.UK ↗</a>
+        {fictional ? <p>Fictional source address <code>{artifact.url}</code></p>
+          : <a href={artifact.url} rel="noreferrer">Read the original on GOV.UK ↗</a>}
       </header>
       <dl className="hosted-provenance hosted-panel">
         <div><dt>Collected</dt><dd>{formatUtc(artifact.collected_at)}</dd></div>
@@ -48,8 +52,10 @@ export default async function EvidencePage({ params }: {
               meta={`Characters ${cite.start}–${cite.end}`} />
           </div>
         ))}
-        <p className="hosted-note">Source text from {artifact.publisher} via GOV.UK, under the{" "}
-          <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noreferrer">Open Government Licence v3.0</a>.</p>
+        {fictional ? null : (
+          <p className="hosted-note">Source text from {artifact.publisher} via GOV.UK, under the{" "}
+            <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noreferrer">Open Government Licence v3.0</a>.</p>
+        )}
       </section>
     </main>
   );

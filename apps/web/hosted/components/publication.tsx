@@ -1,22 +1,18 @@
 import Link from "next/link";
+import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { EvidenceExcerpt } from "@/components/ui/evidence-excerpt";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { VersionDiffCard } from "@/components/ui/version-diff-card";
+import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import { evidenceHref, versionHref } from "../lib/catalog";
 import type { Investigation, Publication } from "../lib/catalog-contract";
+import { workspaceConfig } from "../lib/workspace-config";
 import { publicDiff, relationshipLabels } from "../lib/diff";
 
 export function excerptAnchor(start: number, end: number) {
   return `quote-${start}-${end}`;
 }
-
-const requestLabels = {
-  missing_primary_source: "Original document needed",
-  inaccessible_document: "Document could not be retrieved",
-  conflicting_publication_date: "Publication dates need review",
-  insufficient_independent_corroboration: "Independent evidence needed",
-} as const;
 
 const correctionLabels = {
   reject: "Relationship rejected",
@@ -69,6 +65,9 @@ export function PublicDossier({ investigation, version, previous }: {
   const title = new Map(version.sources.map(({ id, title }) => [id, title]));
   const publisherCount = new Set(version.sources.map(({ publisher }) => publisher)).size;
   const partial = version.status === "partial";
+  const fictional = investigation.material === "fictional";
+  const publicRequests = !fictional && workspaceConfig()?.publicRequests;
+  const requestComparisonUnavailable = !previous?.requests || !version.requests;
   const observedList = version.relationships.filter((entry) => entry.basis === "observed");
   const inferredList = version.relationships.filter((entry) => entry.basis === "machine_inferred");
   const citationCount = version.relationships.reduce((sum, entry) => sum + entry.citations.length, 0);
@@ -76,9 +75,10 @@ export function PublicDossier({ investigation, version, previous }: {
 
   return (
     <main id="main" className="hosted-main">
-      <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/">← Investigations</Link></nav>
+      <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/cases">← Investigations</Link></nav>
       <header className="hosted-case-header">
         <div className="hosted-tags">
+          {fictional ? <StatusBadge label="Fictional demonstration" tone="warn" /> : null}
           <StatusBadge
             label={partial ? "Partial collection" : "Scoped crawl finished"}
             tone={partial ? "warn" : "neutral"}
@@ -108,6 +108,7 @@ export function PublicDossier({ investigation, version, previous }: {
         <a href="#sources">Sources ({version.sources.length})</a>
         <a href="#findings">Findings ({version.relationships.length})</a>
         <a href="#coverage">Coverage &amp; gaps ({version.limitations.length})</a>
+        {version.requests?.items.length ? <a href="#public-evidence-requests">Evidence requests</a> : null}
         <a href="#history">Version history (Version {version.number})</a>
       </nav>
       <section className="hosted-section" aria-labelledby="sources">
@@ -137,7 +138,7 @@ export function PublicDossier({ investigation, version, previous }: {
                 </p>
                 <div className="hosted-source-links">
                   <Link href={path(source.id)} className="quote-link">Read saved excerpts</Link>
-                  <a href={source.url} rel="noreferrer">Original source ↗</a>
+                  {!fictional ? <a href={source.url} rel="noreferrer">Original source ↗</a> : null}
                 </div>
               </li>
             );
@@ -212,7 +213,9 @@ export function PublicDossier({ investigation, version, previous }: {
           </p>
         </div>
         <ul className="hosted-notes">{version.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
-        <h3>Evidence requests</h3>
+      </section>
+      <section className="hosted-section" aria-labelledby="public-evidence-requests">
+        <h2 id="public-evidence-requests">Evidence requests</h2>
         {version.requests === null ? (
           <div className="hosted-panel hosted-request-empty">
             <p className="hosted-note">Evidence requests are unavailable for this publication.</p>
@@ -226,16 +229,34 @@ export function PublicDossier({ investigation, version, previous }: {
         ) : version.requests.items.length === 0 ? (
           <p>No evidence requests were approved for this version.</p>
         ) : (
-          <ul className="hosted-notes">
+          <>
+            <p>{fictional
+              ? "These requests and candidate sources come from the fictional demonstration."
+              : "These requests describe gaps in the published evidence. Contributions are by invitation."}</p>
+            <ul className="evidence-request-list">
             {version.requests.items.map((request, index) => (
               <li key={`${request.kind}-${index}`}>
-                <strong>{requestLabels[request.kind]}</strong> · {request.gap === "resolved" ? "Retrieval gap resolved" : request.gap === "open" ? "Open" : "Unknown"}
-                {request.sources.map((id) => <p key={id}><Link href={path(id)}>{title.get(id)}</Link></p>)}
-                {request.candidates.length > 0 && <p>Candidate evidence</p>}
-                {request.candidates.map((id) => <p key={id}><Link href={path(id)}>{title.get(id)}</Link></p>)}
+                <EvidenceRequestCard title={EVIDENCE_REQUEST_LABELS[request.kind]} gap={request.gap} kind={request.kind} heading="h3">
+                  <div>
+                    <strong>Supporting evidence</strong>
+                    {request.sources.length ? (
+                      <ul>{request.sources.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                    ) : <p>No supporting source is stored in this publication.</p>}
+                  </div>
+                  {request.candidates.length > 0 ? (
+                    <div>
+                      <strong>Candidate evidence received</strong>
+                      <ul>{request.candidates.map((id) => <li key={id}><Link href={path(id)}>{title.get(id)}</Link></li>)}</ul>
+                    </div>
+                  ) : null}
+                  {publicRequests && request.ref && request.gap === "open" ? (
+                    <Link className="quote-link" href={`/workspace/contribute/${request.ref}`}>I have an invitation</Link>
+                  ) : null}
+                </EvidenceRequestCard>
               </li>
             ))}
-          </ul>
+            </ul>
+          </>
         )}
       </section>
       <section className="hosted-section" aria-labelledby="history">
@@ -249,8 +270,17 @@ export function PublicDossier({ investigation, version, previous }: {
           ))}
         </ol>
         {previous && (
-          <VersionDiffCard versionLabel={`V${version.number}`} previousLabel={`V${previous.number}`}
-            statusLabel="Approved public versions" items={publicDiff(previous, version)} />
+          <>
+            <VersionDiffCard versionLabel={`V${version.number}`} previousLabel={`V${previous.number}`}
+              statusLabel="Approved public versions" items={publicDiff(previous, version)}
+              emptyMessage="No changes detected in the published material available for comparison." />
+            {version.corrections.some(({ state }) => state === "included") ? (
+              <p className="hosted-note">A reviewer’s correction applies to a specific finding. The dossier remains unendorsed.</p>
+            ) : null}
+            {requestComparisonUnavailable ? (
+              <p className="hosted-note">Evidence requests could not be compared between these publications.</p>
+            ) : null}
+          </>
         )}
         <h3>Corrections</h3>
         {version.corrections.length === 0 ? <p className="hosted-note">No corrections published for this version.</p> : (

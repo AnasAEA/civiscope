@@ -2,6 +2,8 @@
 
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 
+import { CopyableInvitation } from "@/components/copyable-invitation";
+
 import { contribute, invite, rejectSuggestion, signIn, type ActionState } from "./actions";
 
 function submitWithDraft(event: FormEvent<HTMLFormElement>, dispatch: (form: FormData) => void) {
@@ -64,9 +66,8 @@ export function InvitationForm({
       <ActionError state={state} />
       {state.invitation ? (
         <div className="field-group">
-          <label className="field-label" htmlFor="issued-invitation">Invitation for the second citizen</label>
-          <input id="issued-invitation" className="text-input" value={state.invitation.token}
-            readOnly onFocus={(event) => event.currentTarget.select()} />
+          <CopyableInvitation key={state.invitation.token} label="Invitation for the second citizen"
+            token={state.invitation.token} />
           <p className="field-hint" role="status">
             Share this code privately. Expires at{" "}
             <time dateTime={state.invitation.expiresAt}>

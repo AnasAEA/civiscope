@@ -86,17 +86,17 @@
   color: var(--text-muted);
 }
 
-.published-entry h3 {
+.published-entry :is(h2, h3) {
   margin: 0.65rem 0 0.35rem;
   font-size: 1.25rem;
   font-weight: 600;
 }
 
-.published-entry h3 a {
+.published-entry :is(h2, h3) a {
   text-decoration: none;
 }
 
-.published-entry h3 a:hover {
+.published-entry :is(h2, h3) a:hover {
   text-decoration: underline;
 }
 
@@ -505,4 +505,58 @@
   .published-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+@media (max-width: 640px) {
+  .hosted-shell .cs-nav {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+}
+
+.workspace-card, .workspace-form fieldset {
+  display: grid;
+  gap: .9rem;
+  min-width: 0;
+}
+
+.workspace-card > section, .workspace-card > div { min-width: 0; }
+.workspace-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  margin-block: .75rem;
+}
+.workspace-toolbar h2, .workspace-toolbar h3 { margin: 0; }
+.workspace-form { margin-top: .9rem; }
+.workspace-form fieldset { border: 0; padding: 0; margin: 0; }
+.workspace-card summary { cursor: pointer; font-weight: 600; }
+.workspace-card :is(input, select, textarea) { width: 100%; min-width: 0; }
+.workspace-card button { justify-self: start; }
+.workspace-source-text { white-space: pre-wrap; }
+
+@media (max-width: 640px) {
+  .hosted-shell :is(.hosted-method-disclosure summary, .hosted-finding > summary,
+    .workspace-card summary, .workspace-card button, .workspace-toolbar button, .workspace-toolbar a) {
+    min-height: 2.75rem;
+    align-content: center;
+  }
+  .hosted-shell :is(.hosted-source-links a, .hosted-source-card h3 a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .hosted-shell .workspace-card button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 360px) {
+  .hosted-shell .cs-header-inner { align-items: flex-start; }
+  .hosted-shell .cs-header-meta { margin-left: auto; }
 }

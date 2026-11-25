@@ -263,6 +263,19 @@ export function EditorialArchitecture({ missionHref = "/mission" }: { missionHre
               </tbody>
             </table>
           </div>
+          <div className="comparison-mobile">
+            {DIFFERENTIATION_ROWS.map((row) => (
+              <section className="comparison-mobile-card" key={row.aspect}>
+                <h3>{row.aspect}</h3>
+                <dl>
+                  <dt>Conventional fact-checking</dt>
+                  <dd>{row.conventional}</dd>
+                  <dt>Civiscope</dt>
+                  <dd>{row.civiscope}</dd>
+                </dl>
+              </section>
+            ))}
+          </div>
         </div>
       </section>
 

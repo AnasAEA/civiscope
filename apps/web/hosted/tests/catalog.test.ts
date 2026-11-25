@@ -90,3 +90,30 @@ test("the diff uses only the released versions", () => {
   const result = publicDiff(base, changed);
   assert.deepEqual(result.map(({ kind }) => kind), ["removed", "removed", "changed"]);
 });
+
+test("a missing public request list does not imply that evidence requests changed", () => {
+  const base = catalogSchema.parse(fixture()).investigations[0].versions[0];
+  const available = { ...base, requests: { contract: "evidence-request-1" as const, items: [] } };
+  assert.deepEqual(publicDiff(base, available), []);
+  assert.deepEqual(publicDiff(available, base), []);
+});
+
+test("a published reviewer rationale accompanies the new correction in the comparison", () => {
+  const previous = catalogSchema.parse(fixture()).investigations[0].versions[0];
+  const current = {
+    ...previous,
+    number: 2,
+    corrections: [{
+      action: "reject" as const,
+      state: "included" as const,
+      at: previous.published_at,
+      target: 1,
+      note: "The saved passages concern separate events.",
+    }],
+  };
+  assert.deepEqual(publicDiff(previous, current), [{
+    kind: "suppressed",
+    summary: "Reviewer rejected a finding from V1.",
+    detail: "The saved passages concern separate events.",
+  }]);
+});

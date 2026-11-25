@@ -12,13 +12,14 @@ import {
 } from "@/lib/demo-api";
 import { demoRole, requireLocalDemo } from "@/lib/demo-session";
 import type { EvidenceRequestsView } from "@/lib/evidence-requests";
+import { reviewerOptions } from "@/lib/version-comparison";
 import { formatUtc } from "@/lib/investigation";
 
 import { signOut } from "./actions";
 import { EvidenceNeeded } from "./evidence-needed";
 import { InvitationForm, ReviewForm, SignInForm } from "./forms";
 import { PollPublication } from "./poll-publication";
-import { DemoError, PublishedDossier, relationshipLabel, versionHref } from "./presentation";
+import { DemoError, PublishedDossier, versionHref } from "./presentation";
 
 const TITLE = "Boue bleue toxique";
 
@@ -202,11 +203,7 @@ export default async function DemoPage({ searchParams }: PageProps<"/demo">) {
 
 function ReviewSection({ record, revision }: { record: DemoVersion; revision: number }) {
   const { version } = record.dossier;
-  const suggestions = version.relationships.flatMap((relationship, index) =>
-    relationship.basis === "machine_inferred"
-      ? [{ id: record.relationshipIds[index], label: relationshipLabel(record, index) }]
-      : []
-  );
+  const suggestions = reviewerOptions(record);
   if (suggestions.length === 0) {
     return null;
   }
