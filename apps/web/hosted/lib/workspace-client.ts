@@ -2,6 +2,9 @@ import type { User } from "firebase/auth";
 import { z } from "zod";
 import { REQUEST_ID_RE } from "@/lib/ids";
 
+// The workspace runs under a script policy that disallows dynamic evaluation.
+if (typeof window !== "undefined") z.config({ jitless: true });
+
 const work = z.enum(["real", "synthetic"]);
 const action = z.enum(["report", "read", "correct", "endorse", "invite"]);
 const uuid = z.uuid();

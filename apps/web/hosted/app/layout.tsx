@@ -8,6 +8,9 @@ import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
 
+// Nonced pages need a new render for every response, including the mission page.
+export const dynamic = "force-dynamic";
+
 const NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
   { label: "How it works", href: "/#how-it-works" },
