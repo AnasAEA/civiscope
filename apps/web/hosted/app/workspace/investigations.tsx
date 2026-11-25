@@ -48,7 +48,7 @@ export function PrivateInvestigations({ request, cases, truncated, writes, opene
   );
 }
 
-function storedCaseTitle(record: VersionRecord | null) {
+export function storedCaseTitle(record: VersionRecord | null) {
   const entries = record?.dossier.version.chronology;
   return entries?.filter(({ title }) => title).reduce<ChronologyEntry | null>((earliest, entry) =>
     !earliest || entry.collected_at < earliest.collected_at ? entry : earliest, null)?.title ?? null;

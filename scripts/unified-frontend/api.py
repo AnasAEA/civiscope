@@ -72,6 +72,17 @@ async def collect(request, settings, **unused):
 worker.collect_hosted = collect
 
 
+def union_for(settings, job):
+    # Let the browser observe the persisted pending state before releasing reassembly.
+    deadline = time.monotonic() + 45
+    while (scratch / "hold-reassembly").exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    return assemble_inputs(settings, job)
+
+
+assemble_inputs = worker.checkpoint_store.union_for
+
+
 def work(settings):
     while True:
         if not asyncio.run(worker.run_once(settings)):
@@ -146,6 +157,7 @@ if __name__ == "__main__":
                 worker._ANALYSIS.stop()
         (scratch / "tokens.json").write_text(json.dumps(tokens))
         if mode == "synthetic-write":
+            worker.checkpoint_store.union_for = union_for
             threading.Thread(target=work, args=(runtime,), daemon=True).start()
         uvicorn.run(
             create_app(runtime),

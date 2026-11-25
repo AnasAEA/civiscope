@@ -12,7 +12,7 @@ Set these values at runtime on a separate, approved staging revision:
 | `HOSTED_WEB_ORIGIN` | Exact HTTPS origin where participants sign in |
 | `HOSTED_PRIVATE_API_ORIGIN` | Exact HTTPS origin of the VM's private listener |
 | `NODE_EXTRA_CA_CERTS` | Path to the mounted trust bundle for the private listener |
-| `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until the reviewed public request resolver and catalog are available |
+| `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until independent acceptance of the resolver with the real portal 0010 and public reference 0011 migrations and the approved catalog |
 | `CIVISCOPE_FICTIONAL_SHOWCASE_FILE` | Optional separate mount for the reviewed fictional showcase during local acceptance |
 | `HOSTED_WORKLOAD_AUDIENCE` | Same audience as the private API |
 | `HOSTED_FIREBASE_PROJECT_ID`, `HOSTED_FIREBASE_AUTH_DOMAIN`, `HOSTED_FIREBASE_WEB_API_KEY` | Public web app configuration for the reviewed Firebase project |
@@ -32,6 +32,12 @@ The contextual contribution page reads approved public evidence from the catalog
 reference is resolved through the private API after sign-in. The submission still needs the
 named recipient's invitation code in the invitation header. Keep the public-reference feature
 disabled until the resolver and approved reference data have passed acceptance.
+
+The receipt incorporation view uses the owner projection from
+[`77fc5a3`](https://github.com/AnasAEA/civiscope/pull/83#issuecomment-7160105828).
+An owner without investigation read access sees a single pending state for the shared update.
+Only authorized readers get update detail, private version information and request titles.
+Automatic checks stop after three minutes. Owners can refresh the receipt at any time.
 
 The live publication file uses the GOV.UK catalog validator. The optional fictional file has
 its own contract and source allowlist. The hosted reader labels its evidence as fictional and

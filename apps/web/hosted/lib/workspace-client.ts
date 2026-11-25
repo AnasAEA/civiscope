@@ -35,6 +35,17 @@ export const receiptPageSchema = z.object({
   next_before: uuid.nullable(),
 });
 
+export const receiptIncorporationSchema = z.object({
+  investigation_id: uuid,
+  state: z.enum(["collecting", "nothing_to_add", "pending", "included", "unknown"]),
+  addresses_request: z.boolean(),
+  reader: z.object({
+    state: z.enum(["collecting", "nothing_to_add", "update_queued", "update_running", "included", "update_failed", "unknown"]),
+    version: z.object({ version_record_id: uuid, sequence: z.number().int().positive() }).nullable(),
+    evidence_request_id: z.string().regex(REQUEST_ID_RE).nullable(),
+  }).nullable(),
+});
+
 export const acceptedSchema = z.object({ receipt_id: uuid, investigation_id: uuid });
 export const requestResolutionSchema = z.object({
   ref: z.string().regex(/^prq_[a-z2-7]{26}$/),
@@ -57,6 +68,7 @@ export const invitationSchema = z.object({
 
 export type WorkspaceData = z.infer<typeof workspaceSchema>;
 export type ReceiptPage = z.infer<typeof receiptPageSchema>;
+export type ReceiptIncorporation = z.infer<typeof receiptIncorporationSchema>;
 export type CaseAccess = WorkspaceData["investigations"][number];
 export type WorkspaceRequest = (path: string, init?: RequestInit) => Promise<unknown>;
 

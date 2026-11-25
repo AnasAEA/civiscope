@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
@@ -12,6 +12,7 @@ const tokens = JSON.parse(readFileSync(join(REHEARSAL_SCRATCH, "tokens.json"), "
 const browser = await chromium.launch({ channel: process.env.CIVISCOPE_BROWSER_CHANNEL ?? "chrome" });
 const sizes = [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 568 }];
 const scriptErrors = [];
+const holdReassembly = join(REHEARSAL_SCRATCH, "hold-reassembly");
 
 async function visitAs(identity) {
   const context = await browser.newContext({
@@ -32,7 +33,7 @@ async function signIn(page) {
   await page.getByRole("heading", { name: "Private receipts" }).waitFor();
 }
 
-async function capture(page, name) {
+async function capture(page, name, target) {
   for (const size of sizes) {
     await page.setViewportSize(size);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -44,7 +45,9 @@ async function capture(page, name) {
         .every((element) => element.getBoundingClientRect().height >= 43.5));
       assert(touched, `${name} has an undersized primary control at ${size.width}px`);
     }
-    await page.screenshot({ path: join(output, `${name}-${size.width}.png`), animations: "disabled" });
+    const path = join(output, `${name}-${size.width}.png`);
+    if (target) await target.screenshot({ path, animations: "disabled" });
+    else await page.screenshot({ path, animations: "disabled" });
   }
   await page.setViewportSize(sizes[0]);
 }
@@ -89,6 +92,11 @@ try {
   });
   assert.equal(spoofed.status(), 200);
   assert.equal(spoofed.headers()["cache-control"], "no-store");
+  const heldRef = "prq_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+  assert.equal((await alice.request.get(origin + `/workspace/contribute/${heldRef}`)).status(), 404);
+  assert.equal((await alice.request.get(origin + `/api/workspace/public-requests/${heldRef}`, {
+    headers: headers("alice"),
+  })).status(), 404);
 
   if (mode === "read-only") {
     await alice.getByText("Submissions and review actions are closed.", { exact: false }).waitFor();
@@ -99,14 +107,17 @@ try {
     assert.deepEqual(await refused.json(), { detail: "Hosted access is read-only" });
     assert.equal(refused.headers()["cache-control"], "no-store");
     await alice.getByRole("button", { name: "Open report receipt" }).click();
-    await alice.getByRole("region", { name: "Selected private receipt" })
-      .getByText("Source collected", { exact: true }).waitFor();
+    const receipt = alice.getByRole("region", { name: "Selected private receipt" });
+    await receipt.getByText("Source collected", { exact: true }).waitFor();
+    await receipt.getByText("Investigation version V1", { exact: true }).waitFor();
+    await receipt.getByRole("button", { name: "Refresh receipt", exact: true }).click();
     await alice.getByRole("button", { name: "Open linked investigation" }).click();
     await alice.getByText("V1 is current.", { exact: false }).waitFor();
-    await capture(alice, "read-only-workspace");
+    await capture(alice, "read-only-workspace", receipt);
     console.log("Read-only browser acceptance passed. The edge and private API separately refused mutations.");
   } else {
     assert.equal(mode, "synthetic-write");
+    writeFileSync(holdReassembly, "");
     const start = alice.getByText("Start an investigation", { exact: true });
     await start.click();
     await start.locator("..").getByLabel("Source URL").fill(tokens.seed);
@@ -114,12 +125,19 @@ try {
     await alice.getByText("Submission received.", { exact: false }).waitFor();
     const selectedReceipt = alice.getByRole("region", { name: "Selected private receipt" });
     await selectedReceipt.getByText("Source collected", { exact: true }).waitFor();
-    await selectedReceipt.getByText("It does not verify the claim", { exact: false }).waitFor();
+    await selectedReceipt.getByText("Waiting to be included in the investigation.", { exact: true }).waitFor();
+    await selectedReceipt.getByText("An investigation update is in progress.", { exact: true }).waitFor();
+    assert.equal(await selectedReceipt.getByText("Investigation version V1", { exact: true }).count(), 0);
+    await selectedReceipt.getByText("does not verify the claim", { exact: false }).waitFor();
+    unlinkSync(holdReassembly);
+    await selectedReceipt.getByText("Included in the investigation.", { exact: true }).waitFor();
+    await selectedReceipt.getByText("Investigation version V1", { exact: true }).waitFor();
+    await selectedReceipt.getByText(/^Investigation · /).waitFor();
     const bookmark = await selectedReceipt.getByRole("link", { name: "Bookmarkable receipt link" }).getAttribute("href");
     assert.match(bookmark, /^\/workspace#receipt=[a-f0-9-]+$/);
     await selectedReceipt.getByRole("button", { name: "Open linked investigation" }).click();
     await alice.getByText("V1 is current.", { exact: false }).waitFor();
-    await capture(alice, "owned-receipt");
+    await capture(alice, "owned-receipt", selectedReceipt);
     await alice.getByRole("button", { name: "Sign out" }).click();
     await alice.goto(origin + bookmark);
     await signIn(alice);
@@ -180,6 +198,64 @@ try {
     assert.equal(wrongActor.status(), 403);
 
     // The real API handles the contribution independently of the pending public reference data.
+    writeFileSync(holdReassembly, "");
+    const collected = await requestPost(bob, origin + `/api/workspace/investigations/${caseId}/contributions`,
+      "bob", { submitted_url: tokens.seed, idempotency_key: randomUUID(), evidence_request_id: requestId },
+      { "Civiscope-Invitation": code });
+    assert.equal(collected.status(), 202);
+    const { receipt_id: collectedId } = await collected.json();
+    await bob.clock.install();
+    await bob.goto(origin + `/workspace#receipt=${collectedId}`);
+    const bobReceipt = bob.getByRole("region", { name: "Selected private receipt" });
+    await bobReceipt.getByText("Waiting to be included in the investigation.", { exact: true }).waitFor();
+    await bobReceipt.getByText("Submitted for an evidence request.", { exact: true }).waitFor();
+    assert.equal(await bobReceipt.getByText(/Investigation version|investigation update|Evidence request ·/).count(), 0);
+    assert.equal(await bobReceipt.getByRole("button", { name: "Open linked investigation" }).count(), 0);
+    const pendingText = await bobReceipt.innerText();
+    assert(!pendingText.includes(caseId));
+    assert(!pendingText.includes(requestId));
+    const pending = await bob.request.get(origin + `/api/workspace/receipts/${collectedId}`, {
+      headers: headers("bob"),
+    });
+    assert.equal(pending.headers()["cache-control"], "no-store");
+    const pendingReceipt = await pending.json();
+    assert.equal(pendingReceipt.incorporation.state, "pending");
+    assert.equal(pendingReceipt.incorporation.reader, null);
+    await capture(bob, "non-reader-pending", bobReceipt);
+    const receiptPath = `/api/workspace/receipts/${collectedId}`;
+    let checks = 0;
+    bob.on("request", (request) => {
+      if (new URL(request.url()).pathname === receiptPath) checks += 1;
+    });
+    await bob.clock.fastForward(181000);
+    await bobReceipt.getByText("Automatic checks paused.", { exact: false }).waitFor();
+    const checksAtPause = checks;
+    await bob.clock.fastForward(60000);
+    assert.equal(checks, checksAtPause);
+    unlinkSync(holdReassembly);
+    await bobReceipt.getByRole("button", { name: "Refresh receipt", exact: true }).click();
+    await bobReceipt.getByText("Included in the investigation.", { exact: true }).waitFor();
+    assert.equal(await bobReceipt.getByText(/Investigation version|investigation update|Evidence request ·/).count(), 0);
+    await capture(bob, "non-reader-included", bobReceipt);
+
+    const aliceAccess = await alice.request.get(origin + "/api/workspace/me", { headers: headers("alice") });
+    const aliceInvite = await requestPost(manager, origin + `/api/workspace/investigations/${caseId}/invitations`,
+      "manager", {
+        invitation_id: randomUUID(), recipient_principal_id: (await aliceAccess.json()).principal_id,
+        evidence_request_id: requestId,
+      });
+    assert.equal(aliceInvite.status(), 201);
+    const readerContribution = await requestPost(alice, origin + `/api/workspace/investigations/${caseId}/contributions`,
+      "alice", { submitted_url: tokens.seed, idempotency_key: randomUUID(), evidence_request_id: requestId },
+      { "Civiscope-Invitation": (await aliceInvite.json()).token });
+    assert.equal(readerContribution.status(), 202);
+    const { receipt_id: readerContributionId } = await readerContribution.json();
+    await alice.goto(origin + `/workspace#receipt=${readerContributionId}`);
+    await selectedReceipt.getByText("Included in the investigation.", { exact: true }).waitFor();
+    await selectedReceipt.getByText(/^Investigation version V\d+$/).waitFor();
+    await selectedReceipt.getByText(/^Evidence request · /).waitFor();
+    await capture(alice, "reader-request-included", selectedReceipt);
+
     const accepted = await requestPost(bob, origin + `/api/workspace/investigations/${caseId}/contributions`,
       "bob", {
         submitted_url: "https://www.gov.uk/government/speeches/rehearsal-unavailable",
@@ -191,10 +267,10 @@ try {
     await bob.goto(origin + `/workspace#receipt=${contributionReceipt}`);
     assert.equal(await bob.getByLabel("Investigation reference").count(), 0);
     assert.equal(await bob.getByLabel("Request reference").count(), 0);
-    const bobReceipt = bob.getByRole("region", { name: "Selected private receipt" });
-    await bobReceipt.getByText("This submission did not produce a new collection result.").waitFor();
+    await bobReceipt.getByText("Collection failed", { exact: true }).waitFor();
+    await bobReceipt.getByText("There is no new source from this submission to add.", { exact: true }).waitFor();
     assert.equal(await bobReceipt.getByRole("button", { name: "Open linked investigation" }).count(), 0);
-    await capture(bob, "failed-collection");
+    await capture(bob, "failed-collection", bobReceipt);
 
     const reviewer = await visitAs("reviewer");
     await signIn(reviewer);

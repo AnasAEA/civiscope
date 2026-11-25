@@ -79,7 +79,7 @@ export function Workspace({ config, writes, publicRequest }: {
   }, [config]);
 
   return user ? (
-    <Participant user={user} writes={writes} onSignOut={closeSession} publicRequest={publicRequest} />
+    <Participant key={user.uid} user={user} writes={writes} onSignOut={closeSession} publicRequest={publicRequest} />
   ) : (
     <section className="hosted-section hosted-panel workspace-card" aria-labelledby="sign-in">
       <h2 id="sign-in">Sign in</h2>
