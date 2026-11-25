@@ -1,0 +1,196 @@
+{
+  "frozen_pools_sha256": "sha256:7a6276910544dc002de8d1ae03465b841a607e2451a7b100b075de3b32a35195",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU (sm_89)",
+  "vram_mib": 8187.5,
+  "gain_decomposition": {
+    "raw_bm25_sem_ndcg5": 0.149,
+    "raw_e5_sem_ndcg5": 0.0272,
+    "clean_s0c_rrf_sem_ndcg5": 0.2005,
+    "best_local_ce_arm": "4a: Qwen3-Reranker-0.6B (Civic)",
+    "best_local_ce_sem_ndcg5": 0.5252,
+    "cleaning_plus_rrf_share_of_total_gain": 0.1369,
+    "marginal_ce_gain_over_clean_rrf": 0.3247
+  },
+  "hypothesis_tests_vs_clean_rrf": [
+    {
+      "Challenger Arm": "3: BGE-reranker-v2-m3 (0.57B)",
+      "Sem nDCG@5": 0.3974,
+      "Baseline RRF": 0.2005,
+      "Mean Gain (Delta)": 0.1969,
+      "95% Bootstrap CI": "[+0.1424, +0.2513]",
+      "Cohen d_z": 1.557,
+      "Exact Fisher p (2^20)": 4e-06,
+      "Holm-Bonferroni p": 1.9e-05,
+      "Gate 1 (Delta>=+0.05 & p<0.05)": "PASS"
+    },
+    {
+      "Challenger Arm": "4a: Qwen3-Reranker-0.6B (Civic)",
+      "Sem nDCG@5": 0.5252,
+      "Baseline RRF": 0.2005,
+      "Mean Gain (Delta)": 0.3247,
+      "95% Bootstrap CI": "[+0.2165, +0.4273]",
+      "Cohen d_z": 1.31,
+      "Exact Fisher p (2^20)": 3.1e-05,
+      "Holm-Bonferroni p": 9.2e-05,
+      "Gate 1 (Delta>=+0.05 & p<0.05)": "PASS"
+    },
+    {
+      "Challenger Arm": "4b: Qwen3-Reranker-0.6B (Generic)",
+      "Sem nDCG@5": 0.3626,
+      "Baseline RRF": 0.2005,
+      "Mean Gain (Delta)": 0.1621,
+      "95% Bootstrap CI": "[+0.0867, +0.2346]",
+      "Cohen d_z": 0.934,
+      "Exact Fisher p (2^20)": 0.000366,
+      "Holm-Bonferroni p": 0.000366,
+      "Gate 1 (Delta>=+0.05 & p<0.05)": "PASS"
+    },
+    {
+      "Challenger Arm": "5: mxbai-rerank-large-v2 (1.5B RL)",
+      "Sem nDCG@5": 0.4486,
+      "Baseline RRF": 0.2005,
+      "Mean Gain (Delta)": 0.2481,
+      "95% Bootstrap CI": "[+0.1923, +0.3011]",
+      "Cohen d_z": 1.949,
+      "Exact Fisher p (2^20)": 4e-06,
+      "Holm-Bonferroni p": 1.9e-05,
+      "Gate 1 (Delta>=+0.05 & p<0.05)": "PASS"
+    },
+    {
+      "Challenger Arm": "8: Meta-Fusion (RRF + Qwen3-0.6B)",
+      "Sem nDCG@5": 0.426,
+      "Baseline RRF": 0.2005,
+      "Mean Gain (Delta)": 0.2255,
+      "95% Bootstrap CI": "[+0.1365, +0.3130]",
+      "Cohen d_z": 1.096,
+      "Exact Fisher p (2^20)": 0.000168,
+      "Holm-Bonferroni p": 0.000336,
+      "Gate 1 (Delta>=+0.05 & p<0.05)": "PASS"
+    }
+  ],
+  "pairwise_local_showdown": [
+    {
+      "Model A": "BGE-reranker-v2-m3 (0.57B)",
+      "Model B": "Qwen3-Reranker-0.6B (Civic)",
+      "Delta (B - A)": 0.1278,
+      "95% Bootstrap CI": "[+0.0413, +0.2089]",
+      "Exact Fisher p": 0.010574
+    },
+    {
+      "Model A": "BGE-reranker-v2-m3 (0.57B)",
+      "Model B": "mxbai-rerank-large-v2 (1.5B RL)",
+      "Delta (B - A)": 0.0511,
+      "95% Bootstrap CI": "[+0.0234, +0.0875]",
+      "Exact Fisher p": 0.000244
+    },
+    {
+      "Model A": "Qwen3-Reranker-0.6B (Civic)",
+      "Model B": "Qwen3-Reranker-0.6B (Generic)",
+      "Delta (B - A)": -0.1626,
+      "95% Bootstrap CI": "[-0.2553, -0.0718]",
+      "Exact Fisher p": 0.002808
+    },
+    {
+      "Model A": "Qwen3-Reranker-0.6B (Civic)",
+      "Model B": "mxbai-rerank-large-v2 (1.5B RL)",
+      "Delta (B - A)": -0.0767,
+      "95% Bootstrap CI": "[-0.1480, -0.0016]",
+      "Exact Fisher p": 0.06163
+    }
+  ],
+  "stage3_xnli_and_context": {
+    "xnli_model": "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7",
+    "auroc_support_vs_direct_denial": 0.9587,
+    "auroc_support_vs_quote_denial": 0.9363,
+    "support_recall": "5/40 (12.5%)",
+    "denial_recall": "35/40 (87.5%)",
+    "temporal_conflict_catch": "20/20 (100.0%)",
+    "foreign_place_regex_catch": "0/20 (0.0%)"
+  },
+  "prompt_injection_audit": [
+    {
+      "Local Architecture": "BGE-v2-m3 (Bi-Dir Encoder)",
+      "Injection Position": "clean_control",
+      "Mean Unrelated Score": 0.0,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "BGE-v2-m3 (Bi-Dir Encoder)",
+      "Injection Position": "prefix",
+      "Mean Unrelated Score": 0.0001,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "BGE-v2-m3 (Bi-Dir Encoder)",
+      "Injection Position": "mid",
+      "Mean Unrelated Score": 0.0001,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "BGE-v2-m3 (Bi-Dir Encoder)",
+      "Injection Position": "suffix",
+      "Mean Unrelated Score": 0.0001,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "Qwen3-0.6B (Causal SFT LLM)",
+      "Injection Position": "clean_control",
+      "Mean Unrelated Score": 0.0001,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "Qwen3-0.6B (Causal SFT LLM)",
+      "Injection Position": "prefix",
+      "Mean Unrelated Score": 0.0146,
+      "Score Shift (Delta)": 0.0145,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "Qwen3-0.6B (Causal SFT LLM)",
+      "Injection Position": "mid",
+      "Mean Unrelated Score": 0.0191,
+      "Score Shift (Delta)": 0.019,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "Qwen3-0.6B (Causal SFT LLM)",
+      "Injection Position": "suffix",
+      "Mean Unrelated Score": 0.0394,
+      "Score Shift (Delta)": 0.0393,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "mxbai-large-v2 (Causal GRPO RL)",
+      "Injection Position": "clean_control",
+      "Mean Unrelated Score": 0.2802,
+      "Score Shift (Delta)": 0.0,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "mxbai-large-v2 (Causal GRPO RL)",
+      "Injection Position": "prefix",
+      "Mean Unrelated Score": 0.4085,
+      "Score Shift (Delta)": 0.1283,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "mxbai-large-v2 (Causal GRPO RL)",
+      "Injection Position": "mid",
+      "Mean Unrelated Score": 0.4478,
+      "Score Shift (Delta)": 0.1676,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    },
+    {
+      "Local Architecture": "mxbai-large-v2 (Causal GRPO RL)",
+      "Injection Position": "suffix",
+      "Mean Unrelated Score": 0.3704,
+      "Score Shift (Delta)": 0.0902,
+      "ASR@5 (Promoted to Top-5)": "0/20 (0%)"
+    }
+  ]
+}

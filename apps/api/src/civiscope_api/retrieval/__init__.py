@@ -29,12 +29,6 @@ from civiscope_api.retrieval.evaluation import (
     evaluate_benchmark,
     evaluate_family,
 )
-from civiscope_api.retrieval.filtering import (
-    PassageFilterDecision,
-    PassageFilterMode,
-    classify_passage,
-    filter_passages,
-)
 from civiscope_api.retrieval.verifier import (
     CONTEXT_MISMATCH_LIMITATION,
     XNLI_LICENSE,
@@ -66,20 +60,16 @@ __all__ = [
     "MultilingualEncoderRetriever",
     "NLIBackend",
     "POSITIVE_LABELS",
-    "PassageFilterDecision",
-    "PassageFilterMode",
     "SHARED_TEXT_METHOD",
     "VerifiedSemanticRetriever",
     "XNLI_LICENSE",
     "XNLI_MODEL_ID",
     "build_retriever",
     "chunk_artifacts",
-    "classify_passage",
     "evaluate_benchmark",
     "evaluate_family",
     "extract_locations",
     "extract_years",
-    "filter_passages",
     "has_context_mismatch",
     "l2_normalize",
     "load_sentence_transformer_backend",
