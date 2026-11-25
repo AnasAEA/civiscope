@@ -68,17 +68,17 @@ IncorporationState = Literal[
     # The collection stored no page, so there is nothing to add to the investigation.
     "nothing_to_add",
     # Collected. The investigation update that will include it is waiting, or is retrying.
+    # With the worker down it stays here: nothing stored says that the worker is gone.
     "update_queued",
     # An update that includes it is running now.
     "update_running",
-    # The first update that included it added at least one of its pages, as a new version.
-    "incorporated",
-    # Every page it stored was already in the version that update started from.
-    "already_present",
-    # The update that included it failed after its attempts, and none is scheduled. The next
-    # change to the investigation (a contribution, a correction) schedules one that includes it.
+    # A finished update included it, and left a version that has its pages.
+    "included",
+    # The update that included it failed after its attempts, and none is scheduled. NOT final:
+    # the next change to the investigation (a contribution, a correction) schedules an update
+    # that includes it again.
     "update_failed",
-    # No stored state says which. Never shown as incorporated.
+    # No stored state says which. Never shown as included.
     "unknown",
 ]
 

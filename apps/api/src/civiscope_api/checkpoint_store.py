@@ -500,13 +500,6 @@ SELECT mine.*,
     published.sequence AS published_sequence,
     parent.version_record_id AS parent_record_id,
     parent.sequence AS parent_sequence,
-    -- Pages this contribution stored that the update's starting version did not have.
-    (SELECT count(*) FROM jsonb_array_elements(f.assembly_manifest->'contributions') e,
-            jsonb_array_elements_text(e->'artifact_version_ids') v(version_id)
-     WHERE e->>'contribution_id' = mine.contribution_id::text
-       AND NOT EXISTS (
-           SELECT 1 FROM jsonb_array_elements(parent.version->'artifacts') p
-           WHERE p->>'version_id' = v.version_id)) AS new_pages,
     pending.status AS pending_status, pending.exhausted AS pending_exhausted,
     pending.leased AS pending_leased, pending.covers AS pending_covers,
     EXISTS (SELECT 1 FROM updates u
@@ -528,10 +521,10 @@ def _incorporation_state(row: dict) -> str:
     if not row["stored"]:
         return "nothing_to_add"
     if row["assembled"]:
-        if row["new_pages"] == 0:
-            return "already_present"
-        # New pages must have produced a record. Without one, say nothing rather than guess.
-        return "incorporated" if row["published_record_id"] else "unknown"
+        # The update left a version: the one it published, or the one it started from when
+        # nothing changed. Which one is NOT said here, because it tells whether a private case
+        # already had these pages. No version at all would be inconsistent: say nothing.
+        return "included" if row["published_record_id"] or row["parent_record_id"] else "unknown"
     if row["pending_status"] is not None:
         if row["pending_exhausted"]:
             # Out of attempts, marked failed at the next claim. If it doesn't include this
@@ -564,7 +557,7 @@ def owned_receipt_detail(
     state = _incorporation_state(row)
     reader = can_read(row["investigation_id"])
     version = None
-    if reader and state in ("incorporated", "already_present"):
+    if reader and state == "included":
         record = row["published_record_id"] or row["parent_record_id"]
         sequence = row["published_sequence"] or row["parent_sequence"]
         if record is not None:

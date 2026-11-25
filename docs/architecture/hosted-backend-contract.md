@@ -278,23 +278,30 @@ and `/receipts` routes (anonymous reports, receipt tokens) are not installed in 
   | `nothing_to_add` | Own job finished and stored no page (`failed`, `blocked`, or no page) | no |
   | `update_queued` | Collected; the investigation's update is waiting, retrying, or started before this input and will be redone | yes |
   | `update_running` | An update whose frozen manifest lists this contribution holds a live lease | yes |
-  | `incorporated` | The first finished update that lists it published a version, and at least one of its pages was not in the version that update started from | no |
-  | `already_present` | That first update started from a version that already had every page it stored (with or without a new version from other inputs) | no |
-  | `update_failed` | The update that lists it ran out of attempts (`failed` with no result, or an exhausted lease not marked yet) and none is scheduled | yes, the next change to the case (contribution, correction) schedules one that includes it |
-  | `unknown` | None of the above holds. Never shown as incorporated | |
+  | `included` | A finished update lists it in its frozen manifest and left a version (the one it published, or the one it started from when nothing changed) | no |
+  | `update_failed` | The update that lists it ran out of attempts (`failed` with no result, or an exhausted lease not marked yet) and none is scheduled | yes, see below |
+  | `unknown` | None of the above holds. Never shown as included | |
 
-  A successful collection alone is never `incorporated`. Two inputs that bring the same page
-  in the same first update are both `incorporated`. `addresses_request` says the contribution
-  named an evidence request. `version` (`{version_record_id, sequence}`, the version the update
-  left current) and `evidence_request_id` are filled only when the owner has
-  `investigation:read` on the case at the time of the read, checked by the same function as the
-  investigation routes, so they repeat what that owner can already read; otherwise both are
-  `null`. No request title: an owner who can read gets it from
-  `GET /investigations/{id}/evidence-requests`, others from the public `ref` once it exists.
-  There is no worker liveness signal: with the worker down, `update_queued` stays queued.
-  `already_present` tells an owner who can't read the case that it already had the pages they
-  sent. Only an invited contributor can learn that (a hosted report always starts its own
-  case), at most 8 times per invitation.
+  A successful collection alone is never `included`: it takes a finished update whose manifest
+  lists the contribution. `included` does not say whether the case already had the pages, for
+  anyone: that would tell an owner without read access what a private case holds.
+
+  `update_failed` is not final. It means the last update that included this input ran out of
+  attempts and nothing is scheduled now. The next change to the case (another contribution, a
+  correction) schedules a new update, and that one includes every contribution again, so the
+  same receipt can go back to `update_queued` and then to `included`.
+
+  Worker downtime can't be seen from here. Nothing stored says the worker is gone, so with the
+  worker down an update stays `update_queued` for as long as it is down. Whether the worker runs
+  is an operator check (locally `scripts/checkpoint-smoke.py`), the receipt can't answer it.
+
+  `addresses_request` says the contribution named an evidence request. `version`
+  (`{version_record_id, sequence}`, the version the update left current) and
+  `evidence_request_id` are filled only when the owner has `investigation:read` on the case at
+  the time of the read, checked by the same function as the investigation routes, so they
+  repeat what that owner can already read; otherwise both are `null`. No request title: an
+  owner who can read gets it from `GET /investigations/{id}/evidence-requests`, others from the
+  public `ref` once it exists.
 - `GET .../recipients` returns `{principal_id, label}` for enrolled participants of the collection
   with no review or management grant on the investigation. `label` is the operator's alias, never
   an address.
@@ -476,9 +483,9 @@ On the web side, `ref` in #71's catalog schema and `validate-catalog.mjs`.
 Agreed limits for an addition: it may show the public `ref` and the public version number where
 the contribution was included, once both are published, and a terminal failure of that job.
 Never other people's contributions or an unpublished version's content. The `incorporation`
-block below stays inside the last sentence, but it also tells an owner who can't read the case
-whether their input made it in, which is more than the agreed list: it needs Security's OK
-before it is merged.
+block stays inside the last sentence. For an owner who can't read the case it adds one thing to
+the agreed list: whether their input made it into the case (`included`), never whether the case
+already had it. That needs Security's OK before it is merged.
 
 ## Open points
 

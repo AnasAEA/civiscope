@@ -15,14 +15,13 @@ from test_hosted_api_integration import (  # noqa: F401
     accounts,
     as_user,
     hosted,
-    hosted_run,
+    hosted_run_for,
     invite,
     report,
 )
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_store import MAX_ATTEMPTS, connection
-from civiscope_api.contracts import InvestigationRunResult
 from civiscope_api.hosted import operator
 
 pytestmark = pytest.mark.integration
@@ -37,10 +36,7 @@ def collector(monkeypatch):
     async def fake_collect_hosted(request, settings, **_):
         if state["fail"]:
             raise RuntimeError("source unavailable")
-        sample = hosted_run(request.run_id, request.investigation_id)
-        return InvestigationRunResult.model_validate(
-            {**sample.model_dump(mode="json"), "request": request.model_dump(mode="json")}
-        )
+        return hosted_run_for(request)
 
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
     return state
@@ -98,7 +94,7 @@ def contribute(env, investigation: str, contributor: str, key: str) -> str:
     return response.json()["receipt_id"]
 
 
-def test_a_report_goes_from_collecting_to_incorporated(hosted, collector):  # noqa: F811
+def test_a_report_goes_from_collecting_to_included(hosted, collector):  # noqa: F811
     accepted = hosted.client.post("/reports", json=report(), headers=as_user("alice")).json()
     receipt, investigation = accepted["receipt_id"], accepted["investigation_id"]
 
@@ -114,7 +110,7 @@ def test_a_report_goes_from_collecting_to_incorporated(hosted, collector):  # no
 
     assert run_once(hosted)  # collection
     collected = outcome(hosted, receipt, "alice")
-    # A successful collection alone is never shown as incorporated.
+    # A successful collection alone is never shown as included.
     assert collected["status"] == "succeeded"
     assert collected["incorporation"]["state"] == "update_queued"
 
@@ -132,7 +128,7 @@ def test_a_report_goes_from_collecting_to_incorporated(hosted, collector):  # no
     drain(hosted)
     done = outcome(hosted, receipt, "alice")["incorporation"]
     # Alice can't read the investigation: she learns it happened, not which version.
-    assert done["state"] == "incorporated" and done["version"] is None
+    assert done["state"] == "included" and done["version"] is None
 
     grant_read(hosted, "alice")
     with connection(hosted.owner) as conn:
@@ -144,11 +140,10 @@ def test_a_report_goes_from_collecting_to_incorporated(hosted, collector):  # no
     assert reader["version"] == {"version_record_id": str(current), "sequence": 1}
 
 
-def test_the_same_pages_again_are_already_present(hosted, collector):  # noqa: F811
+def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector):  # noqa: F811
     contributor = setup_invitations(hosted)
-    investigation = hosted.client.post("/reports", json=report(), headers=as_user("alice")).json()[
-        "investigation_id"
-    ]
+    accepted = hosted.client.post("/reports", json=report(), headers=as_user("alice")).json()
+    investigation = accepted["investigation_id"]
     drain(hosted)
     receipt = contribute(hosted, investigation, contributor, "same-pages-0001")
     assert outcome(hosted, receipt, "contributor")["incorporation"]["state"] == "collecting"
@@ -156,16 +151,29 @@ def test_the_same_pages_again_are_already_present(hosted, collector):  # noqa: F
     assert outcome(hosted, receipt, "contributor")["incorporation"]["state"] == "update_queued"
     drain(hosted)
 
-    found = outcome(hosted, receipt, "contributor")
-    assert found["status"] == "succeeded"
-    assert found["incorporation"]["state"] == "already_present"
-    assert found["incorporation"]["version"] is None
     with connection(hosted.owner) as conn:
         records = conn.execute(
             "SELECT version_record_id, sequence FROM machine_versions WHERE investigation_id = %s",
             (investigation,),
         ).fetchall()
-    assert [r["sequence"] for r in records] == [1]  # no new version: nothing changed
+    assert [r["sequence"] for r in records] == [1]  # the case already had every page
+    # Without read access, the contribution that added nothing and the report that created
+    # the version give the same answer: the receipt doesn't tell what a private case held.
+    duplicate = outcome(hosted, receipt, "contributor")
+    first = outcome(hosted, accepted["receipt_id"], "alice")
+    assert duplicate["status"] == first["status"] == "succeeded"
+    assert (
+        duplicate["incorporation"]
+        == first["incorporation"]
+        == {
+            "investigation_id": investigation,
+            "state": "included",
+            "addresses_request": False,
+            "version": None,
+            "evidence_request_id": None,
+        }
+    )
+    # With read access it is the version the reader can open anyway.
     grant_read(hosted, "contributor")
     reader = outcome(hosted, receipt, "contributor")["incorporation"]
     assert reader["version"] == {
@@ -212,10 +220,8 @@ def test_a_failed_update_lasts_until_a_later_change(hosted, collector, monkeypat
     assert run_once(hosted)  # the contribution's collection
     assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "update_queued"
     drain(hosted)
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "incorporated"
-    # Both went into the same first version: neither page was there before that update, so the
-    # contribution with the same pages counts as incorporated too, not as already present.
-    assert outcome(hosted, later, "contributor")["incorporation"]["state"] == "incorporated"
+    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "included"
+    assert outcome(hosted, later, "contributor")["incorporation"]["state"] == "included"
 
 
 def test_an_exhausted_lease_is_a_failed_update_before_it_is_marked(hosted, collector):  # noqa: F811
@@ -249,8 +255,8 @@ def row(**fields) -> dict:
         "status": "succeeded",
         "stored": True,
         "assembled": False,
-        "new_pages": 0,
         "published_record_id": None,
+        "parent_record_id": None,
         "pending_status": None,
         "pending_exhausted": None,
         "pending_leased": None,
@@ -280,8 +286,9 @@ def row(**fields) -> dict:
         ),
         # An update after a failed one includes it again.
         ({"failed": True, "pending_status": "queued"}, "update_queued"),
-        # New pages with no record would be inconsistent: never shown as incorporated.
-        ({"assembled": True, "new_pages": 1}, "unknown"),
+        # A finished update that left no version would be inconsistent: never included.
+        ({"assembled": True}, "unknown"),
+        ({"assembled": True, "parent_record_id": "a-record"}, "included"),
         ({}, "unknown"),
     ],
 )
