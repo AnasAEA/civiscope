@@ -268,6 +268,49 @@ and `/receipts` routes (anonymous reports, receipt tokens) are not installed in 
   without a private token.
 - `POST .../contributions` answers `202 {contribution_id, investigation_id, receipt_id,
   accepted_revision}`, without a private token.
+- `GET /receipts/{id}` (hosted only) adds `incorporation`:
+
+  ```json
+  {"investigation_id": "...", "state": "collecting | nothing_to_add | pending | included | unknown",
+   "addresses_request": true, "reader": null}
+  ```
+
+  It is read in the same statement as the receipt, from stored jobs and versions only.
+
+  | `state` | Stored state it comes from |
+  |---|---|
+  | `collecting` | The receipt's own job is `queued` or `running` |
+  | `nothing_to_add` | Own job finished and stored no page (`failed`, `blocked`, or no page). Final |
+  | `pending` | Collected, and no finished update lists it in its frozen manifest yet |
+  | `included` | A finished update lists it and left a version (the one it published, or the one it started from when nothing changed). Final |
+  | `unknown` | None of the above holds. Never shown as included |
+
+  A successful collection alone is never `included`. `included` never says whether the case
+  already had the pages, and `pending` never says whether the shared update is queued, running
+  or failed: those describe the case and other people's activity, not the owner's job
+  (Security, #83). For an owner who can't read the case, a terminal failure is only the
+  receipt's own `status: failed` (and `nothing_to_add`).
+
+  `reader` is filled only when the owner passes the same investigation read check as the
+  investigation routes, at the time of the read, so it repeats what they can already read:
+  `{"state": ..., "version": {"version_record_id", "sequence"} | null, "evidence_request_id"}`.
+  Its `state` splits `pending` into `update_queued` (waiting or retrying), `update_running`
+  (an update that lists it holds a live lease) and `update_failed` (the update that lists it ran
+  out of attempts, as `failed` with no result or as an exhausted lease not marked yet, and none
+  is scheduled). `version` is the version the update left current, for `included` only.
+
+  `pending` can last a long time, and two things in it can't be told from the receipt:
+  - `update_failed` is not final. The next change to the case (another contribution, a
+    correction) schedules a new update, and that one includes every contribution again, so the
+    receipt can go from `update_failed` back to `update_queued` and then `included`.
+  - Worker downtime can't be seen. Nothing stored says the worker is gone, so with the worker
+    down an update stays `update_queued` (and `pending`) for as long as it is down. Whether the
+    worker runs is an operator check (locally `scripts/checkpoint-smoke.py`).
+
+  The web app polls while `state` is `collecting` or `pending`, backs off, stops polling after a
+  few minutes and keeps a manual refresh. `addresses_request` says the contribution named an
+  evidence request. No request ID or title for a non-reader; later, once the public reference
+  and the public version exist, a non-reader may also get the public `ref` and version number.
 - `GET .../recipients` returns `{principal_id, label}` for enrolled participants of the collection
   with no review or management grant on the investigation. `label` is the operator's alias, never
   an address.
@@ -444,12 +487,14 @@ request-bound invitation secret in `Civiscope-Invitation`. No write route reads 
 a reference, and a migration chained after Abdel's 0010 (proposed `0011_public_request_refs`).
 On the web side, `ref` in #71's catalog schema and `validate-catalog.mjs`.
 
-**Receipts.** Owner-only and about the owner's own job. Today an owned receipt has `receipt_id`,
-`status`, `failure_reason`, `machine_version` and `investigation` (that run's own version), and
-nothing that names a request or says whether the input was published. Agreed limits for an
-addition: it may show the public `ref` and the public version number where the contribution was
-included, once both are published, and a terminal failure of that job. Never other people's
-contributions or an unpublished version's content.
+**Receipts.** Owner-only and about the owner's own job. An owned receipt has `receipt_id`,
+`status`, `failure_reason`, `machine_version` and `investigation` (that run's own version).
+Agreed limits for an addition: it may show the public `ref` and the public version number where
+the contribution was included, once both are published, and a terminal failure of that job.
+Never other people's contributions or an unpublished version's content. Security accepted the
+`incorporation` block on 25 November (#83): an owner who can't read the case also learns whether
+their input made it in (`included`), never whether the case already had it, and never the state
+of the shared update.
 
 ## Open points
 

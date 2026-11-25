@@ -62,6 +62,63 @@ class ReceiptResponse(BaseModel):
     investigation: MachineInvestigationVersion | None = None
 
 
+# What a reader of the case may see: the state of the shared update too.
+ReaderState = Literal[
+    # This receipt's own collection is still waiting or running.
+    "collecting",
+    # The collection stored no page, so there is nothing to add to the investigation.
+    "nothing_to_add",
+    # Collected. The investigation update that will include it is waiting, or is retrying.
+    # With the worker down it stays here: nothing stored says that the worker is gone.
+    "update_queued",
+    # An update that includes it is running now.
+    "update_running",
+    # A finished update included it, and left a version that has its pages.
+    "included",
+    # The update that included it failed after its attempts, and none is scheduled. NOT final:
+    # the next change to the investigation (a contribution, a correction) schedules an update
+    # that includes it again.
+    "update_failed",
+    # No stored state says which. Never shown as included.
+    "unknown",
+]
+# What every owner sees. The update is shared by everyone who adds to the case, so queued,
+# running and failed are one "pending": they would show other people's activity and the
+# shared queue (Security, #83).
+OwnerState = Literal["collecting", "nothing_to_add", "pending", "included", "unknown"]
+SHARED_UPDATE_STATES = ("update_queued", "update_running", "update_failed")
+
+
+class IncludedVersion(BaseModel):
+    version_record_id: UUID
+    sequence: int
+
+
+class ReaderDetail(BaseModel):
+    """Only for an owner who passes the investigation read check at the time of the read, so it
+    repeats what they can already read. Kept apart so a UI can't show it to anyone else."""
+
+    state: ReaderState
+    # The version the update left current: the one it published, or the one it started from.
+    version: IncludedVersion | None = None
+    evidence_request_id: str | None = None
+
+
+class Incorporation(BaseModel):
+    """What happened to this receipt's input after collection, read from stored jobs and
+    versions only. The owner's own job, nothing about other contributions or version content."""
+
+    investigation_id: UUID
+    state: OwnerState
+    # The contribution named an evidence request when it was submitted.
+    addresses_request: bool
+    reader: ReaderDetail | None = None
+
+
+class HostedReceiptResponse(ReceiptResponse):
+    incorporation: Incorporation | None = None
+
+
 def stored_pages(result: InvestigationRunResult) -> list[StoredPage]:
     """One entry per fetched and extracted page, in collection order."""
     return [

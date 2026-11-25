@@ -1020,6 +1020,8 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
         found = client.get(f"/receipts/{accepted_receipt}", headers=as_user(user)).json()
         assert found["status"] == "succeeded", (user, found["status"], found["failure_reason"])
         assert found["machine_version"]["pages"], user
+        # Neither can read the case: the receipt only says the input reached it.
+        assert found["incorporation"]["state"] == "included", user
     with connection(hosted.settings) as conn:
         applied = conn.execute(
             """SELECT j.assembly_manifest FROM investigations i
