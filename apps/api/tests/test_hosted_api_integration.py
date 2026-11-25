@@ -925,6 +925,35 @@ def test_operator_role_only_manages_enrollment(roles, statement):
         conn.execute(statement)
 
 
+SHADOWS = {
+    # A temp table is searched before pg_catalog unless the function sets its own path.
+    "pg_roles": (
+        "CREATE TEMP TABLE pg_roles (rolname name, oid oid)",
+        "INSERT INTO pg_roles SELECT 'civiscope_operator', oid FROM pg_catalog.pg_roles "
+        "WHERE rolname = current_user",
+    ),
+    "pg_class": (
+        "CREATE TEMP TABLE pg_class (oid oid, relowner oid)",
+        "INSERT INTO pg_class SELECT c.oid, r.oid FROM pg_catalog.pg_class c, "
+        "pg_catalog.pg_roles r WHERE c.relname = 'audit_events' AND r.rolname = current_user",
+    ),
+}
+
+
+@pytest.mark.parametrize("shadow", sorted(SHADOWS))
+def test_runtime_cannot_pass_for_the_operator_through_a_temp_table(roles, shadow):
+    """Acceptance of 3af7c25: the runtime could write an operator audit row by shadowing the
+    catalog tables the trigger reads."""
+    with psycopg.connect(roles["civiscope_runtime"], autocommit=True) as conn:
+        for statement in SHADOWS[shadow]:
+            conn.execute(statement)
+        with pytest.raises(psycopg.errors.RaiseException, match="operator role only"):
+            conn.execute(
+                """INSERT INTO audit_events (id, actor_kind, actor_role, action)
+                   VALUES (gen_random_uuid(), 'operator', 'civiscope_operator', 'grant.added')"""
+            )
+
+
 def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
     """The grants are enough for real work: enrollment by the operator role, then reports,
     receipts, corrections, invitations, contributions and the worker as the runtime role."""

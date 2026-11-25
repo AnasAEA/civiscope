@@ -162,8 +162,11 @@ def upgrade() -> None:
 
         -- The runtime appends 'principal' rows. An 'operator' row only comes from a member of
         -- civiscope_operator (or the table owner, who could drop this trigger anyway), and it
-        -- names the login that wrote it, whatever the insert said.
-        CREATE FUNCTION audit_operator_actor() RETURNS trigger LANGUAGE plpgsql AS $$
+        -- names the login that wrote it, whatever the insert said. Its own search_path: the
+        -- session's temp schema comes first otherwise, and a temp pg_roles or pg_class would
+        -- let any login pass for the operator.
+        CREATE FUNCTION audit_operator_actor() RETURNS trigger LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp AS $$
         BEGIN
             IF NEW.actor_kind = 'operator' THEN
                 IF NOT (
