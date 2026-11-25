@@ -18,8 +18,8 @@ showcase=${7:-}
 showcase_sha=${8:-}
 if [[ ! "$reader_image" =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ||
       ! "$catalog_sha" =~ ^[0-9a-f]{64}$ || ! "$ca_sha" =~ ^[0-9a-f]{64}$ ||
-      ( -n "$showcase" && ! "$showcase_sha" =~ ^[0-9a-f]{64}$ ) ]]; then
-  printf '%s\n' 'Pass the accepted reader by digest and the two independently approved SHA-256 values.' >&2
+      ( "$#" == 8 && ( -z "$showcase" || ! "$showcase_sha" =~ ^[0-9a-f]{64}$ ) ) ]]; then
+  printf '%s\n' 'Pass the accepted reader by digest and the independently approved SHA-256 values.' >&2
   exit 2
 fi
 
