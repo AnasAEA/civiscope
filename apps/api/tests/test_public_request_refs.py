@@ -222,7 +222,7 @@ def test_the_invited_recipient_may_contribute_until_the_invitation_stops(
         f"/receipts/{accepted.json()['receipt_id']}", headers=as_user("contributor")
     ).json()["incorporation"]
     assert receipt["ref"] == ref and receipt["addresses_request"] is True
-    assert receipt["evidence_request_id"] is None  # the contributor can't read the case
+    assert receipt["reader"] is None  # the contributor can't read the case
 
     revoked = hosted.client.delete(
         f"/investigations/{investigation}/invitations/{invitation['invitation_id']}",

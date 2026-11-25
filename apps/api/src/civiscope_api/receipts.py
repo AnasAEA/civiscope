@@ -62,7 +62,8 @@ class ReceiptResponse(BaseModel):
     investigation: MachineInvestigationVersion | None = None
 
 
-IncorporationState = Literal[
+# What a reader of the case may see: the state of the shared update too.
+ReaderState = Literal[
     # This receipt's own collection is still waiting or running.
     "collecting",
     # The collection stored no page, so there is nothing to add to the investigation.
@@ -81,6 +82,11 @@ IncorporationState = Literal[
     # No stored state says which. Never shown as included.
     "unknown",
 ]
+# What every owner sees. The update is shared by everyone who adds to the case, so queued,
+# running and failed are one "pending": they would show other people's activity and the
+# shared queue (Security, #83).
+OwnerState = Literal["collecting", "nothing_to_add", "pending", "included", "unknown"]
+SHARED_UPDATE_STATES = ("update_queued", "update_running", "update_failed")
 
 
 class IncludedVersion(BaseModel):
@@ -88,22 +94,28 @@ class IncludedVersion(BaseModel):
     sequence: int
 
 
+class ReaderDetail(BaseModel):
+    """Only for an owner who passes the investigation read check at the time of the read, so it
+    repeats what they can already read. Kept apart so a UI can't show it to anyone else."""
+
+    state: ReaderState
+    # The version the update left current: the one it published, or the one it started from.
+    version: IncludedVersion | None = None
+    evidence_request_id: str | None = None
+
+
 class Incorporation(BaseModel):
     """What happened to this receipt's input after collection, read from stored jobs and
     versions only. The owner's own job, nothing about other contributions or version content."""
 
     investigation_id: UUID
-    state: IncorporationState
+    state: OwnerState
     # The contribution named an evidence request when it was submitted.
     addresses_request: bool
-    # Only for an owner who can read the investigation now, so they hold no new information:
-    # the version the update left current (its new one, or the one it started from), and the
-    # request the contribution named. None otherwise.
-    version: IncludedVersion | None = None
-    evidence_request_id: str | None = None
     # The public reference of the request it named, once the operator has published one. Public
-    # by definition, so shown to every owner.
+    # by definition, so shown to every owner (Security allowed it once 0011 exists, #83).
     ref: str | None = None
+    reader: ReaderDetail | None = None
 
 
 class HostedReceiptResponse(ReceiptResponse):

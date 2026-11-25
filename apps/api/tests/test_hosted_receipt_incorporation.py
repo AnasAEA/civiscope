@@ -57,6 +57,23 @@ def outcome(env, receipt: str, user: str, client=None) -> dict:
     return response.json()
 
 
+def states(env, receipt: str, user: str) -> tuple[str, str | None]:
+    """What every owner sees, and the detail only a reader of the case gets (None otherwise)."""
+    incorporation = outcome(env, receipt, user)["incorporation"]
+    reader = incorporation["reader"]
+    return incorporation["state"], reader["state"] if reader else None
+
+
+def release(env, job: dict) -> None:
+    """Give a claimed job back, as a crashed worker would once its lease is gone."""
+    with connection(env.owner) as conn:
+        conn.execute(
+            """UPDATE investigation_jobs SET status = 'queued', attempts = 0,
+               lease_until = NULL, lease_token = NULL WHERE id = %s""",
+            (job["id"],),
+        )
+
+
 def retry_now(env) -> None:
     """Skip the retry back-off, so a test doesn't sleep."""
     with connection(env.owner) as conn:
@@ -104,32 +121,23 @@ def test_a_report_goes_from_collecting_to_included(hosted, collector):  # noqa: 
         "investigation_id": investigation,
         "state": "collecting",
         "addresses_request": False,
-        "version": None,
-        "evidence_request_id": None,
         "ref": None,
+        "reader": None,
     }
 
     assert run_once(hosted)  # collection
     collected = outcome(hosted, receipt, "alice")
     # A successful collection alone is never shown as included.
     assert collected["status"] == "succeeded"
-    assert collected["incorporation"]["state"] == "update_queued"
-
+    assert collected["incorporation"]["state"] == "pending"
+    # Running or queued is the shared queue's business: Alice can't read the case.
     claimed = checkpoint_store.claim(hosted.settings)
-    assert claimed["kind"] == "reassemble"
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "update_running"
-    with connection(hosted.owner) as conn:  # give the claim back, as a crashed worker would
-        conn.execute(
-            """UPDATE investigation_jobs SET status = 'queued', attempts = 0,
-               lease_until = NULL, lease_token = NULL WHERE id = %s""",
-            (claimed["id"],),
-        )
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "update_queued"
+    assert states(hosted, receipt, "alice") == ("pending", None)
+    release(hosted, claimed)
 
     drain(hosted)
-    done = outcome(hosted, receipt, "alice")["incorporation"]
-    # Alice can't read the investigation: she learns it happened, not which version.
-    assert done["state"] == "included" and done["version"] is None
+    # She learns it is in the case, not which version.
+    assert states(hosted, receipt, "alice") == ("included", None)
 
     grant_read(hosted, "alice")
     with connection(hosted.owner) as conn:
@@ -137,8 +145,28 @@ def test_a_report_goes_from_collecting_to_included(hosted, collector):  # noqa: 
             "SELECT current_version_record_id FROM investigations WHERE id = %s",
             (investigation,),
         ).fetchone()["current_version_record_id"]
-    reader = outcome(hosted, receipt, "alice")["incorporation"]
-    assert reader["version"] == {"version_record_id": str(current), "sequence": 1}
+    assert outcome(hosted, receipt, "alice")["incorporation"]["reader"] == {
+        "state": "included",
+        "version": {"version_record_id": str(current), "sequence": 1},
+        "evidence_request_id": None,
+    }
+
+
+def test_a_reader_sees_the_update_itself(hosted, collector):  # noqa: F811
+    grant_read(hosted, "alice")
+    receipt = hosted.client.post("/reports", json=report(), headers=as_user("alice")).json()[
+        "receipt_id"
+    ]
+    assert states(hosted, receipt, "alice") == ("collecting", "collecting")
+    assert run_once(hosted)
+    assert states(hosted, receipt, "alice") == ("pending", "update_queued")
+    claimed = checkpoint_store.claim(hosted.settings)
+    assert claimed["kind"] == "reassemble"
+    assert states(hosted, receipt, "alice") == ("pending", "update_running")
+    release(hosted, claimed)
+    assert states(hosted, receipt, "alice") == ("pending", "update_queued")
+    drain(hosted)
+    assert states(hosted, receipt, "alice") == ("included", "included")
 
 
 def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector):  # noqa: F811
@@ -147,9 +175,9 @@ def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector
     investigation = accepted["investigation_id"]
     drain(hosted)
     receipt = contribute(hosted, investigation, contributor, "same-pages-0001")
-    assert outcome(hosted, receipt, "contributor")["incorporation"]["state"] == "collecting"
+    assert states(hosted, receipt, "contributor") == ("collecting", None)
     assert run_once(hosted)
-    assert outcome(hosted, receipt, "contributor")["incorporation"]["state"] == "update_queued"
+    assert states(hosted, receipt, "contributor") == ("pending", None)
     drain(hosted)
 
     with connection(hosted.owner) as conn:
@@ -170,14 +198,13 @@ def test_pages_the_case_already_had_look_the_same_to_the_owner(hosted, collector
             "investigation_id": investigation,
             "state": "included",
             "addresses_request": False,
-            "version": None,
-            "evidence_request_id": None,
             "ref": None,
+            "reader": None,
         }
     )
     # With read access it is the version the reader can open anyway.
     grant_read(hosted, "contributor")
-    reader = outcome(hosted, receipt, "contributor")["incorporation"]
+    reader = outcome(hosted, receipt, "contributor")["incorporation"]["reader"]
     assert reader["version"] == {
         "version_record_id": str(records[0]["version_record_id"]),
         "sequence": 1,
@@ -208,22 +235,24 @@ def test_a_failed_update_lasts_until_a_later_change(hosted, collector, monkeypat
 
     union_for = checkpoint_store.union_for
     monkeypatch.setattr(checkpoint_store, "union_for", broken)
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for _ in range(MAX_ATTEMPTS):
         retry_now(hosted)
         assert run_once(hosted)
-        state = outcome(hosted, receipt, "alice")["incorporation"]["state"]
-        assert state == ("update_failed" if attempt == MAX_ATTEMPTS else "update_queued")
+        # The shared update failing is not Alice's failure: still pending for her.
+        assert states(hosted, receipt, "alice") == ("pending", None)
     assert outcome(hosted, receipt, "alice")["status"] == "succeeded"
     assert run_once(hosted) is False  # nothing scheduled: the failure is terminal for now
+    grant_read(hosted, "alice")
+    assert states(hosted, receipt, "alice") == ("pending", "update_failed")
 
     # A later contribution schedules an update that includes Alice's report again.
     monkeypatch.setattr(checkpoint_store, "union_for", union_for)
     later = contribute(hosted, investigation, contributor, "after-failure-0001")
     assert run_once(hosted)  # the contribution's collection
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "update_queued"
+    assert states(hosted, receipt, "alice") == ("pending", "update_queued")
     drain(hosted)
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "included"
-    assert outcome(hosted, later, "contributor")["incorporation"]["state"] == "included"
+    assert states(hosted, receipt, "alice") == ("included", "included")
+    assert states(hosted, later, "contributor") == ("included", None)
 
 
 def test_an_exhausted_lease_is_a_failed_update_before_it_is_marked(hosted, collector):  # noqa: F811
@@ -238,7 +267,9 @@ def test_an_exhausted_lease_is_a_failed_update_before_it_is_marked(hosted, colle
                lease_until = clock_timestamp() - interval '1 second' WHERE id = %s""",
             (MAX_ATTEMPTS, claimed["id"]),
         )
-    assert outcome(hosted, receipt, "alice")["incorporation"]["state"] == "update_failed"
+    assert states(hosted, receipt, "alice") == ("pending", None)
+    grant_read(hosted, "alice")
+    assert states(hosted, receipt, "alice") == ("pending", "update_failed")
 
 
 def test_the_read_only_api_serves_the_same_answer(hosted, collector):  # noqa: F811

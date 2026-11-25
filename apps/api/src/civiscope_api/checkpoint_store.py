@@ -38,9 +38,11 @@ from civiscope_api.hosted.sources import HostedProfile, profile_for_policy
 from civiscope_api.investigation.orchestration import version_changes
 from civiscope_api.reassembly import ContributionInput, union_run
 from civiscope_api.receipts import (
+    SHARED_UPDATE_STATES,
     HostedReceiptResponse,
     IncludedVersion,
     Incorporation,
+    ReaderDetail,
     ReceiptResponse,
     ReportAccepted,
     machine_summary,
@@ -549,8 +551,8 @@ def owned_receipt_detail(
     """The owner's receipt, and what happened to the contribution after collection, both from
     one snapshot. None if the receipt isn't the owner's.
 
-    ``can_read`` says whether the owner can read the investigation now; only then are the
-    version and the request ID included.
+    ``can_read`` says whether the owner can read the investigation now; only then is the reader
+    detail (update state, version, request ID) filled.
     """
     row = conn.execute(
         _INCORPORATION, {"owner": owner, "receipt": receipt_id, "max": MAX_ATTEMPTS}
@@ -558,20 +560,22 @@ def owned_receipt_detail(
     if row is None:
         return None
     state = _incorporation_state(row)
-    reader = can_read(row["investigation_id"])
-    version = None
-    if reader and state == "included":
-        record = row["published_record_id"] or row["parent_record_id"]
-        sequence = row["published_sequence"] or row["parent_sequence"]
-        if record is not None:
+    reader = None
+    if can_read(row["investigation_id"]):
+        version = None
+        if state == "included":
+            record = row["published_record_id"] or row["parent_record_id"]
+            sequence = row["published_sequence"] or row["parent_sequence"]
             version = IncludedVersion(version_record_id=record, sequence=sequence)
+        reader = ReaderDetail(
+            state=state, version=version, evidence_request_id=row["evidence_request_id"]
+        )
     incorporation = Incorporation(
         investigation_id=row["investigation_id"],
-        state=state,
+        state="pending" if state in SHARED_UPDATE_STATES else state,
         addresses_request=row["evidence_request_id"] is not None,
-        version=version,
-        evidence_request_id=row["evidence_request_id"] if reader else None,
         ref=row["ref"],
+        reader=reader,
     )
     return _receipt_response(receipt_id, row, HostedReceiptResponse, incorporation=incorporation)
 
