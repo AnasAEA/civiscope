@@ -1,5 +1,6 @@
 """Glue between acquisition, retrieval and the versioned machine dossier."""
 
+import inspect
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Protocol
@@ -7,6 +8,7 @@ from typing import Protocol
 from civiscope_api.acquisition import NetworkBoundary, SourceAdapter, collect
 from civiscope_api.contracts import (
     AcquisitionRequest,
+    ArtifactPassageStructure,
     ArtifactVersion,
     InferredRelationship,
     InvestigationRunResult,
@@ -58,13 +60,23 @@ def _keep_one(kept: dict[str, RelationshipCandidate], candidate: RelationshipCan
 
 
 def analyze_evidence(
-    artifacts: Sequence[ArtifactVersion], retrieval: RetrievalProvider
+    artifacts: Sequence[ArtifactVersion],
+    retrieval: RetrievalProvider,
+    *,
+    passage_structure: Sequence[ArtifactPassageStructure] = (),
 ) -> AnalysisResult:
     """Ask the provider for candidates and keep only those that really quote the given artifacts."""
     versions = {artifact.version_id: artifact for artifact in artifacts}
     kept: dict[str, RelationshipCandidate] = {}
     rejected = 0
-    for candidate in retrieval.related(artifacts) if len(artifacts) > 1 else ():
+    if len(artifacts) > 1:
+        if "passage_structure" in inspect.signature(retrieval.related).parameters:
+            candidates = retrieval.related(artifacts, passage_structure=passage_structure)
+        else:
+            candidates = retrieval.related(artifacts)
+    else:
+        candidates = ()
+    for candidate in candidates:
         valid = (
             isinstance(candidate, InferredRelationship)
             and candidate.source_version_id in versions

@@ -7,6 +7,7 @@ from functools import lru_cache
 from typing import Literal, Protocol
 
 from civiscope_api.contracts import (
+    ArtifactPassageStructure,
     ArtifactVersion,
     InferredRelationship,
     MethodRef,
@@ -14,6 +15,7 @@ from civiscope_api.contracts import (
     ScoreSemantics,
 )
 from civiscope_api.retrieval.bm25 import BM25Baseline
+from civiscope_api.retrieval.chunking import PassageFilterMode
 from civiscope_api.retrieval.encoder import (
     FALLBACK_DISCLOSURE,
     MultilingualEncoderRetriever,
@@ -155,9 +157,12 @@ class VerifiedSemanticRetriever:
         artifacts: Sequence[ArtifactVersion],
         *,
         seed_version_id: str | None = None,
+        passage_structure: Sequence[ArtifactPassageStructure] | None = None,
     ) -> tuple[InferredRelationship, ...]:
         """Retrieve candidates with ``encoder`` and classify their ``RelationshipType``."""
-        stage1 = self.encoder.related(artifacts, seed_version_id=seed_version_id)
+        stage1 = self.encoder.related(
+            artifacts, seed_version_id=seed_version_id, passage_structure=passage_structure
+        )
         if not stage1 or self.nli_backend is None:
             return stage1
         if any(FALLBACK_DISCLOSURE in rel.limitations for rel in stage1):
@@ -209,6 +214,8 @@ def build_retriever(
     mode: Literal["bm25", "e5", "verified"] = "bm25",
     *,
     local_files_only: bool = True,
+    passage_filter: PassageFilterMode = "none",
+    device: str | None = "cpu",
 ) -> BM25Baseline | MultilingualEncoderRetriever | VerifiedSemanticRetriever:
     """Build an explicitly named retrieval provider for the requested mode.
 
@@ -217,14 +224,18 @@ def build_retriever(
     ``RuntimeError`` if they are not installed or cached, never mislabeling a fallback.
     """
     if mode == "bm25":
-        return BM25Baseline()
+        return BM25Baseline(passage_filter=passage_filter)
     try:
-        emb = load_sentence_transformer_backend(local_files_only=local_files_only)
+        emb = load_sentence_transformer_backend(local_files_only=local_files_only, device=device)
     except Exception as exc:
         raise RuntimeError(
             f"Mode {mode!r} requires sentence-transformers and cached e5-small weights"
         ) from exc
-    encoder = MultilingualEncoderRetriever(backend=emb, allow_lexical_fallback=False)
+    encoder = MultilingualEncoderRetriever(
+        backend=emb,
+        passage_filter=passage_filter,
+        allow_lexical_fallback=False,
+    )
     if mode == "e5":
         return encoder
     if mode == "verified":

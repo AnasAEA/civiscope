@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 RetrievalMode = Literal["disabled", "bm25", "e5", "verified"]
+PassageFilterMode = Literal["none", "conservative_dom"]
 
 
 class Settings(BaseSettings):
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
     receipt_signing_key: SecretStr | None = Field(default=None, min_length=32, repr=False)
     # Server configuration only. No request field can choose or override it.
     retrieval_mode: RetrievalMode = "bm25"
+    retrieval_passage_filter: PassageFilterMode = "none"
     live_pilot_enabled: bool = False
     # Operator-provisioned disposable schema for the GOV.UK live pilot (max 63 bytes, never public).
     live_pilot_schema: str | None = Field(

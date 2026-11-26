@@ -208,7 +208,10 @@ async def _collect_job(request: AcquisitionRequest, settings: Settings):
 
 async def run_once(settings: Settings, retrieval: RetrievalProvider | None = None) -> bool:
     require_checkpoint(settings)
-    provider = retrieval or provider_for_mode(settings.retrieval_mode)
+    provider = retrieval or provider_for_mode(
+        settings.retrieval_mode,
+        passage_filter=settings.retrieval_passage_filter,
+    )
     await _prepare_analysis(provider)
     claimed_at = time.monotonic()
     job = checkpoint_store.claim(settings)
@@ -261,7 +264,11 @@ async def serve(settings: Settings, once: bool = False) -> None:
     except (RuntimeError, ValueError) as error:
         # An explicit refusal to start, not a silent switch to another mode.
         raise SystemExit(f"Checkpoint worker not started: {error}") from None
-    logger.info("Checkpoint worker retrieval mode: %s", settings.retrieval_mode)
+    logger.info(
+        "Checkpoint worker retrieval mode: %s (passage_filter=%s)",
+        settings.retrieval_mode,
+        settings.retrieval_passage_filter,
+    )
     try:
         await _serve_loop(settings, once)
     finally:

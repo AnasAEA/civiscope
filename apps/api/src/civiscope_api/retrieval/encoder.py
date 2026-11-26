@@ -8,6 +8,7 @@ from typing import Protocol
 import numpy as np
 
 from civiscope_api.contracts import (
+    ArtifactPassageStructure,
     ArtifactVersion,
     InferredRelationship,
     MethodRef,
@@ -15,7 +16,12 @@ from civiscope_api.contracts import (
     ScoreSemantics,
 )
 from civiscope_api.retrieval.bm25 import BM25_LIMITATION, BM25Baseline
-from civiscope_api.retrieval.chunking import IndexedChunk, chunk_artifacts, resolve_seed_id
+from civiscope_api.retrieval.chunking import (
+    IndexedChunk,
+    PassageFilterMode,
+    chunk_artifacts,
+    resolve_seed_id,
+)
 
 E5_SMALL_MODEL_ID = "intfloat/multilingual-e5-small"
 E5_SMALL_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -70,6 +76,7 @@ def load_sentence_transformer_backend(
     spec: EncoderSpec | None = None,
     *,
     local_files_only: bool = False,
+    device: str | None = "cpu",
 ) -> Callable[[Sequence[str]], np.ndarray]:
     """Build and cache a ``sentence-transformers`` backend pinned to ``spec``."""
     from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
@@ -79,6 +86,7 @@ def load_sentence_transformer_backend(
         active.model_id,
         revision=active.revision,
         local_files_only=local_files_only,
+        device=device,
     )
 
     def _encode(texts: Sequence[str]) -> np.ndarray:
@@ -103,6 +111,7 @@ class MultilingualEncoderRetriever:
     chunk_overlap: int = 150
     min_score: float = 0.0
     top_k: int | None = None
+    passage_filter: PassageFilterMode = "none"
     allow_lexical_fallback: bool = True
     _limitations: tuple[str, ...] = (ENCODER_LIMITATION,)
 
@@ -111,6 +120,7 @@ class MultilingualEncoderRetriever:
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
             top_k=self.top_k,
+            passage_filter=self.passage_filter,
             limitations=(FALLBACK_DISCLOSURE, BM25_LIMITATION),
         )
 
@@ -118,9 +128,10 @@ class MultilingualEncoderRetriever:
     def encoder_method(self) -> MethodRef:
         """Pinned MethodRef for the neural encoder configuration itself."""
         top_tag = "all" if self.top_k is None else str(self.top_k)
+        filter_tag = "" if self.passage_filter == "none" else f"-f{self.passage_filter}"
         version = (
             f"{self.spec.version_tag}-c{self.chunk_size}-o{self.chunk_overlap}"
-            f"-m{self.min_score:g}-t{top_tag}"
+            f"-m{self.min_score:g}-t{top_tag}{filter_tag}"
         )
         return MethodRef(name="multilingual-e5-small", version=version)
 
@@ -143,6 +154,7 @@ class MultilingualEncoderRetriever:
         artifacts: Sequence[ArtifactVersion],
         *,
         seed_version_id: str | None = None,
+        passage_structure: Sequence[ArtifactPassageStructure] | None = None,
     ) -> tuple[InferredRelationship, ...]:
         """Rank candidate artifacts by passage cosine similarity or disclosed lexical fallback."""
         if len(artifacts) < 2:
@@ -153,6 +165,8 @@ class MultilingualEncoderRetriever:
             artifacts,
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
+            passage_filter=self.passage_filter,
+            passage_structure=passage_structure,
         )
         seed_chunks = [c for c in chunks if c.version_id == seed_id]
         cand_chunks = [c for c in chunks if c.version_id != seed_id]
@@ -161,7 +175,9 @@ class MultilingualEncoderRetriever:
 
         if self.backend is None:
             if self.allow_lexical_fallback:
-                return self._lexical_fallback().related(artifacts, seed_version_id=seed_id)
+                return self._lexical_fallback().related(
+                    artifacts, seed_version_id=seed_id, passage_structure=passage_structure
+                )
             raise RuntimeError("Multilingual encoder backend is not configured")
 
         try:
@@ -172,7 +188,9 @@ class MultilingualEncoderRetriever:
             p_vecs = all_vecs[len(q_texts) :]
         except Exception:
             if self.allow_lexical_fallback:
-                return self._lexical_fallback().related(artifacts, seed_version_id=seed_id)
+                return self._lexical_fallback().related(
+                    artifacts, seed_version_id=seed_id, passage_structure=passage_structure
+                )
             raise
 
         sim_matrix = q_vecs @ p_vecs.T

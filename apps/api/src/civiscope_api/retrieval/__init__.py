@@ -2,9 +2,12 @@
 
 from civiscope_api.retrieval.bm25 import BM25Baseline
 from civiscope_api.retrieval.chunking import (
+    PASSAGE_FILTER_MODES,
     SHARED_TEXT_METHOD,
     IndexedChunk,
+    PassageFilterMode,
     chunk_artifacts,
+    keep_passage_conservative_dom,
     resolve_seed_id,
     shared_text_relationships,
 )
@@ -59,7 +62,9 @@ __all__ = [
     "IndexedChunk",
     "MultilingualEncoderRetriever",
     "NLIBackend",
+    "PASSAGE_FILTER_MODES",
     "POSITIVE_LABELS",
+    "PassageFilterMode",
     "SHARED_TEXT_METHOD",
     "VerifiedSemanticRetriever",
     "XNLI_LICENSE",
@@ -71,6 +76,7 @@ __all__ = [
     "extract_locations",
     "extract_years",
     "has_context_mismatch",
+    "keep_passage_conservative_dom",
     "l2_normalize",
     "load_sentence_transformer_backend",
     "load_xnli_backend",
