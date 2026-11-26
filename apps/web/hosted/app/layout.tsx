@@ -7,14 +7,22 @@ import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrimaryNavigation, WorkspaceFooterLink, WorkspaceNavigation } from "../components/primary-navigation";
+import { citizenPrototypeEnabled } from "../lib/prototype-config";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
   { label: "How it works", href: "/#how-it-works" },
   { label: "Mission & team", href: "/mission" },
+] as const;
+
+const PROTOTYPE_NAV_ITEMS = [
+  { label: "Investigations", href: "/cases" },
+  { label: "Dashboard", href: "/dashboard" },
+  { label: "Admin", href: "/admin" },
+  { label: "Sign in", href: "/login" },
 ] as const;
 
 export const metadata: Metadata = {
@@ -27,6 +35,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
   // Only the build that serves nonced pages needs a render on every request.
   if (process.env.HOSTED_NONCE_BUILD === "true") await connection();
   const hasWorkspace = workspaceConfig() !== null;
+  const hasPrototype = citizenPrototypeEnabled();
+  const navItems = hasPrototype ? PROTOTYPE_NAV_ITEMS : BASE_NAV_ITEMS;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
       <body className="page-shell hosted-shell">
@@ -34,7 +44,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <WorkspaceNavigation enabled={hasWorkspace}>
           <SiteHeader
             linkedLogo
-            navigation={<PrimaryNavigation items={NAV_ITEMS} />}
+            navigation={<PrimaryNavigation items={navItems} />}
             contextLabel="Adopt AI 2026"
             contextTone="info"
           />
@@ -54,8 +64,19 @@ export default async function Layout({ children }: { children: ReactNode }) {
               </div>
               <nav className="footer-nav" aria-label="Footer">
                 <Link href="/cases">Investigations</Link>
-                <Link href="/#how-it-works">How it works</Link>
-                <Link href="/#boundaries">What we establish</Link>
+                {hasPrototype ? (
+                  <>
+                    <Link href="/dashboard">Citizen dashboard</Link>
+                    <Link href="/admin">Admin</Link>
+                    <Link href="/register">Create account</Link>
+                    <Link href="/login">Sign in</Link>
+                  </>
+                ) : (
+                  <>
+                    <Link href="/#how-it-works">How it works</Link>
+                    <Link href="/#boundaries">What we establish</Link>
+                  </>
+                )}
                 <Link href="/mission">Mission &amp; team</Link>
                 <WorkspaceFooterLink />
               </nav>
