@@ -7,6 +7,7 @@ type AuthShellProps = {
   kicker: string;
   title: string;
   lead: string;
+  mode: "hosted" | "emulator";
   children: ReactNode;
   alternatePrompt: string;
   alternateHref: string;
@@ -17,6 +18,7 @@ export function AuthShell({
   kicker,
   title,
   lead,
+  mode,
   children,
   alternatePrompt,
   alternateHref,
@@ -30,33 +32,40 @@ export function AuthShell({
           <h1>{title}</h1>
           <p className="auth-lead">{lead}</p>
 
-          <div className="hosted-banner-note auth-prototype-note" role="note">
-            <div className="auth-note-header">
-              <StatusBadge label="Frontend prototype" tone="warn" />
-              <span>Isolated fixture mode</span>
+          {mode === "emulator" ? (
+            <div className="hosted-banner-note auth-prototype-note" role="note">
+              <div className="auth-note-header">
+                <StatusBadge label="Auth emulator" tone="info" />
+                <span>Local development mode</span>
+              </div>
+              <p>
+                Authentication runs against the local Firebase Auth emulator. No cloud Firebase project or live
+                credentials are touched.
+              </p>
             </div>
-            <p>
-              This local prototype previews the open citizen account lifecycle without modifying the shared rehearsal
-              Firebase project. All simulated actions are labeled as fixture data.
-            </p>
-          </div>
+          ) : null}
 
           <div className="hosted-panel auth-boundaries">
             <h2>What a verified citizen account unlocks</h2>
             <ul className="auth-boundary-list">
               <li>
                 <strong>Create &amp; explore investigations</strong>
-                <span>Start new public investigations from verifiable source URLs and follow other citizens&apos; dossiers.</span>
+                <span>
+                  Start investigations from allowed source URLs, follow dossiers, and track private submission receipts.
+                </span>
               </li>
               <li>
-                <strong>Contribute evidence &amp; review AI suggestions</strong>
-                <span>Respond directly to open evidence requests and submit reasoned corrections on machine suggestions.</span>
+                <strong>Contribute evidence &amp; review machine suggestions</strong>
+                <span>
+                  Respond to open evidence requests, add citizen comments, and submit attributed corrections on
+                  machine-inferred relationships.
+                </span>
               </li>
               <li>
                 <strong>Independent integrity boundaries</strong>
                 <span>
-                  Self-review conflict checks prevent reviewing your own inputs, and platform moderation/admin roles
-                  stay strictly server-controlled.
+                  Other participants only see your opaque citizen handle. Self-review conflict checks and
+                  administrator permissions are strictly server-enforced.
                 </span>
               </li>
             </ul>

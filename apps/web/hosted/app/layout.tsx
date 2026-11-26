@@ -7,7 +7,7 @@ import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrimaryNavigation, WorkspaceFooterLink, WorkspaceNavigation } from "../components/primary-navigation";
-import { citizenPrototypeEnabled } from "../lib/prototype-config";
+import { citizenPlatformEnabled } from "../lib/prototype-config";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
@@ -18,10 +18,9 @@ const BASE_NAV_ITEMS = [
   { label: "Mission & team", href: "/mission" },
 ] as const;
 
-const PROTOTYPE_NAV_ITEMS = [
+const CITIZEN_NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
   { label: "Dashboard", href: "/dashboard" },
-  { label: "Admin", href: "/admin" },
   { label: "Sign in", href: "/login" },
 ] as const;
 
@@ -35,8 +34,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
   // Only the build that serves nonced pages needs a render on every request.
   if (process.env.HOSTED_NONCE_BUILD === "true") await connection();
   const hasWorkspace = workspaceConfig() !== null;
-  const hasPrototype = citizenPrototypeEnabled();
-  const navItems = hasPrototype ? PROTOTYPE_NAV_ITEMS : BASE_NAV_ITEMS;
+  const hasCitizen = citizenPlatformEnabled();
+  const navItems = hasCitizen ? CITIZEN_NAV_ITEMS : BASE_NAV_ITEMS;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
       <body className="page-shell hosted-shell">
@@ -64,10 +63,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
               </div>
               <nav className="footer-nav" aria-label="Footer">
                 <Link href="/cases">Investigations</Link>
-                {hasPrototype ? (
+                {hasCitizen ? (
                   <>
                     <Link href="/dashboard">Citizen dashboard</Link>
-                    <Link href="/admin">Admin</Link>
                     <Link href="/register">Create account</Link>
                     <Link href="/login">Sign in</Link>
                   </>

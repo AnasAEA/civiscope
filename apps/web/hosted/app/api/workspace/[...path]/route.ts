@@ -1,3 +1,5 @@
+import { citizenConfig } from "../../../../lib/citizen-config";
+import { resolveCitizenProxyError } from "../../../../lib/citizen-errors";
 import { workspaceConfig } from "../../../../lib/workspace-config";
 import { workspacePath } from "../../../../lib/workspace-path";
 
@@ -10,6 +12,10 @@ const SIGN_IN = "Valid sign-in required";
 let cachedWorkload: { audience: string; token: string; until: number } | undefined;
 
 const privateHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+const BODYLESS_MUTATIONS = new RegExp(
+  "^/(?:me/sessions/revoke|me/follows/[a-f0-9-]+|comments/[a-f0-9-]+/retract|admin/accounts/[a-f0-9-]+/sessions/revoke)$",
+);
 
 function error(status: number, detail: string, retryAfter?: string | null) {
   const headers = new Headers(privateHeaders);
@@ -64,11 +70,17 @@ async function readBody(request: Request) {
   return Buffer.concat(parts).toString("utf8");
 }
 
-async function publicError(response: Response) {
+async function publicError(response: Response, openMode: boolean) {
   const { status } = response;
   if (status >= 500) return unavailable();
   const payload: unknown = await response.json().catch(() => null);
   const detail = payload && typeof payload === "object" && "detail" in payload ? payload.detail : null;
+
+  if (openMode) {
+    const resolved = resolveCitizenProxyError(status, detail, response.headers.get("retry-after"));
+    return error(resolved.status, resolved.detail, resolved.retryAfter);
+  }
+
   if (status === 401) return detail === SIGN_IN ? error(401, SIGN_IN) : unavailable();
   if (status === 403) {
     if (detail === "Workload access required") return unavailable();
@@ -89,45 +101,79 @@ async function publicError(response: Response) {
 }
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
-  const config = workspaceConfig();
+  const invited = workspaceConfig();
+  const citizen = invited ? null : citizenConfig();
+  const openMode = citizen !== null;
   const { path } = await context.params;
-  const endpoint = workspacePath(request.method, path, new URL(request.url).searchParams);
-  if (!config || !endpoint || (endpoint.startsWith("/public-requests/") && !config.publicRequests)) {
+  const endpoint = workspacePath(
+    request.method,
+    path,
+    new URL(request.url).searchParams,
+    openMode ? "open" : "invited",
+  );
+
+  const api = invited?.api ?? citizen?.api ?? null;
+  const origin = invited?.origin ?? citizen?.origin ?? null;
+  const audience = invited?.audience ?? citizen?.audience ?? null;
+  const writes = invited?.writes ?? citizen?.writes ?? false;
+  const publicRequests = invited?.publicRequests ?? citizen?.publicRequests ?? false;
+
+  if ((!invited && !citizen) || !endpoint || (endpoint.startsWith("/public-requests/") && !publicRequests)) {
     return error(404, "Resource not found");
   }
-  if (request.method !== "GET") {
-    if (!config.writes || request.headers.get("host") !== new URL(config.origin).host) {
-      return error(404, "Resource not found");
-    }
-    if (request.headers.get("origin") !== config.origin) return error(403, "Request origin is not allowed");
+  if (!api) {
+    return unavailable();
   }
+  if (request.method !== "GET") {
+    if (!writes) return error(404, "Resource not found");
+    if (origin) {
+      if (request.headers.get("host") !== new URL(origin).host) {
+        return error(404, "Resource not found");
+      }
+      if (request.headers.get("origin") !== origin) {
+        return error(403, "Request origin is not allowed");
+      }
+    }
+  }
+
   const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
   if (!token || token.length > 8192 || !TOKEN.test(token)) return error(401, SIGN_IN);
 
   const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "application/json" });
-  if (endpoint.endsWith("/contributions")) {
+  // Invited mode requires Civiscope-Invitation on /contributions; open citizen mode does not.
+  if (!openMode && endpoint.endsWith("/contributions")) {
     const invitation = request.headers.get("civiscope-invitation");
     if (!invitation || !/^inv_[A-Za-z0-9_-]{43}$/.test(invitation)) {
       return error(403, "Invitation is not usable");
     }
     headers.set("Civiscope-Invitation", invitation);
   }
+
   try {
     let body: string | undefined;
-    if (request.method === "POST") {
-      if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
+    if (request.method === "POST" || request.method === "PUT") {
+      const allowEmpty = openMode && BODYLESS_MUTATIONS.test(endpoint);
+      const contentType = request.headers.get("content-type")?.split(";")[0]?.trim();
+      if (contentType === "application/json") {
+        body = await readBody(request) ?? undefined;
+        if (!body && !allowEmpty) return error(413, "Request body is missing or too large");
+        if (body) headers.set("Content-Type", "application/json");
+      } else if (!allowEmpty) {
         return error(415, "JSON request required");
       }
-      body = await readBody(request) ?? undefined;
-      if (!body) return error(413, "Request body is missing or too large");
-      headers.set("Content-Type", "application/json");
     }
-    headers.set("X-Civiscope-Workload-Authorization", `Bearer ${await workloadToken(config.audience)}`);
-    const response = await fetch(new URL(endpoint, config.api), {
+
+    if (audience) {
+      headers.set("X-Civiscope-Workload-Authorization", `Bearer ${await workloadToken(audience)}`);
+    } else if (citizen?.mode !== "emulator") {
+      return unavailable();
+    }
+
+    const response = await fetch(new URL(endpoint, api), {
       method: request.method, headers, body, redirect: "error", cache: "no-store",
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) return await publicError(response);
+    if (!response.ok) return await publicError(response, openMode);
     if (response.status === 204) return new Response(null, { status: 204, headers: privateHeaders });
     return Response.json(await response.json(), { status: response.status, headers: privateHeaders });
   } catch {
@@ -135,4 +181,4 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   }
 }
 
-export { proxy as GET, proxy as POST, proxy as DELETE };
+export { proxy as GET, proxy as POST, proxy as PUT, proxy as DELETE };

@@ -1,11 +1,19 @@
+import { citizenConfig } from "./citizen-config";
+
 /**
- * Explicit opt-in gate for the local citizen and admin frontend prototype.
+ * Gate for citizen platform pages (`/register`, `/login`, `/recover`, `/account/action`,
+ * `/dashboard`, `/admin`).
  *
- * Defaults to false so live deployments and the restricted hosted rehearsal
- * never expose prototype routes, fixture state, or extra navigation links.
- * Refuses to activate whenever the live hosted workspace is enabled.
+ * Returns true only when `HOSTED_CITIZEN_ENABLED=true` with a valid hosted or loopback
+ * emulator configuration, and always false when the invited rehearsal is active.
+ */
+export function citizenPlatformEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return citizenConfig(env) !== null;
+}
+
+/**
+ * Legacy alias kept so existing imports fail closed unless real citizen config is active.
  */
 export function citizenPrototypeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.HOSTED_WORKSPACE_ENABLED === "true") return false;
-  return env.HOSTED_CITIZEN_PROTOTYPE_ENABLED === "true";
+  return citizenPlatformEnabled(env);
 }

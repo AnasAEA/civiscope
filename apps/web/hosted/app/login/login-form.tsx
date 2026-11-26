@@ -6,75 +6,75 @@ import { useState, type FormEvent } from "react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
-  createFixtureSession,
-  FIXTURE_CITIZEN_VERIFIED,
-  writePrototypeSession,
-} from "../../lib/citizen-prototype";
+  mapFirebaseAuthError,
+  signInCitizenWithEmail,
+  signInCitizenWithGoogle,
+} from "../../lib/citizen-auth";
+import type { CitizenClientConfig } from "../../lib/citizen-config";
 
-export function LoginForm() {
+export function LoginForm({ config }: { config: CitizenClientConfig }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
+  const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const [error, setError] = useState("");
-  const [googleNotice, setGoogleNotice] = useState("");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleGoogleSignIn() {
+    setError("");
+    setBusy("google");
+    try {
+      await signInCitizenWithGoogle(config, rememberMe);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (password.length < 8) {
+    if (!password) {
       setError("Enter your password.");
       return;
     }
-    const base = createFixtureSession("verified");
-    const localPart = trimmedEmail.split("@")[0] || "citizen";
-    writePrototypeSession({
-      ...base,
-      profile: {
-        ...base.profile,
-        email: trimmedEmail,
-        displayName:
-          localPart === FIXTURE_CITIZEN_VERIFIED.handle
-            ? FIXTURE_CITIZEN_VERIFIED.displayName
-            : localPart.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        handle: localPart.slice(0, 24),
-      },
-    });
-    router.push("/dashboard");
-  }
-
-  function enterFixture(preset: "verified" | "unverified") {
-    writePrototypeSession(createFixtureSession(preset));
-    router.push("/dashboard");
+    setBusy("email");
+    try {
+      await signInCitizenWithEmail(config, trimmedEmail, password, rememberMe);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
     <>
       <div className="citizen-card-head">
         <h2>Sign in</h2>
-        <StatusBadge label="Email or Google" tone="info" />
+        <StatusBadge label="Google recommended" tone="info" />
       </div>
+
+      <p className="hosted-subnote">
+        Google sign-in is the fastest option at the venue (no verification email required).
+      </p>
 
       <button
         type="button"
-        className="button-ghost auth-provider-btn"
-        onClick={() =>
-          setGoogleNotice(
-            "Google sign-in uses the existing Firebase Google provider. Enrolled rehearsal participants can continue directly in /workspace; citizens can preview the redesigned dashboard with the fixture buttons below.",
-          )
-        }
+        className="button-primary auth-provider-btn"
+        disabled={busy !== null}
+        onClick={handleGoogleSignIn}
       >
-        Continue with Google
+        {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
       </button>
-      {googleNotice ? (
-        <p role="status" className="hosted-subnote">
-          {googleNotice} <Link href="/workspace">Open enrolled workspace</Link>
-        </p>
-      ) : null}
 
       <div className="auth-divider" role="separator">
         <span>or sign in with email</span>
@@ -119,32 +119,25 @@ export function LoginForm() {
           />
         </div>
 
+        <label className="auth-checkbox-row">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)}
+          />
+          <span>Keep me signed in on this device (leave unchecked on shared computers)</span>
+        </label>
+
         {error ? (
           <p role="alert" className="form-alert">
             {error}
           </p>
         ) : null}
 
-        <button type="submit" className="button-primary auth-submit-btn">
-          Sign in to dashboard
+        <button type="submit" className="button-secondary auth-submit-btn" disabled={busy !== null}>
+          {busy === "email" ? "Signing in..." : "Sign in with email"}
         </button>
       </form>
-
-      <div className="auth-fixture-box">
-        <div className="auth-note-header">
-          <StatusBadge label="Local fixture preview" tone="warn" />
-          <span>No live backend auth required</span>
-        </div>
-        <p>Load a pre-populated citizen session to inspect the dashboard states immediately:</p>
-        <div className="auth-fixture-actions">
-          <button type="button" className="button-secondary" onClick={() => enterFixture("verified")}>
-            Verified citizen (with receipts)
-          </button>
-          <button type="button" className="button-secondary" onClick={() => enterFixture("unverified")}>
-            Unverified new citizen
-          </button>
-        </div>
-      </div>
     </>
   );
 }

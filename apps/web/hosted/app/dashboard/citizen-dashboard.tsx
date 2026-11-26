@@ -1,600 +1,698 @@
 "use client";
 
+import type { User } from "firebase/auth";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { StatePanel } from "@/components/ui/state-panel";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { formatUtc } from "@/lib/investigation";
-import type { JobStatus } from "@/lib/receipt-types";
 import {
-  CITIZEN_COLLECTIONS,
-  createFixtureSession,
-  FIXTURE_EVIDENCE_REQUESTS,
-  FIXTURE_INVESTIGATIONS,
-  readPrototypeSession,
-  writePrototypeSession,
+  CitizenApiError,
+  createCitizenApiClient,
+  mapCitizenApiError,
+  type ActivityPage,
+  type CitizenComment,
+  type CitizenCorrection,
+  type CitizenInvestigationItem,
   type CitizenLocale,
-  type CitizenReceipt,
-  type DiscoveryEvidenceRequest,
-  type PrototypeSessionState,
-  type PublicCitizenInvestigation,
+  type CitizenMe,
+  type FollowsPage,
+} from "../../lib/citizen-api";
+import {
+  executeAccountClosure,
+  mapFirebaseAuthError,
+  primarySignInProvider,
+  reloadAndRefreshCitizenToken,
+  resendCitizenVerification,
+  signOutCitizen,
+  subscribeCitizenAuth,
+} from "../../lib/citizen-auth";
+import type { CitizenClientConfig } from "../../lib/citizen-config";
+import type {
+  DiscoveryEvidenceRequest,
+  PublicCitizenInvestigation,
 } from "../../lib/citizen-prototype";
-import { collectionLabel, type ReceiptIncorporation } from "../../lib/workspace-client";
+import { collectionLabel } from "../../lib/workspace-client";
 
 type DashboardSection =
   | "overview"
   | "explore"
   | "create"
-  | "my-investigations"
   | "reviews"
   | "requests"
   | "activity"
-  | "notifications"
   | "settings";
 
-type ReceiptFilter = "all" | "report" | "contribution" | "active";
-type RequestFilter = "open" | "all" | "resolved";
+type AccountLoadState =
+  | { kind: "loading" }
+  | { kind: "unverified" }
+  | { kind: "registration_required" }
+  | { kind: "closed"; message: string }
+  | { kind: "needs_review"; message: string }
+  | { kind: "backend_unavailable"; message: string }
+  | { kind: "ready"; me: CitizenMe };
 
-const JOB_STATUS_LABEL: Record<JobStatus, { label: string; tone: BadgeTone }> = {
-  queued: { label: "Waiting for collection", tone: "info" },
-  running: { label: "Collecting sources", tone: "info" },
-  succeeded: { label: "Source collected", tone: "ok" },
-  partial: { label: "Collection incomplete", tone: "warn" },
-  blocked: { label: "Collection blocked", tone: "danger" },
-  failed: { label: "Collection failed", tone: "danger" },
-};
-
-const INCORPORATION_COPY: Record<ReceiptIncorporation["state"], string> = {
-  collecting: "Collection is still in progress.",
-  nothing_to_add: "No new source was stored from this submission.",
-  pending: "Collected and waiting to be included in the next investigation update.",
-  included: "Included in an investigation update.",
-  unknown: "Incorporation status is unavailable.",
+const LIMIT_LABELS: Record<keyof CitizenMe["limits"], string> = {
+  investigations: "New investigations (24h)",
+  contributions: "Evidence contributions (24h)",
+  corrections: "Citizen corrections (24h)",
+  comments: "Comments (24h)",
+  moderation_requests: "Flags & disputes (24h)",
 };
 
 export function CitizenDashboard({
+  config,
   catalogRequests,
   catalogInvestigations,
 }: {
+  config: CitizenClientConfig;
   catalogRequests: DiscoveryEvidenceRequest[];
   catalogInvestigations: PublicCitizenInvestigation[];
 }) {
-  const [hydrated, setHydrated] = useState(false);
-  const [session, setSession] = useState<PrototypeSessionState | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [accountState, setAccountState] = useState<AccountLoadState>({ kind: "loading" });
   const [section, setSection] = useState<DashboardSection>("overview");
-  const [exploreQuery, setExploreQuery] = useState("");
-  const [receiptFilter, setReceiptFilter] = useState<ReceiptFilter>("all");
-  const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
-  const [requestFilter, setRequestFilter] = useState<RequestFilter>("open");
-  const [requestQuery, setRequestQuery] = useState("");
-  const [contributingTo, setContributingTo] = useState<DiscoveryEvidenceRequest | null>(null);
 
-  // Create investigation form state
+  // Registration completion state
+  const [regLocale, setRegLocale] = useState<CitizenLocale>("en");
+  const [regAccepted, setRegAccepted] = useState(false);
+  const [regBusy, setRegBusy] = useState(false);
+  const [regError, setRegError] = useState("");
+  const [verifyNotice, setVerifyNotice] = useState("");
+
+  // Live backend lists
+  const [investigations, setInvestigations] = useState<CitizenInvestigationItem[]>([]);
+  const [follows, setFollows] = useState<FollowsPage["items"]>([]);
+  const [activity, setActivity] = useState<ActivityPage["items"]>([]);
+  const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
+  const [listError, setListError] = useState("");
+
+  // Create investigation form
+  const [newCollection, setNewCollection] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  const [newQuestion, setNewQuestion] = useState("");
-  const [newCollection, setNewCollection] = useState(CITIZEN_COLLECTIONS[0].collection_id);
   const [newUrl, setNewUrl] = useState("");
   const [newNote, setNewNote] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [createStatus, setCreateStatus] = useState("");
+  const [createResult, setCreateResult] = useState("");
 
-  // Contribution form state
+  // Contribution form
+  const [contribInvId, setContribInvId] = useState("");
+  const [contribReqId, setContribReqId] = useState("");
   const [contribUrl, setContribUrl] = useState("");
   const [contribNote, setContribNote] = useState("");
+  const [contribBusy, setContribBusy] = useState(false);
   const [contribError, setContribError] = useState("");
+  const [contribResult, setContribResult] = useState("");
 
-  // Review / correction state
-  const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
-  const [reviewFeedback, setReviewFeedback] = useState("");
+  // Corrections & comments inspector
+  const [inspectInvId, setInspectInvId] = useState("");
+  const [corrections, setCorrections] = useState<CitizenCorrection[]>([]);
+  const [comments, setComments] = useState<CitizenComment[]>([]);
+  const [inspectBusy, setInspectBusy] = useState(false);
+  const [inspectError, setInspectError] = useState("");
+  const [commentBody, setCommentBody] = useState("");
+  const [commentStance, setCommentStance] = useState<"supports" | "disputes" | "context" | "question">("context");
+  const [commentVersionId, setCommentVersionId] = useState("");
+  const [commentFeedback, setCommentFeedback] = useState("");
 
-  // Profile / security state
-  const [settingsSaved, setSettingsSaved] = useState("");
-  const [securityNotice, setSecurityNotice] = useState("");
+  // Account & sessions state
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState("");
   const [closeConfirm, setCloseConfirm] = useState("");
+  const [closePassword, setClosePassword] = useState("");
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeNotice, setCloseNotice] = useState("");
+  const [closeError, setCloseError] = useState("");
 
   useEffect(() => {
-    const stored = readPrototypeSession();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSession(stored);
-    setHydrated(true);
-  }, []);
-
-  function updateSession(next: PrototypeSessionState | null) {
-    setSession(next);
-    writePrototypeSession(next);
-  }
-
-  function loadPreset(preset: "verified" | "unverified") {
-    const next = createFixtureSession(preset);
-    updateSession(next);
-    setSelectedReceiptId(next.receipts[0]?.receipt_id ?? null);
-    setSection("overview");
-  }
-
-  function signOut() {
-    updateSession(null);
-    setSelectedReceiptId(null);
-  }
-
-  function verifyEmailInPrototype() {
-    if (!session) return;
-    updateSession({
-      ...session,
-      profile: { ...session.profile, emailVerified: true },
-      activity: [
-        {
-          id: `act-${crypto.randomUUID()}`,
-          occurredAt: new Date().toISOString(),
-          category: "request",
-          title: "Email verified (prototype)",
-          summary: "You can now create investigations, contribute evidence, and review AI suggestions.",
-          statusLabel: "Verified",
-          statusTone: "ok",
-          source: "fixture",
-        },
-        ...session.activity,
-      ],
+    return subscribeCitizenAuth(config, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
     });
+  }, [config]);
+
+  const api = useMemo(() => {
+    if (!user) return null;
+    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
+  }, [user]);
+
+  const loadAccount = useCallback(async () => {
+    if (!user || !api) return;
+    if (!user.emailVerified) {
+      setAccountState({ kind: "unverified" });
+      return;
+    }
+    if (!config.apiConfigured) {
+      setAccountState({
+        kind: "backend_unavailable",
+        message: "Firebase authentication is active, but no citizen backend API origin is configured yet.",
+      });
+      return;
+    }
+    setAccountState({ kind: "loading" });
+    try {
+      const me = await api.getMe();
+      setAccountState({ kind: "ready", me });
+      if (me.collections[0] && !newCollection) {
+        setNewCollection(me.collections[0].collection_id);
+      }
+    } catch (err) {
+      if (err instanceof CitizenApiError) {
+        if (err.status === 401) {
+          await signOutCitizen(config).catch(() => {});
+          return;
+        }
+        if (err.status === 403 && err.detail === "Email verification required") {
+          setAccountState({ kind: "unverified" });
+          return;
+        }
+        if (err.status === 403 && err.detail === "Registration required") {
+          setAccountState({ kind: "registration_required" });
+          return;
+        }
+        if (err.status === 403 && err.detail === "Account closed") {
+          await signOutCitizen(config).catch(() => {});
+          setAccountState({ kind: "closed", message: mapCitizenApiError(err) });
+          return;
+        }
+        if (err.status === 403 && err.detail === "Sign-in methods need review") {
+          setAccountState({ kind: "needs_review", message: mapCitizenApiError(err) });
+          return;
+        }
+        setAccountState({ kind: "backend_unavailable", message: mapCitizenApiError(err) });
+        return;
+      }
+      setAccountState({
+        kind: "backend_unavailable",
+        message: "Backend citizen API is currently unavailable.",
+      });
+    }
+  }, [api, config, newCollection, user]);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadAccount();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, loadAccount, user]);
+
+  const loadLists = useCallback(async () => {
+    if (!api || accountState.kind !== "ready" || accountState.me.status === "suspended") return;
+    setListError("");
+    try {
+      const [invPage, followPage, actPage] = await Promise.all([
+        api.listInvestigations({
+          following: onlyFollowing ? true : undefined,
+          open_requests: onlyOpenRequests ? true : undefined,
+          limit: 20,
+        }),
+        api.listFollows({ limit: 20 }),
+        api.listActivity({ limit: 20 }),
+      ]);
+      setInvestigations(invPage.items);
+      setFollows(followPage.items);
+      setActivity(actPage.items);
+    } catch (err) {
+      setListError(mapCitizenApiError(err));
+    }
+  }, [accountState, api, onlyFollowing, onlyOpenRequests]);
+
+  useEffect(() => {
+    if (accountState.kind !== "ready") return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadLists();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountState.kind, loadLists]);
+
+  async function handleRefreshVerification() {
+    if (!user) return;
+    setVerifyNotice("");
+    setRegError("");
+    try {
+      const { emailVerified } = await reloadAndRefreshCitizenToken(user);
+      if (!emailVerified) {
+        setVerifyNotice("Email is still unverified. Open the link from your inbox, then check again.");
+        return;
+      }
+      await loadAccount();
+    } catch (err) {
+      setRegError(mapFirebaseAuthError(err));
+    }
   }
 
-  const allPublicInvestigations = useMemo(() => {
-    const bySlug = new Map<string, PublicCitizenInvestigation>();
-    for (const item of catalogInvestigations) bySlug.set(item.slug, item);
-    for (const item of FIXTURE_INVESTIGATIONS) {
-      if (!bySlug.has(item.slug)) bySlug.set(item.slug, item);
+  async function handleResendVerification() {
+    if (!user) return;
+    setVerifyNotice("");
+    setRegError("");
+    try {
+      await resendCitizenVerification(user);
+      setVerifyNotice("Verification email sent.");
+    } catch (err) {
+      setRegError(mapFirebaseAuthError(err));
     }
-    if (session) {
-      for (const item of session.myInvestigations) bySlug.set(item.slug, item);
+  }
+
+  async function handleCompleteRegistration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api) return;
+    setRegError("");
+    if (!regAccepted) {
+      setRegError("Accept the current terms version to complete registration.");
+      return;
     }
-    return Array.from(bySlug.values());
-  }, [catalogInvestigations, session]);
+    setRegBusy(true);
+    try {
+      await api.register({ terms_version: config.termsVersion, locale: regLocale });
+      await loadAccount();
+    } catch (err) {
+      setRegError(mapCitizenApiError(err));
+    } finally {
+      setRegBusy(false);
+    }
+  }
 
-  const filteredExplore = useMemo(() => {
-    const q = exploreQuery.trim().toLowerCase();
-    if (!q) return allPublicInvestigations;
-    return allPublicInvestigations.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.question.toLowerCase().includes(q) ||
-        item.authorHandle.toLowerCase().includes(q),
-    );
-  }, [allPublicInvestigations, exploreQuery]);
+  async function handleToggleFollow(item: CitizenInvestigationItem) {
+    if (!api) return;
+    setListError("");
+    try {
+      if (item.following) {
+        await api.unfollowInvestigation(item.investigation_id);
+      } else {
+        await api.followInvestigation(item.investigation_id);
+      }
+      await loadLists();
+    } catch (err) {
+      setListError(mapCitizenApiError(err));
+    }
+  }
 
-  const allRequests = useMemo(() => [...catalogRequests, ...FIXTURE_EVIDENCE_REQUESTS], [catalogRequests]);
-
-  const filteredRequests = useMemo(() => {
-    const q = requestQuery.trim().toLowerCase();
-    return allRequests.filter((req) => {
-      if (requestFilter !== "all" && req.gap !== requestFilter) return false;
-      if (!q) return true;
-      return (
-        req.title.toLowerCase().includes(q) ||
-        req.investigationTitle.toLowerCase().includes(q) ||
-        req.whyNeeded.toLowerCase().includes(q)
+  async function handleCreateInvestigation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api) return;
+    setCreateError("");
+    setCreateResult("");
+    const title = newTitle.trim();
+    const submittedUrl = newUrl.trim();
+    if (title.length < 8 || title.length > 160) {
+      setCreateError("Title must be between 8 and 160 characters.");
+      return;
+    }
+    if (!/^https?:\/\//i.test(submittedUrl)) {
+      setCreateError("Enter a valid source URL.");
+      return;
+    }
+    if (!newCollection) {
+      setCreateError("Select an available collection.");
+      return;
+    }
+    setCreateBusy(true);
+    try {
+      const res = await api.createInvestigation({
+        collection_id: newCollection,
+        submitted_url: submittedUrl,
+        title,
+        note: newNote.trim() || undefined,
+      });
+      setCreateResult(
+        res.created
+          ? `Investigation queued (receipt ${res.receipt_id}).`
+          : `URL already has an investigation (${res.investigation_id}); your report joined it as a contribution (receipt ${res.receipt_id}).`,
       );
-    });
-  }, [allRequests, requestFilter, requestQuery]);
+      setNewTitle("");
+      setNewUrl("");
+      setNewNote("");
+      await loadAccount();
+      await loadLists();
+    } catch (err) {
+      setCreateError(mapCitizenApiError(err));
+    } finally {
+      setCreateBusy(false);
+    }
+  }
 
-  if (!hydrated) {
+  async function handleAddContribution(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api) return;
+    setContribError("");
+    setContribResult("");
+    if (!contribInvId.trim() || !/^https?:\/\//i.test(contribUrl.trim())) {
+      setContribError("Select an investigation ID and enter a valid source URL.");
+      return;
+    }
+    setContribBusy(true);
+    try {
+      const res = await api.addContribution(contribInvId.trim(), {
+        submitted_url: contribUrl.trim(),
+        evidence_request_id: contribReqId.trim() || null,
+        note: contribNote.trim() || undefined,
+      });
+      setContribResult(`Contribution accepted (receipt ${res.receipt_id}, revision ${res.accepted_revision}).`);
+      setContribUrl("");
+      setContribNote("");
+      await loadAccount();
+      await loadLists();
+    } catch (err) {
+      setContribError(mapCitizenApiError(err));
+    } finally {
+      setContribBusy(false);
+    }
+  }
+
+  async function handleInspectInvestigation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !inspectInvId.trim()) return;
+    setInspectError("");
+    setInspectBusy(true);
+    try {
+      const [corr, comm] = await Promise.all([
+        api.listCorrections(inspectInvId.trim(), true),
+        api.listComments(inspectInvId.trim(), { limit: 20 }),
+      ]);
+      setCorrections(corr.items);
+      setComments(comm.items);
+    } catch (err) {
+      setInspectError(mapCitizenApiError(err));
+    } finally {
+      setInspectBusy(false);
+    }
+  }
+
+  async function handlePostComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !inspectInvId.trim() || !commentVersionId.trim() || !commentBody.trim()) return;
+    setInspectError("");
+    setCommentFeedback("");
+    try {
+      await api.createComment(inspectInvId.trim(), {
+        target: { kind: "version", version_record_id: commentVersionId.trim() },
+        reply_to: null,
+        stance: commentStance,
+        body: commentBody.trim(),
+      });
+      setCommentBody("");
+      setCommentFeedback("Comment posted.");
+      const comm = await api.listComments(inspectInvId.trim(), { limit: 20 });
+      setComments(comm.items);
+    } catch (err) {
+      setInspectError(mapCitizenApiError(err));
+    }
+  }
+
+  async function handleRevokeSessions() {
+    if (!api) return;
+    setSessionBusy(true);
+    setSessionNotice("");
+    try {
+      await api.revokeSessions();
+      await signOutCitizen(config);
+      setSessionNotice("All sessions have been revoked. Sign in again to continue.");
+    } catch (err) {
+      setSessionNotice(mapCitizenApiError(err));
+    } finally {
+      setSessionBusy(false);
+    }
+  }
+
+  async function handleCloseAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || !api) return;
+    setCloseError("");
+    setCloseNotice("");
+    if (closeConfirm.trim().toLowerCase() !== "close") {
+      setCloseError('Type "close" to confirm account closure.');
+      return;
+    }
+    setCloseBusy(true);
+    try {
+      const outcome = await executeAccountClosure(
+        config,
+        user,
+        () => api.closeAccount(),
+        closePassword || undefined,
+      );
+      setCloseConfirm("");
+      setClosePassword("");
+      setCloseNotice(outcome.message);
+    } catch (err) {
+      setCloseError(err instanceof CitizenApiError ? mapCitizenApiError(err) : mapFirebaseAuthError(err));
+    } finally {
+      setCloseBusy(false);
+    }
+  }
+
+  if (!authReady) {
     return (
       <StatePanel
         kind="loading"
         title="Loading citizen dashboard"
-        description="Checking isolated local prototype session."
+        description="Checking your Firebase authentication session."
       />
     );
   }
 
-  if (!session) {
+  if (!user) {
     return (
       <section className="hosted-panel citizen-card" aria-labelledby="dashboard-gate-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Citizen platform prototype</p>
+            <p className="hosted-kicker">Citizen platform</p>
             <h1 id="dashboard-gate-title">Sign in to open your citizen dashboard</h1>
           </div>
-          <StatusBadge label="Isolated prototype" tone="warn" />
+          {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
         </div>
         <p className="hosted-subnote">
-          Public investigations are always readable without an account. Every email-verified citizen can create
-          investigations, contribute evidence, respond to open evidence requests, and review AI suggestions.
+          Public catalog investigations remain readable without an account. Sign in with Google or email and password
+          to access citizen participation, follows, private receipts, and account controls.
         </p>
+        {closeNotice ? (
+          <p role="status" className="hosted-panel">
+            {closeNotice}
+          </p>
+        ) : null}
+        {sessionNotice ? (
+          <p role="status" className="hosted-panel">
+            {sessionNotice}
+          </p>
+        ) : null}
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
-          <Link href="/register" className="button-ghost">
+          <Link href="/register" className="button-secondary">
             Create citizen account
           </Link>
-          <Link href="/admin" className="button-secondary">
-            Admin prototype
+          <Link href="/cases" className="button-secondary">
+            Browse public dossiers
           </Link>
-        </div>
-        <div className="auth-fixture-box">
-          <div className="auth-note-header">
-            <StatusBadge label="Local fixture preview" tone="warn" />
-            <span>No live backend writes</span>
-          </div>
-          <p>Preview the full 9-section citizen dashboard with clearly labeled fixture data:</p>
-          <div className="auth-fixture-actions">
-            <button type="button" className="button-secondary" onClick={() => loadPreset("verified")}>
-              Preview as verified citizen
-            </button>
-            <button type="button" className="button-secondary" onClick={() => loadPreset("unverified")}>
-              Preview as unverified citizen
-            </button>
-          </div>
         </div>
       </section>
     );
   }
 
-  const { profile, followedSlugs, myInvestigations, aiSuggestions, notifications, receipts, activity } = session;
-  const unreadNotifications = notifications.filter((n) => !n.read).length;
-  const openRequestsCount = allRequests.filter((r) => r.gap === "open").length;
-  const pendingSuggestionsCount = aiSuggestions.filter((s) => s.status === "pending").length;
-  const activeReceiptsCount = receipts.filter(
-    (r) => r.incorporation.state === "collecting" || r.incorporation.state === "pending",
-  ).length;
-
-  function toggleFollow(slug: string) {
-    if (!session) return;
-    const exists = session.followedSlugs.includes(slug);
-    const nextSlugs = exists
-      ? session.followedSlugs.filter((s) => s !== slug)
-      : [slug, ...session.followedSlugs];
-    updateSession({ ...session, followedSlugs: nextSlugs });
+  if (accountState.kind === "loading") {
+    return (
+      <StatePanel
+        kind="loading"
+        title="Loading citizen account"
+        description="Fetching your account profile, quotas, and platform controls."
+      />
+    );
   }
 
-  function handleCreateInvestigation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session) return;
-    setCreateError("");
-    setCreateStatus("");
-    if (!profile.emailVerified) {
-      setCreateError("Verify your email address before creating an investigation.");
-      return;
-    }
-    const trimmedTitle = newTitle.trim();
-    const trimmedQuestion = newQuestion.trim();
-    if (trimmedTitle.length < 6) {
-      setCreateError("Enter a clear investigation title (at least 6 characters).");
-      return;
-    }
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(newUrl.trim());
-    } catch {
-      setCreateError("Enter a valid public http(s) starting source URL.");
-      return;
-    }
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      setCreateError("Only http and https URLs are accepted.");
-      return;
-    }
-
-    const col = CITIZEN_COLLECTIONS.find((c) => c.collection_id === newCollection) ?? CITIZEN_COLLECTIONS[0];
-    const invId = crypto.randomUUID();
-    const receiptId = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const slug = trimmedTitle
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 48) || `case-${invId.slice(0, 8)}`;
-
-    const createdInvestigation: PublicCitizenInvestigation = {
-      id: invId,
-      slug,
-      title: trimmedTitle,
-      question: trimmedQuestion || `Verify public sources linked to ${parsedUrl.hostname}.`,
-      collectionId: col.collection_id,
-      work: col.work,
-      authorHandle: profile.handle,
-      ownedByCurrentUser: true,
-      versionNumber: 1,
-      sourceCount: 1,
-      openGapCount: 0,
-      aiSuggestionsPending: 0,
-      updatedAt: now,
-      dataOrigin: "fixture",
-    };
-
-    const newReceipt: CitizenReceipt = {
-      receipt_id: receiptId,
-      investigation_id: invId,
-      investigationTitle: trimmedTitle,
-      kind: "report",
-      status: "queued",
-      work: col.work,
-      collection_id: col.collection_id,
-      submittedUrl: parsedUrl.toString(),
-      note: newNote.trim() || null,
-      storedSourcesCount: 0,
-      created_at: now,
-      incorporation: {
-        investigation_id: invId,
-        state: "collecting",
-        addresses_request: false,
-        reader: null,
-      },
-      source: "fixture",
-    };
-
-    updateSession({
-      ...session,
-      followedSlugs: [slug, ...session.followedSlugs.filter((s) => s !== slug)],
-      myInvestigations: [createdInvestigation, ...session.myInvestigations],
-      receipts: [newReceipt, ...session.receipts],
-      notifications: [
-        {
-          id: `notif-${crypto.randomUUID()}`,
-          occurredAt: now,
-          kind: "receipt",
-          title: `Investigation queued: ${trimmedTitle}`,
-          body: `Bounded collection started for ${parsedUrl.hostname} (prototype fixture).`,
-          read: false,
-          receiptId,
-          source: "fixture",
-        },
-        ...session.notifications,
-      ],
-      activity: [
-        {
-          id: `act-${crypto.randomUUID()}`,
-          occurredAt: now,
-          category: "report",
-          title: `Created investigation: ${trimmedTitle}`,
-          summary: `Queued starting source from ${parsedUrl.hostname} under ${col.label}.`,
-          statusLabel: "Queued",
-          statusTone: "info",
-          receiptId,
-          source: "fixture",
-        },
-        ...session.activity,
-      ],
-    });
-    setNewTitle("");
-    setNewQuestion("");
-    setNewUrl("");
-    setNewNote("");
-    setCreateStatus("Prototype investigation and private receipt created locally.");
-    setSelectedReceiptId(receiptId);
+  if (accountState.kind === "unverified") {
+    return (
+      <section className="hosted-panel citizen-card" aria-labelledby="verify-gate-title">
+        <div className="citizen-card-head">
+          <div>
+            <p className="hosted-kicker">Email verification required</p>
+            <h1 id="verify-gate-title">Verify your email address to continue</h1>
+          </div>
+          <StatusBadge label="Unverified" tone="warn" />
+        </div>
+        <p className="hosted-subnote">
+          Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
+          session below.
+        </p>
+        {verifyNotice ? <p role="status" className="hosted-subnote">{verifyNotice}</p> : null}
+        {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
+        <div className="workspace-toolbar">
+          <button type="button" className="button-primary" onClick={handleRefreshVerification}>
+            I have verified my email
+          </button>
+          <button type="button" className="button-secondary" onClick={handleResendVerification}>
+            Resend verification email
+          </button>
+          <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
+            Sign out
+          </button>
+        </div>
+      </section>
+    );
   }
 
-  function handleContributionSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session || !contributingTo) return;
-    setContribError("");
-    if (!profile.emailVerified) {
-      setContribError("Verify your email address before contributing evidence.");
-      return;
-    }
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(contribUrl.trim());
-    } catch {
-      setContribError("Enter a valid public http(s) URL.");
-      return;
-    }
-    const receiptId = crypto.randomUUID();
-    const invId = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const newReceipt: CitizenReceipt = {
-      receipt_id: receiptId,
-      investigation_id: invId,
-      investigationTitle: contributingTo.investigationTitle,
-      kind: "contribution",
-      status: "queued",
-      work: contributingTo.work,
-      collection_id: contributingTo.collectionId,
-      submittedUrl: parsedUrl.toString(),
-      note: contribNote.trim() || null,
-      storedSourcesCount: 0,
-      created_at: now,
-      incorporation: {
-        investigation_id: invId,
-        state: "collecting",
-        addresses_request: true,
-        reader: null,
-      },
-      source: "fixture",
-    };
-    updateSession({
-      ...session,
-      receipts: [newReceipt, ...session.receipts],
-      activity: [
-        {
-          id: `act-${crypto.randomUUID()}`,
-          occurredAt: now,
-          category: "contribution",
-          title: `Evidence submitted for "${contributingTo.title}"`,
-          summary: `Direct citizen contribution queued for ${parsedUrl.hostname} (prototype fixture).`,
-          statusLabel: "Collecting",
-          statusTone: "info",
-          receiptId,
-          source: "fixture",
-        },
-        ...session.activity,
-      ],
-    });
-    setContribUrl("");
-    setContribNote("");
-    setContributingTo(null);
-    setSelectedReceiptId(receiptId);
-    setSection("activity");
+  if (accountState.kind === "registration_required") {
+    return (
+      <section className="hosted-panel citizen-card" aria-labelledby="complete-reg-title">
+        <div className="citizen-card-head">
+          <div>
+            <p className="hosted-kicker">Finish registration</p>
+            <h1 id="complete-reg-title">Complete your Civiscope citizen registration</h1>
+          </div>
+          <StatusBadge label="Verified email" tone="ok" />
+        </div>
+        <p className="hosted-subnote">
+          Your email (<code>{user.email}</code>) is verified. Choose your preferred language and accept the current
+          terms to receive your opaque citizen handle.
+        </p>
+        <form className="auth-form" onSubmit={handleCompleteRegistration} noValidate>
+          <div className="field-group">
+            <label className="field-label" htmlFor="dash-reg-locale">
+              Preferred language (set at registration)
+            </label>
+            <select
+              id="dash-reg-locale"
+              className="text-input"
+              value={regLocale}
+              onChange={(event) => setRegLocale(event.target.value === "fr" ? "fr" : "en")}
+            >
+              <option value="en">English (en)</option>
+              <option value="fr">Français (fr)</option>
+            </select>
+          </div>
+          <label className="auth-checkbox-row">
+            <input
+              type="checkbox"
+              checked={regAccepted}
+              onChange={(event) => setRegAccepted(event.target.checked)}
+            />
+            <span>I accept the Civiscope citizen participation terms (<code>{config.termsVersion}</code>).</span>
+          </label>
+          {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
+          <div className="workspace-toolbar">
+            <button type="submit" className="button-primary" disabled={regBusy}>
+              {regBusy ? "Registering..." : "Complete registration"}
+            </button>
+            <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
+              Sign out
+            </button>
+          </div>
+        </form>
+      </section>
+    );
   }
 
-  function submitCorrection(suggestionId: string, decision: "rejected" | "confirmed_useful") {
-    if (!session) return;
-    const reason = (reviewReasons[suggestionId] ?? "").trim();
-    if (decision === "rejected" && reason.length < 10) {
-      setReviewFeedback("Enter a brief source-grounded reason (at least 10 characters) to reject an AI suggestion.");
-      return;
-    }
-    setReviewFeedback("");
-    const now = new Date().toISOString();
-    const target = session.aiSuggestions.find((s) => s.id === suggestionId);
-    if (!target || target.canReviewSelfConflict) return;
-    updateSession({
-      ...session,
-      aiSuggestions: session.aiSuggestions.map((item) =>
-        item.id === suggestionId
-          ? { ...item, status: decision, reviewerNote: reason || "Marked useful for dossier inspection." }
-          : item,
-      ),
-      activity: [
-        {
-          id: `act-${crypto.randomUUID()}`,
-          occurredAt: now,
-          category: "review",
-          title:
-            decision === "rejected"
-              ? `Submitted correction rejecting AI suggestion (${target.relationshipKind})`
-              : `Reviewed AI suggestion on ${target.investigationTitle}`,
-          summary: reason || "Marked suggestion as helpful for readers; machine suggestions stay visibly labeled.",
-          statusLabel: decision === "rejected" ? "Correction recorded" : "Reviewed",
-          statusTone: decision === "rejected" ? "warn" : "ok",
-          source: "fixture",
-        },
-        ...session.activity,
-      ],
-    });
+  if (accountState.kind === "needs_review" || accountState.kind === "closed") {
+    return (
+      <section className="hosted-panel citizen-card">
+        <div className="citizen-card-head">
+          <h1>Account action required</h1>
+          <StatusBadge label="Blocked" tone="danger" />
+        </div>
+        <p role="alert">{accountState.message}</p>
+        <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
+          Sign out
+        </button>
+      </section>
+    );
   }
 
-  function refreshReceiptPrototype(receiptId: string) {
-    if (!session) return;
-    updateSession({
-      ...session,
-      receipts: session.receipts.map((item) => {
-        if (item.receipt_id !== receiptId) return item;
-        if (item.status === "queued" || item.status === "running") {
-          return {
-            ...item,
-            status: "succeeded",
-            storedSourcesCount: Math.max(item.storedSourcesCount, 2),
-            incorporation: { ...item.incorporation, state: "pending" },
-          };
-        }
-        if (item.incorporation.state === "pending") {
-          return { ...item, incorporation: { ...item.incorporation, state: "included" } };
-        }
-        return item;
-      }),
-    });
-  }
+  const me = accountState.kind === "ready" ? accountState.me : null;
+  const backendAvailable = me !== null;
+  const isSuspended = me?.status === "suspended";
+  const isReadOnly = me?.access_mode === "read_only";
+  const canWrite = backendAvailable && !isSuspended && !isReadOnly && config.writes;
+  const provider = primarySignInProvider(user);
 
-  function openReceipt(id: string) {
-    setSelectedReceiptId(id);
-    setSection("activity");
-    if (typeof window !== "undefined") {
-      window.history.replaceState(window.history.state, "", `#receipt=${id}`);
-    }
-  }
-
-  const filteredReceipts = receipts.filter((item) => {
-    if (receiptFilter === "report") return item.kind === "report";
-    if (receiptFilter === "contribution") return item.kind === "contribution";
-    if (receiptFilter === "active") {
-      return item.incorporation.state === "collecting" || item.incorporation.state === "pending";
-    }
-    return true;
-  });
-  const selectedReceipt = receipts.find((r) => r.receipt_id === selectedReceiptId) ?? null;
-
-  const NAV_SECTIONS: { id: DashboardSection; label: string; count?: number }[] = [
+  const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
-    { id: "explore", label: "Explore investigations", count: allPublicInvestigations.length },
+    { id: "explore", label: "Explore investigations", count: investigations.length || catalogInvestigations.length },
     { id: "create", label: "Create investigation" },
-    { id: "my-investigations", label: "My investigations", count: myInvestigations.length },
-    { id: "reviews", label: "Contributions & reviews", count: pendingSuggestionsCount },
-    { id: "requests", label: "Open evidence requests", count: openRequestsCount },
-    { id: "activity", label: "Activity & receipts", count: receipts.length },
-    { id: "notifications", label: "Notifications", count: unreadNotifications },
-    { id: "settings", label: "Profile & settings" },
+    { id: "reviews", label: "Reviews & corrections" },
+    { id: "requests", label: "Evidence requests", count: catalogRequests.length },
+    { id: "activity", label: "Activity & follows", count: activity.length },
+    { id: "settings", label: "Account & sessions" },
   ];
 
   return (
     <>
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Citizen platform</p>
-          <h1>{profile.displayName}</h1>
-          <div className="hosted-meta-strip">
-            <span>@{profile.handle}</span>
-            <span>&middot;</span>
-            <span>{profile.email}</span>
-            <span>&middot;</span>
-            <span>Member since {formatUtc(profile.memberSince)}</span>
-          </div>
+          <p className="hosted-kicker">Citizen dashboard</p>
+          <h1>{me ? `@${me.handle}` : user.email ?? "Signed-in citizen"}</h1>
           <div className="citizen-hero-badges">
-            <StatusBadge label="Open citizen account" tone="info" />
             <StatusBadge
-              label={profile.emailVerified ? "Email verified" : "Verification pending"}
-              tone={profile.emailVerified ? "ok" : "warn"}
+              label={user.emailVerified ? "Email verified" : "Unverified"}
+              tone={user.emailVerified ? "ok" : "warn"}
             />
-            <StatusBadge label="Prototype fixture data" tone="warn" />
+            {me ? (
+              <>
+                <StatusBadge
+                  label={me.status === "suspended" ? "Suspended" : `Trust: ${me.trust}`}
+                  tone={me.status === "suspended" ? "danger" : "info"}
+                />
+                <StatusBadge label={`Locale: ${me.locale}`} tone="neutral" />
+                {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
+              </>
+            ) : (
+              <StatusBadge label="Backend API unavailable" tone="warn" />
+            )}
+            {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
           </div>
         </div>
         <div className="citizen-hero-actions">
-          <button type="button" className="button-primary" onClick={() => setSection("create")}>
-            Create investigation
-          </button>
-          <Link href="/admin" className="button-secondary">
-            Admin view
+          {me?.account_type === "administrator" ? (
+            <Link href="/admin" className="button-secondary">
+              Administrator console
+            </Link>
+          ) : null}
+          <Link href="/cases" className="button-secondary">
+            Public dossiers
           </Link>
-          <button type="button" className="button-secondary" onClick={signOut}>
+          <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
             Sign out
           </button>
         </div>
       </header>
 
-      {!profile.emailVerified ? (
-        <div className="citizen-verify-banner" role="status">
-          <div>
-            <strong>Verify your email to unlock citizen actions.</strong>
-            <p className="hosted-subnote">
-              Unverified accounts can explore public investigations, but cannot create investigations, contribute
-              evidence, or submit AI suggestion corrections.
-            </p>
-          </div>
-          <button type="button" className="button-primary" onClick={verifyEmailInPrototype}>
-            Simulate email verified (prototype)
-          </button>
+      {accountState.kind === "backend_unavailable" ? (
+        <div className="hosted-banner-note" role="status">
+          <strong>Firebase authentication is working; backend citizen API is unavailable:</strong>{" "}
+          {accountState.message} Authenticated write actions and live citizen endpoints stay disabled until the
+          backend foundation is mounted.
         </div>
       ) : null}
 
-      <div className="hosted-banner-note" role="note">
-        <strong>Implemented vs. planned:</strong> Public catalog dossiers and the private receipt incorporation model
-        exist on <code>main</code>. Open self-service citizen registration, direct contributions without invitations,
-        community AI review, notifications, and profile editing shown here are clearly labeled local prototype fixtures
-        coordinated with the revised backend architecture.
-      </div>
+      {isSuspended && me?.restriction ? (
+        <div className="hosted-banner-note" role="alert">
+          <strong>Account suspended:</strong> Reason <code>{me.restriction.reason_code}</code>.
+          {me.restriction.ends_at ? ` Ends at ${formatUtc(me.restriction.ends_at)}.` : " No end date set."} You can
+          still inspect your account state and revoke sessions under Account &amp; sessions.
+        </div>
+      ) : null}
 
-      <dl className="published-metrics" aria-label="Citizen summary">
-        <div>
-          <dt>My investigations</dt>
-          <dd>{myInvestigations.length}</dd>
+      {isReadOnly ? (
+        <div className="hosted-banner-note" role="status">
+          <strong>Hosted access is read-only:</strong> Investigation reads and activity remain available; creating
+          investigations, contributions, corrections, and comments is temporarily disabled.
         </div>
-        <div>
-          <dt>AI suggestions to review</dt>
-          <dd>{pendingSuggestionsCount}</dd>
-        </div>
-        <div>
-          <dt>Active private receipts</dt>
-          <dd>{activeReceiptsCount}</dd>
-        </div>
-        <div>
-          <dt>Unread notifications</dt>
-          <dd>{unreadNotifications}</dd>
-        </div>
-      </dl>
+      ) : null}
 
       <div className="platform-shell">
         <nav className="platform-rail" role="tablist" aria-label="Citizen dashboard sections">
-          {NAV_SECTIONS.map((item) => (
+          {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -611,1023 +709,647 @@ export function CitizenDashboard({
 
         <div className="platform-content">
           {section === "overview" ? (
-            <div className="citizen-grid-2">
-              <section className="hosted-panel citizen-card" aria-labelledby="ov-activity">
-                <div className="citizen-card-head">
-                  <h2 id="ov-activity">Recent activity</h2>
-                  <button type="button" className="button-secondary" onClick={() => setSection("activity")}>
-                    All activity &amp; receipts
-                  </button>
-                </div>
-                <ul className="citizen-activity-list">
-                  {activity.slice(0, 4).map((item) => (
-                    <li key={item.id} className="citizen-activity-item">
-                      <div className="citizen-activity-meta">
-                        <StatusBadge label={item.statusLabel} tone={item.statusTone} />
-                        <time dateTime={item.occurredAt}>{formatUtc(item.occurredAt)}</time>
-                      </div>
-                      <strong>{item.title}</strong>
-                      <p className="hosted-subnote">{item.summary}</p>
-                      {item.receiptId ? (
-                        <button type="button" className="button-secondary" onClick={() => openReceipt(item.receiptId!)}>
-                          Inspect private receipt
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              <div className="citizen-stack">
-                <section className="hosted-panel citizen-card" aria-labelledby="ov-actions">
-                  <div className="citizen-card-head">
-                    <h2 id="ov-actions">Citizen actions</h2>
-                    <StatusBadge label="Email-verified access" tone="ok" />
-                  </div>
-                  <p className="hosted-subnote">
-                    No invitation code or operator enrollment is needed in the target citizen platform.
-                  </p>
-                  <div className="workspace-toolbar">
-                    <button type="button" className="button-primary" onClick={() => setSection("create")}>
-                      Create investigation
-                    </button>
-                    <button type="button" className="button-secondary" onClick={() => setSection("explore")}>
-                      Explore public cases
-                    </button>
-                    <button type="button" className="button-secondary" onClick={() => setSection("reviews")}>
-                      Review AI suggestions ({pendingSuggestionsCount})
-                    </button>
-                    <button type="button" className="button-secondary" onClick={() => setSection("requests")}>
-                      Open evidence requests ({openRequestsCount})
-                    </button>
-                  </div>
-                </section>
-
-                <section className="hosted-panel citizen-card" aria-labelledby="ov-gaps">
-                  <div className="citizen-card-head">
-                    <h2 id="ov-gaps">Open evidence requests</h2>
-                    <button type="button" className="button-secondary" onClick={() => setSection("requests")}>
-                      See all ({openRequestsCount})
-                    </button>
-                  </div>
-                  <ul className="published-list">
-                    {allRequests
-                      .filter((r) => r.gap === "open")
-                      .slice(0, 2)
-                      .map((req) => (
-                        <li key={req.id} className="hosted-panel citizen-card">
-                          <div className="citizen-card-head">
-                            <StatusBadge label="Gap open" tone="warn" />
-                            <StatusBadge
-                              label={req.dataOrigin === "catalog" ? "Live catalog" : "Fixture"}
-                              tone={req.dataOrigin === "catalog" ? "observed" : "neutral"}
-                            />
-                          </div>
-                          <strong>{req.title}</strong>
-                          <p className="hosted-subnote">{req.investigationTitle}</p>
-                          <button
-                            type="button"
-                            className="button-secondary"
-                            onClick={() => {
-                              setContributingTo(req);
-                              setSection("requests");
-                            }}
-                          >
-                            Respond with evidence
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                </section>
+            <section className="citizen-stack" aria-labelledby="overview-heading">
+              <div className="citizen-card-head">
+                <h2 id="overview-heading">Account overview &amp; P0 quotas</h2>
+                <StatusBadge label={backendAvailable ? "Live API" : "Auth only"} tone={backendAvailable ? "ok" : "warn"} />
               </div>
-            </div>
+
+              {me ? (
+                <>
+                  <dl className="published-metrics">
+                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key) => {
+                      const bucket = me.limits[key];
+                      return (
+                        <div key={key}>
+                          <dt>{LIMIT_LABELS[key]}</dt>
+                          <dd>
+                            {bucket.used} / {bucket.limit}
+                            <span className="hosted-subnote">
+                              {bucket.resets_at ? ` resets ${formatUtc(bucket.resets_at)}` : " (window clear)"}
+                            </span>
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+
+                  <section className="hosted-panel citizen-card">
+                    <h3>Platform controls</h3>
+                    <div className="citizen-hero-badges">
+                      {(Object.entries(me.controls) as [string, boolean][]).map(([key, enabled]) => (
+                        <StatusBadge
+                          key={key}
+                          label={`${key}: ${enabled ? "open" : "paused"}`}
+                          tone={enabled ? "ok" : "warn"}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                </>
+              ) : (
+                <StatePanel
+                  kind="empty"
+                  title="Waiting for backend citizen API"
+                  description="Your Firebase session is active. Once GET /me is available, your citizen handle, rolling 24-hour quotas, and platform controls will appear here."
+                />
+              )}
+            </section>
           ) : null}
 
           {section === "explore" ? (
             <section className="citizen-stack" aria-labelledby="explore-heading">
               <div className="citizen-card-head">
-                <h2 id="explore-heading">Explore public investigations</h2>
-                <StatusBadge
-                  label={catalogInvestigations.length ? "Live catalog + fixtures" : "Fixture directory"}
-                  tone={catalogInvestigations.length ? "observed" : "warn"}
-                />
+                <h2 id="explore-heading">Explore investigations</h2>
+                <div className="citizen-filter-bar">
+                  <label className="auth-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={onlyFollowing}
+                      disabled={!backendAvailable}
+                      onChange={(event) => setOnlyFollowing(event.target.checked)}
+                    />
+                    <span>Following only</span>
+                  </label>
+                  <label className="auth-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={onlyOpenRequests}
+                      disabled={!backendAvailable}
+                      onChange={(event) => setOnlyOpenRequests(event.target.checked)}
+                    />
+                    <span>Open requests</span>
+                  </label>
+                </div>
               </div>
-              <div className="citizen-filter-bar">
-                <input
-                  type="search"
-                  className="text-input"
-                  aria-label="Search public investigations"
-                  placeholder="Search by title, question, or handle..."
-                  value={exploreQuery}
-                  onChange={(event) => setExploreQuery(event.target.value)}
-                />
-              </div>
-              <ul className="published-list">
-                {filteredExplore.map((inv) => {
-                  const following = followedSlugs.includes(inv.slug);
-                  return (
-                    <li key={inv.id} className="hosted-panel citizen-card published-entry">
-                      <div className="citizen-card-head">
-                        <div className="citizen-hero-badges">
-                          <StatusBadge
-                            label={inv.dataOrigin === "catalog" ? "Live catalog" : "Citizen fixture"}
-                            tone={inv.dataOrigin === "catalog" ? "observed" : "neutral"}
-                          />
-                          <StatusBadge label={`V${inv.versionNumber}`} tone="info" />
-                          {inv.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
+              {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
+
+              {backendAvailable ? (
+                investigations.length ? (
+                  <ul className="published-list">
+                    {investigations.map((inv) => (
+                      <li key={inv.investigation_id} className="hosted-panel citizen-card">
+                        <div className="citizen-card-head">
+                          <div className="citizen-hero-badges">
+                            <StatusBadge label={collectionLabel(inv.collection_id)} tone="info" />
+                            {inv.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
+                            {inv.locked ? <StatusBadge label="Locked" tone="warn" /> : null}
+                          </div>
+                          <time dateTime={inv.created_at}>{formatUtc(inv.created_at)}</time>
                         </div>
-                        <time dateTime={inv.updatedAt}>{formatUtc(inv.updatedAt)}</time>
-                      </div>
-                      <h3>{inv.title}</h3>
-                      <p className="hosted-subnote">{inv.question}</p>
-                      <div className="hosted-meta-strip">
-                        <span>Started by @{inv.authorHandle}</span>
-                        <span>&middot;</span>
-                        <span>{inv.sourceCount} stored sources</span>
-                        <span>&middot;</span>
-                        <span>{inv.openGapCount} open gaps</span>
-                        <span>&middot;</span>
-                        <span>{inv.aiSuggestionsPending} AI suggestions pending review</span>
-                      </div>
-                      <div className="workspace-toolbar">
-                        <button
-                          type="button"
-                          className={following ? "button-secondary" : "button-primary"}
-                          onClick={() => toggleFollow(inv.slug)}
-                        >
-                          {following ? "Following" : "Follow investigation"}
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setSection("requests")}
-                        >
-                          Contribute evidence
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setSection("reviews")}
-                        >
-                          Review AI suggestions
-                        </button>
-                        {inv.dataOrigin === "catalog" ? (
-                          <Link href={`/cases/${inv.slug}`} className="button-secondary">
-                            Open dossier
-                          </Link>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                        <h3>{inv.title}</h3>
+                        <p className="hosted-subnote">
+                          Created by @{inv.created_by.handle} &middot;{" "}
+                          {inv.current_version ? `Version ${inv.current_version.sequence}` : "Collecting first version"}{" "}
+                          &middot; {inv.open_requests} open requests
+                        </p>
+                        <div className="workspace-toolbar">
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            disabled={!canWrite}
+                            onClick={() => void handleToggleFollow(inv)}
+                          >
+                            {inv.following ? "Unfollow" : "Follow"}
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            onClick={() => {
+                              setInspectInvId(inv.investigation_id);
+                              setSection("reviews");
+                            }}
+                          >
+                            Inspect corrections &amp; comments
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <StatePanel
+                    kind="empty"
+                    title="No citizen investigations returned"
+                    description="Start a new investigation or adjust the filters."
+                  />
+                )
+              ) : (
+                <section className="citizen-stack">
+                  <p className="hosted-subnote">
+                    Showing reviewed public catalog dossiers (read-only) while the citizen backend API is unavailable.
+                  </p>
+                  <ul className="published-list">
+                    {catalogInvestigations.map((item) => (
+                      <li key={item.id} className="hosted-panel citizen-card">
+                        <div className="citizen-card-head">
+                          <strong>{item.title}</strong>
+                          <StatusBadge label="Public catalog" tone="observed" />
+                        </div>
+                        <p className="hosted-subnote">{item.question}</p>
+                        <Link href={`/cases/${item.slug}`} className="button-secondary">
+                          Open public dossier
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </section>
           ) : null}
 
           {section === "create" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="create-heading">
+            <section className="hosted-panel citizen-card" aria-labelledby="create-inv-heading">
               <div className="citizen-card-head">
-                <h2 id="create-heading">Create a public investigation</h2>
-                <StatusBadge label="Prototype submission" tone="warn" />
+                <h2 id="create-inv-heading">Create investigation</h2>
+                <StatusBadge
+                  label={
+                    !backendAvailable
+                      ? "Backend unavailable"
+                      : !me?.controls.investigations
+                        ? "Paused by admins"
+                        : "POST /investigations"
+                  }
+                  tone={canWrite && me?.controls.investigations ? "info" : "warn"}
+                />
               </div>
-              <p className="hosted-subnote">
-                Start a bounded collection from a verifiable public URL. Civiscope stores the starting source, gathers
-                related public material within the source policy, and keeps observed links separate from AI suggestions.
-              </p>
-              <form className="auth-form" onSubmit={handleCreateInvestigation}>
+              <form className="auth-form" onSubmit={handleCreateInvestigation} noValidate>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="create-collection">
+                    Collection (from GET /me)
+                  </label>
+                  <select
+                    id="create-collection"
+                    className="text-input"
+                    disabled={!canWrite || !me?.controls.investigations}
+                    value={newCollection}
+                    onChange={(event) => setNewCollection(event.target.value)}
+                  >
+                    {me?.collections.length ? (
+                      me.collections.map((col) => (
+                        <option key={col.collection_id} value={col.collection_id}>
+                          {collectionLabel(col.collection_id)} ({col.work})
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">No collections available until backend responds</option>
+                    )}
+                  </select>
+                </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="create-title">
-                    Investigation title
+                    Investigation title (8 to 160 characters)
                   </label>
                   <input
                     id="create-title"
                     type="text"
                     className="text-input"
-                    placeholder="e.g. Regional transit fare consultation timeline"
-                    maxLength={120}
-                    required
-                    disabled={!profile.emailVerified}
+                    minLength={8}
+                    maxLength={160}
+                    disabled={!canWrite || !me?.controls.investigations}
                     value={newTitle}
                     onChange={(event) => setNewTitle(event.target.value)}
                   />
                 </div>
                 <div className="field-group">
-                  <label className="field-label" htmlFor="create-question">
-                    Verification question
-                  </label>
-                  <input
-                    id="create-question"
-                    type="text"
-                    className="text-input"
-                    placeholder="What specific source link, date, or claim should this dossier examine?"
-                    maxLength={200}
-                    disabled={!profile.emailVerified}
-                    value={newQuestion}
-                    onChange={(event) => setNewQuestion(event.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-collection">
-                    Source collection policy
-                  </label>
-                  <select
-                    id="create-collection"
-                    className="text-input"
-                    disabled={!profile.emailVerified}
-                    value={newCollection}
-                    onChange={(event) => setNewCollection(event.target.value)}
-                  >
-                    {CITIZEN_COLLECTIONS.map((col) => (
-                      <option key={col.collection_id} value={col.collection_id}>
-                        {col.label} {col.work === "synthetic" ? "(synthetic)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field-group">
                   <label className="field-label" htmlFor="create-url">
-                    Starting public source URL
+                    Source URL
                   </label>
                   <input
                     id="create-url"
                     type="url"
                     className="text-input"
-                    placeholder={
-                      CITIZEN_COLLECTIONS.find((c) => c.collection_id === newCollection)?.exampleUrl ?? "https://..."
-                    }
-                    maxLength={2048}
-                    required
-                    disabled={!profile.emailVerified}
+                    placeholder="https://..."
+                    disabled={!canWrite || !me?.controls.investigations}
                     value={newUrl}
                     onChange={(event) => setNewUrl(event.target.value)}
                   />
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="create-note">
-                    Private receipt note <span className="optional">(optional)</span>
+                    Private note <span className="optional">(owner only, max 2,000 chars)</span>
                   </label>
                   <textarea
                     id="create-note"
-                    className="textarea-input"
+                    className="text-input"
                     rows={3}
                     maxLength={2000}
-                    placeholder="Notes stay on your private receipt and are never published as evidence."
-                    disabled={!profile.emailVerified}
+                    disabled={!canWrite || !me?.controls.investigations}
                     value={newNote}
                     onChange={(event) => setNewNote(event.target.value)}
                   />
                 </div>
-                {createError ? (
-                  <p role="alert" className="form-alert">
-                    {createError}
-                  </p>
-                ) : null}
-                {createStatus ? (
-                  <p role="status" className="hosted-subnote">
-                    {createStatus}
-                  </p>
-                ) : null}
-                <div className="workspace-toolbar">
-                  <button type="submit" className="button-primary" disabled={!profile.emailVerified}>
-                    Start investigation (prototype)
-                  </button>
-                  <button type="button" className="button-secondary" onClick={() => setSection("my-investigations")}>
-                    View my investigations
-                  </button>
-                </div>
-              </form>
-            </section>
-          ) : null}
-
-          {section === "my-investigations" ? (
-            <section className="citizen-stack" aria-labelledby="my-inv-heading">
-              <div className="citizen-card-head">
-                <h2 id="my-inv-heading">My investigations &amp; followed dossiers</h2>
-                <button type="button" className="button-primary" onClick={() => setSection("create")}>
-                  New investigation
+                {createError ? <p role="alert" className="form-alert">{createError}</p> : null}
+                {createResult ? <p role="status" className="hosted-subnote">{createResult}</p> : null}
+                <button
+                  type="submit"
+                  className="button-primary"
+                  disabled={!canWrite || !me?.controls.investigations || createBusy}
+                >
+                  {createBusy ? "Submitting..." : "Submit investigation"}
                 </button>
-              </div>
-              {myInvestigations.length ? (
-                <ul className="published-list">
-                  {myInvestigations.map((inv) => (
-                    <li key={inv.id} className="hosted-panel citizen-card">
-                      <div className="citizen-card-head">
-                        <div className="citizen-hero-badges">
-                          <StatusBadge label="Created by you" tone="ok" />
-                          <StatusBadge label={`V${inv.versionNumber}`} tone="info" />
-                          {inv.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
-                        </div>
-                        <time dateTime={inv.updatedAt}>{formatUtc(inv.updatedAt)}</time>
-                      </div>
-                      <h3>{inv.title}</h3>
-                      <p className="hosted-subnote">{inv.question}</p>
-                      <div className="hosted-meta-strip">
-                        <span>{inv.sourceCount} stored sources</span>
-                        <span>&middot;</span>
-                        <span>{inv.openGapCount} open evidence requests</span>
-                      </div>
-                      <div className="workspace-toolbar">
-                        <button type="button" className="button-secondary" onClick={() => setSection("activity")}>
-                          Check private receipts
-                        </button>
-                        <button type="button" className="button-secondary" onClick={() => setSection("requests")}>
-                          View open requests
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <StatePanel
-                  kind="empty"
-                  title="No investigations created yet"
-                  description="Create your first public investigation from a verifiable URL."
-                />
-              )}
-
-              <section className="hosted-panel citizen-card">
-                <div className="citizen-card-head">
-                  <h3>Followed investigations ({followedSlugs.length})</h3>
-                  <StatusBadge label="Aligned with /me/follows" tone="observed" />
-                </div>
-                {followedSlugs.length ? (
-                  <ul className="published-list">
-                    {allPublicInvestigations
-                      .filter((inv) => followedSlugs.includes(inv.slug))
-                      .map((inv) => (
-                        <li key={inv.slug} className="hosted-panel citizen-card">
-                          <div className="citizen-card-head">
-                            <strong>{inv.title}</strong>
-                            <button
-                              type="button"
-                              className="button-secondary"
-                              onClick={() => toggleFollow(inv.slug)}
-                            >
-                              Unfollow
-                            </button>
-                          </div>
-                          <p className="hosted-subnote">
-                            V{inv.versionNumber} &middot; {inv.openGapCount} open gaps &middot; {inv.aiSuggestionsPending}{" "}
-                            AI suggestions pending
-                          </p>
-                        </li>
-                      ))}
-                  </ul>
-                ) : (
-                  <p className="hosted-subnote">You are not following any investigations yet.</p>
-                )}
-              </section>
+              </form>
             </section>
           ) : null}
 
           {section === "reviews" ? (
             <section className="citizen-stack" aria-labelledby="reviews-heading">
-              <div className="citizen-card-head">
-                <h2 id="reviews-heading">Contributions &amp; AI suggestion reviews</h2>
-                <StatusBadge label="Self-review guard enforced" tone="observed" />
-              </div>
-              <p className="hosted-subnote">
-                Verified citizens can review <code>machine_inferred</code> suggestions and submit reasoned corrections
-                (rejecting spurious links). Server-side self-review checks prevent reviewing relationships affected by
-                your own submitted sources.
-              </p>
-              {reviewFeedback ? (
-                <p role="alert" className="form-alert">
-                  {reviewFeedback}
+              <div className="hosted-panel citizen-card">
+                <div className="citizen-card-head">
+                  <h2 id="reviews-heading">Citizen corrections &amp; comments</h2>
+                  <StatusBadge label="Non-authoritative" tone="inferred" />
+                </div>
+                <p className="hosted-subnote">
+                  Every citizen correction is attributed to a handle, shown next to the original machine-inferred
+                  relationship and reason, and remains disputable and withdrawable. Corrections are never presented as
+                  authoritative findings.
                 </p>
-              ) : null}
-              <ul className="published-list">
-                {aiSuggestions.map((item) => (
-                  <li key={item.id} className="hosted-panel citizen-card">
-                    <div className="citizen-card-head">
-                      <div className="citizen-hero-badges">
-                        <StatusBadge label="Machine suggestion" tone="inferred" />
-                        <StatusBadge label={item.relationshipKind.replace("_", " ")} tone="neutral" />
-                        <StatusBadge
-                          label={
-                            item.status === "pending"
-                              ? "Pending review"
-                              : item.status === "rejected"
-                                ? "Correction recorded"
-                                : "Marked helpful"
-                          }
-                          tone={item.status === "pending" ? "warn" : item.status === "rejected" ? "danger" : "ok"}
-                        />
-                      </div>
-                      <code>V{item.versionSequence}</code>
-                    </div>
-                    <h3>{item.investigationTitle}</h3>
-                    <p className="hosted-subnote">
-                      <strong>Sources compared:</strong> {item.fromSourceTitle} &harr; {item.toSourceTitle}
-                    </p>
-                    <p>{item.excerpt}</p>
-                    <p className="hosted-subnote">
-                      <strong>Method:</strong> <code>{item.method}</code>
-                    </p>
+                <form className="citizen-filter-bar" onSubmit={handleInspectInvestigation}>
+                  <input
+                    type="text"
+                    className="text-input"
+                    aria-label="Investigation UUID"
+                    placeholder="Investigation UUID"
+                    disabled={!backendAvailable}
+                    value={inspectInvId}
+                    onChange={(event) => setInspectInvId(event.target.value)}
+                  />
+                  <button type="submit" className="button-secondary" disabled={!backendAvailable || inspectBusy}>
+                    {inspectBusy ? "Loading..." : "Load corrections & comments"}
+                  </button>
+                </form>
+                {inspectError ? <p role="alert" className="form-alert">{inspectError}</p> : null}
+              </div>
 
-                    {item.canReviewSelfConflict ? (
-                      <div className="hosted-banner-note" role="note">
-                        <strong>Self-review blocked:</strong> You contributed one of the affected inputs in this
-                        relationship. An independent citizen must review or reject it.
-                      </div>
-                    ) : item.status === "pending" ? (
-                      <div className="auth-form">
-                        <div className="field-group">
-                          <label className="field-label" htmlFor={`reason-${item.id}`}>
-                            Correction rationale <span className="optional">(required to reject)</span>
-                          </label>
-                          <textarea
-                            id={`reason-${item.id}`}
-                            className="textarea-input"
-                            rows={2}
-                            maxLength={2000}
-                            placeholder="Explain why the cited passages do or do not support this machine suggestion..."
-                            disabled={!profile.emailVerified}
-                            value={reviewReasons[item.id] ?? ""}
-                            onChange={(event) =>
-                              setReviewReasons((prev) => ({ ...prev, [item.id]: event.target.value }))
-                            }
-                          />
+              {corrections.length ? (
+                <ul className="published-list">
+                  {corrections.map((item) => {
+                    const authorityBadge: { label: string; tone: BadgeTone } =
+                      item.authority === "admin_upheld"
+                        ? { label: "Kept after review", tone: "info" }
+                        : { label: "Citizen correction", tone: "inferred" };
+                    return (
+                      <li key={item.correction_id} className="hosted-panel citizen-card">
+                        <div className="citizen-card-head">
+                          <div className="citizen-hero-badges">
+                            <StatusBadge {...authorityBadge} />
+                            {item.disputed ? <StatusBadge label="Disputed" tone="warn" /> : null}
+                            <StatusBadge label={item.active ? "Active" : "Inactive"} tone={item.active ? "ok" : "neutral"} />
+                          </div>
+                          <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
                         </div>
-                        <div className="workspace-toolbar">
-                          <button
-                            type="button"
-                            className="button-primary"
-                            disabled={!profile.emailVerified}
-                            onClick={() => submitCorrection(item.id, "rejected")}
-                          >
-                            Submit rejection correction
-                          </button>
-                          <button
-                            type="button"
-                            className="button-secondary"
-                            disabled={!profile.emailVerified}
-                            onClick={() => submitCorrection(item.id, "confirmed_useful")}
-                          >
-                            Keep as machine suggestion
-                          </button>
+                        <p>
+                          <strong>Original machine relationship:</strong> <code>{item.relationship_id}</code> (version{" "}
+                          <code>{item.target_version_record_id.slice(0, 8)}</code>)
+                        </p>
+                        <p>
+                          <strong>Reason:</strong> {item.reason}
+                        </p>
+                        <p className="hosted-subnote">Submitted by @{item.author.handle}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              {backendAvailable && inspectInvId ? (
+                <section className="hosted-panel citizen-card">
+                  <h3>Comments ({comments.length})</h3>
+                  <ul className="citizen-activity-list">
+                    {comments.map((comment) => (
+                      <li key={comment.comment_id} className="citizen-activity-item">
+                        <div className="citizen-activity-meta">
+                          <StatusBadge label={comment.stance} tone="neutral" />
+                          <span>@{comment.author.handle}</span>
+                          <time dateTime={comment.created_at}>{formatUtc(comment.created_at)}</time>
                         </div>
-                      </div>
-                    ) : (
-                      <p className="hosted-subnote">
-                        <strong>Recorded note:</strong> {item.reviewerNote}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                        <p>{comment.state === "retracted" ? "Comment retracted by author." : comment.body}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <form className="auth-form" onSubmit={handlePostComment}>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="comment-version-id">
+                        Target version record UUID
+                      </label>
+                      <input
+                        id="comment-version-id"
+                        type="text"
+                        className="text-input"
+                        disabled={!canWrite || !me?.controls.comments}
+                        value={commentVersionId}
+                        onChange={(event) => setCommentVersionId(event.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="comment-stance">
+                        Stance
+                      </label>
+                      <select
+                        id="comment-stance"
+                        className="text-input"
+                        disabled={!canWrite || !me?.controls.comments}
+                        value={commentStance}
+                        onChange={(event) =>
+                          setCommentStance(event.target.value as "supports" | "disputes" | "context" | "question")
+                        }
+                      >
+                        <option value="context">Context</option>
+                        <option value="supports">Supports</option>
+                        <option value="disputes">Disputes</option>
+                        <option value="question">Question</option>
+                      </select>
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="comment-body">
+                        Comment (plain text, up to 2 links)
+                      </label>
+                      <textarea
+                        id="comment-body"
+                        className="text-input"
+                        rows={3}
+                        maxLength={2000}
+                        disabled={!canWrite || !me?.controls.comments}
+                        value={commentBody}
+                        onChange={(event) => setCommentBody(event.target.value)}
+                      />
+                    </div>
+                    {commentFeedback ? <p role="status" className="hosted-subnote">{commentFeedback}</p> : null}
+                    <button
+                      type="submit"
+                      className="button-secondary"
+                      disabled={!canWrite || !me?.controls.comments}
+                    >
+                      Post comment
+                    </button>
+                  </form>
+                </section>
+              ) : null}
             </section>
           ) : null}
 
           {section === "requests" ? (
-            <section className="citizen-stack" aria-labelledby="requests-discovery-heading">
-              <div className="citizen-card-head">
-                <h2 id="requests-discovery-heading">Open evidence requests</h2>
-                <StatusBadge
-                  label={catalogRequests.length > 0 ? "Live catalog + fixtures" : "Fixture directory"}
-                  tone={catalogRequests.length > 0 ? "observed" : "warn"}
-                />
-              </div>
-              <p className="hosted-subnote">
-                Verified citizens can respond directly to open evidence requests with verifiable public URLs (replacing
-                the earlier invitation-only flow in the target platform).
-              </p>
-
-              <div className="citizen-filter-bar">
-                <input
-                  type="search"
-                  className="text-input"
-                  aria-label="Search evidence requests"
-                  placeholder="Filter by topic, dossier title, or gap..."
-                  value={requestQuery}
-                  onChange={(event) => setRequestQuery(event.target.value)}
-                />
-                {(
-                  [
-                    ["open", "Open gaps"],
-                    ["all", "All"],
-                    ["resolved", "Resolved"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="citizen-pill-btn"
-                    aria-pressed={requestFilter === value}
-                    onClick={() => setRequestFilter(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {contributingTo ? (
-                <section
-                  className="hosted-panel citizen-card citizen-receipt-inspector"
-                  aria-label="Respond to evidence request"
-                >
-                  <div className="citizen-card-head">
-                    <h3>Respond with evidence &middot; {contributingTo.title}</h3>
-                    <StatusBadge label="Direct citizen contribution (planned)" tone="warn" />
+            <section className="citizen-stack" aria-labelledby="requests-heading">
+              <div className="hosted-panel citizen-card">
+                <div className="citizen-card-head">
+                  <h2 id="requests-heading">Contribute evidence</h2>
+                  <StatusBadge
+                    label={canWrite && me?.controls.contributions ? "Open contributions" : "Unavailable"}
+                    tone={canWrite && me?.controls.contributions ? "info" : "warn"}
+                  />
+                </div>
+                <p className="hosted-subnote">
+                  In open citizen mode, contributions do not require an invitation header.
+                </p>
+                <form className="auth-form" onSubmit={handleAddContribution} noValidate>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="contrib-inv-id">
+                      Investigation UUID
+                    </label>
+                    <input
+                      id="contrib-inv-id"
+                      type="text"
+                      className="text-input"
+                      disabled={!canWrite || !me?.controls.contributions}
+                      value={contribInvId}
+                      onChange={(event) => setContribInvId(event.target.value)}
+                    />
                   </div>
-                  <form className="auth-form" onSubmit={handleContributionSubmit}>
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="contrib-url">
-                        Public source URL
-                      </label>
-                      <input
-                        id="contrib-url"
-                        type="url"
-                        className="text-input"
-                        placeholder="https://www.gov.uk/government/news/..."
-                        required
-                        value={contribUrl}
-                        onChange={(event) => setContribUrl(event.target.value)}
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="contrib-note">
-                        Private context note <span className="optional">(optional)</span>
-                      </label>
-                      <textarea
-                        id="contrib-note"
-                        className="textarea-input"
-                        rows={2}
-                        maxLength={2000}
-                        value={contribNote}
-                        onChange={(event) => setContribNote(event.target.value)}
-                      />
-                    </div>
-                    {contribError ? (
-                      <p role="alert" className="form-alert">
-                        {contribError}
-                      </p>
-                    ) : null}
-                    <div className="workspace-toolbar">
-                      <button type="submit" className="button-primary">
-                        Submit evidence (prototype)
-                      </button>
-                      <button
-                        type="button"
-                        className="button-secondary"
-                        onClick={() => setContributingTo(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                </section>
-              ) : null}
-
-              <div className="published-list">
-                {filteredRequests.map((req) => (
-                  <EvidenceRequestCard
-                    key={req.id}
-                    title={req.title}
-                    gap={req.gap}
-                    kind={req.kind}
-                    requestId={req.id}
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="contrib-req-id">
+                      Evidence request ID <span className="optional">(optional, erq_...)</span>
+                    </label>
+                    <input
+                      id="contrib-req-id"
+                      type="text"
+                      className="text-input"
+                      disabled={!canWrite || !me?.controls.contributions}
+                      value={contribReqId}
+                      onChange={(event) => setContribReqId(event.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="contrib-url">
+                      Source URL
+                    </label>
+                    <input
+                      id="contrib-url"
+                      type="url"
+                      className="text-input"
+                      placeholder="https://..."
+                      disabled={!canWrite || !me?.controls.contributions}
+                      value={contribUrl}
+                      onChange={(event) => setContribUrl(event.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="contrib-note">
+                      Private note <span className="optional">(owner only)</span>
+                    </label>
+                    <textarea
+                      id="contrib-note"
+                      className="text-input"
+                      rows={2}
+                      disabled={!canWrite || !me?.controls.contributions}
+                      value={contribNote}
+                      onChange={(event) => setContribNote(event.target.value)}
+                    />
+                  </div>
+                  {contribError ? <p role="alert" className="form-alert">{contribError}</p> : null}
+                  {contribResult ? <p role="status" className="hosted-subnote">{contribResult}</p> : null}
+                  <button
+                    type="submit"
+                    className="button-primary"
+                    disabled={!canWrite || !me?.controls.contributions || contribBusy}
                   >
-                    <div className="citizen-hero-badges">
-                      <StatusBadge
-                        label={req.dataOrigin === "catalog" ? "Live catalog" : "Fixture"}
-                        tone={req.dataOrigin === "catalog" ? "observed" : "neutral"}
-                      />
-                      <StatusBadge
-                        label={req.work === "synthetic" ? "Synthetic dossier" : collectionLabel(req.collectionId)}
-                        tone={req.work === "synthetic" ? "inferred" : "info"}
-                      />
-                      {req.publicRef ? <code>{req.publicRef}</code> : null}
-                    </div>
-                    <p className="hosted-subnote">
-                      <strong>Dossier:</strong> {req.investigationTitle}
-                    </p>
-                    <p>{req.whyNeeded}</p>
-                    <div className="workspace-toolbar">
-                      {req.gap === "open" ? (
-                        <button
-                          type="button"
-                          className="button-primary"
-                          onClick={() => setContributingTo(req)}
-                        >
-                          Respond with evidence
-                        </button>
-                      ) : null}
-                      {req.investigationSlug ? (
-                        <Link href={`/cases/${req.investigationSlug}`} className="button-secondary">
-                          Open dossier
-                        </Link>
-                      ) : null}
-                    </div>
-                  </EvidenceRequestCard>
-                ))}
+                    {contribBusy ? "Submitting..." : "Submit evidence contribution"}
+                  </button>
+                </form>
               </div>
+
+              {catalogRequests.length ? (
+                <div className="citizen-stack">
+                  <h3>Public catalog evidence requests (read-only reference)</h3>
+                  {catalogRequests.map((req) => (
+                    <EvidenceRequestCard
+                      key={req.id}
+                      title={req.title}
+                      gap={req.gap}
+                      kind={req.kind}
+                      requestId={req.id}
+                    >
+                      <p className="hosted-subnote">
+                        <strong>Dossier:</strong> {req.investigationTitle}
+                      </p>
+                      <p>{req.whyNeeded}</p>
+                    </EvidenceRequestCard>
+                  ))}
+                </div>
+              ) : null}
             </section>
           ) : null}
 
           {section === "activity" ? (
-            <section className="citizen-stack" aria-labelledby="activity-receipts-heading">
-              <div className="citizen-card-head">
-                <h2 id="activity-receipts-heading">Activity &amp; private receipts</h2>
-                <div className="citizen-filter-bar" role="group" aria-label="Filter receipts">
-                  {(
-                    [
-                      ["all", "All"],
-                      ["report", "Reports"],
-                      ["contribution", "Contributions"],
-                      ["active", "In progress"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className="citizen-pill-btn"
-                      aria-pressed={receiptFilter === value}
-                      onClick={() => setReceiptFilter(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="citizen-grid-2">
-                <div className="citizen-stack">
-                  {filteredReceipts.length ? (
-                    <ul className="published-list">
-                      {filteredReceipts.map((item) => (
-                        <li key={item.receipt_id} className="hosted-panel citizen-card">
-                          <div className="citizen-card-head">
-                            <div className="citizen-hero-badges">
-                              <StatusBadge {...JOB_STATUS_LABEL[item.status]} />
-                              <StatusBadge
-                                label={item.kind === "report" ? "Report" : "Contribution"}
-                                tone="neutral"
-                              />
-                              {item.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
-                            </div>
-                            <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
-                          </div>
-                          <h3>{item.investigationTitle}</h3>
+            <section className="citizen-grid-2" aria-labelledby="activity-heading">
+              <div className="hosted-panel citizen-card">
+                <h2 id="activity-heading">Your activity (GET /me/activity)</h2>
+                {activity.length ? (
+                  <ul className="citizen-activity-list">
+                    {activity.map((item) => (
+                      <li key={item.id} className="citizen-activity-item">
+                        <div className="citizen-activity-meta">
+                          <StatusBadge label={item.kind} tone="info" />
+                          {item.state ? <StatusBadge label={item.state} tone="neutral" /> : null}
+                          <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
+                        </div>
+                        <strong>{item.title ?? "Hidden investigation"}</strong>
+                        {item.receipt_id ? (
                           <p className="hosted-subnote">
-                            {collectionLabel(item.collection_id)} &middot; {INCORPORATION_COPY[item.incorporation.state]}
+                            Receipt <code>{item.receipt_id}</code>
                           </p>
-                          <button
-                            type="button"
-                            className="button-secondary"
-                            aria-pressed={selectedReceiptId === item.receipt_id}
-                            onClick={() => openReceipt(item.receipt_id)}
-                          >
-                            {selectedReceiptId === item.receipt_id ? "Inspecting receipt" : "Open private receipt"}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <StatePanel
-                      kind="empty"
-                      title="No receipts match this filter"
-                      description="Create an investigation or contribute evidence to receive a private receipt."
-                    />
-                  )}
-                </div>
-
-                <div>
-                  {selectedReceipt ? (
-                    <section
-                      className="hosted-panel citizen-card citizen-receipt-inspector"
-                      aria-label="Private receipt detail"
-                    >
-                      <div className="citizen-card-head">
-                        <h3>Private receipt detail</h3>
-                        <StatusBadge label="Owner-only projection" tone="observed" />
-                      </div>
-                      <dl className="citizen-kv">
-                        <div>
-                          <dt>Receipt ID</dt>
-                          <dd>
-                            <code>{selectedReceipt.receipt_id}</code>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Collection status</dt>
-                          <dd>{JOB_STATUS_LABEL[selectedReceipt.status].label}</dd>
-                        </div>
-                        <div>
-                          <dt>Incorporation state</dt>
-                          <dd>{selectedReceipt.incorporation.state}</dd>
-                        </div>
-                        <div>
-                          <dt>Stored sources</dt>
-                          <dd>{selectedReceipt.storedSourcesCount}</dd>
-                        </div>
-                      </dl>
-                      <div>
-                        <strong>Submitted URL</strong>
-                        <p className="hosted-subnote">
-                          <code>{selectedReceipt.submittedUrl}</code>
-                        </p>
-                      </div>
-                      {selectedReceipt.note ? (
-                        <div>
-                          <strong>Private note</strong>
-                          <p className="hosted-subnote">{selectedReceipt.note}</p>
-                        </div>
-                      ) : null}
-                      <p className="hosted-subnote">
-                        Collecting or including a source does not verify the claim or resolve an evidence request.
-                      </p>
-                      <div className="workspace-toolbar">
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => refreshReceiptPrototype(selectedReceipt.receipt_id)}
-                        >
-                          Refresh receipt status
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setSelectedReceiptId(null)}
-                        >
-                          Close
-                        </button>
-                      </div>
-                    </section>
-                  ) : (
-                    <StatePanel
-                      kind="empty"
-                      title="Select a private receipt"
-                      description="Pick any submission on the left to inspect collection and incorporation status."
-                    />
-                  )}
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {section === "notifications" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="notifications-center-heading">
-              <div className="citizen-card-head">
-                <div>
-                  <h2 id="notifications-center-heading">Notifications</h2>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
                   <p className="hosted-subnote">
-                    {unreadNotifications} unread &middot; Planned backend feature (fixture feed)
+                    {backendAvailable ? "No activity recorded yet." : "Unavailable until backend API is connected."}
                   </p>
-                </div>
-                <button
-                  type="button"
-                  className="button-secondary"
-                  disabled={unreadNotifications === 0}
-                  onClick={() =>
-                    updateSession({
-                      ...session,
-                      notifications: notifications.map((n) => ({ ...n, read: true })),
-                    })
-                  }
-                >
-                  Mark all as read
-                </button>
+                )}
               </div>
-              <ul className="citizen-activity-list">
-                {notifications.map((notif) => (
-                  <li key={notif.id} className="citizen-activity-item">
-                    <div className="citizen-activity-meta">
-                      <StatusBadge label={notif.read ? "Read" : "Unread"} tone={notif.read ? "neutral" : "info"} />
-                      <time dateTime={notif.occurredAt}>{formatUtc(notif.occurredAt)}</time>
-                    </div>
-                    <strong>{notif.title}</strong>
-                    <p className="hosted-subnote">{notif.body}</p>
-                    <div className="workspace-toolbar">
-                      {!notif.read ? (
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() =>
-                            updateSession({
-                              ...session,
-                              notifications: notifications.map((n) =>
-                                n.id === notif.id ? { ...n, read: true } : n,
-                              ),
-                            })
-                          }
-                        >
-                          Mark read
-                        </button>
-                      ) : null}
-                      {notif.receiptId ? (
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => openReceipt(notif.receiptId!)}
-                        >
-                          Open receipt
-                        </button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+
+              <div className="hosted-panel citizen-card">
+                <h2>Followed investigations (GET /me/follows)</h2>
+                {follows.length ? (
+                  <ul className="citizen-activity-list">
+                    {follows.map((item) => (
+                      <li key={item.investigation_id} className="citizen-activity-item">
+                        <strong>{item.title}</strong>
+                        <p className="hosted-subnote">Followed {formatUtc(item.created_at)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hosted-subnote">
+                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable until backend API is connected."}
+                  </p>
+                )}
+              </div>
             </section>
           ) : null}
 
           {section === "settings" ? (
             <div className="citizen-grid-2">
-              <div className="citizen-stack">
-                <section className="hosted-panel citizen-card" aria-labelledby="profile-settings-heading">
-                  <div className="citizen-card-head">
-                    <h2 id="profile-settings-heading">Profile &amp; locale</h2>
-                    <StatusBadge label="Aligned with PUT /me/profile" tone="observed" />
+              <section className="hosted-panel citizen-card" aria-labelledby="account-info-heading">
+                <div className="citizen-card-head">
+                  <h2 id="account-info-heading">Account details</h2>
+                  <StatusBadge label="P0 read-only profile" tone="neutral" />
+                </div>
+                <dl className="citizen-kv">
+                  <div>
+                    <dt>Email (Firebase only)</dt>
+                    <dd>{user.email ?? "Unknown"}</dd>
                   </div>
-                  <form
-                    className="auth-form"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const data = new FormData(event.currentTarget);
-                      const nextName = String(data.get("displayName") ?? "").trim();
-                      const nextLocale = (String(data.get("locale") ?? "en") === "fr" ? "fr" : "en") as CitizenLocale;
-                      const nextLocality = String(data.get("locality") ?? "").trim();
-                      if (!nextName) return;
-                      updateSession({
-                        ...session,
-                        profile: {
-                          ...profile,
-                          displayName: nextName,
-                          locale: nextLocale,
-                          locality: nextLocality || "Not specified",
-                        },
-                      });
-                      setSettingsSaved("Profile saved in local prototype session.");
-                    }}
+                  <div>
+                    <dt>Sign-in method</dt>
+                    <dd>{provider}</dd>
+                  </div>
+                  <div>
+                    <dt>Citizen handle</dt>
+                    <dd>{me ? `@${me.handle}` : "Pending backend"}</dd>
+                  </div>
+                  <div>
+                    <dt>Preferred language</dt>
+                    <dd>{me ? me.locale : "Pending backend"} (set at registration; editing is P1)</dd>
+                  </div>
+                  <div>
+                    <dt>Account type</dt>
+                    <dd>{me ? me.account_type : "Pending backend"}</dd>
+                  </div>
+                </dl>
+                <p className="hosted-subnote">
+                  In-app notifications (<code>/me/notifications</code>) and profile editing (<code>/me/profile</code>)
+                  are scheduled for P1.
+                </p>
+              </section>
+
+              <section className="hosted-panel citizen-card" aria-labelledby="sessions-close-heading">
+                <div className="citizen-card-head">
+                  <h2 id="sessions-close-heading">Sessions &amp; account closure</h2>
+                  <StatusBadge label="Real lifecycle" tone="observed" />
+                </div>
+
+                <div className="workspace-toolbar">
+                  <Link href="/recover" className="button-secondary">
+                    Reset password
+                  </Link>
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled={!backendAvailable || sessionBusy}
+                    onClick={handleRevokeSessions}
                   >
+                    {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
+                  </button>
+                </div>
+                {sessionNotice ? (
+                  <p role="status" className="hosted-subnote">
+                    {sessionNotice}
+                  </p>
+                ) : null}
+
+                <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
+                  <h3>Close citizen account</h3>
+                  <p className="hosted-subnote">
+                    Closing reauthenticates your session (5-minute window), calls <code>POST /me/close</code>, deletes
+                    your Firebase user, and signs you out. Your opaque handle and past content remain attributed for
+                    audit integrity.
+                  </p>
+                  {provider === "password" ? (
                     <div className="field-group">
-                      <label className="field-label" htmlFor="set-name">
-                        Private display name (max 40 chars, no @ or URL)
+                      <label className="field-label" htmlFor="close-password">
+                        Current password (for recent sign-in check)
                       </label>
                       <input
-                        id="set-name"
-                        name="displayName"
-                        type="text"
+                        id="close-password"
+                        type="password"
                         className="text-input"
-                        defaultValue={profile.displayName}
-                        maxLength={40}
-                        required
+                        autoComplete="current-password"
+                        disabled={!canWrite || me?.account_type === "administrator"}
+                        value={closePassword}
+                        onChange={(event) => setClosePassword(event.target.value)}
                       />
                     </div>
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="set-locale">
-                        Preferred language
-                      </label>
-                      <select
-                        id="set-locale"
-                        name="locale"
-                        className="text-input"
-                        defaultValue={profile.locale}
-                      >
-                        <option value="en">English (en)</option>
-                        <option value="fr">Français (fr)</option>
-                      </select>
-                    </div>
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="set-locality">
-                        Locality <span className="optional">(optional)</span>
-                      </label>
-                      <input
-                        id="set-locality"
-                        name="locality"
-                        type="text"
-                        className="text-input"
-                        defaultValue={profile.locality}
-                        maxLength={80}
-                      />
-                    </div>
-                    <button type="submit" className="button-primary">
-                      Save profile
-                    </button>
-                    {settingsSaved ? (
-                      <p role="status" className="hosted-subnote">
-                        {settingsSaved}
-                      </p>
-                    ) : null}
-                  </form>
-                </section>
-
-                <section className="hosted-panel citizen-card" aria-labelledby="notif-prefs-heading">
-                  <div className="citizen-card-head">
-                    <h2 id="notif-prefs-heading">Notification preferences</h2>
-                    <StatusBadge label="Planned" tone="neutral" />
-                  </div>
-                  <div className="citizen-toggle-list">
-                    {(
-                      [
-                        ["receiptUpdates", "Private receipt updates", "Collection finished or incorporated."],
-                        ["evidenceRequests", "Open evidence requests", "New gaps on followed investigations."],
-                        ["versionPublications", "Dossier version releases", "New published versions."],
-                        ["correctionOutcomes", "Correction & dispute outcomes", "Status changes on your reviews."],
-                      ] as const
-                    ).map(([key, title, desc]) => (
-                      <label key={key} className="citizen-toggle-item">
-                        <div>
-                          <strong>{title}</strong>
-                          <p className="hosted-subnote">{desc}</p>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={profile.notifications[key]}
-                          onChange={(event) =>
-                            updateSession({
-                              ...session,
-                              profile: {
-                                ...profile,
-                                notifications: { ...profile.notifications, [key]: event.target.checked },
-                              },
-                            })
-                          }
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </section>
-              </div>
-
-              <div className="citizen-stack">
-                <section className="hosted-panel citizen-card" aria-labelledby="sec-controls-heading">
-                  <div className="citizen-card-head">
-                    <h2 id="sec-controls-heading">Sessions &amp; account lifecycle</h2>
-                    <StatusBadge label="C's /me contract" tone="observed" />
-                  </div>
-                  <dl className="citizen-kv">
-                    <div>
-                      <dt>Email</dt>
-                      <dd>{profile.email}</dd>
-                    </div>
-                    <div>
-                      <dt>Sign-in methods</dt>
-                      <dd>{profile.authProviders.join(", ")}</dd>
-                    </div>
-                    <div>
-                      <dt>Terms accepted</dt>
-                      <dd>
-                        <code>{profile.termsVersion}</code>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Account tier</dt>
-                      <dd>Citizen (verified)</dd>
-                    </div>
-                  </dl>
-                  <div className="workspace-toolbar">
-                    <Link href="/recover" className="button-secondary">
-                      Reset password
-                    </Link>
-                    <button
-                      type="button"
-                      className="button-secondary"
-                      onClick={() =>
-                        setSecurityNotice(
-                          "Prototype: POST /me/sessions/revoke advances tokens_valid_after and forces fresh sign-in everywhere.",
-                        )
-                      }
-                    >
-                      Sign out everywhere
-                    </button>
-                  </div>
-                  {securityNotice ? (
-                    <p role="status" className="hosted-subnote">
-                      {securityNotice}
-                    </p>
                   ) : null}
-
-                  <div className="auth-fixture-box">
-                    <strong>Close citizen account (<code>POST /me/close</code>)</strong>
-                    <p>
-                      Retires your binding and deletes your private profile and follows. Past accepted reports stay
-                      attributed to your opaque principal ID for audit integrity. Type <code>close</code> to preview.
-                    </p>
-                    <div className="citizen-filter-bar">
-                      <input
-                        type="text"
-                        className="text-input"
-                        aria-label="Type close to confirm account closure"
-                        placeholder="Type close"
-                        value={closeConfirm}
-                        onChange={(event) => setCloseConfirm(event.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="button-secondary"
-                        disabled={closeConfirm.trim().toLowerCase() !== "close"}
-                        onClick={() => {
-                          setCloseConfirm("");
-                          signOut();
-                        }}
-                      >
-                        Close account (prototype)
-                      </button>
-                    </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="close-confirm">
+                      Type <code>close</code> to confirm
+                    </label>
+                    <input
+                      id="close-confirm"
+                      type="text"
+                      className="text-input"
+                      placeholder="close"
+                      disabled={!canWrite || me?.account_type === "administrator"}
+                      value={closeConfirm}
+                      onChange={(event) => setCloseConfirm(event.target.value)}
+                    />
                   </div>
-                </section>
-              </div>
+                  {closeError ? <p role="alert" className="form-alert">{closeError}</p> : null}
+                  {closeNotice ? <p role="status" className="hosted-subnote">{closeNotice}</p> : null}
+                  <button
+                    type="submit"
+                    className="button-secondary"
+                    disabled={
+                      !canWrite ||
+                      me?.account_type === "administrator" ||
+                      closeConfirm.trim().toLowerCase() !== "close" ||
+                      closeBusy
+                    }
+                  >
+                    {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
+                  </button>
+                </form>
+              </section>
             </div>
           ) : null}
         </div>

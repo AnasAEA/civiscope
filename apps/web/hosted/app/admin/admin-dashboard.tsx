@@ -1,135 +1,368 @@
 "use client";
 
+import type { User } from "firebase/auth";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
-import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import { StatePanel } from "@/components/ui/state-panel";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { formatUtc } from "@/lib/investigation";
 import {
-  ADMIN_PLATFORM_STATS,
-  FIXTURE_ADMIN_INVESTIGATIONS,
-  FIXTURE_ADMIN_USERS,
-  FIXTURE_DISPUTES,
-  FIXTURE_MODERATION_QUEUE,
-  FIXTURE_USAGE_COSTS,
-  FIXTURE_WORKER_HEALTH,
-  type AdminInvestigationRecord,
-  type AdminUserRecord,
-  type DisputeRecord,
-  type ModerationQueueItem,
-} from "../../lib/admin-prototype";
+  CitizenApiError,
+  createCitizenApiClient,
+  mapCitizenApiError,
+  type AdminAccountItem,
+  type AdminAuditRow,
+  type AdminModerationActionItem,
+  type AdminModerationRequestItem,
+  type CitizenMe,
+  type PlatformControlKey,
+  type PlatformControls,
+} from "../../lib/citizen-api";
+import {
+  mapFirebaseAuthError,
+  primarySignInProvider,
+  reauthenticateCitizen,
+  signOutCitizen,
+  subscribeCitizenAuth,
+} from "../../lib/citizen-auth";
+import type { CitizenClientConfig } from "../../lib/citizen-config";
 
-type AdminSection =
-  | "stats"
-  | "users"
-  | "moderation"
-  | "investigations"
-  | "disputes"
-  | "health"
-  | "costs";
+type AdminSection = "accounts" | "moderation" | "actions" | "controls" | "audit";
 
-const SEVERITY_TONE: Record<ModerationQueueItem["severity"], BadgeTone> = {
-  high: "danger",
-  medium: "warn",
-  low: "neutral",
-};
+export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [me, setMe] = useState<CitizenMe | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<AdminSection>("accounts");
 
-export function AdminDashboard() {
-  const [section, setSection] = useState<AdminSection>("stats");
-  const [users, setUsers] = useState<AdminUserRecord[]>([...FIXTURE_ADMIN_USERS]);
-  const [userQuery, setUserQuery] = useState("");
-  const [modQueue, setModQueue] = useState<ModerationQueueItem[]>([...FIXTURE_MODERATION_QUEUE]);
-  const [investigations, setInvestigations] = useState<AdminInvestigationRecord[]>([...FIXTURE_ADMIN_INVESTIGATIONS]);
-  const [disputes, setDisputes] = useState<DisputeRecord[]>([...FIXTURE_DISPUTES]);
-  const [auditNotice, setAuditNotice] = useState("");
+  // Reauthentication prompt for 403 Recent sign-in required (12h reads / 1h writes)
+  const [needsReauth, setNeedsReauth] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [reauthError, setReauthError] = useState("");
+  const [reauthBusy, setReauthBusy] = useState(false);
 
-  const filteredUsers = useMemo(() => {
-    const q = userQuery.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.handle.toLowerCase().includes(q) ||
-        u.principalId.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q),
+  // Admin data
+  const [accounts, setAccounts] = useState<AdminAccountItem[]>([]);
+  const [modRequests, setModRequests] = useState<AdminModerationRequestItem[]>([]);
+  const [modActions, setModActions] = useState<AdminModerationActionItem[]>([]);
+  const [controls, setControls] = useState<PlatformControls | null>(null);
+  const [auditRows, setAuditRows] = useState<AdminAuditRow[]>([]);
+  const [actionNotice, setActionNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    return subscribeCitizenAuth(config, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+  }, [config]);
+
+  const api = useMemo(() => {
+    if (!user) return null;
+    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
+  }, [user]);
+
+  const loadMe = useCallback(async () => {
+    if (!user || !api) {
+      setLoading(false);
+      return;
+    }
+    if (!config.apiConfigured) {
+      setLoadError("Firebase authentication is active, but no citizen backend API origin is configured yet.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError("");
+    try {
+      const nextMe = await api.getMe();
+      setMe(nextMe);
+    } catch (err) {
+      setLoadError(mapCitizenApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [api, config.apiConfigured, user]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadMe();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, loadMe]);
+
+  const hasPerm = useCallback(
+    (perm: CitizenMe["admin_permissions"][number]) => Boolean(me?.admin_permissions.includes(perm)),
+    [me],
+  );
+
+  const handleApiError = useCallback((err: unknown) => {
+    if (err instanceof CitizenApiError && err.status === 403 && err.detail === "Recent sign-in required") {
+      setNeedsReauth(true);
+    }
+    setActionError(mapCitizenApiError(err));
+  }, []);
+
+  const loadSectionData = useCallback(async () => {
+    if (!api || !me || me.account_type !== "administrator" || me.access_mode === "read_only") return;
+    setActionError("");
+    try {
+      if (section === "accounts" && hasPerm("admin:accounts")) {
+        const page = await api.adminListAccounts({ limit: 25 });
+        setAccounts(page.items);
+      } else if (section === "moderation" && hasPerm("admin:moderation")) {
+        const page = await api.adminListModerationRequests({ state: "open", limit: 25 });
+        setModRequests(page.items);
+      } else if (section === "actions" && hasPerm("admin:moderation")) {
+        const page = await api.adminListModerationActions({ limit: 25 });
+        setModActions(page.items);
+      } else if (section === "controls" && hasPerm("admin:config")) {
+        setControls(await api.adminGetControls());
+      } else if (section === "audit" && hasPerm("admin:audit")) {
+        const page = await api.adminListAudit({ limit: 25 });
+        setAuditRows(page.items);
+      }
+    } catch (err) {
+      handleApiError(err);
+    }
+  }, [api, handleApiError, hasPerm, me, section]);
+
+  useEffect(() => {
+    if (me?.account_type !== "administrator") return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadSectionData();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadSectionData, me]);
+
+  async function handleReauthenticate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) return;
+    setReauthError("");
+    setReauthBusy(true);
+    try {
+      await reauthenticateCitizen(user, reauthPassword || undefined);
+      await user.getIdToken(true);
+      setReauthPassword("");
+      setNeedsReauth(false);
+      setActionError("");
+      setActionNotice("Recent sign-in confirmed. Retrying admin view.");
+      await loadSectionData();
+    } catch (err) {
+      setReauthError(mapFirebaseAuthError(err));
+    } finally {
+      setReauthBusy(false);
+    }
+  }
+
+  async function handleSuspend(account: AdminAccountItem) {
+    if (!api || account.account_type === "administrator") return;
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.adminSuspendAccount(account.principal_id, {
+        reason_code: "abuse",
+        note: "Suspended from P0 admin console",
+        ends_at: null,
+      });
+      setActionNotice(`Suspended @${account.handle}.`);
+      await loadSectionData();
+    } catch (err) {
+      handleApiError(err);
+    }
+  }
+
+  async function handleCutSessions(account: AdminAccountItem) {
+    if (!api || account.account_type === "administrator") return;
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.adminRevokeSessions(account.principal_id);
+      setActionNotice(`Revoked active sessions for @${account.handle}.`);
+    } catch (err) {
+      handleApiError(err);
+    }
+  }
+
+  async function handleResolveRequest(
+    req: AdminModerationRequestItem,
+    outcome: "actioned" | "dismissed" | "upheld" | "overturned",
+  ) {
+    if (!api) return;
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.adminResolveModerationRequest(req.request_id, {
+        outcome,
+        note: `Resolved as ${outcome}`,
+      });
+      setActionNotice(`Request ${req.request_id.slice(0, 8)} resolved as ${outcome}.`);
+      await loadSectionData();
+    } catch (err) {
+      handleApiError(err);
+    }
+  }
+
+  async function handleToggleControl(key: PlatformControlKey, enabled: boolean) {
+    if (!api) return;
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.adminSetControl(key, enabled);
+      setActionNotice(`Control "${key}" set to ${enabled ? "open" : "paused"}.`);
+      await loadSectionData();
+    } catch (err) {
+      handleApiError(err);
+    }
+  }
+
+  if (!authReady || loading) {
+    return (
+      <StatePanel
+        kind="loading"
+        title="Loading administrator console"
+        description="Checking authentication and server-enforced administrator permissions."
+      />
     );
-  }, [userQuery, users]);
+  }
 
-  const pendingModCount = modQueue.filter((m) => m.status === "pending").length;
-  const openDisputesCount = disputes.filter((d) => d.status === "open").length;
-  const totalMonthUsd = FIXTURE_USAGE_COSTS.reduce((sum, item) => sum + item.currentMonthUsd, 0);
-
-  function toggleUserStatus(principalId: string) {
-    setUsers((prev) =>
-      prev.map((user) => {
-        if (user.principalId !== principalId) return user;
-        const nextStatus = user.status === "active" ? "suspended" : "active";
-        setAuditNotice(
-          `Prototype audit: ${nextStatus === "suspended" ? "Suspended" : "Reinstated"} @${user.handle} (production disables both PostgreSQL principal and Firebase user).`,
-        );
-        return { ...user, status: nextStatus };
-      }),
+  if (!user) {
+    return (
+      <section className="hosted-panel citizen-card">
+        <div className="citizen-card-head">
+          <h1>Administrator sign-in required</h1>
+          <StatusBadge label="Server-enforced" tone="danger" />
+        </div>
+        <p className="hosted-subnote">
+          Sign in with an operator-granted administrator account to access P0 moderation and control routes.
+        </p>
+        <Link href="/login" className="button-primary">
+          Sign in
+        </Link>
+      </section>
     );
   }
 
-  function decideModeration(id: string, status: "approved" | "removed") {
-    setModQueue((prev) => prev.map((item) => (item.id === id ? { ...item, status } : item)));
-    setAuditNotice(`Prototype audit: Moderation item ${id} marked ${status}.`);
+  if (loadError) {
+    return (
+      <section className="hosted-panel citizen-card">
+        <div className="citizen-card-head">
+          <h1>Administrator API unavailable</h1>
+          <StatusBadge label="Backend required" tone="warn" />
+        </div>
+        <p role="status">{loadError}</p>
+        <div className="workspace-toolbar">
+          <Link href="/dashboard" className="button-secondary">
+            Citizen dashboard
+          </Link>
+          <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
+            Sign out
+          </button>
+        </div>
+      </section>
+    );
   }
 
-  function setInvestigationState(id: string, state: AdminInvestigationRecord["state"]) {
-    setInvestigations((prev) => prev.map((inv) => (inv.id === id ? { ...inv, state } : inv)));
-    setAuditNotice(`Prototype audit: Investigation ${id.slice(0, 8)} moved to ${state}.`);
+  if (!me || me.account_type !== "administrator" || me.admin_permissions.length === 0) {
+    return (
+      <section className="hosted-panel citizen-card">
+        <div className="citizen-card-head">
+          <h1>Administrator access required</h1>
+          <StatusBadge label="403 Forbidden" tone="danger" />
+        </div>
+        <p className="hosted-subnote">
+          Your account (<code>@{me?.handle ?? "citizen"}</code>) does not hold administrator permissions. Admin grants
+          are managed exclusively by the infrastructure operator.
+        </p>
+        <Link href="/dashboard" className="button-primary">
+          Return to citizen dashboard
+        </Link>
+      </section>
+    );
   }
 
-  function resolveDispute(id: string, status: DisputeRecord["status"]) {
-    setDisputes((prev) => prev.map((dsp) => (dsp.id === id ? { ...dsp, status } : dsp)));
-    setAuditNotice(`Prototype audit: Dispute ${id} updated to ${status}.`);
-  }
+  const provider = primarySignInProvider(user);
 
-  const ADMIN_NAV: { id: AdminSection; label: string; count?: number }[] = [
-    { id: "stats", label: "Platform statistics" },
-    { id: "users", label: "User management", count: users.length },
-    { id: "moderation", label: "Moderation queue", count: pendingModCount },
-    { id: "investigations", label: "Investigations", count: investigations.length },
-    { id: "disputes", label: "Dispute resolution", count: openDisputesCount },
-    { id: "health", label: "Worker & AI health" },
-    { id: "costs", label: "Usage & costs" },
+  const ADMIN_NAV: { id: AdminSection; label: string; allowed: boolean }[] = [
+    { id: "accounts", label: "Accounts", allowed: hasPerm("admin:accounts") },
+    { id: "moderation", label: "Moderation queue", allowed: hasPerm("admin:moderation") },
+    { id: "actions", label: "Moderation actions", allowed: hasPerm("admin:moderation") || hasPerm("admin:investigations") },
+    { id: "controls", label: "Platform pauses", allowed: hasPerm("admin:config") },
+    { id: "audit", label: "Audit trail", allowed: hasPerm("admin:audit") },
   ];
 
   return (
     <>
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Administrator console</p>
+          <p className="hosted-kicker">Administrator console (P0)</p>
           <h1>Civiscope platform operations</h1>
           <div className="citizen-hero-badges">
-            <StatusBadge label="Admin prototype (planned backend)" tone="warn" />
-            <StatusBadge label={`Access mode: ${ADMIN_PLATFORM_STATS.hostedAccessMode}`} tone="info" />
-            <StatusBadge label="Server-enforced admin role required" tone="danger" />
+            <StatusBadge label={`@${me.handle}`} tone="info" />
+            <StatusBadge label={`Access mode: ${me.access_mode}`} tone={me.access_mode === "read_only" ? "warn" : "ok"} />
+            {me.admin_permissions.map((perm) => (
+              <StatusBadge key={perm} label={perm} tone="observed" />
+            ))}
           </div>
         </div>
         <div className="citizen-hero-actions">
           <Link href="/dashboard" className="button-secondary">
             Citizen dashboard
           </Link>
-          <Link href="/cases" className="button-secondary">
-            Public dossiers
-          </Link>
+          <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
+            Sign out
+          </button>
         </div>
       </header>
 
-      <div className="hosted-banner-note" role="note">
-        <strong>Implemented vs. planned:</strong> Today&apos;s backend performs operator actions via CLI over IAP
-        (<code>civiscope_api.hosted.operator</code>) with append-only <code>audit_events</code>. Every table and
-        control on <code>/admin</code> below is a local fixture prototype for the planned hosted admin API; no live
-        data or Firebase settings are modified.
-      </div>
-
-      {auditNotice ? (
-        <p role="status" className="hosted-panel">
-          {auditNotice}
-        </p>
+      {me.access_mode === "read_only" ? (
+        <div className="hosted-banner-note" role="alert">
+          <strong>Read-only mode active:</strong> Per the P0 contract, no <code>/admin/*</code> routes are served while
+          hosted access is read-only.
+        </div>
       ) : null}
+
+      {needsReauth ? (
+        <section className="hosted-panel citizen-card" role="alert">
+          <h2>Recent sign-in required</h2>
+          <p className="hosted-subnote">
+            Admin reads require a sign-in within 12 hours and admin writes require a sign-in within 1 hour.
+          </p>
+          <form className="auth-form" onSubmit={handleReauthenticate}>
+            {provider === "password" ? (
+              <div className="field-group">
+                <label className="field-label" htmlFor="admin-reauth-password">
+                  Current password
+                </label>
+                <input
+                  id="admin-reauth-password"
+                  type="password"
+                  className="text-input"
+                  value={reauthPassword}
+                  onChange={(event) => setReauthPassword(event.target.value)}
+                />
+              </div>
+            ) : null}
+            {reauthError ? <p role="alert" className="form-alert">{reauthError}</p> : null}
+            <button type="submit" className="button-primary" disabled={reauthBusy}>
+              {reauthBusy ? "Confirming sign-in..." : "Reauthenticate now"}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {actionNotice ? <p role="status" className="hosted-panel">{actionNotice}</p> : null}
+      {actionError ? <p role="alert" className="form-alert">{actionError}</p> : null}
 
       <div className="platform-shell">
         <nav className="platform-rail" role="tablist" aria-label="Administrator sections">
@@ -139,153 +372,74 @@ export function AdminDashboard() {
               type="button"
               role="tab"
               aria-selected={section === item.id}
+              disabled={!item.allowed || me.access_mode === "read_only"}
               className="platform-rail-btn"
               onClick={() => setSection(item.id)}
             >
               <span>{item.label}</span>
-              {item.count !== undefined ? <span className="citizen-tab-count">{item.count}</span> : null}
             </button>
           ))}
         </nav>
 
         <div className="platform-content">
-          {section === "stats" ? (
-            <section className="citizen-stack" aria-labelledby="admin-stats-heading">
+          {section === "accounts" ? (
+            <section className="hosted-panel citizen-card">
               <div className="citizen-card-head">
-                <h2 id="admin-stats-heading">Platform statistics</h2>
-                <StatusBadge label="Fixture telemetry" tone="neutral" />
-              </div>
-              <dl className="published-metrics">
-                <div>
-                  <dt>Registered citizens</dt>
-                  <dd>{ADMIN_PLATFORM_STATS.registeredCitizens}</dd>
-                </div>
-                <div>
-                  <dt>Email verified</dt>
-                  <dd>{ADMIN_PLATFORM_STATS.verifiedCitizens}</dd>
-                </div>
-                <div>
-                  <dt>Active investigations</dt>
-                  <dd>{ADMIN_PLATFORM_STATS.activeInvestigations}</dd>
-                </div>
-                <div>
-                  <dt>Collection jobs (24h)</dt>
-                  <dd>{ADMIN_PLATFORM_STATS.jobsLast24h}</dd>
-                </div>
-              </dl>
-
-              <div className="citizen-grid-2">
-                <section className="hosted-panel citizen-card">
-                  <h3>Operational summary</h3>
-                  <dl className="citizen-kv">
-                    <div>
-                      <dt>Collection success rate</dt>
-                      <dd>{ADMIN_PLATFORM_STATS.collectionSuccessRate}</dd>
-                    </div>
-                    <div>
-                      <dt>Pending moderation</dt>
-                      <dd>{pendingModCount}</dd>
-                    </div>
-                    <div>
-                      <dt>Open disputes</dt>
-                      <dd>{openDisputesCount}</dd>
-                    </div>
-                    <div>
-                      <dt>Month-to-date spend</dt>
-                      <dd>${totalMonthUsd.toFixed(2)}</dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section className="hosted-panel citizen-card">
-                  <h3>Quick operational jumps</h3>
-                  <p className="hosted-subnote">
-                    All admin mutations in production write an append-only row in <code>audit_events</code>.
-                  </p>
-                  <div className="workspace-toolbar">
-                    <button type="button" className="button-primary" onClick={() => setSection("moderation")}>
-                      Review moderation queue ({pendingModCount})
-                    </button>
-                    <button type="button" className="button-secondary" onClick={() => setSection("disputes")}>
-                      Resolve disputes ({openDisputesCount})
-                    </button>
-                    <button type="button" className="button-secondary" onClick={() => setSection("health")}>
-                      Inspect worker health
-                    </button>
-                  </div>
-                </section>
-              </div>
-            </section>
-          ) : null}
-
-          {section === "users" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="admin-users-heading">
-              <div className="citizen-card-head">
-                <h2 id="admin-users-heading">User management</h2>
-                <StatusBadge label="Opaque principal IDs" tone="observed" />
+                <h2>Accounts (admin:accounts)</h2>
+                <StatusBadge label="No emails exposed" tone="observed" />
               </div>
               <p className="hosted-subnote">
-                Suspending a citizen disables both the PostgreSQL principal and the Firebase account so the email
-                cannot be re-registered to evade a ban.
+                P0 restrictions support <code>suspended</code> only. Administrator accounts are managed by the
+                infrastructure operator.
               </p>
-              <div className="citizen-filter-bar">
-                <input
-                  type="search"
-                  className="text-input"
-                  aria-label="Filter users"
-                  placeholder="Search by handle, principal ID, or role..."
-                  value={userQuery}
-                  onChange={(event) => setUserQuery(event.target.value)}
-                />
-              </div>
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>
                     <tr>
                       <th>Handle</th>
-                      <th>Origin</th>
-                      <th>Role</th>
+                      <th>Type</th>
+                      <th>Enrollment</th>
                       <th>Status</th>
-                      <th>Activity</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredUsers.map((user) => (
-                      <tr key={user.principalId}>
-                        <td>
-                          <strong>@{user.handle}</strong>
-                          <div className="hosted-subnote">
-                            <code>{user.principalId.slice(0, 13)}…</code>
-                          </div>
-                        </td>
-                        <td>{user.enrollment}</td>
-                        <td>
-                          <StatusBadge
-                            label={user.role}
-                            tone={user.role === "admin" ? "danger" : user.role === "moderator" ? "info" : "neutral"}
-                          />
-                        </td>
-                        <td>
-                          <StatusBadge
-                            label={user.status}
-                            tone={user.status === "active" ? "ok" : "danger"}
-                          />
-                        </td>
-                        <td>
-                          {user.reportsCount} reports &middot; {user.correctionsCount} reviews
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="button-secondary"
-                            onClick={() => toggleUserStatus(user.principalId)}
-                          >
-                            {user.status === "active" ? "Suspend" : "Reinstate"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {accounts.map((acc) => {
+                      const isAdminTarget = acc.account_type === "administrator";
+                      return (
+                        <tr key={acc.principal_id}>
+                          <td>
+                            <strong>@{acc.handle}</strong>
+                            <div className="hosted-subnote"><code>{acc.principal_id.slice(0, 13)}...</code></div>
+                          </td>
+                          <td>{acc.account_type}</td>
+                          <td>{acc.enrollment}</td>
+                          <td>
+                            <StatusBadge label={acc.status} tone={acc.status === "active" ? "ok" : "danger"} />
+                          </td>
+                          <td>
+                            <div className="workspace-toolbar">
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={isAdminTarget || acc.status === "suspended"}
+                                onClick={() => void handleSuspend(acc)}
+                              >
+                                Suspend
+                              </button>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={isAdminTarget}
+                                onClick={() => void handleCutSessions(acc)}
+                              >
+                                Cut sessions
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -293,226 +447,151 @@ export function AdminDashboard() {
           ) : null}
 
           {section === "moderation" ? (
-            <section className="citizen-stack" aria-labelledby="admin-mod-heading">
+            <section className="citizen-stack">
               <div className="citizen-card-head">
-                <h2 id="admin-mod-heading">Content moderation queue</h2>
-                <StatusBadge label={`${pendingModCount} pending`} tone={pendingModCount ? "warn" : "ok"} />
-              </div>
-              <ul className="published-list">
-                {modQueue.map((item) => (
-                  <li key={item.id} className="hosted-panel citizen-card">
-                    <div className="citizen-card-head">
-                      <div className="citizen-hero-badges">
-                        <StatusBadge label={item.severity} tone={SEVERITY_TONE[item.severity]} />
-                        <StatusBadge label={item.kind.replace("_", " ")} tone="neutral" />
-                        <StatusBadge
-                          label={item.status}
-                          tone={item.status === "pending" ? "warn" : item.status === "approved" ? "ok" : "danger"}
-                        />
-                      </div>
-                      <time dateTime={item.reportedAt}>{formatUtc(item.reportedAt)}</time>
-                    </div>
-                    <strong>{item.targetSummary}</strong>
-                    <p className="hosted-subnote">
-                      Submitter: @{item.submitterHandle} &middot; {item.reason}
-                    </p>
-                    {item.status === "pending" ? (
-                      <div className="workspace-toolbar">
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => decideModeration(item.id, "approved")}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="button-primary"
-                          onClick={() => decideModeration(item.id, "removed")}
-                        >
-                          Remove &amp; log audit
-                        </button>
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {section === "investigations" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="admin-inv-heading">
-              <div className="citizen-card-head">
-                <h2 id="admin-inv-heading">Investigation management</h2>
-                <StatusBadge label="Planned control plane" tone="neutral" />
-              </div>
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Investigation</th>
-                      <th>Version</th>
-                      <th>State</th>
-                      <th>Updated</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {investigations.map((inv) => (
-                      <tr key={inv.id}>
-                        <td>
-                          <strong>{inv.title}</strong>
-                          <div className="hosted-subnote">
-                            {inv.collectionId} &middot; {inv.contributions} contributions &middot; {inv.openGaps} open gaps
-                          </div>
-                        </td>
-                        <td>V{inv.version}</td>
-                        <td>
-                          <StatusBadge
-                            label={inv.state}
-                            tone={inv.state === "active" ? "ok" : inv.state === "paused" ? "warn" : "neutral"}
-                          />
-                        </td>
-                        <td>{formatUtc(inv.updatedAt)}</td>
-                        <td>
-                          <div className="workspace-toolbar">
-                            <button
-                              type="button"
-                              className="button-secondary"
-                              onClick={() =>
-                                setInvestigationState(inv.id, inv.state === "active" ? "paused" : "active")
-                              }
-                            >
-                              {inv.state === "active" ? "Pause" : "Resume"}
-                            </button>
-                            <button
-                              type="button"
-                              className="button-secondary"
-                              onClick={() => setInvestigationState(inv.id, "locked")}
-                            >
-                              Lock
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ) : null}
-
-          {section === "disputes" ? (
-            <section className="citizen-stack" aria-labelledby="admin-disputes-heading">
-              <div className="citizen-card-head">
-                <h2 id="admin-disputes-heading">Dispute resolution</h2>
-                <StatusBadge label={`${openDisputesCount} open`} tone={openDisputesCount ? "warn" : "ok"} />
-              </div>
-              <ul className="published-list">
-                {disputes.map((dsp) => (
-                  <li key={dsp.id} className="hosted-panel citizen-card">
-                    <div className="citizen-card-head">
-                      <div className="citizen-hero-badges">
-                        <StatusBadge
-                          label={dsp.status}
-                          tone={dsp.status === "open" ? "warn" : dsp.status === "escalated" ? "danger" : "ok"}
-                        />
-                        <StatusBadge label={`Self-review check: ${dsp.selfReviewCheck}`} tone="observed" />
-                      </div>
-                      <code>{dsp.relationshipId}</code>
-                    </div>
-                    <h3>{dsp.investigationTitle}</h3>
-                    <p>{dsp.summary}</p>
-                    <dl className="citizen-kv">
-                      <div>
-                        <dt>Correction author (@{dsp.challengerHandle})</dt>
-                        <dd>{dsp.challengerReason}</dd>
-                      </div>
-                      <div>
-                        <dt>Counter-argument</dt>
-                        <dd>{dsp.counterReason}</dd>
-                      </div>
-                    </dl>
-                    {dsp.status === "open" ? (
-                      <div className="workspace-toolbar">
-                        <button
-                          type="button"
-                          className="button-primary"
-                          onClick={() => resolveDispute(dsp.id, "upheld")}
-                        >
-                          Uphold rejection
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => resolveDispute(dsp.id, "restored")}
-                        >
-                          Restore suggestion
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => resolveDispute(dsp.id, "escalated")}
-                        >
-                          Escalate
-                        </button>
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {section === "health" ? (
-            <section className="citizen-stack" aria-labelledby="admin-health-heading">
-              <div className="citizen-card-head">
-                <h2 id="admin-health-heading">Worker &amp; AI operational health</h2>
-                <StatusBadge label="Fixture telemetry" tone="neutral" />
-              </div>
-              <ul className="published-list">
-                {FIXTURE_WORKER_HEALTH.map((item) => (
-                  <li key={item.component} className="hosted-panel citizen-card">
-                    <div className="citizen-card-head">
-                      <strong>{item.component}</strong>
-                      <StatusBadge
-                        label={item.status}
-                        tone={item.status === "healthy" ? "ok" : item.status === "degraded" ? "warn" : "danger"}
-                      />
-                    </div>
-                    <p className="hosted-subnote">{item.detail}</p>
-                    <code>{item.metric}</code>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {section === "costs" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="admin-costs-heading">
-              <div className="citizen-card-head">
-                <h2 id="admin-costs-heading">Usage &amp; cloud costs</h2>
-                <StatusBadge label={`$${totalMonthUsd.toFixed(2)} MTD (fixture)`} tone="info" />
+                <h2>Open moderation requests (admin:moderation)</h2>
+                <StatusBadge label={`${modRequests.length} open`} tone="warn" />
               </div>
               <p className="hosted-subnote">
-                Hosted footprint in <code>europe-west9</code> operating independently of any local developer machine.
+                Overturning a correction dispute requires withdrawing the active correction first.
               </p>
               <ul className="published-list">
-                {FIXTURE_USAGE_COSTS.map((item) => (
-                  <li key={item.category} className="hosted-panel citizen-card">
+                {modRequests.map((req) => (
+                  <li key={req.request_id} className="hosted-panel citizen-card">
                     <div className="citizen-card-head">
-                      <strong>{item.category}</strong>
-                      <code>
-                        ${item.currentMonthUsd.toFixed(2)} &middot; {item.quotaUsagePct}% of cap
-                      </code>
+                      <div className="citizen-hero-badges">
+                        <StatusBadge label={req.kind} tone="info" />
+                        <StatusBadge label={req.reason_code} tone="warn" />
+                        <StatusBadge label={req.target.kind} tone="neutral" />
+                      </div>
+                      <time dateTime={req.created_at}>{formatUtc(req.created_at)}</time>
                     </div>
-                    <div className="admin-bar-track" aria-hidden="true">
-                      <div
-                        className={item.quotaUsagePct >= 75 ? "admin-bar-fill admin-bar-fill--warn" : "admin-bar-fill"}
-                        style={{ width: `${item.quotaUsagePct}%` }}
-                      />
+                    <strong>{req.target.title ?? req.target.id}</strong>
+                    {req.target.excerpt ? <p className="hosted-subnote">{req.target.excerpt}</p> : null}
+                    <p className="hosted-subnote">Reported by @{req.reporter.handle}</p>
+                    <div className="workspace-toolbar">
+                      {req.kind === "flag" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="button-primary"
+                            onClick={() => void handleResolveRequest(req, "actioned")}
+                          >
+                            Mark actioned
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            onClick={() => void handleResolveRequest(req, "dismissed")}
+                          >
+                            Dismiss
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="button-primary"
+                            onClick={() => void handleResolveRequest(req, "upheld")}
+                          >
+                            Uphold
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            onClick={() => void handleResolveRequest(req, "overturned")}
+                          >
+                            Overturn
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            onClick={() => void handleResolveRequest(req, "dismissed")}
+                          >
+                            Dismiss
+                          </button>
+                        </>
+                      )}
                     </div>
-                    <p className="hosted-subnote">{item.detail}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {section === "actions" ? (
+            <section className="hosted-panel citizen-card">
+              <h2>Moderation action history (GET /admin/moderation-actions)</h2>
+              <p className="hosted-subnote">
+                P0 hide/restore targets are <code>investigation</code>, <code>correction</code>, and{" "}
+                <code>comment</code> (contribution hiding is P1). Lock/unlock targets <code>investigation</code> only.
+              </p>
+              <ul className="citizen-activity-list">
+                {modActions.map((act) => (
+                  <li key={act.action_id} className="citizen-activity-item">
+                    <div className="citizen-activity-meta">
+                      <StatusBadge label={act.action} tone="info" />
+                      <span>{act.target.kind}</span>
+                      <span>by @{act.actor.handle}</span>
+                      <time dateTime={act.created_at}>{formatUtc(act.created_at)}</time>
+                    </div>
+                    <strong>{act.target.title ?? act.target.id}</strong>
+                    <p className="hosted-subnote">
+                      {act.reason_code}: {act.note}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {section === "controls" ? (
+            <section className="hosted-panel citizen-card">
+              <div className="citizen-card-head">
+                <h2>Platform pause controls (admin:config)</h2>
+                <StatusBadge label="P0 pauses only" tone="info" />
+              </div>
+              <p className="hosted-subnote">
+                Quota values are set at deployment and are not editable in P0.
+              </p>
+              {controls ? (
+                <div className="citizen-toggle-list">
+                  {(Object.entries(controls) as [PlatformControlKey, boolean][]).map(([key, enabled]) => (
+                    <div key={key} className="citizen-toggle-item">
+                      <div>
+                        <strong>{key}</strong>
+                        <p className="hosted-subnote">{enabled ? "Currently open" : "Paused by administrators"}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="button-secondary"
+                        onClick={() => void handleToggleControl(key, !enabled)}
+                      >
+                        {enabled ? "Pause" : "Resume"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {section === "audit" ? (
+            <section className="hosted-panel citizen-card">
+              <h2>Audit trail (admin:audit)</h2>
+              <ul className="citizen-activity-list">
+                {auditRows.map((row, index) => (
+                  <li key={row.audit_id ?? `${row.created_at}-${index}`} className="citizen-activity-item">
+                    <div className="citizen-activity-meta">
+                      <StatusBadge label={row.action} tone="neutral" />
+                      <span>{row.actor}</span>
+                      <time dateTime={row.created_at}>{formatUtc(row.created_at)}</time>
+                    </div>
+                    {row.target_kind ? (
+                      <p className="hosted-subnote">
+                        Target: {row.target_kind} {row.target_id ?? ""}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ul>
