@@ -6,6 +6,8 @@ Everything else the triggers check, whoever writes.
 """
 
 import threading
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -14,14 +16,17 @@ from citizen_platform import (
     ISSUER,
     OTHER_ISSUER,
     TERMS,
+    add_issuer,
     make_admin,
     moderate,
     register,
+    retire_issuer,
     suspend,
 )
 
 from civiscope_api.checkpoint_store import connection
-from civiscope_api.hosted import modes
+from civiscope_api.citizen import policy
+from civiscope_api.hosted import modes, operator
 from civiscope_api.hosted.environment import DatabaseEnvironmentError
 
 pytestmark = pytest.mark.integration
@@ -231,22 +236,11 @@ def test_functions_refuse_a_database_that_is_not_open(invited_platform):
         assert refused.value.sqlstate == "CV002", statement
 
 
-def add_other_issuer(platform, *, retired: bool) -> None:
-    with connection(platform.operator_settings) as conn:
-        conn.execute(
-            "INSERT INTO identity_issuers (issuer, label) VALUES (%s, 'other')", (OTHER_ISSUER,)
-        )
-        if retired:
-            conn.execute(
-                "UPDATE identity_issuers SET retired_at = now() WHERE issuer = %s", (OTHER_ISSUER,)
-            )
-
-
 def test_registration_needs_a_listed_current_issuer(open_platform):
     with pytest.raises(psycopg.Error) as refused:
         register(open_platform.settings, "alice", issuer=OTHER_ISSUER)
     assert refused.value.sqlstate == "CV003"
-    add_other_issuer(open_platform, retired=True)
+    add_issuer(open_platform, retired=True)
     with pytest.raises(psycopg.Error) as refused:
         register(open_platform.settings, "alice", issuer=OTHER_ISSUER)
     assert refused.value.sqlstate == "CV003"
@@ -274,7 +268,7 @@ def test_open_database_only_binds_listed_issuers(open_platform):
 
 
 def test_issuers_are_retired_once_and_never_removed(open_platform):
-    add_other_issuer(open_platform, retired=True)
+    add_issuer(open_platform, retired=True)
     with pytest.raises(psycopg.errors.RaiseException, match="only ever retired"):
         run(
             open_platform.operator_settings,
@@ -481,3 +475,170 @@ def test_append_only_participation(open_platform):
                VALUES (%s, 'upheld', 'no', %s)""",
             (request_id, moderator),
         )
+
+
+def test_a_retired_issuer_ends_admin_powers_in_the_database(open_platform):
+    """An administrator signed in through a second project that is then retired: the API
+    already refuses the sign-in, and the database refuses everything the grants allowed."""
+    add_issuer(open_platform)
+    admin = make_admin(
+        open_platform,
+        "admin",
+        "admin:accounts",
+        "admin:moderation",
+        "admin:investigations",
+        "admin:config",
+        issuer=OTHER_ISSUER,
+    )
+    keeper = make_admin(open_platform, "keeper", "admin:accounts")
+    bob = register(open_platform.settings, "bob")["registered_principal_id"]
+    restriction = suspend(open_platform, keeper, bob)
+    request_id = uuid4()
+    run(
+        open_platform.settings,
+        """INSERT INTO moderation_requests (id, kind, requester_id, target_kind, target_id,
+               investigation_id, reason_code, idempotency_key, payload_fingerprint)
+           VALUES (%s, 'flag', %s, 'investigation', %s, %s, 'spam', 'key-00000002', 'fp')""",
+        (request_id, bob, open_platform.investigation_id, open_platform.investigation_id),
+    )
+    grants = "SELECT permission FROM citizen_admin_grants WHERE principal_id = %s"
+    assert len(run(open_platform.settings, grants, (admin,)).fetchall()) == 4
+    retire_issuer(open_platform)
+    assert run(open_platform.settings, grants, (admin,)).fetchall() == []
+    with connection(open_platform.settings) as conn:
+        assert policy.admin_permissions(conn, admin) == set()
+
+    with pytest.raises(psycopg.Error) as refused:
+        run(open_platform.settings, "SELECT admin_cut_sessions(%s, %s)", (admin, bob))
+    assert refused.value.sqlstate == "CV020"
+    refusals = [
+        ("admin:accounts", lambda: suspend(open_platform, admin, bob)),
+        (
+            "admin:accounts",
+            lambda: run(
+                open_platform.settings,
+                "UPDATE account_restrictions SET lifted_at = now(), lifted_by = %s WHERE id = %s",
+                (admin, restriction),
+            ),
+        ),
+        (
+            "admin:moderation",
+            lambda: moderate(
+                open_platform, admin, "investigation", open_platform.investigation_id, "hide"
+            ),
+        ),
+        (
+            "admin:investigations",
+            lambda: moderate(
+                open_platform, admin, "investigation", open_platform.investigation_id, "lock"
+            ),
+        ),
+        (
+            "admin:moderation",
+            lambda: run(
+                open_platform.settings,
+                """INSERT INTO moderation_resolutions (request_id, outcome, note, resolved_by)
+                   VALUES (%s, 'dismissed', 'no', %s)""",
+                (request_id, admin),
+            ),
+        ),
+        (
+            "admin:config",
+            lambda: run(
+                open_platform.settings,
+                """UPDATE platform_controls SET enabled = false, updated_by = %s
+                   WHERE key = 'comments'""",
+                (admin,),
+            ),
+        ),
+    ]
+    for permission, attempt in refusals:
+        with pytest.raises(psycopg.errors.RaiseException, match=permission):
+            attempt()
+    # The other administrator, on the API's own project, keeps working.
+    run(open_platform.settings, "SELECT admin_cut_sessions(%s, %s)", (keeper, bob))
+
+
+def test_invited_databases_count_admin_grants_without_listed_issuers(invited_platform):
+    """No open marker: issuers are not listed, and the view keeps counting identities."""
+    with connection(invited_platform.operator_settings) as conn:
+        principal_id = operator.bind(
+            conn, "https://securetoken.google.com/some-rehearsal", "ops", "ops", verified=True
+        )
+        conn.execute(
+            "INSERT INTO admin_grants (principal_id, permission) VALUES (%s, 'admin:audit')",
+            (principal_id,),
+        )
+    with connection(invited_platform.settings) as conn:
+        assert policy.admin_permissions(conn, principal_id) == {"admin:audit"}
+
+
+def test_runtime_may_send_updated_at_and_the_trigger_sets_it(open_platform):
+    admin = make_admin(open_platform, "admin", "admin:config")
+    row = run(
+        open_platform.settings,
+        """UPDATE platform_controls
+           SET enabled = false, updated_by = %s, updated_at = '2000-01-01T00:00:00Z'
+           WHERE key = 'comments' RETURNING updated_at, now() - updated_at < interval '1 minute'
+               AS fresh""",
+        (admin,),
+    ).fetchone()
+    assert row["fresh"]
+
+
+@pytest.fixture
+def ops_schema(open_platform):
+    """Another schema in the same database, reachable by this test's read-only login only."""
+    login = urlsplit(str(open_platform.read_only_settings.database_url)).username
+    names = SimpleNamespace(
+        schema=f"civiscope_ops_{uuid4().hex[:8]}", role=f"civiscope_exec_{uuid4().hex[:8]}"
+    )
+    sql = psycopg.sql
+    with psycopg.connect(str(open_platform.owner.database_url), autocommit=True) as conn:
+        conn.execute(
+            sql.SQL(
+                """CREATE SCHEMA {s};
+                   CREATE FUNCTION {s}.ops() RETURNS integer LANGUAGE sql SECURITY DEFINER
+                       AS 'SELECT 1';
+                   REVOKE EXECUTE ON FUNCTION {s}.ops() FROM PUBLIC;
+                   GRANT USAGE ON SCHEMA {s} TO {login};
+                   CREATE ROLE {role} NOLOGIN;"""
+            ).format(
+                s=sql.Identifier(names.schema),
+                login=sql.Identifier(login),
+                role=sql.Identifier(names.role),
+            )
+        )
+        names.execute = lambda statement: conn.execute(
+            sql.SQL(statement).format(
+                s=sql.Identifier(names.schema),
+                login=sql.Identifier(login),
+                role=sql.Identifier(names.role),
+            )
+        )
+        try:
+            yield names
+        finally:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(names.schema)))
+            conn.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(names.role)))
+
+
+def test_read_only_login_refuses_definer_functions_in_any_schema(open_platform, ops_schema):
+    def problem():
+        with connection(open_platform.read_only_settings, environment_check=False) as conn:
+            return modes.check_login(conn, open_platform.read_only_settings)
+
+    assert problem() is None  # reachable schema, but no EXECUTE
+    name = f"{ops_schema.schema}.ops()"
+    # Through a role it inherits from.
+    ops_schema.execute("GRANT EXECUTE ON FUNCTION {s}.ops() TO {role}; GRANT {role} TO {login}")
+    assert name in problem()
+    # Through a membership without INHERIT: SET ROLE still reaches it.
+    ops_schema.execute(
+        "REVOKE {role} FROM {login}; GRANT USAGE ON SCHEMA {s} TO {role}; "
+        "GRANT {role} TO {login} WITH INHERIT FALSE"
+    )
+    assert name in problem()
+    # Through PUBLIC.
+    ops_schema.execute("REVOKE {role} FROM {login}; GRANT EXECUTE ON FUNCTION {s}.ops() TO PUBLIC")
+    assert name in problem()

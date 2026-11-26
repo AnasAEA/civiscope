@@ -9,9 +9,19 @@ same two methods, so review/store.py, hosted/routes.py and the receipt code use 
   a locked one refuses citizen writes, and the permissions come from this policy. It never reads
   ``identity_verified`` or ``principal_permissions``.
 
-Account changes (suspend, lift, close, cut sessions) take the principal row FOR UPDATE first
-(``lock_account`` here, or the 0011 functions), and ``load(lock=True)`` holds it FOR SHARE. So a
-change waits for the writes already in progress, and the next request sees it.
+LOCK ORDER, for every path: the admission lock, the investigation, the caller's identity, the
+caller's principal, then (account changes only) the target's identities in (issuer, subject)
+order and the target's principal, then a pause switch. ``load(lock=True)`` holds the caller's
+identity and principal FOR SHARE. Account changes (suspend, lift, close, cut sessions) lock the
+target's identities and principal FOR UPDATE in that same order (``lock_account`` here, or the
+0011 functions), so a change waits for the writes in progress and the next request sees it.
+Two rules keep that order free of cycles:
+
+- an administrator is never the target of an account change, and that is refused before any
+  lock is taken (two administrators acting on each other would otherwise wait on each other);
+- a route that calls ``revoke_own_sessions`` or ``close_citizen_account`` loads its caller with
+  ``lock=False``: the function locks the same rows FOR UPDATE, and two requests of one person
+  that both held them FOR SHARE first would deadlock.
 """
 
 import time
@@ -183,13 +193,31 @@ def require_admin(conn, caller: CitizenCaller, permission: str, *, write: bool) 
     return principal
 
 
+def holds_admin_grant(conn, principal_id: UUID) -> bool:
+    """Any current grant, active or not right now: administrator accounts are the operator's."""
+    return conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM admin_grants
+                          WHERE principal_id = %s AND revoked_at IS NULL) AS held""",
+        (principal_id,),
+    ).fetchone()["held"]
+
+
 def lock_account(conn, principal_id: UUID) -> None:
-    """Before changing an account: waits for that account's writes in progress."""
-    row = conn.execute(
-        "SELECT id FROM principals WHERE id = %s FOR UPDATE", (principal_id,)
-    ).fetchone()
-    if row is None:
+    """Before an administrator changes an account: waits for that account's writes in progress,
+    in the module's lock order. Never for an administrator's account, refused before any lock
+    and checked again once locked, for a grant added meanwhile."""
+    if conn.execute("SELECT 1 FROM principals WHERE id = %s", (principal_id,)).fetchone() is None:
         raise ReviewError(404, "Resource not found")
+    if holds_admin_grant(conn, principal_id):
+        raise ReviewError(403, "Administrator accounts are managed by the operator")
+    conn.execute(
+        """SELECT 1 FROM principal_identities WHERE principal_id = %s
+           ORDER BY issuer, subject FOR UPDATE""",
+        (principal_id,),
+    )
+    conn.execute("SELECT 1 FROM principals WHERE id = %s FOR UPDATE", (principal_id,))
+    if holds_admin_grant(conn, principal_id):
+        raise ReviewError(403, "Administrator accounts are managed by the operator")
 
 
 def content_state(conn, target_kind: str, target_id: UUID) -> ContentState:

@@ -319,7 +319,10 @@ TABLES = """
         ('registration'), ('investigations'), ('contributions'), ('corrections'), ('comments');
 
     -- Admin grants that count right now: the grant is current and its holder is an enabled,
-    -- verified, open person with a current sign-in identity and no suspension in force.
+    -- verified, open person with a current sign-in identity and no suspension in force. In an
+    -- open database the identity's issuer must be listed and not retired too (CitizenCaller.load
+    -- refuses that sign-in, so the database must not accept the grant either). An invited
+    -- database lists no issuers and keeps counting its identities as before.
     -- Security invoker, so each caller reads it with their own table privileges.
     CREATE VIEW citizen_admin_grants WITH (security_invoker = true) AS
         SELECT g.principal_id, g.permission
@@ -327,7 +330,10 @@ TABLES = """
         WHERE g.revoked_at IS NULL
           AND p.kind = 'human' AND p.enabled AND p.identity_verified AND p.closed_at IS NULL
           AND EXISTS (SELECT 1 FROM principal_identities i
-                      WHERE i.principal_id = p.id AND i.revoked_at IS NULL)
+                      WHERE i.principal_id = p.id AND i.revoked_at IS NULL
+                        AND (NOT EXISTS (SELECT 1 FROM platform_mode)
+                             OR EXISTS (SELECT 1 FROM identity_issuers s
+                                        WHERE s.issuer = i.issuer AND s.retired_at IS NULL)))
           AND NOT EXISTS (SELECT 1 FROM account_restrictions r
                           WHERE r.principal_id = p.id AND r.kind = 'suspended'
                             AND r.lifted_at IS NULL AND (r.ends_at IS NULL OR r.ends_at > now()));
@@ -651,6 +657,18 @@ TRIGGERS = """
 # The runtime can't write principals, identities, handles or profiles. These four functions do
 # exactly the changes it needs, nothing else, and only in an open database. They trust the
 # issuer, subject and actor the API passes (see citizen-platform.md, "Two honest limits").
+#
+# LOCK ORDER: identities before the principal, everywhere. A request in progress holds its own
+# identity FOR SHARE and then its principal FOR SHARE (CitizenCaller.load, and
+# hosted/enrollment.py for invited callers). A change that locked the principal first and then
+# updated the identity would wait for such a request while it waits for the change: AB-BA.
+# So each function reads the account's principal_id unlocked (0009 makes it immutable), locks
+# all of that account's identities in (issuer, subject) order, then the principal, and only
+# then reads what it decides on. An administrator is never a target, and that is refused
+# before any lock: two administrators acting on each other would otherwise each hold their own
+# rows and wait for the other's. The API calls revoke_own_sessions and close_citizen_account
+# without locking the caller first (load(conn, False)): two requests of one person that both
+# hold their identity FOR SHARE and then both ask for FOR UPDATE would deadlock.
 FUNCTIONS = """
     CREATE FUNCTION @S@.register_citizen(
         p_issuer text, p_subject text, p_terms_version text, p_locale text
@@ -737,7 +755,9 @@ FUNCTIONS = """
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Registration required' USING ERRCODE = 'CV006';
         END IF;
-        -- After writes in progress for this account (they hold it FOR SHARE).
+        -- After the writes in progress for this account (see LOCK ORDER).
+        PERFORM 1 FROM @S@.principal_identities i WHERE i.principal_id = account_id
+        ORDER BY i.issuer, i.subject FOR UPDATE;
         SELECT p.closed_at INTO account_closed FROM @S@.principals p
         WHERE p.id = account_id FOR UPDATE;
         IF account_closed IS NOT NULL THEN
@@ -767,11 +787,17 @@ FUNCTIONS = """
             RAISE EXCEPTION 'Citizen accounts need an open platform database'
                 USING ERRCODE = 'CV002';
         END IF;
-        SELECT i.principal_id, i.revoked_at INTO account_id, account_revoked
+        SELECT i.principal_id INTO account_id
         FROM @S@.principal_identities i WHERE i.issuer = p_issuer AND i.subject = p_subject;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Registration required' USING ERRCODE = 'CV006';
         END IF;
+        -- See LOCK ORDER. revoked_at is read only once the identity is locked: an operator's
+        -- unbind committed meanwhile is seen, and one still running waits for this.
+        PERFORM 1 FROM @S@.principal_identities i WHERE i.principal_id = account_id
+        ORDER BY i.issuer, i.subject FOR UPDATE;
+        SELECT i.revoked_at INTO account_revoked
+        FROM @S@.principal_identities i WHERE i.issuer = p_issuer AND i.subject = p_subject;
         SELECT p.enrollment, p.closed_at INTO account_enrollment, account_closed
         FROM @S@.principals p WHERE p.id = account_id FOR UPDATE;
         IF account_closed IS NOT NULL THEN
@@ -792,8 +818,9 @@ FUNCTIONS = """
                      AND (r.ends_at IS NULL OR r.ends_at > now())) THEN
             RAISE EXCEPTION 'Account suspended' USING ERRCODE = 'CV011';
         END IF;
+        -- Every identity of the account, and never a revocation that is already there.
         UPDATE @S@.principal_identities SET revoked_at = clock_timestamp()
-        WHERE issuer = p_issuer AND subject = p_subject;
+        WHERE principal_id = account_id AND revoked_at IS NULL;
         UPDATE @S@.principals SET enabled = false, closed_at = clock_timestamp()
         WHERE id = account_id;
         DELETE FROM @S@.citizen_profiles WHERE principal_id = account_id;
@@ -814,10 +841,18 @@ FUNCTIONS = """
                        WHERE g.principal_id = p_actor AND g.permission = 'admin:accounts') THEN
             RAISE EXCEPTION 'Administrator access required' USING ERRCODE = 'CV020';
         END IF;
-        PERFORM 1 FROM @S@.principals p WHERE p.id = p_target FOR UPDATE;
-        IF NOT FOUND THEN
+        IF NOT EXISTS (SELECT 1 FROM @S@.principals p WHERE p.id = p_target) THEN
             RAISE EXCEPTION 'Resource not found' USING ERRCODE = 'CV007';
         END IF;
+        -- Before any lock, then again under the locks for a grant added meanwhile.
+        IF EXISTS (SELECT 1 FROM @S@.admin_grants g
+                   WHERE g.principal_id = p_target AND g.revoked_at IS NULL) THEN
+            RAISE EXCEPTION 'Administrator accounts are managed by the operator'
+                USING ERRCODE = 'CV021';
+        END IF;
+        PERFORM 1 FROM @S@.principal_identities i WHERE i.principal_id = p_target
+        ORDER BY i.issuer, i.subject FOR UPDATE;
+        PERFORM 1 FROM @S@.principals p WHERE p.id = p_target FOR UPDATE;
         IF EXISTS (SELECT 1 FROM @S@.admin_grants g
                    WHERE g.principal_id = p_target AND g.revoked_at IS NULL) THEN
             RAISE EXCEPTION 'Administrator accounts are managed by the operator'

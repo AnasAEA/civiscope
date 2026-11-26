@@ -103,7 +103,8 @@ GRANT INSERT ON investigation_topics, investigation_follows, comments, comment_r
 -- (also what lets a write share-lock a pause row), and unfollowing.
 GRANT UPDATE (hidden, locked, last_action_id) ON content_states TO civiscope_runtime;
 GRANT UPDATE (lifted_at, lifted_by) ON account_restrictions TO civiscope_runtime;
-GRANT UPDATE (enabled, updated_by) ON platform_controls TO civiscope_runtime;
+-- updated_at as in the contract: the trigger sets it to clock_timestamp() whatever was sent.
+GRANT UPDATE (enabled, updated_by, updated_at) ON platform_controls TO civiscope_runtime;
 GRANT DELETE ON investigation_follows TO civiscope_runtime;
 
 -- The four SECURITY DEFINER functions belong to civiscope_registrar, which holds exactly what

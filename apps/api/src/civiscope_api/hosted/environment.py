@@ -74,6 +74,13 @@ def check(conn, settings) -> None:
             "this database is marked hosted; the local demo, bootstrap and development tools "
             "refuse it"
         )
+    # On its own too: an open marker without the hosted one is not a state the operator's
+    # commands produce, but local tools must not take such a database for a local one.
+    if not settings.hosted_api_enabled and marked_platform(conn) is not None:
+        raise DatabaseEnvironmentError(
+            "this database is marked open; the local demo, bootstrap and development tools "
+            "refuse it"
+        )
 
 
 def check_at_startup(settings) -> None:

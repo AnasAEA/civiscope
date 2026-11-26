@@ -179,9 +179,22 @@ def caller(settings, subject: str, **identity) -> CitizenCaller:
     return CitizenCaller(Subject(subject, **identity), settings)
 
 
-def make_admin(platform, subject: str, *permissions: str) -> UUID:
+def add_issuer(platform, issuer: str = OTHER_ISSUER, *, retired: bool = False) -> None:
+    """A second trusted Firebase project, as the operator's add-issuer will list it."""
+    with connection(platform.operator_settings) as conn:
+        conn.execute("INSERT INTO identity_issuers (issuer, label) VALUES (%s, 'other')", (issuer,))
+    if retired:
+        retire_issuer(platform, issuer)
+
+
+def retire_issuer(platform, issuer: str = OTHER_ISSUER) -> None:
+    with connection(platform.operator_settings) as conn:
+        conn.execute("UPDATE identity_issuers SET retired_at = now() WHERE issuer = %s", (issuer,))
+
+
+def make_admin(platform, subject: str, *permissions: str, issuer: str = ISSUER) -> UUID:
     """A registered citizen the operator verified and granted admin permissions to."""
-    principal_id = register(platform.settings, subject)["registered_principal_id"]
+    principal_id = register(platform.settings, subject, issuer=issuer)["registered_principal_id"]
     with connection(platform.operator_settings) as conn:
         conn.execute(
             "UPDATE principals SET identity_verified = true WHERE id = %s", (principal_id,)

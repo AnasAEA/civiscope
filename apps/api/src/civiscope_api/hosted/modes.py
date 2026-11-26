@@ -135,12 +135,19 @@ def writable_tables(conn) -> list[str]:
 
 
 def executable_definer_functions(conn) -> list[str]:
-    """SECURITY DEFINER functions of the current schema this login may execute. Such a function
-    writes with its owner's rights, so being able to call it is a way to write."""
+    """SECURITY DEFINER functions this login could execute, in any schema it can reach. Such a
+    function writes with its owner's rights, so being able to call it is a way to write.
+
+    Checked for every role the login is a member of, not only through inherited privileges: a
+    membership without INHERIT can still SET ROLE and call the function. PUBLIC's EXECUTE shows
+    up through the login itself."""
     rows = conn.execute(
-        """SELECT p.oid::regprocedure::text AS name FROM pg_proc p
-           WHERE p.pronamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())
-             AND p.prosecdef AND has_function_privilege(p.oid, 'EXECUTE')"""
+        """SELECT DISTINCT p.oid::regprocedure::text AS name
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           JOIN pg_roles r ON pg_has_role(current_user, r.oid, 'MEMBER')
+           WHERE p.prosecdef
+             AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+             AND has_function_privilege(r.oid, p.oid, 'EXECUTE')"""
     ).fetchall()
     return sorted(row["name"] for row in rows)
 

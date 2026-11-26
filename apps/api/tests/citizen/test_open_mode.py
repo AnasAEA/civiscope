@@ -151,3 +151,15 @@ def test_the_gate_picks_the_caller_for_the_participation(open_platform, firebase
     assert isinstance(gate_for(open_platform.settings).caller(request), CitizenCaller)
     invited = open_platform.settings.model_copy(update={"hosted_participation": "invited"})
     assert isinstance(gate_for(invited).caller(request), EnrolledCaller)
+
+
+@pytest.mark.integration
+def test_local_tools_refuse_a_database_marked_open(database):
+    """An open marker without the hosted one isn't something the operator's commands make,
+    but the local demo, bootstrap and worker still must not take it for a local database."""
+    with connection(database) as conn:
+        conn.execute("INSERT INTO platform_mode (mode) VALUES ('open')")
+    with pytest.raises(DatabaseEnvironmentError, match="marked open"), connection(database):
+        pass
+    with pytest.raises(DatabaseEnvironmentError, match="marked open"):
+        create_app(database)
