@@ -1,45 +1,54 @@
 # Citizen platform API contract
 
-Proposed, 26 November 2026, for the frontend (F) and independent review. Not implemented. The
-architecture and the reasons behind each rule are in [citizen-platform.md](citizen-platform.md).
-Routes marked **later** are not part of the hackathon MVP. Everything else is MVP.
+For the web app and the backend packages, 26 November 2026. Not implemented yet. The reasons
+behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
+[citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is
+P0 unless marked **P1**. Build against the commit pinned on #98, not the branch head.
 
 ## Conventions
 
 - The browser calls only the same-origin handler, `/api/workspace/<route>`, with
   `Authorization: Bearer <Firebase ID token>`. The handler adds the workload token and forwards
   to the private API, as today. Writes need the exact `Origin` (#96).
-- JSON in and out. Every answer has `Cache-Control: no-store`. Errors are `{"detail": "..."}`.
-- Lists take `before` (an opaque cursor from the previous page) and `limit` (1 to 50, default
-  20), and answer `{"items": [...], "next_before": "..." | null}`, newest first.
-- Creates take a client-chosen `idempotency_key` (`^[A-Za-z0-9_-]{8,128}$`). The same key with the
-  same body returns the first answer. The same key with another body is `409`.
-- Other people appear only as `{"handle": "citizen-7k2m9qxa"}`. No principal ID, e-mail or name
-  of anyone else ever appears in an answer.
+- JSON in and out, `Cache-Control: no-store` on every answer, errors are `{"detail": "..."}`.
+- Lists take `before` (opaque cursor) and `limit` (1 to 50, default 20) and answer
+  `{"items": [...], "next_before": "..." | null}`, newest first.
+- Creates take a client-chosen `idempotency_key` (`^[A-Za-z0-9_-]{8,128}$`). Same key and body:
+  the first answer again. Same key, other body: `409 Idempotency key payload conflict`.
+- Other people only appear as `{"handle": "citizen-7k2m9qxa"}`. No principal ID, e-mail or name
+  of anyone else, ever.
 - Times are RFC 3339 with an offset. IDs are UUIDs unless shown otherwise.
-- The handler needs `PUT` next to `GET`, `POST` and `DELETE`, these paths in `workspacePath`, and
-  the [details below](#errors) passed through as they are.
+
+## Handler changes (`apps/web/hosted/app/api/workspace/[...path]/route.ts`)
+
+Four changes to today's handler, in the citizen build:
+
+1. `/contributions` no longer requires the `Civiscope-Invitation` header and doesn't send one.
+2. Export `PUT` and forward its body, like `POST`.
+3. Allow the new paths in `workspacePath` (`lib/workspace-path.ts`): every route in this file.
+4. Pass the `detail` of every 403, 404, 409, 422 and 429 listed under [Errors](#errors)
+   through unchanged, with `Retry-After` on 429. Today the handler rewrites them (403 to "You
+   do not have access to this action", 429 to "Submission limit reached"). Details not in the
+   table keep today's generic message.
 
 ## What the browser does with Firebase directly
 
-No API involved:
-
-- Sign-up (`createUserWithEmailAndPassword`), sign-in (password or `signInWithPopup` with
-  Google), `sendEmailVerification`, `sendPasswordResetEmail`, sign-out.
-- Persistence: `browserSessionPersistence` by default (survives reload, ends with the tab),
-  `browserLocalPersistence` when "Keep me signed in on this device" is ticked. Set it before
-  sign-in. Never `inMemoryPersistence` for the platform.
-- After the citizen verifies their e-mail: `user.reload()` then `getIdToken(true)`.
-- Before `POST /me/close` and when an admin route answers `Recent sign-in required`:
-  `reauthenticateWithCredential` or `reauthenticateWithPopup`.
-- After a successful close: `user.delete()`, then sign-out.
-- Never call `linkWithCredential` or `linkWithPopup`. On
-  `auth/account-exists-with-different-credential`, ask the citizen to use the method they signed
-  up with.
-- The password reset form always says "If an account exists for this address, we sent a link".
-- `/account/action` handles `mode=verifyEmail` (`applyActionCode`) and `mode=resetPassword`
-  (`verifyPasswordResetCode`, `confirmPasswordReset`). `Referrer-Policy: no-referrer`, no
-  third-party script, and `history.replaceState` to drop `oobCode` once used.
+- Sign-up, sign-in (password or `signInWithPopup` with Google), `sendEmailVerification`,
+  `sendPasswordResetEmail`, sign-out.
+- Persistence, set before sign-in: `browserSessionPersistence` by default,
+  `browserLocalPersistence` when "Keep me signed in on this device" is ticked. Never
+  `inMemoryPersistence`.
+- After verifying the e-mail: `user.reload()`, then `getIdToken(true)`, then
+  `POST /me/registration`.
+- On `403 Recent sign-in required`: `reauthenticateWithCredential` or
+  `reauthenticateWithPopup`, then retry once.
+- Never `linkWithCredential` or `linkWithPopup`. On
+  `auth/account-exists-with-different-credential`, ask for the first sign-in method.
+- The reset form always says "If an account exists for this address, we sent a link".
+- `/account/action` handles `verifyEmail` (`applyActionCode`) and `resetPassword`
+  (`verifyPasswordResetCode`, `confirmPasswordReset`), with `Referrer-Policy: no-referrer`, no
+  third-party script, and `history.replaceState` to drop `oobCode`.
+- At the venue, offer Google sign-in first: no verification mail to wait for.
 
 ## Account
 
@@ -49,21 +58,28 @@ No API involved:
 {"terms_version": "2026-12-01", "locale": "fr"}
 ```
 
-`201` new account, `200` already registered (same body):
+`201` for a new account, `200` for an identity already registered:
 
 ```json
 {"principal_id": "...", "handle": "citizen-7k2m9qxa"}
 ```
 
-`terms_version` must be the current one, otherwise `409 Terms changed`. `locale` is `fr` or
-`en`.
+- On `200` the existing account comes back as it is: `locale` is ignored, `terms_version` isn't
+  checked.
+- On a new registration `terms_version` must be the current one (`409 Terms changed`) and
+  `locale` is `fr` or `en` (`422`).
+- `403 Registration is closed` when paused or switched off, `429 Admission limit reached` over
+  the hourly rate, `403 Account closed` for a closed identity.
 
 ### `GET /me`
+
+Works for active and suspended accounts.
 
 ```json
 {
   "principal_id": "...",
   "handle": "citizen-7k2m9qxa",
+  "locale": "fr",
   "account_type": "citizen",
   "admin_permissions": [],
   "status": "active",
@@ -71,76 +87,73 @@ No API involved:
   "trust": "new",
   "access_mode": "read_write",
   "stage": "rehearsal",
-  "work": "synthetic",
   "controls": {"registration": true, "investigations": true, "contributions": true,
                "corrections": true, "comments": true},
   "limits": {
-    "investigations": {"used": 0, "limit": 1, "resets_at": "..."},
-    "contributions": {"used": 0, "limit": 3, "resets_at": "..."},
-    "corrections": {"used": 0, "limit": 2, "resets_at": "..."},
-    "comments": {"used": 0, "limit": 10, "resets_at": "..."},
-    "moderation_requests": {"used": 0, "limit": 5, "resets_at": "..."}
+    "investigations": {"used": 0, "limit": 1, "resets_at": null},
+    "contributions": {"used": 1, "limit": 3, "resets_at": "2026-12-03T10:12:00+00:00"},
+    "corrections": {"used": 0, "limit": 2, "resets_at": null},
+    "comments": {"used": 0, "limit": 10, "resets_at": null},
+    "moderation_requests": {"used": 0, "limit": 5, "resets_at": null}
   },
-  "collections": [{"collection_id": "rehearsal-fixture", "work": "synthetic"}]
+  "collections": [{"collection_id": "...", "work": "synthetic"}]
 }
 ```
 
-- `account_type`: `citizen` or `administrator` (at least one admin permission).
+- `account_type`: `administrator` when `admin_permissions` isn't empty, otherwise `citizen`.
 - `admin_permissions`: any of `admin:accounts`, `admin:moderation`, `admin:investigations`,
   `admin:audit`, `admin:config`.
-- `status`: `active`, `restricted` or `suspended`. `restriction`:
-  `{"kind": "restricted" | "suspended", "reason_code": "...", "ends_at": "..." | null}`.
-  A suspended account gets this answer and `403 Account suspended` everywhere else.
-- `trust`: `new` for the first 24 hours, then `standard`. Only changes the limits.
-- `controls`: `false` means administrators paused it. Hide or disable the action.
-- `collections`: where the citizen can start investigations.
+- `status`: `active` or `suspended` (`restricted` is **P1**). `restriction`:
+  `{"kind": "suspended", "reason_code": "...", "ends_at": "..." | null}` or `null`.
+- `trust`: `new` for the first 24 hours, then `standard`. It only changes `limits`.
+- `controls`: `false` means paused by administrators. Hide or disable the action.
+- `limits.*.resets_at`: when the oldest counted action leaves the 24-hour window, `null` when
+  `used` is 0.
+- `collections`: where the citizen can start investigations. Never hardcode collection IDs.
 
-### Profile, sessions, closing
+### Sessions and closing
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /me/profile` | | `{"handle", "locale", "terms_version", "notifications_seen_at"}` |
-| `PUT /me/profile` | `{"locale": "fr" \| "en"}` | The profile |
-| `POST /me/sessions/revoke` | | `204`. Every session signed in before now gets `401` afterwards, this one too |
-| `POST /me/close` | `{"confirm": "close"}` | `204`. Needs a sign-in in the last 10 minutes |
+| `POST /me/sessions/revoke` | | `204`. Every session signed in before now gets `401` afterwards, this one too. Allowed for suspended accounts |
+| `POST /me/close` | `{"confirm": "close"}` | `204`. Needs a sign-in in the last 5 minutes |
+
+Closing, in this order: reauthenticate, `POST /me/close`, then `user.delete()` right away, then
+sign out. If `user.delete()` fails, show "Your Civiscope account is closed. To free your
+address for a new account, contact us" (the operator deletes the Firebase user).
+
+`POST /me/close` errors: `403 Recent sign-in required`, `403 Account suspended`,
+`403 Account closure needs the operator` (operator-enrolled or administrator accounts).
 
 ### Follows
 
 | Route | Answer |
 |---|---|
-| `GET /me/follows` | `{"items": [{"investigation_id", "title", "created_at"}], "next_before"}` |
-| `PUT /me/follows/{investigation_id}` | `204`, idempotent. `422 Follow limit reached` over 200 |
+| `GET /me/follows` | `{"items": [{"investigation_id", "title", "created_at"}], "next_before"}`. Hidden investigations left out |
+| `PUT /me/follows/{investigation_id}` | `204`, idempotent. `422 Follow limit reached` over 200. `404` if hidden or unknown |
 | `DELETE /me/follows/{investigation_id}` | `204`, idempotent |
 
 ### Receipts (unchanged)
 
-`GET /me/receipts` and `GET /receipts/{receipt_id}` keep their current shapes
+`GET /me/receipts` and `GET /receipts/{receipt_id}` keep their shapes
 ([hosted contract](hosted-backend-contract.md#shapes-that-differ-from-the-local-demo)), owner
-only. `kind` is `report` or `contribution` (open contributions are `contribution` too).
+only. `kind` is `report` or `contribution`. Receipts stay readable when the investigation is
+hidden.
 
-### Activity and notifications
+### `GET /me/activity`
 
-`GET /me/activity`: the citizen's own actions.
+The caller's own actions, newest first.
 
 ```json
 {"items": [{"kind": "investigation | contribution | correction | comment | moderation_request",
-            "id": "...", "investigation_id": "...", "title": "...", "created_at": "...",
-            "receipt_id": "..." | null, "state": "..." | null}],
+            "id": "...", "investigation_id": "...", "title": "..." | null,
+            "created_at": "...", "receipt_id": "..." | null, "state": "..." | null}],
  "next_before": null}
 ```
 
-`GET /me/notifications`: computed from stored events, newest first.
-
-```json
-{"items": [{"kind": "receipt_finished | version_published | request_opened | request_resolved | reply | correction_on_your_input | dispute_resolved | content_moderated | account",
-            "investigation_id": "..." | null, "object_id": "..." | null,
-            "created_at": "...", "unread": true}],
- "next_before": null}
-```
-
-`POST /me/notifications/seen` with `{"up_to": "<created_at>"}` answers `204`.
-
-In-app only. E-mail notifications are **later**.
+`title` is `null` when the investigation is hidden. `state`: the receipt status for
+investigations and contributions, `active` or `withdrawn` for corrections, `visible`,
+`retracted` or `hidden` for comments, the request state for moderation requests.
 
 ## Investigations
 
@@ -152,11 +165,11 @@ Query: `before`, `limit`, `following=true`, `open_requests=true`.
 {"items": [{
    "investigation_id": "...",
    "title": "Claims about blue sludge in a river",
-   "collection_id": "rehearsal-fixture",
+   "collection_id": "...",
    "work": "synthetic",
    "created_at": "...",
    "created_by": {"handle": "citizen-7k2m9qxa"},
-   "current_version": {"version_record_id": "...", "sequence": 3, "created_at": "..."} ,
+   "current_version": {"version_record_id": "...", "sequence": 3, "created_at": "..."},
    "open_requests": 2,
    "locked": false,
    "following": true
@@ -164,13 +177,13 @@ Query: `before`, `limit`, `following=true`, `open_requests=true`.
  "next_before": "..."}
 ```
 
-Sorted by creation time, newest first. Never by number of contributions or comments. Hidden
-investigations are left out.
+Newest first, never ranked by number of contributions or comments. Hidden investigations are
+left out. `current_version` is `null` until the first collection finishes.
 
 ### `POST /investigations`
 
 ```json
-{"collection_id": "rehearsal-fixture", "submitted_url": "https://...",
+{"collection_id": "...", "submitted_url": "https://...",
  "title": "Claims about blue sludge in a river", "note": "optional, private",
  "idempotency_key": "..."}
 ```
@@ -181,44 +194,70 @@ investigations are left out.
 {"receipt_id": "...", "investigation_id": "...", "created": true}
 ```
 
-`created` is `false` when the URL already has an investigation in that collection: the report
-joins it, and the title sent is ignored. `title`: 8 to 160 characters, plain text. `note`: up to
-2,000 characters, private (owner and moderators only). `422` for a URL outside the collection's
-sources.
+- `created: false`: the URL already has an investigation in that collection, the report joins
+  it, the title is ignored, and it counts as a contribution, not an investigation.
+- `title`: 8 to 160 characters, plain text. `note`: up to 2,000 characters, owner only.
+- `422 URL is outside the collection's source profile`, `403 Paused by administrators`,
+  `429 Admission limit reached`.
 
 ### Reading
 
-Same routes and shapes as today, readable by every active citizen in open mode, with authors as
-handles:
+Today's routes and shapes, for every active citizen, authors as handles:
 
-| Route |
-|---|
-| `GET /investigations/{id}`, adds `title`, `created_by`, `locked`, `following` |
-| `GET /investigations/{id}/versions`, `/versions/{version_record_id}` |
-| `GET /investigations/{id}/versions/{version_record_id}/artifacts/{artifact_version_id}` |
-| `GET /investigations/{id}/evidence-requests`, `/versions/{version_record_id}/evidence-requests` |
-| `GET /investigations/{id}/corrections`, `/corrections/{correction_id}`: `author_id` is replaced by `author: {"handle"}` |
+| Route | Open-mode change |
+|---|---|
+| `GET /investigations/{id}` | Adds `title`, `created_by`, `locked`, `following` |
+| `GET /investigations/{id}/versions`, `/versions/{version_record_id}` | None |
+| `GET /investigations/{id}/versions/{version_record_id}/artifacts/{artifact_version_id}` | None |
+| `GET /investigations/{id}/evidence-requests`, `/versions/{version_record_id}/evidence-requests` | None |
+| `GET /investigations/{id}/corrections`, `/corrections/{correction_id}` | [Correction shape](#corrections) |
 
-A hidden or unknown investigation is `404 Resource not found`, same body.
+A hidden or unknown investigation is `404 Resource not found` on all of these, same body.
 
 ### `POST /investigations/{id}/contributions`
 
-No `Civiscope-Invitation` header in open mode.
+No `Civiscope-Invitation` header.
 
 ```json
 {"submitted_url": "https://...", "evidence_request_id": "erq_..." | null,
  "note": "optional, private", "idempotency_key": "..."}
 ```
 
-`202 {"contribution_id", "investigation_id", "receipt_id", "accepted_revision"}`. `409 Evidence
-request is not open` if the request isn't open in the current version. `409 Investigation is
-locked`.
+`202 {"contribution_id", "investigation_id", "receipt_id", "accepted_revision"}`.
+`409 Evidence request is not open`, `409 Investigation is locked`, `422 URL is outside the
+collection's source profile`, `403 Paused by administrators`, `429 Admission limit reached`.
 
-### `POST /investigations/{id}/corrections`
+### Corrections
 
-Today's body and answer. Open mode rules: `reject` only on a `machine_inferred` relationship
-(`422` otherwise), not on a relationship your own inputs support (`403 Operation permission
-required`). `withdraw` and `supersede` only on your own correction (administrators: any).
+`POST /investigations/{id}/corrections` keeps today's body and answer. In open mode:
+
+- `reject` only on a `machine_inferred` relationship: `422 Only machine suggestions can be
+  rejected`.
+- Not on a relationship your own inputs support: `403 Self-review is not permitted`.
+  `403 Affected input attribution is unknown` if a contributor can't be resolved.
+- `supersede` only on your own correction. `withdraw` on your own, or on any correction with
+  `admin:moderation` and a sign-in in the last hour. Otherwise
+  `403 Correction author or moderator required`.
+
+Every correction read (list, single, and the `correction` in the `POST` answer) has this shape:
+
+```json
+{"correction_id": "...", "investigation_id": "...", "action": "reject",
+ "target_version_record_id": "...", "relationship_id": "...", "prior_correction_id": null,
+ "reason": "...", "author": {"handle": "citizen-7k2m9qxa"},
+ "authority": "citizen", "disputed": false,
+ "created_at": "...", "accepted_revision": 4, "active": true, "successor_id": null}
+```
+
+- `author` replaces `author_id`.
+- `authority`: `citizen`, or `admin_upheld` once an administrator resolved a dispute on it as
+  `upheld`.
+- `disputed`: `true` while a dispute on this correction is open.
+- Hidden corrections are left out of lists and are `404` alone.
+
+Display rules: label it a citizen correction ("kept after review" for `admin_upheld`), and show
+the original relationship from `target_version_record_id`, the reason and the handle next to
+it. Never "verified", "confirmed" or "false".
 
 ### Comments
 
@@ -235,6 +274,9 @@ required`). `withdraw` and `supersede` only on your own correction (administrato
  "idempotency_key": "..."}
 ```
 
+`version_record_id` is required for `version`, `relationship` and `evidence_request` targets.
+`id` is the relationship ID, evidence request ID or correction ID (empty for `version`).
+
 `201`:
 
 ```json
@@ -242,9 +284,9 @@ required`). `withdraw` and `supersede` only on your own correction (administrato
  "stance": "disputes", "body": "...", "created_at": "...", "state": "visible"}
 ```
 
-`POST /comments/{comment_id}/retract` (author only): `204`. The comment stays in the database
-and shows as retracted. `state` is `visible`, `retracted` or `hidden` (hidden ones are left out
-for citizens).
+`POST /comments/{comment_id}/retract`, author only: `204`. A retracted comment stays in the list
+with `state: "retracted"` and an empty `body`. Hidden comments are left out. A reply to a hidden
+comment keeps its `reply_to` and the web app shows "hidden comment".
 
 ### Flags and disputes
 
@@ -254,68 +296,95 @@ for citizens).
 {"kind": "flag | dispute",
  "target": {"kind": "investigation | contribution | correction | comment | moderation_action", "id": "..."},
  "reason_code": "spam | abuse | personal_data | misleading | wrong_correction | other",
- "note": "optional, up to 1,000 characters"}
+ "note": "optional, up to 1,000 characters",
+ "idempotency_key": "..."}
 ```
 
-`201 {"request_id", "state": "open"}`. A dispute targets a correction or a moderation action.
+`201 {"request_id", "state": "open"}`. A dispute targets a correction or a moderation action
+only (`422` otherwise). Flagging a contribution is fine: the P0 action on it is hiding its
+investigation.
 
-`GET /me/moderation-requests`: the citizen's own requests with `state` (`open`, `actioned`,
+`GET /me/moderation-requests`: the caller's own requests, with `state` (`open`, `actioned`,
 `dismissed`, `upheld`, `overturned`) and the resolution note.
 
 ## Admin
 
-All `/admin/...` routes need the listed permission and a sign-in in the last 12 hours (account
-actions: 10 minutes). Without the permission: `403 Administrator access required`. No route
-here returns an e-mail address. There is no route to give or remove admin permissions: the
-infrastructure operator does that.
+`/admin/...` routes need the listed permission, otherwise `403 Administrator access required`.
+They need a recent sign-in: within 12 hours for reads, 1 hour for writes. No route returns an
+e-mail address. No route gives or removes admin permissions: the operator does. None of them is
+served in read-only mode.
 
-| Route | Permission | Body / answer |
+| Route | Permission | Body and answer |
 |---|---|---|
-| `GET /admin/accounts?status=&handle=&before=` | `admin:accounts` | `{"principal_id", "handle", "account_type", "enrollment", "status", "created_at", "open_requests"}` |
+| `GET /admin/accounts?status=&handle=&before=` | `admin:accounts` | Items `{"principal_id", "handle", "account_type", "enrollment", "status", "created_at", "open_requests"}` |
 | `GET /admin/accounts/{principal_id}` | `admin:accounts` | Above plus restriction history and activity counts |
-| `POST /admin/accounts/{principal_id}/restrictions` | `admin:accounts` | `{"kind": "suspended" \| "restricted", "reason_code", "note", "ends_at": null}` -> `201 {"restriction_id"}` |
+| `POST /admin/accounts/{principal_id}/restrictions` | `admin:accounts` | `{"kind": "suspended", "reason_code", "note", "ends_at": null}` -> `201 {"restriction_id"}` |
 | `POST /admin/restrictions/{restriction_id}/lift` | `admin:accounts` | `{"note"}` -> `204` |
 | `POST /admin/accounts/{principal_id}/sessions/revoke` | `admin:accounts` | `204` |
-| `GET /admin/moderation-requests?state=open&kind=&before=` | `admin:moderation` | Request, target summary, reporter handle |
+| `GET /admin/moderation-requests?state=open&kind=&before=` | `admin:moderation` | Request, reporter handle, target summary (title, excerpt, author handle, hidden or locked) |
 | `POST /admin/moderation-requests/{request_id}/resolve` | `admin:moderation` | `{"outcome": "actioned" \| "dismissed" \| "upheld" \| "overturned", "note"}` -> `204` |
-| `POST /admin/moderation-actions` | `admin:moderation` (lock: `admin:investigations`) | `{"target": {"kind", "id"}, "action": "hide" \| "restore" \| "lock" \| "unlock", "reason_code", "note"}` -> `201 {"action_id"}` |
+| `POST /admin/moderation-actions` | `admin:moderation`, lock and unlock: `admin:investigations` | `{"target": {"kind": "investigation" \| "correction" \| "comment", "id"}, "action": "hide" \| "restore" \| "lock" \| "unlock", "reason_code", "note", "request_id": null}` -> `201 {"action_id"}` |
+| `GET /admin/moderation-actions?target_kind=&target_id=&before=` | `admin:moderation` | Action history with target summaries |
 | `POST /investigations/{id}/corrections` with `withdraw` | `admin:moderation` | Today's body, any correction |
 | `GET /admin/audit?actor=&action=&investigation_id=&before=` | `admin:audit` | Audit rows, actors as handles or `operator` |
-| `GET /admin/controls` | `admin:config` | `{"registration": true, ..., "limits": {...}, "ceilings": {...}}` |
-| `PUT /admin/controls/{key}` | `admin:config` | `{"value": ...}`. Limits can't go above `ceilings` (`422`) |
+| `GET /admin/controls` | `admin:config` | `{"registration": true, "investigations": true, "contributions": true, "corrections": true, "comments": true}` |
+| `PUT /admin/controls/{key}` | `admin:config` | `{"enabled": false}` -> `204` |
 
-Archiving investigations is **later**.
+- Restrictions, lifts and session cuts on an account that holds an admin grant:
+  `403 Administrator accounts are managed by the operator`.
+- P0 restrictions are `suspended` only. `restricted` is **P1** (`422` in P0).
+- `lock` and `unlock` target investigations only. Hiding a `contribution` is **P1** (`422` in
+  P0).
+- Resolve: `actioned` and `dismissed` for flags; `upheld`, `overturned` and `dismissed` for
+  disputes. `overturned` on a correction dispute needs the admin withdrawal first, otherwise
+  `409 Correction is still active`. `overturned` on a moderation action dispute writes the
+  reversing action itself.
+- Quota values aren't editable in P0. Archiving is later.
 
 ## Errors
 
-New `detail` values, on top of the current ones. The handler passes them through unchanged.
+New `detail` values, plus the existing ones this contract reuses. The handler passes these
+through unchanged.
 
 | Status | `detail` | Web app |
 |---|---|---|
-| 401 | `Valid sign-in required` | Sign in again (also after the maximum session age) |
+| 401 | `Valid sign-in required` | Sign in again (also after the maximum session age or a session cut) |
 | 403 | `Email verification required` | "Check your mail", resend, then reload and refresh the token |
 | 403 | `Registration required` | Registration step |
-| 403 | `Registration is closed` | Paused by administrators |
-| 403 | `Registration refused` | This address can't register. Contact form |
+| 403 | `Registration is closed` | Registration paused |
 | 403 | `Sign-in methods need review` | Contact form. Never link or unlink automatically |
 | 403 | `Account suspended` | Show the restriction from `GET /me` |
-| 403 | `Account restricted` | Writes only. Show the restriction |
-| 403 | `Recent sign-in required` | Reauthenticate, then retry |
+| 403 | `Account closed` | Sign out, explain the account is closed |
+| 403 | `Account closure needs the operator` | Contact form |
+| 403 | `Recent sign-in required` | Reauthenticate, retry once |
 | 403 | `Administrator access required` | Hide admin pages |
+| 403 | `Administrator accounts are managed by the operator` | Disable the action for that account |
 | 403 | `Paused by administrators` | Hide the action, `controls` in `GET /me` says which |
-| 403 | `Operation permission required` | Not allowed for this item (own inputs, someone else's correction) |
+| 403 | `Self-review is not permitted` | Explain: your own evidence supports it |
+| 403 | `Affected input attribution is unknown` | Try later or flag it |
+| 403 | `Correction author or moderator required` | Hide the action |
+| 403 | `Hosted access is read-only` | Read-only banner (incident mode) |
 | 404 | `Resource not found` | Unknown, hidden or not yours, one message |
-| 409 | `Account already exists for this e-mail` | Registration only: sign in with the first account |
 | 409 | `Terms changed` | Show the current terms again |
 | 409 | `Investigation is locked` | Read only |
 | 409 | `Evidence request is not open` | Reload the requests |
-| 409 | `Idempotency key payload conflict`, `Stale investigation version` | Today's meaning |
+| 409 | `Correction is still active` | Withdraw first, then resolve |
+| 409 | `Idempotency key payload conflict`, `Stale investigation version`, `Stale correction target`, `Relationship already rejected` | Today's meaning |
+| 422 | `Only machine suggestions can be rejected` | Hide reject on observed relationships |
+| 422 | `URL is outside the collection's source profile` | Show it |
 | 422 | `Follow limit reached`, validation details | Show it |
-| 429 | `Limit reached`, with `Retry-After` | Show the time; `limits` in `GET /me` |
+| 429 | `Admission limit reached`, with `Retry-After` | Show the time, `limits` in `GET /me` |
 | 503 | `Workspace temporarily unavailable` | Today's meaning |
 
-## MVP or later, per route
+## P1 routes, not in the first build
 
-Everything above is MVP except: e-mail notifications, archiving, anonymous access to any of these
-routes, chosen display names, linking providers in settings, two-person admin grants. The
-`restricted` account kind is P1: the shape is final, the first build may only offer `suspended`.
+| Route | Note |
+|---|---|
+| `GET /me/profile`, `PUT /me/profile` | Locale editing. P0 sets `locale` at registration and returns it in `GET /me` |
+| `GET /me/notifications`, `POST /me/notifications/seen` | Computed in-app notifications. P0 has `/me/activity`, `/me/receipts`, `/me/follows` |
+| `restricted` in restrictions and `status` | Read-only accounts |
+| Quota values in `/admin/controls` | P0 has pauses only |
+| `contribution` as a hide target | Needs reassembly support |
+
+Later: e-mail notifications, archiving, anonymous access to any of these routes, display names,
+provider linking in settings, two-person admin grants.
