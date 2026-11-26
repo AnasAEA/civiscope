@@ -109,7 +109,11 @@ Package 2 lists those fields as its first commit and A reviews the list.
   `https://securetoken.google.com/<project>`, so the same UID in two Firebase projects is two
   identities.
 - `identity_issuers` lists the issuers the operator trusts. The API refuses to start if its
-  project's issuer is missing or retired.
+  project's issuer is missing or retired. In an open database a trigger refuses to bind an
+  identity of an unlisted or retired issuer. It is a trigger and not a foreign key because
+  invited (rehearsal) databases bind identities without listing issuers, and keep doing so.
+- A retired issuer's identities stop counting everywhere: the API refuses their sign-in, and
+  the database stops counting their admin grants (`citizen_admin_grants`, below).
 - One principal has one identity for now (today's `UNIQUE (principal_id)`).
 
 ### Registration
@@ -263,7 +267,8 @@ replaces the `identity_verified` checks for citizen reads and writes:
 | Admin routes | Holder of that admin permission | Recent sign-in, per the table above |
 
 No route takes a principal, role or collection from the client. Investigation locks and the
-admission lock keep today's [lock order](hosted-backend-contract.md#lock-order).
+admission lock keep today's [lock order](hosted-backend-contract.md#lock-order), with
+[account changes](#lock-order-for-account-changes) added after the caller.
 
 ## Corrections and disputes
 
@@ -396,21 +401,46 @@ schema-qualified names (the `audit_operator_actor` trap from 0009).
 |---|---|---|
 | `register_citizen(issuer, subject, terms_version, locale)` | Principal (`human`, `self_service`, enabled, not verified), identity, handle (5 tries), profile, audit row. Replay returns the existing account | Retired issuer, retired identity, any grant |
 | `revoke_own_sessions(issuer, subject)` | Moves the caller's cut-off to now | Clearing a cut-off |
-| `close_citizen_account(issuer, subject)` | Retires the identity, disables and closes the principal, deletes profile and follows, audit row | Operator-enrolled, admin grant holder, suspended |
+| `close_citizen_account(issuer, subject)` | Retires the account's identity, disables and closes the principal, deletes profile and follows, audit row | Operator-enrolled, admin grant holder, suspended, identity already retired (read under the lock) |
 | `admin_cut_sessions(actor, target)` | Moves the target's cut-off | Actor not an active admin with `admin:accounts`, target holding an admin grant |
 
 Rules for every new function:
 
-- `REVOKE EXECUTE ... FROM PUBLIC, civiscope_read_only` in the migration **and** in
-  `deploy/hosted-api/hosted-runtime-grants.sql`, which today only revokes on tables. PostgreSQL
-  gives EXECUTE to `PUBLIC` by default. Then `GRANT EXECUTE` to `civiscope_runtime` only.
-- A DB-side admin check on `actor` (in `admin_cut_sessions` and in the triggers on
-  `moderation_actions`, `moderation_resolutions` and `account_restrictions`) requires
-  `principals.enabled`, `principals.identity_verified`, not closed, a matching
-  `admin_grants` row with `revoked_at IS NULL`, and no suspension in force.
+- `REVOKE EXECUTE ... FROM PUBLIC` in the migration, one function at a time, never
+  `ON ALL FUNCTIONS`: that would also change the functions of earlier migrations. PostgreSQL
+  gives EXECUTE to `PUBLIC` by default. The grants file then revokes it from
+  `civiscope_read_only` and `civiscope_operator` too, gives EXECUTE to `civiscope_runtime`
+  only, and hands the four functions to `civiscope_registrar`.
+- The DB-side admin check on `actor` (in `admin_cut_sessions` and in the triggers on
+  `moderation_actions`, `moderation_resolutions`, `account_restrictions` and
+  `platform_controls`) is one security-invoker view, `citizen_admin_grants`. A grant counts
+  when it is not revoked and its holder is human, enabled, verified, not closed, has no
+  suspension in force, and has a current identity. In an open database that identity's issuer
+  must also be listed and not retired. `policy.admin_permissions` reads the same view.
 - Finality triggers on `account_restrictions.lifted_at`, `admin_grants.revoked_at` and
   `identity_issuers.retired_at`: set once, never cleared or changed, like
   `invitation_revocation_final` in 0009.
+
+#### Lock order for account changes
+
+A request holds its caller's identity, then its caller's principal, `FOR SHARE`
+(`CitizenCaller.load(lock=True)`, like `hosted/enrollment.py` today). Every account change
+locks in the same order, `FOR UPDATE`: the target's identities in `(issuer, subject)` order,
+then the target's principal, and only then reads what it decides on (`revoked_at`,
+`closed_at`). That covers the three functions and `policy.lock_account`. So a change waits for
+the requests in progress on that account, and the next request sees it. Two rules keep it free
+of cycles:
+
+- an administrator is never the target of an account change, and that is refused before any
+  lock (two administrators acting on each other would each hold their own rows and wait for
+  the other's);
+- a route that calls `revoke_own_sessions` or `close_citizen_account` loads its caller with
+  `lock=False` and lets the function lock: two requests of one person that both held their
+  rows `FOR SHARE` first would both wait to upgrade.
+
+The full order for a write: admission lock, investigation, caller's identity, caller's
+principal, then for account changes the target's identities and principal, then a pause switch
+(`platform_controls FOR SHARE`).
 
 Two honest limits: the functions trust the `(issuer, subject)` and `actor` the API passes, so a
 compromised runtime could register any UID or act as any administrator. It still can't create
@@ -420,9 +450,12 @@ its own login is later work.
 
 ### Read-only mode
 
-- `hosted/modes.py: check_login` also refuses a login that can execute any
-  `SECURITY DEFINER` function of the schema:
-  `SELECT 1 FROM pg_proc p WHERE p.pronamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema()) AND p.prosecdef AND has_function_privilege(p.oid, 'EXECUTE')`.
+- `hosted/modes.py: check_login` also refuses a login that could execute any
+  `SECURITY DEFINER` function in any schema it can reach, through itself, `PUBLIC` or any role
+  it is a member of (with or without INHERIT, since `SET ROLE` still reaches it): every
+  `pg_proc` row with `prosecdef`, for every role `r` with
+  `pg_has_role(current_user, r, 'MEMBER')`, where `r` has USAGE on the schema and EXECUTE on
+  the function.
 - `READ_ONLY_ROUTES` gets the open-mode reads: `GET /investigations`,
   `/investigations/{id}/comments`, `/me/follows`, `/me/activity`, `/me/moderation-requests`.
 - `GET /admin/*` is **not** allowed in read-only mode. Read-only is the incident lever:

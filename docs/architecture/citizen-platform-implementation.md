@@ -51,24 +51,34 @@ into the integration branch, and renames ours `0012_citizen_platform`. Only P1 t
 
 ## Foundation (P1, step F)
 
-Small and mechanical: everything below follows the contract, so it shouldn't need design.
+Built in #101. The list below is what it contains. Where the foundation turned out different
+from the first version of this file, this file now follows the code (changes listed on #98).
 
 - `apps/api/migrations/versions/0011_citizen_platform.py`: the [schema below](#migration-0011_citizen_platform).
-- `deploy/hosted-api/hosted-runtime-grants.sql`: new grants, `REVOKE EXECUTE ON ALL FUNCTIONS`
-  from `PUBLIC`, then EXECUTE to the runtime on the four functions and the trigger helper only.
+- `deploy/hosted-api/hosted-runtime-grants.sql`: the [new grants](#grants), EXECUTE revoked
+  function by function (never `ON ALL FUNCTIONS`), given to the runtime on the four functions
+  only, and the four functions handed to `civiscope_registrar`.
 - `apps/api/src/civiscope_api/settings.py`: every [new setting](#settings).
 - `apps/api/src/civiscope_api/hosted/audit.py`: every [new audit action](#audit-actions).
-- `apps/api/src/civiscope_api/hosted/modes.py`: open-mode `READ_ONLY_ROUTES` and the
-  `prosecdef` login check.
+- `apps/api/src/civiscope_api/hosted/modes.py`: the open-mode read-only routes and the
+  `prosecdef` login check, over every schema and role the login can reach.
+- `apps/api/src/civiscope_api/hosted/environment.py` and `hosted/config.py`: the `platform_mode`
+  marker both ways (open API needs it, invited API and local tools refuse it), the API's issuer
+  listed and current, and the open-mode settings checks.
+- `apps/api/src/civiscope_api/hosted/http.py`: the gate hands out a `CitizenCaller` in open
+  mode.
 - `apps/api/src/civiscope_api/citizen/`: the shared modules (`policy.py`, `handles.py`,
   `limits.py`, `controls.py`, [interfaces](#shared-interfaces)) and empty `install(app,
   settings, caller)` functions in `accounts.py`, `participation.py`, `moderation.py`,
   `admin.py`.
 - `apps/api/src/civiscope_api/main.py` and `hosted/routes.py`: in open mode, install the four
   citizen modules and skip `/me`, `/reports` and `/recipients` from `hosted/routes.py`.
-- `apps/api/tests/conftest.py`: the downgrade chain with 0011. `apps/api/tests/citizen/conftest.py`:
-  an open-mode app factory, a fake Firebase (tokens and `get_user` records), helpers to
-  register a citizen, grant an admin permission (operator login) and suspend an account.
+- `apps/api/tests/conftest.py`: the downgrade chain with 0011. `apps/api/tests/citizen/citizen_platform.py`
+  (the directory's `conftest.py` installs its fixtures): `open_platform` and
+  `invited_platform` (the demo database with the deployed grants and one login per role), a
+  `firebase` stand-in for app tests, and helpers to register, add or retire an issuer, make an
+  admin, suspend and moderate. Test modules import them with `from citizen_platform import ...`.
+  The `get_user` records come with P1's identity work.
 
 ## Migration `0011_citizen_platform`
 
@@ -78,18 +88,22 @@ stated (triggers refuse UPDATE, DELETE and TRUNCATE, like `audit_events`).
 ```sql
 -- Issuers
 identity_issuers (
-  issuer      text PRIMARY KEY CHECK (issuer ~ '^https://securetoken\.google\.com/[a-z0-9-]{6,30}$'),
-  label       text NOT NULL,
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  retired_at  timestamptz)                        -- set once (finality trigger)
--- the migration inserts the distinct issuers already in principal_identities, then:
-principal_identities.issuer REFERENCES identity_issuers
+  issuer      text PRIMARY KEY
+              CHECK (issuer ~ '^https://securetoken\.google\.com/[a-z][a-z0-9-]{4,28}[a-z0-9]$'),
+  label       text NOT NULL CHECK (length(label) BETWEEN 1 AND 80),
+  created_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
+  retired_at  timestamptz)                        -- set once, never deleted
+-- Starts empty: the operator lists issuers. No foreign key from principal_identities: a
+-- BEFORE INSERT trigger on principal_identities refuses an unlisted or retired issuer, only
+-- once platform_mode has its row. Invited databases bind without listing issuers.
 
 -- Principals
 principals ADD enrollment text NOT NULL DEFAULT 'operator'
                CHECK (enrollment IN ('operator', 'self_service')),
            ADD created_at timestamptz NOT NULL DEFAULT now(),
            ADD closed_at  timestamptz              -- set once
+           CHECK (closed_at IS NULL OR NOT enabled)
+           -- trigger: enrollment and created_at never change, closed_at is final
 
 platform_mode (mode text PRIMARY KEY CHECK (mode = 'open'),
                marked_at timestamptz NOT NULL DEFAULT now())   -- one row, immutable
@@ -100,13 +114,14 @@ principal_handles (principal_id uuid PRIMARY KEY REFERENCES principals,
 
 citizen_profiles (principal_id uuid PRIMARY KEY REFERENCES principals,
                   locale text NOT NULL CHECK (locale IN ('fr', 'en')),
-                  terms_version text NOT NULL,
+                  terms_version text NOT NULL CHECK (terms_version ~ '^[A-Za-z0-9._-]{1,40}$'),
                   terms_accepted_at timestamptz NOT NULL DEFAULT now())
                                                    -- deleted on close, no UPDATE in P0
 
 -- Participation
 investigation_topics (investigation_id uuid PRIMARY KEY REFERENCES investigations,
-                      title text NOT NULL CHECK (char_length(title) BETWEEN 8 AND 160),
+                      title text NOT NULL CHECK (char_length(title) BETWEEN 8 AND 160
+                                                 AND title = btrim(title)),  -- send it trimmed
                       created_by uuid NOT NULL REFERENCES principals,
                       founding_contribution_id uuid NOT NULL UNIQUE REFERENCES contributions,
                       created_at timestamptz NOT NULL DEFAULT now())
@@ -135,15 +150,20 @@ comments (id uuid PRIMARY KEY,
                       ('version', 'relationship', 'evidence_request', 'correction')),
           version_record_id uuid,                  -- required unless target_kind = 'correction'
           target_id text,                          -- NULL only for 'version'
-          reply_to uuid REFERENCES comments,
+          reply_to uuid,                           -- FK (investigation_id, reply_to): same case
+          -- FK (investigation_id, version_record_id) REFERENCES machine_versions
+          -- target_id: 1 to 200 characters
           stance text NOT NULL CHECK (stance IN ('supports', 'disputes', 'context', 'question')),
           body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000),
-          idempotency_key text NOT NULL, payload_fingerprint text NOT NULL,
+          idempotency_key text NOT NULL CHECK (idempotency_key ~ '^[A-Za-z0-9_-]{8,128}$'),
+          payload_fingerprint text NOT NULL,
           created_at timestamptz NOT NULL DEFAULT now(),
           UNIQUE (author_id, idempotency_key))
 
 comment_retractions (comment_id uuid PRIMARY KEY REFERENCES comments,
+                     retracted_by uuid NOT NULL REFERENCES principals,   -- P2 sends the caller
                      retracted_at timestamptz NOT NULL DEFAULT now())
+                     -- trigger: retracted_by is the comment's author; retracted_at set by it
 
 -- Moderation
 moderation_requests (id uuid PRIMARY KEY,
@@ -155,8 +175,9 @@ moderation_requests (id uuid PRIMARY KEY,
                      investigation_id uuid REFERENCES investigations,
                      reason_code text NOT NULL CHECK (reason_code IN
                        ('spam', 'abuse', 'personal_data', 'misleading', 'wrong_correction', 'other')),
-                     note text CHECK (char_length(note) <= 1000),
-                     idempotency_key text NOT NULL, payload_fingerprint text NOT NULL,
+                     note text CHECK (char_length(note) BETWEEN 1 AND 1000),  -- NULL, not ''
+                     idempotency_key text NOT NULL CHECK (idempotency_key ~ '^[A-Za-z0-9_-]{8,128}$'),
+                     payload_fingerprint text NOT NULL,
                      created_at timestamptz NOT NULL DEFAULT now(),
                      UNIQUE (requester_id, idempotency_key),
                      CHECK (kind = 'flag' OR target_kind IN ('correction', 'moderation_action')))
@@ -176,25 +197,29 @@ moderation_actions (id uuid PRIMARY KEY,
                     target_id uuid NOT NULL,
                     investigation_id uuid NOT NULL REFERENCES investigations,
                     action text NOT NULL CHECK (action IN ('hide', 'restore', 'lock', 'unlock')),
-                    reason_code text NOT NULL, note text NOT NULL,
+                    reason_code text NOT NULL,     -- 1 to 40 characters
+                    note text NOT NULL,            -- 1 to 1000 characters
                     actor_id uuid NOT NULL REFERENCES principals,
                     request_id uuid REFERENCES moderation_requests,
                     created_at timestamptz NOT NULL DEFAULT now(),
                     CHECK (action NOT IN ('lock', 'unlock') OR target_kind = 'investigation'))
-                    -- trigger: hide/restore need admin:moderation, lock/unlock admin:investigations
+                    -- trigger: hide/restore need admin:moderation, lock/unlock admin:investigations,
+                    -- and the target is in investigation_id (the case itself, or one of its
+                    -- corrections or comments)
 
 content_states (target_kind text NOT NULL, target_id uuid NOT NULL,
                 hidden boolean NOT NULL DEFAULT false,
                 locked boolean NOT NULL DEFAULT false,
                 last_action_id uuid NOT NULL REFERENCES moderation_actions,
                 PRIMARY KEY (target_kind, target_id))
-                -- current state, INSERT and UPDATE; trigger: last_action_id is a new action
-                -- on the same target whose action matches the change
+                -- current state, INSERT and UPDATE; trigger: last_action_id is the newest
+                -- action on that target, and hidden/locked follow it (the other flag kept)
 
 account_restrictions (id uuid PRIMARY KEY,
                       principal_id uuid NOT NULL REFERENCES principals,
                       kind text NOT NULL CHECK (kind IN ('suspended', 'restricted')),
-                      reason_code text NOT NULL, note text NOT NULL,
+                      reason_code text NOT NULL,   -- 1 to 40 characters
+                      note text NOT NULL,          -- 1 to 1000 characters
                       ends_at timestamptz,
                       actor_id uuid NOT NULL REFERENCES principals,
                       created_at timestamptz NOT NULL DEFAULT now(),
@@ -203,49 +228,79 @@ account_restrictions (id uuid PRIMARY KEY,
                       -- UPDATE of (lifted_at, lifted_by) once; trigger: actor and lifter hold
                       -- admin:accounts, target holds no active admin grant
 
-admin_grants (id uuid PRIMARY KEY,
+admin_grants (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
               principal_id uuid NOT NULL REFERENCES principals,
               permission text NOT NULL CHECK (permission IN ('admin:accounts', 'admin:moderation',
                 'admin:investigations', 'admin:audit', 'admin:config')),
-              granted_by_role text NOT NULL DEFAULT current_user,
+              granted_by_role text NOT NULL,       -- set to session_user by the trigger
               granted_at timestamptz NOT NULL DEFAULT now(),
               revoked_at timestamptz)              -- set once
               UNIQUE INDEX (principal_id, permission) WHERE revoked_at IS NULL
-              -- trigger on INSERT: principal is human, enabled, identity_verified, not closed
+              -- trigger on INSERT: session_user is the operator (or the table owner), principal
+              -- is human, enabled, identity_verified, not closed
 
 platform_controls (key text PRIMARY KEY CHECK (key IN
                      ('registration', 'investigations', 'contributions', 'corrections', 'comments')),
                    enabled boolean NOT NULL DEFAULT true,
                    updated_by uuid REFERENCES principals,
                    updated_at timestamptz NOT NULL DEFAULT now())
-                   -- the five rows inserted by the migration, UPDATE only
+                   -- the five rows inserted by the migration, UPDATE only; trigger:
+                   -- updated_by holds admin:config right now, updated_at = clock_timestamp()
+                   -- whatever the UPDATE sent
 ```
 
 "Suspension in force": `kind = 'suspended' AND lifted_at IS NULL AND (ends_at IS NULL OR
 ends_at > now())`.
 
-The admin check used by the triggers and `admin_cut_sessions` is one SQL function,
-`citizen_admin_holds(actor uuid, permission text) RETURNS boolean`: enabled, verified, not
-closed, the grant not revoked, no suspension in force. It is not `SECURITY DEFINER` (the
-runtime can already read those tables), but it still gets `REVOKE EXECUTE FROM PUBLIC`.
+The admin check used by the triggers, `admin_cut_sessions` and `policy.admin_permissions` is
+one security-invoker view (not a function, so nothing extra to revoke):
+
+```sql
+CREATE VIEW citizen_admin_grants WITH (security_invoker = true) AS
+  SELECT g.principal_id, g.permission
+  FROM admin_grants g JOIN principals p ON p.id = g.principal_id
+  WHERE g.revoked_at IS NULL
+    AND p.kind = 'human' AND p.enabled AND p.identity_verified AND p.closed_at IS NULL
+    AND EXISTS (SELECT 1 FROM principal_identities i
+                WHERE i.principal_id = p.id AND i.revoked_at IS NULL
+                  AND (NOT EXISTS (SELECT 1 FROM platform_mode)      -- invited: unchanged
+                       OR EXISTS (SELECT 1 FROM identity_issuers s
+                                  WHERE s.issuer = i.issuer AND s.retired_at IS NULL)))
+    AND NOT EXISTS (<suspension in force for p>)
+```
 
 The four `SECURITY DEFINER` functions are described in
 [citizen-platform.md](citizen-platform.md#privileges), owned by `civiscope_registrar`
-(`NOLOGIN`).
+(`NOLOGIN`), with their [lock order](citizen-platform.md#lock-order-for-account-changes).
+They raise SQLSTATE `CV001` to `CV021`, mapped to API answers by `policy.function_error`.
 
-**Grants** (migration and grants file, the same lists):
+### Grants
+
+In `deploy/hosted-api/hosted-runtime-grants.sql`, applied after every `alembic upgrade head`
+(the operator's `bind` reads `platform_mode` through the issuer trigger, so the grants must
+follow the migration):
 
 | Role | New privileges |
 |---|---|
-| `civiscope_runtime` | SELECT on every new table. INSERT on `investigation_topics`, `investigation_follows`, `comments`, `comment_retractions`, `moderation_requests`, `moderation_resolutions`, `moderation_actions`, `content_states`, `account_restrictions`. UPDATE (`hidden`, `locked`, `last_action_id`) on `content_states`, (`lifted_at`, `lifted_by`) on `account_restrictions`, (`enabled`, `updated_by`, `updated_at`) on `platform_controls`. DELETE on `investigation_follows`. EXECUTE on the four functions and `citizen_admin_holds` |
-| `civiscope_read_only` | SELECT on every new table. No EXECUTE on anything new |
-| `civiscope_operator` | INSERT, UPDATE (`revoked_at`) on `admin_grants`. INSERT, UPDATE (`retired_at`) on `identity_issuers`. INSERT on `platform_mode`, `principal_handles` (for `bind` in open mode) |
-| `civiscope_registrar` | Exactly what the functions write: INSERT on `principals`, `principal_identities`, `principal_handles`, `citizen_profiles`, `audit_events`; UPDATE (`revoked_at`, `tokens_valid_after`) on `principal_identities`, (`enabled`, `closed_at`) on `principals`; DELETE on `citizen_profiles`, `investigation_follows`; SELECT on what they read |
-| `PUBLIC`, `civiscope_read_only` | `REVOKE EXECUTE` on every new function |
+| `civiscope_runtime` | SELECT on every new table and on `citizen_admin_grants`. INSERT on `investigation_topics`, `investigation_follows`, `comments`, `comment_retractions`, `moderation_requests`, `moderation_resolutions`, `moderation_actions`, `content_states`, `account_restrictions`. UPDATE (`hidden`, `locked`, `last_action_id`) on `content_states`, (`lifted_at`, `lifted_by`) on `account_restrictions`, (`enabled`, `updated_by`, `updated_at`) on `platform_controls`. DELETE on `investigation_follows`. EXECUTE on the four functions |
+| `civiscope_read_only` | SELECT on every new table and on `citizen_admin_grants`. No EXECUTE on anything new |
+| `civiscope_operator` | SELECT, INSERT (`mode`) on `platform_mode`. SELECT, INSERT (`issuer`, `label`), UPDATE (`retired_at`) on `identity_issuers`. SELECT, INSERT (`principal_id`, `handle`) on `principal_handles` (for `bind` in open mode). SELECT, INSERT (`principal_id`, `permission`), UPDATE (`revoked_at`) on `admin_grants` |
+| `civiscope_registrar` | Owns the four functions. SELECT, INSERT on `principals`, `principal_identities`, `principal_handles`, `citizen_profiles`; UPDATE (`enabled`, `closed_at`) on `principals`, (`revoked_at`, `tokens_valid_after`) on `principal_identities`; DELETE on `citizen_profiles`; SELECT, DELETE on `investigation_follows`; INSERT on `audit_events`; SELECT on `platform_mode`, `identity_issuers`, `admin_grants`, `account_restrictions`, `citizen_admin_grants` |
+| `PUBLIC`, `civiscope_read_only`, `civiscope_operator` | No EXECUTE on any 0011 function (trigger functions included) |
 
-**Downgrade**: refuses while any row exists in the new tables or any contribution has kind
-`citizen`, unless `CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0011_citizen_platform`, like 0009 and
-0010.
+The ownership transfer grants `civiscope_registrar` to the role running the file and, for the
+`ALTER FUNCTION ... OWNER TO` only, CREATE on the schema (taken back right after). It works as
+the VM's `postgres` superuser and as a fresh non-superuser `CREATEROLE` owner that creates the
+role itself. On Cloud SQL, if `civiscope_registrar` already exists and another role created
+it, the login running the file also needs ADMIN OPTION on it (PostgreSQL 16 `CREATEROLE`
+rule).
+
+**Downgrade**: the five seeded `platform_controls` rows (enabled, `updated_by` NULL) don't
+block it. Anything real does: the open marker, an issuer, a self-service or closed principal,
+a citizen contribution, a row in any other new table, or a control an administrator changed.
+`CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0011_citizen_platform` (that name only) overrides it:
+citizen contributions become anonymous, like hosted ones in 0009, and self-registered
+principals are disabled.
 
 ## Settings
 
@@ -256,7 +311,7 @@ All in `settings.py`, added in the foundation step.
 | `HOSTED_PARTICIPATION` | `invited` | `open` needs the `platform_mode` marker |
 | `HOSTED_REGISTRATION_ENABLED` | `false` | The deployment turns it on. Admin pause on top |
 | `HOSTED_REGISTRATIONS_PER_HOUR` | 60 | Service-wide |
-| `HOSTED_TERMS_VERSION` | none | Required in open mode |
+| `HOSTED_TERMS_VERSION` | none | Required when registration is enabled |
 | `HOSTED_MAX_SESSION_AGE_SECONDS` | 2,592,000 (30 days) | |
 | `HOSTED_OPEN_LIMITS` | `{"investigations": [3, 1], "contributions": [10, 3], "corrections": [10, 2], "comments": [40, 10], "moderation_requests": [20, 5]}` | `[standard, new]` per 24 hours |
 | `HOSTED_OPEN_INVESTIGATIONS_PER_HOUR` | 20 | Service-wide |
@@ -282,9 +337,13 @@ Written in the foundation step by P1. P2 and P3 only import them.
 # citizen/policy.py
 class CitizenCaller:                       # the caller in open mode, like EnrolledCaller
     identity: HostedSubject
+    settings: Settings
     def load(self, conn, lock: bool, *, allow_suspended: bool = False) -> dict
         # registered, active citizen, or ReviewError: 403 Registration required,
-        # 403 Account closed, 403 Account suspended, 401 past the session age or cut-off
+        # 403 Account closed, 403 Participant access required (identity retired or disabled),
+        # 403 Account suspended, 401 past the session age, the cut-off or a retired issuer.
+        # lock=True: identity then principal FOR SHARE. Use lock=False before calling
+        # revoke_own_sessions or close_citizen_account (they lock FOR UPDATE themselves).
     def authorize(self, conn, investigation_id, permission: str | None)
         -> tuple[dict, dict, set[str]]
         # same signature and lock order as authorize_principal_scope, so review/store.py
@@ -294,24 +353,38 @@ class CitizenCaller:                       # the caller in open mode, like Enrol
         # mode), plus the caller's admin permissions. Never reads identity_verified or
         # principal_permissions.
 
-def admin_permissions(conn, principal_id) -> set[str]
+def trust(principal: dict) -> str                       # 'new' for 24 hours, then 'standard'
+def admin_permissions(conn, principal_id) -> set[str]   # reads citizen_admin_grants
 def require_admin(conn, caller, permission: str, *, write: bool) -> dict
     # 403 Administrator access required; 403 Recent sign-in required (1 h write, 12 h read)
-def require_recent_sign_in(identity, seconds: int) -> None
+def require_recent_sign_in(identity, seconds: int) -> None   # CLOSE_SIGN_IN_SECONDS = 300
+def holds_admin_grant(conn, principal_id) -> bool
+def lock_account(conn, principal_id) -> None
+    # before an admin changes an account: 404 unknown, 403 Administrator accounts are managed
+    # by the operator (checked before and after locking), then the target's identities and
+    # principal FOR UPDATE, in the lock order
 def content_state(conn, target_kind: str, target_id) -> ContentState   # hidden, locked
 def hidden_ids(conn, target_kind: str, ids) -> set
+def function_error(error) -> ReviewError | None   # API answer for a CV0xx from the functions
 
 # citizen/handles.py
 def handles(conn, principal_ids) -> dict[UUID, str]   # 503 if any principal has no handle
+def author(conn, principal_id) -> dict[str, str]      # {"handle": ...}
 
 # citizen/limits.py
 def usage(conn, settings, principal: dict) -> dict[str, Usage]    # for GET /me
+    # Usage(used, limit, resets_at), resets_at None when nothing is counted
 def admit(conn, settings, principal: dict, kind: str) -> None    # raises AdmissionRefused
-    # caller already holds admission.lock(conn); counting rules from citizen-platform.md
+    # caller already holds admission.lock(conn), checked: RuntimeError otherwise.
+    # Counting rules from citizen-platform.md, plus the hourly service limits
+def admit_registration(conn, settings) -> None   # hourly registrations, same lock rule
 
 # citizen/controls.py
-def controls(conn) -> dict[str, bool]
-def require_enabled(conn, key: str) -> None                      # 403 Paused by administrators
+def controls(conn) -> dict[str, bool]          # a missing row counts as paused
+def require_enabled(conn, settings, key: str) -> None
+    # FOR SHARE on the row, after authorize. 'registration' also needs
+    # HOSTED_REGISTRATION_ENABLED: 403 Registration is closed. Others: 403 Paused by
+    # administrators
 ```
 
 A change to these signatures goes through #98, like a schema change.
@@ -324,18 +397,17 @@ After the foundation:
   `check_revoked=True` with one `get_user` and the checks of
   [citizen-platform.md](citizen-platform.md#what-we-check-on-every-request), lowercased e-mail
   comparison, all before any database connection.
-- `hosted/enrollment.py`, `hosted/http.py`: the open-mode binding loader and gate returning a
-  `CitizenCaller`.
-- `hosted/environment.py`: the `platform_mode` marker both ways, the issuer listed and not
-  retired at startup.
-- `hosted/config.py`: open-mode startup checks (terms version, registration settings, never
-  open next to a live source profile).
+- Done in the foundation: the gate returning a `CitizenCaller`, the `platform_mode` marker
+  both ways and the issuer check at startup, the terms and registration checks in
+  `hosted/config.py`.
+- `hosted/config.py`: never open next to a live source profile.
 - `hosted/operator.py`: `mark-open`, `add-issuer`, `retire-issuer`, `grant-admin`,
   `revoke-admin`; `bind` creates a handle in an open database.
 - `citizen/accounts.py`: `POST /me/registration`, `GET /me`, `POST /me/sessions/revoke`,
   `POST /me/close`.
-- Tests: `tests/citizen/test_identity.py`, `test_registration.py`, `test_accounts.py`,
-  `test_privileges.py`, `test_migration_0011.py`.
+- Tests: `tests/citizen/test_identity.py`, `test_registration.py`, `test_accounts.py`. The
+  foundation already has `test_privileges.py`, `test_migration_0011.py`, `test_policy.py`,
+  `test_lock_order.py` and `test_open_mode.py`.
 
 Done when, as the runtime, read-only and operator logins with the real grants file:
 
