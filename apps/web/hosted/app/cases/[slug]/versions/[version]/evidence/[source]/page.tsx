@@ -24,7 +24,7 @@ export default async function EvidencePage({ params }: {
       [excerptAnchor(citation.start, citation.end), citation] as const)
   ));
   return (
-    <main id="main" className="hosted-main hosted-evidence">
+    <main id="main" tabIndex={-1} className="hosted-main hosted-evidence">
       <nav className="hosted-breadcrumb" aria-label="Breadcrumb">
         <Link href={versionHref(slug, found.version.number)}>← Back to V{found.version.number}</Link>
       </nav>

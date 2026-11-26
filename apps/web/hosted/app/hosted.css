@@ -46,6 +46,7 @@
   background: var(--brand-teal);
   color: var(--text-on-accent);
   padding: 0.65rem 1rem;
+  min-height: 44px;
   border-radius: var(--radius-sm);
   font-weight: 600;
 }
@@ -57,7 +58,7 @@
 .glimpse-link {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: 44px;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -507,12 +508,55 @@
   }
 }
 
+.hosted-shell .hosted-menu-toggle,
+.hosted-footer-context {
+  display: none;
+}
+
 @media (max-width: 640px) {
-  .hosted-shell .cs-nav {
+  .hosted-shell .cs-header-inner {
+    flex-wrap: nowrap;
+  }
+
+  .hosted-shell .cs-header-meta {
+    display: none;
+  }
+
+  .hosted-footer-context {
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+
+  .hosted-shell .hosted-menu-toggle {
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .hosted-shell .wordmark-link {
+    min-height: 44px;
+  }
+
+  .hosted-shell .hosted-primary-navigation {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    max-height: calc(100dvh - 4.25rem);
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0.4rem 1rem 0.65rem;
+    background: var(--bg-nav);
+    border-bottom: 1px solid var(--border-default);
+  }
+
+  .hosted-shell .hosted-primary-navigation[data-open="true"] {
     display: flex;
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
+  }
+
+  .hosted-primary-navigation .cs-nav-link {
+    min-height: 44px;
   }
 }
 
@@ -538,7 +582,23 @@
 .workspace-card button { justify-self: start; }
 .workspace-source-text { white-space: pre-wrap; }
 
+.workspace-onboarding {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.workspace-onboarding a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 @media (max-width: 640px) {
+  .workspace-sign-in {
+    margin-top: 1.5rem;
+  }
+
   .hosted-shell :is(.hosted-method-disclosure summary, .hosted-finding > summary,
     .workspace-card summary, .workspace-card button, .workspace-toolbar button, .workspace-toolbar a) {
     min-height: 2.75rem;
@@ -554,9 +614,4 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-}
-
-@media (max-width: 360px) {
-  .hosted-shell .cs-header-inner { align-items: flex-start; }
-  .hosted-shell .cs-header-meta { margin-left: auto; }
 }

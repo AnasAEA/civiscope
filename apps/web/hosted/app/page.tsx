@@ -103,7 +103,7 @@ async function Preview() {
 
 export default function Home() {
   return (
-    <main id="main" className="home-main">
+    <main id="main" tabIndex={-1} className="home-main">
       <EditorialHero
         kicker="Collective citizen vigilance · Adopt AI Paris 2026"
         lead="You encounter information that raises questions. Civiscope helps you examine the saved sources, see what is directly recorded versus suggested by software, and check what is still missing."

@@ -74,7 +74,7 @@ export function PublicDossier({ investigation, version, previous }: {
   const scopeSummary = summarizeSourceScope(version.sources);
 
   return (
-    <main id="main" className="hosted-main">
+    <main id="main" tabIndex={-1} className="hosted-main">
       <nav className="hosted-breadcrumb" aria-label="Breadcrumb"><Link href="/cases">← Investigations</Link></nav>
       <header className="hosted-case-header">
         <div className="hosted-tags">
