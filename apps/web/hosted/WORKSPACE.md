@@ -48,8 +48,11 @@ those other documents do not belong in the opener’s allowlists. The trace must
 query strings, cookies, tokens and account data.
 
 The reader enforces the policy with a new script nonce per response and
-`Cross-Origin-Opener-Policy: same-origin-allow-popups`. The hosted layout renders each document
-at request time so Next can apply the matching nonce. Before enabling writes, verify the popup
+`Cross-Origin-Opener-Policy: same-origin-allow-popups`. Build the synthetic reader with
+`--build-arg HOSTED_READER_BUILD_PROFILE=synthetic`. That build renders each document at request
+time so Next can apply the matching nonce. The default reader still prerenders static pages.
+A default build refuses synthetic runtime settings rather than serving static HTML with a
+nonce from a different request. Before enabling writes, verify the popup
 and return, fresh sign-in after revocation, owned receipts, sign-out, and rejection of an
 alternate host or cross-origin write. Keep P2 unset throughout this rehearsal. The offline
 source profile and isolated infrastructure have their own review.

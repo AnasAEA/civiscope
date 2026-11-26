@@ -81,7 +81,7 @@ assert 'from "firebase/auth";' in code
 path.write_text(code.replace('from "firebase/auth";', 'from "./rehearsal-provider";'))
 PY
 
-(cd "$web" && corepack pnpm install --frozen-lockfile && corepack pnpm build:hosted)
+(cd "$web" && corepack pnpm install --frozen-lockfile && HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted)
 cp -R "$web/hosted/.next/static" "$web/hosted/.next/standalone/hosted/.next/static"
 cp -R "$web/public" "$web/hosted/.next/standalone/hosted/public"
 node --require "$harness/metadata.cjs" "$web/hosted/.next/standalone/hosted/server.js" &

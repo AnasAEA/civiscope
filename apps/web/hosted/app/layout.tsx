@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
@@ -7,9 +8,6 @@ import { SiteHeader } from "@/components/ui/site-header";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
-
-// Nonced pages need a new render for every response, including the mission page.
-export const dynamic = "force-dynamic";
 
 const NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
@@ -23,7 +21,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children }: { children: ReactNode }) {
+  // Only the build that serves nonced pages needs a render on every request.
+  if (process.env.HOSTED_NONCE_BUILD === "true") await connection();
   const navItems = workspaceConfig()
     ? [...NAV_ITEMS, { label: "Workspace", href: "/workspace" }]
     : NAV_ITEMS;

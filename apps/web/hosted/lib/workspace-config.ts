@@ -9,7 +9,7 @@ export function workspaceConfig() {
   const authDomain = process.env.HOSTED_FIREBASE_AUTH_DOMAIN;
   const projectId = process.env.HOSTED_FIREBASE_PROJECT_ID;
   const synthetic = syntheticSecurity();
-  if (synthetic === "invalid") return null;
+  if (synthetic === "invalid" || (synthetic && process.env.HOSTED_NONCE_BUILD !== "true")) return null;
   if (!api || !origin || !audience || !apiKey || !authDomain || !projectId) return null;
   if (api === origin || !/^[a-z0-9.-]+$/i.test(authDomain)) return null;
   return {

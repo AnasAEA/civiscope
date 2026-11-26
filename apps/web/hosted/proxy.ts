@@ -6,7 +6,8 @@ import { syntheticCsp, syntheticSecurity } from "./lib/synthetic-security";
 export function proxy(request: NextRequest) {
   const policy = syntheticSecurity();
   if (!policy) return NextResponse.next();
-  if (policy === "invalid" || request.headers.get("host") !== policy.host) {
+  if (process.env.HOSTED_NONCE_BUILD !== "true" || policy === "invalid" ||
+      request.headers.get("host") !== policy.host) {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 

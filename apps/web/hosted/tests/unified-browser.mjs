@@ -175,6 +175,10 @@ try {
     console.log("Read-only browser acceptance passed. The edge and private API separately refused mutations.");
   } else {
     assert.equal(mode, "synthetic-write");
+    const absentOrigin = await alice.request.post(origin + "/api/workspace/reports", {
+      headers: headers("alice"), data: report(),
+    });
+    assert.equal(absentOrigin.status(), 403);
     for (const foreign of ["https://read-only.invalid", "null", ""]) {
       const response = await requestPost(alice, origin + "/api/workspace/reports", "alice", report(), { Origin: foreign });
       assert.equal(response.status(), 403);
