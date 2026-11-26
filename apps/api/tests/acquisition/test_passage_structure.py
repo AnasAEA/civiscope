@@ -34,6 +34,7 @@ from civiscope_api.investigation.pipeline import analyze
 from civiscope_api.investigation.retrieval import NoRetrieval
 from civiscope_api.publication_export import VersionApproval, project_version
 from civiscope_api.reassembly import ContributionInput, union_run
+from civiscope_api.retrieval import chunk_artifacts, keep_passage_conservative_dom
 
 FIXED_NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 
@@ -387,3 +388,72 @@ def test_historical_json_and_publication_export_compatibility():
         None, {**row_base, "result": run_with_meta.model_dump(mode="json")}, approval, None
     )
     assert projected_hist == projected_new
+
+
+def test_inline_dateline_and_timestamp_do_not_taint_enclosing_paragraph():
+    raw = b"""<!doctype html><html lang="en"><body><article>
+      <p><span class="dateline">PARIS -</span> The ministry confirmed the water supply
+      failed safety checks.</p>
+      <p><time class="timestamp">14:30</time> Inspectors ordered an immediate shutdown of
+      plant B.</p>
+      <p class="dateline">Published on November 14, 2026</p>
+      <div class="timestamp"><time>14:30</time></div>
+    </article></body></html>"""
+
+    art, struct = _artifact_from_html("https://example.org/wire", raw)
+    texts = [art.passage_text(p) for p in art.passages]
+    assert texts == [
+        "PARIS - The ministry confirmed the water supply failed safety checks.",
+        "14:30 Inspectors ordered an immediate shutdown of plant B.",
+        "Published on November 14, 2026",
+        "14:30",
+    ]
+    assert struct.passages[0].block_tag == "p"
+    assert struct.passages[0].css_chrome_match is False
+    assert keep_passage_conservative_dom(texts[0], struct.passages[0]) is True
+
+    assert struct.passages[1].block_tag == "p"
+    assert struct.passages[1].css_chrome_match is False
+    assert keep_passage_conservative_dom(texts[1], struct.passages[1]) is True
+
+    # Standalone block dateline/timestamp containers are still flagged and dropped.
+    assert struct.passages[2].css_chrome_match is True
+    assert keep_passage_conservative_dom(texts[2], struct.passages[2]) is False
+    assert struct.passages[3].css_chrome_match is True
+    assert keep_passage_conservative_dom(texts[3], struct.passages[3]) is False
+
+    chunks = chunk_artifacts((art,), passage_filter="conservative_dom", passage_structure=(struct,))
+    assert [c.text for c in chunks] == [texts[0], texts[1]]
+    assert all(art.supports(c.span) for c in chunks)
+
+
+def test_css_chrome_pairs_evaluate_per_element_not_across_ancestors():
+    raw = b"""<!doctype html><html lang="en"><body>
+      <article class="section-news">
+        <p id="link-1">The council published the full water quality audit.</p>
+        <div class="link-section"><p>Related stories</p></div>
+        <div class="section" id="link-box"><p>More coverage</p></div>
+      </article>
+    </body></html>"""
+
+    art, struct = _artifact_from_html("https://example.org/section", raw)
+    texts = [art.passage_text(p) for p in art.passages]
+    assert texts == [
+        "The council published the full water quality audit.",
+        "Related stories",
+        "More coverage",
+    ]
+    # Split across <article class="section-news"> and <p id="link-1">: must NOT match
+    # the ("link", "section") pair.
+    assert struct.passages[0].css_chrome_match is False
+    assert keep_passage_conservative_dom(texts[0], struct.passages[0]) is True
+
+    # Both tokens on the same container element: MUST still match.
+    assert struct.passages[1].css_chrome_match is True
+    assert keep_passage_conservative_dom(texts[1], struct.passages[1]) is False
+    assert struct.passages[2].css_chrome_match is True
+    assert keep_passage_conservative_dom(texts[2], struct.passages[2]) is False
+
+    chunks = chunk_artifacts((art,), passage_filter="conservative_dom", passage_structure=(struct,))
+    assert [c.text for c in chunks] == [texts[0]]
+    assert all(art.supports(c.span) for c in chunks)

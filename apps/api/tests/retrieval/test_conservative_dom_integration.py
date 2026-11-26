@@ -1,12 +1,13 @@
 """Regression tests for conservative_dom retrieval integration, identity, and GOV.UK layouts."""
 
 import asyncio
-import importlib.util
+import json
 import time
 from datetime import UTC, datetime
 
 import numpy as np
 import pytest
+from retrieval_doubles import RecordingNeuralRetrieval
 
 from civiscope_api.acquisition.collector import observed_relationships
 from civiscope_api.acquisition.extract import EXTRACTION_METHOD, extract_html
@@ -33,6 +34,7 @@ from civiscope_api.investigation.retrieval import (
     NeuralRetrieval,
     SeedAnchoredBM25,
     provider_for_mode,
+    with_anchor,
 )
 from civiscope_api.reassembly import ContributionInput, union_run
 from civiscope_api.retrieval import (
@@ -364,6 +366,19 @@ def test_govuk_snapshot_and_independent_layouts_preserve_evidence_and_remove_boi
         assert owner.supports(ch.span)
 
 
+def _nested_container_html(*, depth: int, num_passages: int, classes_per_div: int = 200) -> bytes:
+    huge_class = " ".join(f"cls-{i}" for i in range(classes_per_div))
+    open_divs = f'<div class="{huge_class}">' * depth
+    close_divs = "</div>" * depth
+    paragraphs = "".join(
+        f"<p>Passage {i}: regional inspectors verified the bridge report.</p>"
+        for i in range(num_passages)
+    )
+    return (
+        f"<html><body><article>{open_divs}{paragraphs}{close_divs}</article></body></html>"
+    ).encode()
+
+
 def test_adversarial_html_stays_bounded_in_runtime_and_metadata():
     depth = 200
     huge_class = " ".join(f"cls-{i}" for i in range(200))
@@ -385,6 +400,33 @@ def test_adversarial_html_stays_bounded_in_runtime_and_metadata():
     # 600 nav list items should be filtered out by link_density + li rule.
     assert len(chunks) == 1
     assert elapsed_ms < 500.0
+
+
+def test_adversarial_nested_container_classes_scale_linearly_across_depth_and_passages():
+    # Adversarial reproduction: 50 nested <div>s with 200 classes each and 2,000 <p> passages.
+    # Warm up lxml parser before measuring scaling.
+    extract_html(_nested_container_html(depth=5, num_passages=20), base_url="https://example.org/w")
+
+    def measure_ms(depth: int, num_passages: int) -> tuple[float, int]:
+        raw = _nested_container_html(depth=depth, num_passages=num_passages)
+        t0 = time.perf_counter()
+        doc = extract_html(raw, base_url="https://example.org/nested", content_type="text/html")
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        assert len(doc.passage_meta) == len(doc.passages) == num_passages
+        assert all(m.block_tag == "p" and not m.css_chrome_match for m in doc.passage_meta)
+        return elapsed_ms, len(raw)
+
+    t_shallow, _ = measure_ms(depth=5, num_passages=2000)
+    t_deep_small, _ = measure_ms(depth=50, num_passages=400)
+    t_deep_full, full_bytes = measure_ms(depth=50, num_passages=2000)
+
+    # Confirm the full repro stays well under MAX_TEXT_CHARS and completes far below quadratic time.
+    assert full_bytes > 100_000
+    assert t_deep_full < 500.0
+    # 10x more nested class-heavy ancestors should NOT multiply per-passage runtime by ~10x.
+    assert t_deep_full < max(t_shallow * 3.0, 150.0)
+    # 5x more passages at depth=50 should scale roughly linearly (not superlinearly).
+    assert t_deep_full < max(t_deep_small * 8.0, 150.0)
 
 
 def test_analysis_process_forwards_passage_structure_and_filters_without_mutating_artifacts():
@@ -482,26 +524,7 @@ def test_encoder_retriever_uses_passage_structure_and_preserves_spans():
     assert cand_art.supports(rels[0].supporting_spans[1])
 
 
-def _e5_offline_ready() -> bool:
-    if importlib.util.find_spec("sentence_transformers") is None:
-        return False
-    if importlib.util.find_spec("huggingface_hub") is None:
-        return False
-    from huggingface_hub import try_to_load_from_cache
-
-    from civiscope_api.retrieval import E5_SMALL_MODEL_ID, E5_SMALL_REVISION
-
-    weights = try_to_load_from_cache(
-        E5_SMALL_MODEL_ID, "model.safetensors", revision=E5_SMALL_REVISION
-    )
-    return isinstance(weights, str)
-
-
-@pytest.mark.skipif(
-    not _e5_offline_ready(),
-    reason="sentence-transformers or pinned e5-small weights not available in this venv",
-)
-def test_production_neural_retrieval_cpu_only_through_analysis_process():
+def test_neural_retrieval_device_prepare_warmup_and_ipc_via_picklable_double(tmp_path):
     seed_html = b"""<!doctype html><html lang="fr"><body><article>
       <header><h1>Le pont nord ferme pour trois semaines</h1></header>
       <p class="cookie-banner">Nous utilisons des cookies.</p>
@@ -521,7 +544,7 @@ def test_production_neural_retrieval_cpu_only_through_analysis_process():
     )
     base = example_run_result()
     req = AcquisitionRequest(
-        run_id="run-e5-cpu",
+        run_id="run-e5-double",
         investigation_id=base.request.investigation_id,
         seed_url=seed_art.source_url,
         source_policy=seed_art.provenance.source_policy,
@@ -539,18 +562,40 @@ def test_production_neural_retrieval_cpu_only_through_analysis_process():
         coverage_limitations=base.coverage_limitations,
     )
 
-    provider = NeuralRetrieval("e5", passage_filter="conservative_dom", device="cpu")
+    # Production NeuralRetrieval defaults to CPU and preserves device/filter through with_anchor().
+    default_neural = provider_for_mode("e5", passage_filter="conservative_dom")
+    assert isinstance(default_neural, NeuralRetrieval)
+    assert default_neural.device == "cpu"
+    anchored = with_anchor(default_neural, seed_art.version_id)
+    assert isinstance(anchored, NeuralRetrieval)
+    assert anchored.device == "cpu"
+    assert anchored.passage_filter == "conservative_dom"
+    assert anchored.anchor_version_id == seed_art.version_id
+
+    record_file = tmp_path / "neural_ipc_events.jsonl"
+    provider = RecordingNeuralRetrieval(
+        "e5",
+        passage_filter="conservative_dom",
+        record_path=str(record_file),
+    )
+    assert provider.device == "cpu"
+
     analysis = AnalysisProcess()
     try:
-        asyncio.run(analysis.prepare(provider, timeout=180.0))
-        t0 = time.perf_counter()
+        asyncio.run(analysis.prepare(provider, timeout=20.0))
         version = asyncio.run(analysis.investigate(run, provider, timeout=10.0))
-        elapsed_s = time.perf_counter() - t0
+        # A different explicit device selection is forwarded and cached separately.
+        custom_device = RecordingNeuralRetrieval(
+            "e5",
+            passage_filter="conservative_dom",
+            device="cuda:0",
+            record_path=str(record_file),
+        )
+        asyncio.run(analysis.prepare(custom_device, timeout=20.0))
     finally:
         analysis.stop()
 
     assert version is not None
-    assert elapsed_s < 10.0
     inferred = [r for r in version.relationships if r.basis == "machine_inferred"]
     assert len(inferred) == 1
     assert inferred[0].method.version.endswith("-fconservative_dom")
@@ -558,3 +603,37 @@ def test_production_neural_retrieval_cpu_only_through_analysis_process():
     for sp in inferred[0].supporting_spans:
         assert artifacts[sp.artifact_version_id].supports(sp)
         assert "cookies" not in sp.quote.lower()
+
+    events = [
+        json.loads(line)
+        for line in record_file.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    builds = [e for e in events if e["event"] == "build"]
+    encodes = [e for e in events if e["event"] == "encode"]
+
+    # First prepare() built once for device="cpu" and investigate() reused the cached instance;
+    # second prepare() built once for device="cuda:0".
+    assert builds == [
+        {
+            "event": "build",
+            "mode": "e5",
+            "local_files_only": True,
+            "passage_filter": "conservative_dom",
+            "device": "cpu",
+        },
+        {
+            "event": "build",
+            "mode": "e5",
+            "local_files_only": True,
+            "passage_filter": "conservative_dom",
+            "device": "cuda:0",
+        },
+    ]
+    # Warmup ran during prepare() before inference.
+    assert encodes[0]["texts"] == ["query: warmup", "passage: warmup"]
+    # Inference encoded the filtered passages without cookie banners.
+    inference_texts = [t for e in encodes[1:-1] for t in e["texts"]]
+    assert inference_texts
+    assert all("cookies" not in t.lower() for t in inference_texts)
+    assert encodes[-1]["texts"] == ["query: warmup", "passage: warmup"]

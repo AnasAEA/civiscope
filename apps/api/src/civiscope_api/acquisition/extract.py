@@ -255,24 +255,17 @@ def _content_root(document: html.HtmlElement) -> tuple[html.HtmlElement, bool]:
     return (body if body is not None else document), True
 
 
-def _capture_passage_signals(
-    ancestors: Sequence[html.HtmlElement],
-) -> tuple[str, bool, bool, bool]:
-    tags = tuple(a.tag for a in ancestors if isinstance(a.tag, str))
-    raw_block = next((t for t in reversed(tags) if t in _BLOCK), tags[-1] if tags else "body")
-    block_tag = raw_block.lower()[:32] or "body"
-    in_header = "header" in tags
-    in_chrome_container = any(t in _CHROME_CONTAINERS for t in tags)
+def _element_css_chrome_match(node: html.HtmlElement) -> bool:
     tokens: set[str] = set()
-    for ancestor in ancestors:
-        for attr in ("class", "id", "role"):
-            raw = ancestor.get(attr)
-            if raw:
-                tokens.update(tok for tok in _CSS_TOKEN_SPLIT.split(raw.lower()) if tok)
-    css_chrome_match = bool(tokens & _CONSERVATIVE_CHROME_TOKENS) or any(
-        a in tokens and b in tokens for a, b in _CONSERVATIVE_CHROME_PAIRS
-    )
-    return block_tag, in_header, in_chrome_container, css_chrome_match
+    for attr in ("class", "id", "role"):
+        raw = node.get(attr)
+        if raw:
+            for tok in _CSS_TOKEN_SPLIT.split(raw.lower()):
+                if tok:
+                    if tok in _CONSERVATIVE_CHROME_TOKENS:
+                        return True
+                    tokens.add(tok)
+    return any(a in tokens and b in tokens for a, b in _CONSERVATIVE_CHROME_PAIRS)
 
 
 def _passage_link_densities(
@@ -312,7 +305,9 @@ def _walk(
 ) -> None:
     """Depth-first traversal without recursion, so deeply nested markup cannot exhaust the stack."""
     stack: list[tuple[html.HtmlElement, bool]] = [(element, False)]
-    ancestors: list[html.HtmlElement] = []
+    # Incremental per-node structural state:
+    # (block_tag, has_block, in_header, in_chrome_container, css_chrome_match)
+    state_stack: list[tuple[str, bool, bool, bool, bool]] = []
     anchors: dict[int, tuple[list[int | None], str]] = {}
     link_nodes: set[int] = set()
     link_depth = 0
@@ -331,7 +326,12 @@ def _walk(
         was_none = builder._paragraph_start is None
         builder.add(piece)
         if was_none and builder._paragraph_start is not None:
-            current_signals = _capture_passage_signals(ancestors or (element,))
+            if state_stack:
+                block_tag, _, in_header, in_chrome_container, css_chrome_match = state_stack[-1]
+                current_signals = (block_tag, in_header, in_chrome_container, css_chrome_match)
+            else:
+                fallback = element.tag.lower()[:32] if isinstance(element.tag, str) else "body"
+                current_signals = (fallback or "body", False, False, False)
 
     while stack:
         node, leaving = stack.pop()
@@ -352,7 +352,7 @@ def _walk(
                         link_ranges.append((active[0], active[1]))
             if tag in _BLOCK:
                 flush_paragraph()
-            ancestors.pop()
+            state_stack.pop()
             if node.tail and node is not element:
                 add_text(node.tail)
             continue
@@ -375,7 +375,35 @@ def _walk(
                 marks: list[int | None] = [None, None]
                 builder.open_anchors.append(marks)
                 anchors[id(node)] = (marks, target)
-        ancestors.append(node)
+        if state_stack:
+            prev_block, prev_has_block, prev_header, prev_chrome, prev_css = state_stack[-1]
+        else:
+            prev_block, prev_has_block, prev_header, prev_chrome, prev_css = (
+                "body",
+                False,
+                False,
+                False,
+                False,
+            )
+        if tag in _BLOCK:
+            # Evaluate structural chrome flags on block/container elements only so inline children
+            # (such as a leading <span class="dateline">) do not taint their enclosing paragraph.
+            next_state = (
+                tag.lower()[:32] or "body",
+                True,
+                prev_header or tag == "header",
+                prev_chrome or tag in _CHROME_CONTAINERS,
+                prev_css or _element_css_chrome_match(node),
+            )
+        else:
+            next_state = (
+                prev_block if prev_has_block else (tag.lower()[:32] or "body"),
+                prev_has_block,
+                prev_header,
+                prev_chrome,
+                prev_css,
+            )
+        state_stack.append(next_state)
         stack.append((node, True))
         if node.text:
             add_text(node.text)
