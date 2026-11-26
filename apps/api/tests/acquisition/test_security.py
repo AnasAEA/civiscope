@@ -25,7 +25,12 @@ from civiscope_api.acquisition import (
     public_boundary,
 )
 from civiscope_api.acquisition.fetch import Fetcher
-from civiscope_api.acquisition.network import NetworkBoundary, _StaticResolver, is_public_address
+from civiscope_api.acquisition.network import (
+    NetworkBoundary,
+    _StaticResolver,
+    hosted_rehearsal_boundary,
+    is_public_address,
+)
 from civiscope_api.contracts import (
     ConnectorKind,
     FetchStatus,
@@ -488,6 +493,73 @@ def test_fixture_connector_reaches_nothing_but_its_mapped_hosts() -> None:
 
     statuses, paths, other_hits = asyncio.run(scenario())
     assert statuses == [FetchStatus.FETCHED] + [FetchStatus.BLOCKED_DESTINATION] * 4
+    assert paths == ["/ok"] and other_hits == []
+
+
+REHEARSAL = {
+    "environment": "hosted",
+    "access_mode": "read_write",
+    "release_stage": "rehearsal",
+    "fixture_collection": True,
+}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"environment": "development"},
+        {"environment": "test"},
+        {"environment": "production"},
+        {"access_mode": "read_only"},
+        {"access_mode": "closed"},
+        {"release_stage": "release"},
+        {"fixture_collection": False},
+        {"fixture_collection": "true"},
+    ],
+)
+def test_hosted_rehearsal_connector_needs_every_switch(change: dict) -> None:
+    with pytest.raises(FixtureUnavailableError, match="read-write rehearsal"):
+        hosted_rehearsal_boundary({"town-a.example": "127.0.0.1:8900"}, **{**REHEARSAL, **change})
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        {"localhost": "127.0.0.1:8900"},
+        {"www.gov.uk": "127.0.0.1:8900"},
+        {"town-a.example": "10.0.0.5:80"},
+        {"town-a.example": "169.254.169.254:80"},
+        {"town-a.example": "93.184.215.14:80"},
+        {"town-a.example": "127.0.0.1"},
+        {},
+    ],
+)
+def test_hosted_rehearsal_connector_keeps_the_fixture_rules(hosts: dict[str, str]) -> None:
+    with pytest.raises(FixtureUnavailableError):
+        hosted_rehearsal_boundary(hosts, **REHEARSAL)
+
+
+def test_hosted_rehearsal_connector_reaches_nothing_but_its_mapped_hosts() -> None:
+    async def scenario():
+        site = Site({"http://town-a.example/ok": page("ok", "<p>fixture</p>")})
+        other = internal_site()
+        async with site.serve(), other.serve():
+            boundary = hosted_rehearsal_boundary(
+                {"town-a.example": f"127.0.0.1:{site.port}"}, **REHEARSAL
+            )
+            assert boundary.kind is ConnectorKind.FIXTURE
+            source = named_policy(80, "town-a.example", "example.com", "www.gov.uk")
+            wide = named_policy(other.port, "town-a.example", "localhost")
+            outcomes = [
+                await fetch(boundary, source, "http://town-a.example/ok"),
+                await fetch(boundary, source, "http://example.com/"),
+                await fetch(boundary, source, "http://www.gov.uk/"),
+                await fetch(boundary, wide, f"http://localhost:{other.port}/"),
+            ]
+            return [o.status for o in outcomes], site.paths(), other.hits
+
+    statuses, paths, other_hits = asyncio.run(scenario())
+    assert statuses == [FetchStatus.FETCHED] + [FetchStatus.BLOCKED_DESTINATION] * 3
     assert paths == ["/ok"] and other_hits == []
 
 

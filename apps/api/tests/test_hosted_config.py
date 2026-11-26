@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from civiscope_api import worker
 from civiscope_api.hosted.config import check_mode, release_gaps
+from civiscope_api.hosted.sources import collection_kind, enabled_profiles
 from civiscope_api.main import create_app
 from civiscope_api.settings import Settings
 
@@ -55,6 +56,48 @@ def test_hosted_mode_refuses_unsafe_settings(overrides, problem):
 
 def test_rehearsal_starts_without_release_decisions():
     check_mode(hosted_settings())
+
+
+FIXTURE = {"hosted_source_profiles": ("rehearsal-fixture",), "hosted_fixture_collection": True}
+
+
+def test_fixture_collection_needs_both_switches():
+    assert Settings.model_fields["hosted_fixture_collection"].default is False
+    assert hosted_settings().hosted_fixture_collection is False
+    check_mode(hosted_settings(**FIXTURE))
+    assert list(enabled_profiles(hosted_settings(**FIXTURE))) == ["rehearsal-fixture"]
+    assert collection_kind(hosted_settings(**FIXTURE)) == "fixture"
+    assert collection_kind(hosted_settings()) == "live"
+    # Even where startup would refuse, one switch alone never turns the profile on.
+    named_only = hosted_settings(hosted_source_profiles=("rehearsal-fixture",))
+    assert enabled_profiles(named_only) == {}
+    assert collection_kind(named_only) == "none"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "problem"),
+    [
+        ({"hosted_fixture_collection": False}, "also needs HOSTED_FIXTURE_COLLECTION=true"),
+        ({"hosted_source_profiles": ("govuk-news",)}, "needs rehearsal-fixture in the profiles"),
+        (
+            {"hosted_source_profiles": ("rehearsal-fixture", "govuk-news")},
+            "fixture and live source profiles never run in the same deployment",
+        ),
+        ({"hosted_release_stage": "release"}, "fixture collection only runs in the rehearsal"),
+        ({"hosted_access_mode": "read_only"}, "fixture collection runs in read_write mode only"),
+        ({"hosted_access_mode": "closed"}, "fixture collection runs in read_write mode only"),
+    ],
+)
+def test_fixture_collection_refuses_every_other_combination(overrides, problem):
+    settings = hosted_settings(**{**FIXTURE, **overrides})
+    with pytest.raises(ValueError, match="Hosted mode refused") as error:
+        check_mode(settings)
+    assert problem in str(error.value)
+    # The API and the worker refuse to start the same way.
+    with pytest.raises(ValueError, match=problem):
+        create_app(settings)
+    with pytest.raises(ValueError, match=problem):
+        worker.require_checkpoint(settings)
 
 
 def test_hosted_mode_is_closed_unless_set():

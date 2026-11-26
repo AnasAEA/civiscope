@@ -32,6 +32,7 @@ def check_mode(settings) -> None:
     if not writes and settings.hosted_source_profiles:
         # Nothing collects in this mode, so a profile here means someone expects collection.
         problems.append(f"HOSTED_SOURCE_PROFILES must be empty in {mode} mode (no collection)")
+    problems.extend(fixture_problems(settings))
     if settings.hosted_release_stage == "release":
         if not writes:
             # What a read-only release may show depends on the approvals of the data it holds,
@@ -40,6 +41,29 @@ def check_mode(settings) -> None:
         problems.extend(release_gaps(settings))
     if problems:
         raise ValueError("Hosted mode refused: " + "; ".join(problems))
+
+
+def fixture_problems(settings) -> list[str]:
+    """Fixture collection takes two explicit switches, in a read-write rehearsal, and never shares
+    a deployment with a live profile. So a rehearsal that uses it has nothing outside to fetch."""
+    named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
+    fixture = any(profile.fixture is not None for profile in named)
+    live = any(profile.fixture is None for profile in named)
+    switched_on = settings.hosted_fixture_collection
+    if not (fixture or switched_on):
+        return []
+    problems = []
+    if fixture and not switched_on:
+        problems.append("rehearsal-fixture also needs HOSTED_FIXTURE_COLLECTION=true")
+    if switched_on and not fixture:
+        problems.append("HOSTED_FIXTURE_COLLECTION=true needs rehearsal-fixture in the profiles")
+    if live:
+        problems.append("fixture and live source profiles never run in the same deployment")
+    if settings.hosted_access_mode != "read_write":
+        problems.append("fixture collection runs in read_write mode only")
+    if settings.hosted_release_stage != "rehearsal":
+        problems.append("fixture collection only runs in the rehearsal stage")
+    return problems
 
 
 def release_gaps(settings) -> list[str]:
