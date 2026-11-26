@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { PrimaryNavigation } from "../components/primary-navigation";
+import { PrimaryNavigation, WorkspaceFooterLink, WorkspaceNavigation } from "../components/primary-navigation";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
@@ -24,42 +24,41 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   const hasWorkspace = workspaceConfig() !== null;
-  const navItems = hasWorkspace
-    ? [...NAV_ITEMS, { label: "Workspace", href: "/workspace" }]
-    : NAV_ITEMS;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
       <body className="page-shell hosted-shell">
         <a className="hosted-skip" href="#main">Skip to main content</a>
-        <SiteHeader
-          linkedLogo
-          navigation={<PrimaryNavigation items={navItems} />}
-          contextLabel="Adopt AI 2026"
-          contextTone="info"
-        />
-        {children}
-        <footer className="site-footer">
-          <div className="site-footer-inner">
-            <div className="footer-brand-col">
-              <div className="hosted-footer-context"><StatusBadge label="Adopt AI 2026" tone="info" /></div>
-              <p className="footer-note">
-                <strong>Civiscope</strong> &middot; Public investigation reader. Built for Adopt AI Paris 2026
-                (Challenge 4).
-              </p>
-              <p className="footer-subnote">
-                Every finding links to its saved source passage. Direct connections and automatic suggestions stay
-                visibly separate.
-              </p>
+        <WorkspaceNavigation enabled={hasWorkspace}>
+          <SiteHeader
+            linkedLogo
+            navigation={<PrimaryNavigation items={NAV_ITEMS} />}
+            contextLabel="Adopt AI 2026"
+            contextTone="info"
+          />
+          {children}
+          <footer className="site-footer">
+            <div className="site-footer-inner">
+              <div className="footer-brand-col">
+                <div className="hosted-footer-context"><StatusBadge label="Adopt AI 2026" tone="info" /></div>
+                <p className="footer-note">
+                  <strong>Civiscope</strong> &middot; Public investigation reader. Built for Adopt AI Paris 2026
+                  (Challenge 4).
+                </p>
+                <p className="footer-subnote">
+                  Every finding links to its saved source passage. Direct connections and automatic suggestions stay
+                  visibly separate.
+                </p>
+              </div>
+              <nav className="footer-nav" aria-label="Footer">
+                <Link href="/cases">Investigations</Link>
+                <Link href="/#how-it-works">How it works</Link>
+                <Link href="/#boundaries">What we establish</Link>
+                <Link href="/mission">Mission &amp; team</Link>
+                <WorkspaceFooterLink />
+              </nav>
             </div>
-            <nav className="footer-nav" aria-label="Footer">
-              <Link href="/cases">Investigations</Link>
-              <Link href="/#how-it-works">How it works</Link>
-              <Link href="/#boundaries">What we establish</Link>
-              <Link href="/mission">Mission &amp; team</Link>
-              {hasWorkspace ? <Link href="/workspace">Workspace</Link> : null}
-            </nav>
-          </div>
-        </footer>
+          </footer>
+        </WorkspaceNavigation>
       </body>
     </html>
   );

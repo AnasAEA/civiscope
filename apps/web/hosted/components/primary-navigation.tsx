@@ -1,10 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NavItem } from "@/components/ui/site-header";
 
+const WorkspaceNavigationContext = createContext(false);
+
+export function WorkspaceNavigation({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const [available, setAvailable] = useState(false);
+
+  useEffect(() => {
+    if (enabled) return;
+    // Prerendered pages don't have the runtime workspace configuration.
+    const controller = new AbortController();
+    async function checkAvailability() {
+      const response = await fetch("/api/workspace/me", {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (response.status === 401 && (await response.json())?.detail === "Valid sign-in required"
+        && !controller.signal.aborted) {
+        setAvailable(true);
+      }
+    }
+    void checkAvailability().catch(() => {});
+    return () => controller.abort();
+  }, [enabled]);
+
+  return <WorkspaceNavigationContext.Provider value={enabled || available}>{children}</WorkspaceNavigationContext.Provider>;
+}
+
+export function WorkspaceFooterLink() {
+  return useContext(WorkspaceNavigationContext) ? <Link href="/workspace">Workspace</Link> : null;
+}
+
 export function PrimaryNavigation({ items }: { items: readonly NavItem[] }) {
+  const hasWorkspace = useContext(WorkspaceNavigationContext);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -27,6 +60,9 @@ export function PrimaryNavigation({ items }: { items: readonly NavItem[] }) {
         {items.map(({ href, label }) => (
           <Link key={href} href={href} className="cs-nav-link" onClick={() => setOpen(false)}>{label}</Link>
         ))}
+        {hasWorkspace ? (
+          <Link href="/workspace" className="cs-nav-link" onClick={() => setOpen(false)}>Workspace</Link>
+        ) : null}
       </nav>
     </div>
   );

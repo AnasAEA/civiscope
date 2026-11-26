@@ -74,6 +74,20 @@ function requestPost(page, url, actor, body, extraHeaders = {}) {
 }
 
 try {
+  const signedOut = await browser.newPage({ viewport: sizes[2], ignoreHTTPSErrors: true });
+  try {
+    for (const [path, status] of [["/mission", 200], ["/missing-hosted-page", 404]]) {
+      assert.equal((await signedOut.goto(origin + path))?.status(), status);
+      const footer = signedOut.getByRole("navigation", { name: "Footer" });
+      await footer.getByRole("link", { name: "Workspace" }).waitFor();
+      await signedOut.getByRole("button", { name: "Menu", exact: true }).press("Enter");
+      const primary = signedOut.getByRole("navigation", { name: "Primary" });
+      await primary.getByRole("link", { name: "Workspace" }).waitFor();
+    }
+  } finally {
+    await signedOut.close();
+  }
+
   const alice = await visitAs("alice");
   await alice.getByRole("heading", { name: "Citizen workspace" }).waitFor();
   const main = alice.getByRole("main");
