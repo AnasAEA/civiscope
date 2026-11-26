@@ -40,6 +40,8 @@ Raw output: `docs/evaluation/results/retrieval-integration-2026-11-26/exp_a_clea
 
 The conservative DOM cleaner fixes all four (protecting `h1`/`h2` inside `<header>`, restricting link-density drops to `<li>`/link-boxes or short non-sentence labels, removing `"- "` nav-bullet and cross-document repetition rules, and removing corpus literals like `"metrics"`). It kept 51/51 evidence passages with 0 loss and removed 21/25 boilerplate passages (the 4 kept boilerplate items were three `<th>` table headers and one 8-word download sentence ending in a period).
 
+> **Disclosure**: the `51/51` conservative cleaner result comes from this targeted 12-document development corpus built to exercise those failure modes, not from independent confirmation of the corrected implementation. Independent validation is still required before promoting it.
+
 ---
 
 ## Experiment B: Production-path retrieval
@@ -123,7 +125,7 @@ Two findings stand out:
 Today `extract_html()` walks the lxml DOM once and discards tag, ancestor, and CSS context, forcing research code (`corpus.py`) to duplicate `_walk()`. The smallest change that avoids duplicating extraction logic and preserves every immutability invariant is:
 
 1. **`apps/api/src/civiscope_api/acquisition/extract.py`**: Record a small `ExtractedPassageMeta(block_tag, in_header, in_chrome_container, css_chrome_match, link_density)` per passage during the existing `_walk()` pass (computing `link_density` in 3 lines from the already-computed `ExtractedDocument.links` overlaps). Keep `ExtractedDocument.text` and `ExtractedDocument.passages` offsets byte-for-byte identical.
-2. **`apps/api/src/civiscope_api/contracts/artifacts.py`**: Add an optional `structure: PassageStructure | None = None` field to `Passage` (with the 5 compact fields above; no raw CSS strings or DOM trees). Because `version_id` hashes `(artifact_id, text_digest, extraction)` and `structure` defaults to `None`, existing Postgres JSONB rows deserialize without a migration and all `EvidenceSpan` offsets stay unchanged.
+2. **`apps/api/src/civiscope_api/contracts/artifacts.py`**: Decide artifact identity before storing structural metadata. Because `artifact_version_id_for()` hashes `(artifact_id, text_digest, extraction.name, extraction.version)`, adding optional `Passage.structure: PassageStructure | None = None` without bumping `EXTRACTION_METHOD.version` would allow two stored representations of the same `version_id` to differ. The next phase should choose explicitly between bumping `EXTRACTION_METHOD.version` or storing structural metadata in a sidecar keyed by `version_id` (not implemented here).
 3. **`apps/api/src/civiscope_api/acquisition/collector.py`**: Pass `ExtractedPassageMeta` into `Passage(..., structure=...)` when constructing `ArtifactVersion` (~4 lines).
 4. **`apps/api/src/civiscope_api/retrieval/chunking.py` (plus `bm25.py`, `encoder.py`)**: Add opt-in `passage_filter: Literal["none", "conservative_dom"] = "none"` to `chunk_artifacts()`. When `passage_filter == "conservative_dom"` and `passage.structure is not None`, skip boilerplate passages before `_split_passage_ranges()`; fall back to keeping all passages if a document would become empty. Production default remains `"none"` until explicitly promoted after held-out validation.
 
