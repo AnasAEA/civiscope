@@ -5,6 +5,8 @@ while the text is built, so every link anchor and passage maps to an exact span.
 """
 
 import json
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -12,7 +14,7 @@ from email.utils import parsedate_to_datetime
 from lxml import etree, html
 
 from civiscope_api.acquisition.urls import normalize_url
-from civiscope_api.contracts import DeclaredDate, MethodRef
+from civiscope_api.contracts import DeclaredDate, ExtractedPassageMeta, MethodRef
 
 EXTRACTION_METHOD = MethodRef(name="civiscope-html-text", version="1")
 MAX_TEXT_CHARS = 400_000
@@ -30,6 +32,39 @@ _BLOCK_TAGS = (
     "h5 h6 header hr li main ol p pre section summary table tbody td th thead tr ul"
 )
 _BLOCK = frozenset(_BLOCK_TAGS.split())
+_CHROME_CONTAINERS = frozenset({"footer", "nav", "aside"})
+_CSS_TOKEN_SPLIT = re.compile(r"[^a-z0-9]+")
+_CONSERVATIVE_CHROME_TOKENS = frozenset(
+    {
+        "navbar",
+        "sidebar",
+        "timestamp",
+        "dateline",
+        "metadata",
+        "metainfo",
+        "metastamp",
+        "legal",
+        "paywall",
+        "breadcrumb",
+        "breadcrumbs",
+        "cookie",
+        "banner",
+    }
+)
+_CONSERVATIVE_CHROME_PAIRS = (
+    ("synthetic", "notice"),
+    ("footer", "links"),
+    ("footer", "legal"),
+    ("links", "box"),
+    ("link", "cluster"),
+    ("link", "network"),
+    ("link", "section"),
+    ("meta", "info"),
+    ("meta", "data"),
+    ("meta", "stamp"),
+    ("date", "line"),
+    ("date", "tag"),
+)
 _FEED_TYPES = ("application/rss+xml", "application/atom+xml")
 _DATE_META = (
     ("property", "article:published_time"),
@@ -65,6 +100,7 @@ class ExtractedDocument:
     links: tuple[ExtractedLink, ...]
     feed_urls: tuple[str, ...]
     declared_published_at: DeclaredDate | None
+    passage_meta: tuple[ExtractedPassageMeta, ...] = ()
 
 
 def parse_declared_date(raw: str, source_field: str) -> DeclaredDate | None:
@@ -97,6 +133,7 @@ class _TextBuilder:
         self._paragraph_start: int | None = None
         self._space_pending = False
         self.open_anchors: list[list[int | None]] = []
+        self.active_link: list[int | None] | None = None
 
     def _append(self, piece: str) -> None:
         self.parts.append(piece)
@@ -118,9 +155,13 @@ class _TextBuilder:
             for anchor in self.open_anchors:
                 if anchor[0] is None:
                     anchor[0] = self.length
+            if self.active_link is not None and self.active_link[0] is None:
+                self.active_link[0] = self.length
             self._append(word)
             for anchor in self.open_anchors:
                 anchor[1] = self.length
+            if self.active_link is not None:
+                self.active_link[1] = self.length
             self._space_pending = True
         self._space_pending = bool(words or self._space_pending) and text[-1:].isspace()
 
@@ -160,9 +201,23 @@ def extract_html(
     root, page_level = _content_root(document)
     builder = _TextBuilder()
     marked: list[tuple[str, list[int | None]]] = []
-    _walk(root, builder, marked, base, page_level)
-    builder.end_paragraph()
+    passage_signals: list[tuple[str, bool, bool, bool]] = []
+    link_ranges: list[tuple[int, int]] = []
+    _walk(root, builder, marked, base, page_level, passage_signals, link_ranges)
     text = builder.text()
+    densities = _passage_link_densities(builder.passages, link_ranges)
+    passage_meta = tuple(
+        ExtractedPassageMeta(
+            block_tag=block_tag,
+            in_header=in_header,
+            in_chrome_container=in_chrome_container,
+            css_chrome_match=css_chrome_match,
+            link_density=density,
+        )
+        for (block_tag, in_header, in_chrome_container, css_chrome_match), density in zip(
+            passage_signals, densities, strict=True
+        )
+    )
     links = []
     for target, (start, end) in marked:
         anchored = start is not None and end is not None
@@ -183,6 +238,7 @@ def extract_html(
         links=tuple(links),
         feed_urls=_feed_urls(document, base),
         declared_published_at=_declared_date(document, root),
+        passage_meta=passage_meta,
     )
 
 
@@ -199,16 +255,84 @@ def _content_root(document: html.HtmlElement) -> tuple[html.HtmlElement, bool]:
     return (body if body is not None else document), True
 
 
+def _capture_passage_signals(
+    ancestors: Sequence[html.HtmlElement],
+) -> tuple[str, bool, bool, bool]:
+    tags = tuple(a.tag for a in ancestors if isinstance(a.tag, str))
+    raw_block = next((t for t in reversed(tags) if t in _BLOCK), tags[-1] if tags else "body")
+    block_tag = raw_block.lower()[:32] or "body"
+    in_header = "header" in tags
+    in_chrome_container = any(t in _CHROME_CONTAINERS for t in tags)
+    tokens: set[str] = set()
+    for ancestor in ancestors:
+        for attr in ("class", "id", "role"):
+            raw = ancestor.get(attr)
+            if raw:
+                tokens.update(tok for tok in _CSS_TOKEN_SPLIT.split(raw.lower()) if tok)
+    css_chrome_match = bool(tokens & _CONSERVATIVE_CHROME_TOKENS) or any(
+        a in tokens and b in tokens for a, b in _CONSERVATIVE_CHROME_PAIRS
+    )
+    return block_tag, in_header, in_chrome_container, css_chrome_match
+
+
+def _passage_link_densities(
+    passages: Sequence[tuple[int, int]],
+    link_ranges: Sequence[tuple[int, int]],
+) -> list[float]:
+    densities: list[float] = []
+    idx = 0
+    count = len(link_ranges)
+    for p_start, p_end in passages:
+        while idx < count and link_ranges[idx][1] <= p_start:
+            idx += 1
+        linked = 0
+        scan = idx
+        while scan < count and link_ranges[scan][0] < p_end:
+            l_start, l_end = link_ranges[scan]
+            overlap = min(p_end, l_end) - max(p_start, l_start)
+            if overlap > 0:
+                linked += overlap
+            if l_end <= p_end:
+                scan += 1
+            else:
+                break
+        p_len = max(1, p_end - p_start)
+        densities.append(round(min(1.0, linked / p_len), 4))
+    return densities
+
+
 def _walk(
     element: html.HtmlElement,
     builder: _TextBuilder,
     links: list[tuple[str, list[int | None]]],
     base: str,
     page_level: bool,
+    passage_signals: list[tuple[str, bool, bool, bool]],
+    link_ranges: list[tuple[int, int]],
 ) -> None:
     """Depth-first traversal without recursion, so deeply nested markup cannot exhaust the stack."""
     stack: list[tuple[html.HtmlElement, bool]] = [(element, False)]
+    ancestors: list[html.HtmlElement] = []
     anchors: dict[int, tuple[list[int | None], str]] = {}
+    link_nodes: set[int] = set()
+    link_depth = 0
+    current_signals: tuple[str, bool, bool, bool] | None = None
+
+    def flush_paragraph() -> None:
+        nonlocal current_signals
+        prev = len(builder.passages)
+        builder.end_paragraph()
+        if len(builder.passages) > prev and current_signals is not None:
+            passage_signals.append(current_signals)
+        current_signals = None
+
+    def add_text(piece: str) -> None:
+        nonlocal current_signals
+        was_none = builder._paragraph_start is None
+        builder.add(piece)
+        if was_none and builder._paragraph_start is not None:
+            current_signals = _capture_passage_signals(ancestors or (element,))
+
     while stack:
         node, leaving = stack.pop()
         tag = node.tag if isinstance(node.tag, str) else ""
@@ -218,28 +342,45 @@ def _walk(
                 # By identity: two anchors can hold equal marks.
                 builder.open_anchors[:] = [m for m in builder.open_anchors if m is not marks]
                 links.append((target, marks))
+            if id(node) in link_nodes:
+                link_nodes.remove(id(node))
+                link_depth -= 1
+                if link_depth == 0:
+                    active = builder.active_link
+                    builder.active_link = None
+                    if active is not None and active[0] is not None and active[1] is not None:
+                        link_ranges.append((active[0], active[1]))
             if tag in _BLOCK:
-                builder.end_paragraph()
+                flush_paragraph()
+            ancestors.pop()
             if node.tail and node is not element:
-                builder.add(node.tail)
+                add_text(node.tail)
             continue
         if not tag or tag in _DROP or (page_level and tag in _DROP_AT_PAGE_LEVEL):
             if node.tail and node is not element:
-                builder.add(node.tail)
+                add_text(node.tail)
             continue
         if tag in _BLOCK:
-            builder.end_paragraph()
+            flush_paragraph()
         if tag == "a":
-            target = normalize_url(node.get("href", ""), base=base)
+            href = node.get("href", "")
+            if href.strip():
+                link_nodes.add(id(node))
+                if link_depth == 0:
+                    builder.active_link = [None, None]
+                link_depth += 1
+            target = normalize_url(href, base=base)
             room = len(links) + len(anchors) < MAX_LINKS
             if target is not None and room and len(builder.open_anchors) < MAX_OPEN_ANCHORS:
                 marks: list[int | None] = [None, None]
                 builder.open_anchors.append(marks)
                 anchors[id(node)] = (marks, target)
+        ancestors.append(node)
         stack.append((node, True))
         if node.text:
-            builder.add(node.text)
+            add_text(node.text)
         stack.extend((child, False) for child in reversed(node))
+    flush_paragraph()
 
 
 def _clean(value: str | None) -> str | None:

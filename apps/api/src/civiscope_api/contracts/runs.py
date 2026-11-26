@@ -1,5 +1,6 @@
 """The result of one bounded acquisition run."""
 
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, Self
 
@@ -16,10 +17,14 @@ from civiscope_api.contracts.common import (
     CONTRACT_VERSION,
     ContractModel,
     HttpUrlStr,
+    Identifier,
+    Sha256Digest,
     ShortText,
     UtcDatetime,
 )
 from civiscope_api.contracts.relationships import RelationshipCandidate
+
+PASSAGE_STRUCTURE_META_VERSION = "1"
 
 
 class RunStatus(StrEnum):
@@ -103,6 +108,45 @@ class CoverageLimitation(ContractModel):
     detail: ShortText
 
 
+class ExtractedPassageMeta(ContractModel):
+    """Compact DOM structural signals for one extracted passage."""
+
+    block_tag: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+    in_header: bool = False
+    in_chrome_container: bool = False
+    css_chrome_match: bool = False
+    link_density: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class ArtifactPassageStructure(ContractModel):
+    """Run-scoped structural sidecar keyed by (version_id, content_digest, meta_version)."""
+
+    version_id: Identifier
+    content_digest: Sha256Digest
+    meta_version: Identifier = PASSAGE_STRUCTURE_META_VERSION
+    passages: tuple[ExtractedPassageMeta, ...] = Field(min_length=1)
+
+
+def resolve_passage_structure(
+    artifact: ArtifactVersion,
+    passage_structure: Sequence[ArtifactPassageStructure] | None,
+    *,
+    meta_version: str = PASSAGE_STRUCTURE_META_VERSION,
+) -> tuple[ExtractedPassageMeta, ...] | None:
+    """Return matching passage metadata for ``artifact``, or None when missing or inconsistent."""
+    if not passage_structure:
+        return None
+    for entry in passage_structure:
+        if (
+            entry.version_id == artifact.version_id
+            and entry.content_digest == artifact.content_digest
+            and entry.meta_version == meta_version
+            and len(entry.passages) == len(artifact.passages)
+        ):
+            return entry.passages
+    return None
+
+
 class InvestigationRunResult(ContractModel):
     """Everything one run collected, how it got there and what it could not cover.
 
@@ -119,6 +163,7 @@ class InvestigationRunResult(ContractModel):
     finished_at: UtcDatetime
     acquisitions: tuple[AcquisitionResult, ...] = ()
     artifacts: tuple[ArtifactVersion, ...] = ()
+    passage_structure: tuple[ArtifactPassageStructure, ...] = ()
     discovery_trace: tuple[DiscoveryEvent, ...] = ()
     relationships: tuple[RelationshipCandidate, ...] = ()
     budget: BudgetConsumption
@@ -130,6 +175,17 @@ class InvestigationRunResult(ContractModel):
     def run_id(self) -> str:
         return self.request.run_id
 
+    def passage_structure_for(
+        self,
+        artifact: ArtifactVersion,
+        *,
+        meta_version: str = PASSAGE_STRUCTURE_META_VERSION,
+    ) -> tuple[ExtractedPassageMeta, ...] | None:
+        """Return matching passage metadata for ``artifact``, or None to fall back explicitly."""
+        return resolve_passage_structure(
+            artifact, self.passage_structure, meta_version=meta_version
+        )
+
     @model_validator(mode="after")
     def _integrity(self) -> Self:
         if self.finished_at < self.started_at:
@@ -137,6 +193,16 @@ class InvestigationRunResult(ContractModel):
         versions = {artifact.version_id: artifact for artifact in self.artifacts}
         if len(versions) != len(self.artifacts):
             raise ValueError("artifact versions must be unique within a run")
+        seen_structure: set[tuple[str, str, str]] = set()
+        for entry in self.passage_structure:
+            if entry.version_id not in versions:
+                raise ValueError(
+                    f"passage_structure references unknown artifact version {entry.version_id}"
+                )
+            key = (entry.version_id, entry.content_digest, entry.meta_version)
+            if key in seen_structure:
+                raise ValueError("passage_structure entries must be unique per artifact key")
+            seen_structure.add(key)
         for acquisition in self.acquisitions:
             reference = acquisition.artifact_version_id
             if reference is not None and reference not in versions:

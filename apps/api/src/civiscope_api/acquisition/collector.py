@@ -30,8 +30,10 @@ from civiscope_api.acquisition.rank import relevance, seed_vocabulary, url_words
 from civiscope_api.acquisition.sources import Candidate, SourceAdapter
 from civiscope_api.acquisition.urls import normalize_url, origin_of
 from civiscope_api.contracts import (
+    PASSAGE_STRUCTURE_META_VERSION,
     AcquisitionRequest,
     AcquisitionResult,
+    ArtifactPassageStructure,
     ArtifactVersion,
     BudgetConsumption,
     CoverageLimitation,
@@ -113,6 +115,7 @@ class _Run:
 
         self.acquisitions: list[AcquisitionResult] = []
         self.artifacts: dict[str, ArtifactVersion] = {}
+        self.passage_structure: dict[str, ArtifactPassageStructure] = {}
         self.trace: list[DiscoveryEvent] = []
         self.trace_dropped = 0
         self.seen: set[str] = set()
@@ -401,7 +404,18 @@ class _Run:
             text_digest=digest,
             declared_published_at=declared,
         )
-        self.artifacts.setdefault(artifact.version_id, artifact)
+        stored = self.artifacts.setdefault(artifact.version_id, artifact)
+        if (
+            stored.content_digest == artifact.content_digest
+            and artifact.version_id not in self.passage_structure
+            and len(document.passage_meta) == len(artifact.passages)
+        ):
+            self.passage_structure[artifact.version_id] = ArtifactPassageStructure(
+                version_id=artifact.version_id,
+                content_digest=artifact.content_digest,
+                meta_version=PASSAGE_STRUCTURE_META_VERSION,
+                passages=document.passage_meta,
+            )
         links = tuple(
             OutgoingLink(
                 url=link.url,
@@ -549,6 +563,7 @@ class _Run:
             finished_at=max(self.now(), started_at),
             acquisitions=tuple(self.acquisitions),
             artifacts=tuple(self.artifacts.values()),
+            passage_structure=tuple(self.passage_structure.values()),
             discovery_trace=tuple(self.trace),
             relationships=tuple(self.observed_relationships()),
             budget=BudgetConsumption(
