@@ -210,7 +210,7 @@ export function RecoverForm() {
               type="email"
               className="text-input"
               autoComplete="email"
-              placeholder="name@example.org"
+              placeholder="Enter your email address"
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}

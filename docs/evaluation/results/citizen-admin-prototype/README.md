@@ -24,9 +24,9 @@ All prototype routes (`/register`, `/login`, `/recover`, `/dashboard`, `/admin`)
 | Direct citizen investigation creation, contributions & AI suggestion review | Planned (currently requires operator grants / invitations) | Fixture prototype (enforces self-review conflict check in UI) | Revised backend admission & self-review rules for verified citizens |
 | Administrator console (`/admin`, 7 sections) | Planned (currently CLI over IAP) | Fixture prototype | Dedicated server-enforced `admin` role + `/admin/*` API with append-only `audit_events` |
 
-## Frontend contract coordination with C's architecture
+## Frontend contract coordination
 
-We reviewed `docs/architecture/citizen-accounts.md` (`67f030b`). Our prototype aligns directly with C's baseline `/me` contract:
+The canonical open citizen API contract is tracked in issue #98 (`Citizen platform: API contract and coordination`), superseding the earlier invitation-first draft. This prototype uses local fixtures only and waits on C's revised contract on #98 before wiring any live API calls.
 
 - `POST /me/registration` (`{terms_version, locale}`), `GET /me`, `GET/PUT /me/profile` (`{display_name, locale, terms_version, updated_at}`), `GET/PUT/DELETE /me/follows/{case_slug}`, `POST /me/sessions/revoke`, and `POST /me/close` (`{"confirm": "close"}`).
 - Exact error handling for `Email verification required`, `Registration required`, `Terms changed`, `Recent sign-in required`, and neutral anti-enumeration messages on password reset.

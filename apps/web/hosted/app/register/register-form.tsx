@@ -253,7 +253,7 @@ export function RegisterForm() {
             type="email"
             className="text-input"
             autoComplete="email"
-            placeholder="name@example.org"
+            placeholder="Enter your email address"
             maxLength={160}
             required
             value={email}

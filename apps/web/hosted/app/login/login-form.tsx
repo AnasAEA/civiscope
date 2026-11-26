@@ -38,7 +38,7 @@ export function LoginForm() {
         ...base.profile,
         email: trimmedEmail,
         displayName:
-          trimmedEmail === FIXTURE_CITIZEN_VERIFIED.email
+          localPart === FIXTURE_CITIZEN_VERIFIED.handle
             ? FIXTURE_CITIZEN_VERIFIED.displayName
             : localPart.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
         handle: localPart.slice(0, 24),
@@ -91,7 +91,7 @@ export function LoginForm() {
             type="email"
             className="text-input"
             autoComplete="email"
-            placeholder="camille.laurent@citizen.example"
+            placeholder="Enter your email address"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
