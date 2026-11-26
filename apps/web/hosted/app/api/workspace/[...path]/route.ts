@@ -96,7 +96,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     return error(404, "Resource not found");
   }
   if (request.method !== "GET") {
-    if (!config.writes) return error(404, "Resource not found");
+    if (!config.writes || request.headers.get("host") !== new URL(config.origin).host) {
+      return error(404, "Resource not found");
+    }
     if (request.headers.get("origin") !== config.origin) return error(403, "Request origin is not allowed");
   }
   const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];

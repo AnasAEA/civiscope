@@ -20,9 +20,18 @@ async function visitAs(identity) {
     viewport: sizes[0], ignoreHTTPSErrors: true, reducedMotion: "reduce",
     extraHTTPHeaders: { "X-Rehearsal-Identity": identity },
   });
-  await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
-    ? route.continue() : route.abort());
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    const popupProbe = url.origin === api && url.pathname === "/ready" && route.request().resourceType() === "document";
+    return url.origin === origin || popupProbe ? route.continue() : route.abort();
+  });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.policyViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.policyViolations.push(event.effectiveDirective);
+    });
+  });
   page.on("pageerror", (error) => scriptErrors.push(error.message));
   await page.goto(origin);
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Workspace" }).click();
@@ -73,6 +82,52 @@ function requestPost(page, url, actor, body, extraHeaders = {}) {
   return page.request.post(url, { headers: { ...headers(actor), Origin: origin, ...extraHeaders }, data: body });
 }
 
+async function checkSyntheticPolicy(page) {
+  const nonces = [];
+  for (const path of ["/mission", "/workspace"]) {
+    const response = await page.goto(origin + path);
+    assert.equal(response?.status(), 200);
+    const responseHeaders = response.headers();
+    assert.equal(responseHeaders["cross-origin-opener-policy"], "same-origin-allow-popups");
+    assert.equal(responseHeaders["cache-control"], "no-store");
+    const csp = responseHeaders["content-security-policy"];
+    const nonce = csp?.match(/script-src [^;]*'nonce-([^']+)'/)?.[1];
+    assert(nonce);
+    assert(!/unsafe-eval|strict-dynamic|\*/.test(csp));
+    const scripts = await page.locator("script").evaluateAll((nodes) => nodes.map((node) => node.nonce));
+    assert(scripts.length && scripts.every((value) => value === nonce));
+    assert.deepEqual(await page.evaluate(() => window.policyViolations), []);
+    nonces.push(nonce);
+  }
+  assert.notEqual(nonces[0], nonces[1]);
+  const alias = await page.request.get(origin + "/workspace", {
+    headers: { Host: "alias.invalid", "X-Forwarded-Host": new URL(origin).host },
+  });
+  assert.equal(alias.status(), 404);
+
+  const blocked = await page.evaluate((url) => new Promise((resolve) => {
+    function onViolation(event) {
+      if (event.effectiveDirective === "script-src-elem" && event.blockedURI.startsWith(new URL(url).origin)) {
+        document.removeEventListener("securitypolicyviolation", onViolation);
+        resolve(true);
+      }
+    }
+    document.addEventListener("securitypolicyviolation", onViolation);
+    const script = document.createElement("script");
+    script.src = url;
+    document.head.append(script);
+    setTimeout(() => resolve(false), 2000);
+  }), api + "/unlisted-script.js");
+  assert.equal(blocked, true, "The browser should enforce the external script allowlist");
+
+  const opened = page.waitForEvent("popup");
+  await page.evaluate((url) => { window.open(url); }, api + "/ready");
+  const popup = await opened;
+  await popup.waitForURL(api + "/ready", { waitUntil: "domcontentloaded" });
+  assert(await popup.evaluate(() => window.opener !== null));
+  await popup.close();
+}
+
 try {
   const signedOut = await browser.newPage({ viewport: sizes[2], ignoreHTTPSErrors: true });
   try {
@@ -89,6 +144,7 @@ try {
   }
 
   const alice = await visitAs("alice");
+  await checkSyntheticPolicy(alice);
   await alice.getByRole("heading", { name: "Citizen workspace" }).waitFor();
   const main = alice.getByRole("main");
   await main.getByText("Workspace participation currently requires enrollment.", { exact: false }).waitFor();
@@ -171,6 +227,20 @@ try {
     console.log("Read-only browser acceptance passed. The edge and private API separately refused mutations.");
   } else {
     assert.equal(mode, "synthetic-write");
+    const absentOrigin = await alice.request.post(origin + "/api/workspace/reports", {
+      headers: headers("alice"), data: report(),
+    });
+    assert.equal(absentOrigin.status(), 403);
+    for (const foreign of ["https://read-only.invalid", "null", ""]) {
+      const response = await requestPost(alice, origin + "/api/workspace/reports", "alice", report(), { Origin: foreign });
+      assert.equal(response.status(), 403);
+      assert.equal(response.headers()["cache-control"], "no-store");
+    }
+    const preflight = await alice.request.fetch(origin + "/api/workspace/reports", {
+      method: "OPTIONS",
+      headers: { Origin: "https://read-only.invalid", "Access-Control-Request-Method": "POST" },
+    });
+    assert.equal(preflight.headers()["access-control-allow-origin"], undefined);
     writeFileSync(holdReassembly, "");
     const start = alice.getByText("Start an investigation", { exact: true });
     await start.click();
@@ -232,6 +302,7 @@ try {
     }));
     assert(codeDimensions.scrollWidth <= codeDimensions.width && codeDimensions.scrollHeight <= codeDimensions.height,
       `Invitation code is clipped at 320px: ${JSON.stringify(codeDimensions)}`);
+    assert.deepEqual(await manager.evaluate(() => window.policyViolations), []);
     await manager.setViewportSize(sizes[0]);
     const code = await codeField.inputValue();
     assert.match(code, /^inv_[A-Za-z0-9_-]{43}$/);

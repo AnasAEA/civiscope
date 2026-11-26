@@ -58,6 +58,8 @@ export HOSTED_PRIVATE_API_ORIGIN="https://127.0.0.1:$api_port"
 export HOSTED_WEB_ORIGIN="https://127.0.0.1:$REHEARSAL_EDGE_PORT"
 export HOSTED_WORKLOAD_AUDIENCE="https://api.civiscope.test"
 export HOSTED_FIREBASE_WEB_API_KEY="local-rehearsal-app" HOSTED_FIREBASE_AUTH_DOMAIN="firebase.invalid" HOSTED_FIREBASE_PROJECT_ID="civiscope-test"
+export HOSTED_SYNTHETIC_ORIGIN="$HOSTED_WEB_ORIGIN" HOSTED_READ_ONLY_ORIGIN="https://read-only.invalid"
+export HOSTED_SYNTHETIC_AUTH_ORIGINS='{"connect":[],"script":[],"frame":"https://firebase.invalid"}'
 export CIVISCOPE_PUBLICATION_FILE="$catalog"
 export NODE_EXTRA_CA_CERTS="$REHEARSAL_SCRATCH/cert.pem"
 export HOSTNAME=127.0.0.1
@@ -79,7 +81,7 @@ assert 'from "firebase/auth";' in code
 path.write_text(code.replace('from "firebase/auth";', 'from "./rehearsal-provider";'))
 PY
 
-(cd "$web" && corepack pnpm install --frozen-lockfile && corepack pnpm build:hosted)
+(cd "$web" && corepack pnpm install --frozen-lockfile && HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted)
 cp -R "$web/hosted/.next/static" "$web/hosted/.next/standalone/hosted/.next/static"
 cp -R "$web/public" "$web/hosted/.next/standalone/hosted/public"
 node --require "$harness/metadata.cjs" "$web/hosted/.next/standalone/hosted/server.js" &

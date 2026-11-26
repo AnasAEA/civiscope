@@ -21,8 +21,8 @@ export function CopyableInvitation({ label, token }: { label: string; token: str
   return (
     <div className="field-group">
       <label className="field-label" htmlFor={fieldId}>{label}</label>
-      <textarea id={fieldId} className="textarea-input" rows={3} value={token} readOnly
-        style={{ overflowWrap: "anywhere", wordBreak: "break-all" }} spellCheck={false} onFocus={(event) => event.currentTarget.select()} />
+      <textarea id={fieldId} className="textarea-input invitation-code" rows={3} value={token} readOnly
+        spellCheck={false} onFocus={(event) => event.currentTarget.select()} />
       <button className="button-secondary" type="button" onClick={copy}>Copy invitation</button>
       {status ? <p role="status">{status}</p> : null}
     </div>

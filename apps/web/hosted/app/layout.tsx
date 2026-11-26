@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
@@ -22,7 +23,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children }: { children: ReactNode }) {
+  // Only the build that serves nonced pages needs a render on every request.
+  if (process.env.HOSTED_NONCE_BUILD === "true") await connection();
   const hasWorkspace = workspaceConfig() !== null;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>

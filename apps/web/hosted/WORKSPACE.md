@@ -8,7 +8,7 @@ Set these values at runtime on a separate, approved staging revision:
 | Variable | Value |
 | --- | --- |
 | `HOSTED_WORKSPACE_ENABLED` | `true` opens the workspace and its read routes |
-| `HOSTED_WORKSPACE_WRITES_ENABLED` | Keep unset until the independent security approval covers writes |
+| `HOSTED_WORKSPACE_WRITES_ENABLED` | Keep unset until approved. The frontend also requires the synthetic origin policy before it will accept writes |
 | `HOSTED_WEB_ORIGIN` | Exact HTTPS origin where participants sign in |
 | `HOSTED_PRIVATE_API_ORIGIN` | Exact HTTPS origin of the VM's private listener |
 | `NODE_EXTRA_CA_CERTS` | Path to the mounted trust bundle for the private listener |
@@ -27,6 +27,36 @@ enrollment setup.
 The workspace checks the API's `access_mode` as well as its web write flag. In read-only staging, set
 `HOSTED_ACCESS_MODE=read_only` on the API with an empty source profile list and the read-only
 database role. Keep the web write flag unset. The TLS connection requires the reviewed trust bundle.
+
+## Isolated synthetic origin
+
+The synthetic service has its own reader origin, private API listener and audience, and database.
+Its ingress must preserve the original `Host`. Requests for an alternate host or an incomplete
+policy receive a 404 on pages and workspace API routes. The mutation handler also requires an
+exact `Origin` match. Health checks and static assets do not authorize workspace access.
+
+| Variable | Value |
+| --- | --- |
+| `HOSTED_SYNTHETIC_ORIGIN` | Exact HTTPS synthetic origin, equal to `HOSTED_WEB_ORIGIN` |
+| `HOSTED_READ_ONLY_ORIGIN` | Exact HTTPS read-only staging origin, distinct from the synthetic service |
+| `HOSTED_SYNTHETIC_AUTH_ORIGINS` | JSON object with exact HTTPS origins in the `script` and `connect` arrays and the verified `frame` origin matching `HOSTED_FIREBASE_AUTH_DOMAIN` |
+
+Set all three only on the dedicated synthetic service. There are no default external sources.
+Use the origin-only trace of the approved Google sign-in and token-refresh flow to fill the
+policy. Record the opener separately from the Firebase helper and the popup. Requests made by
+those other documents do not belong in the opener’s allowlists. The trace must omit URLs with
+query strings, cookies, tokens and account data.
+
+The reader enforces the policy with a new script nonce per response and
+`Cross-Origin-Opener-Policy: same-origin-allow-popups`. Build the synthetic reader with
+`--build-arg HOSTED_READER_BUILD_PROFILE=synthetic`. That build renders each document at request
+time so Next can apply the matching nonce. The default reader still prerenders static pages.
+A default build refuses synthetic runtime settings rather than serving static HTML with a
+nonce from a different request. Before enabling writes, verify the popup
+and return, fresh sign-in after revocation, owned receipts, sign-out, and rejection of an
+alternate host or cross-origin write. Keep P2 unset throughout this rehearsal. The offline
+source profile and isolated infrastructure have their own review.
+[Next.js nonce guide](https://nextjs.org/docs/app/guides/content-security-policy)
 
 The contextual contribution page reads approved public evidence from the catalog. Its public
 reference is resolved through the private API after sign-in. The submission still needs the

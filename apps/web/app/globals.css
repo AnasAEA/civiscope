@@ -669,6 +669,11 @@ a:hover {
   min-height: 4.75rem;
 }
 
+.invitation-code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .text-input::placeholder,
 .textarea-input::placeholder {
   color: var(--text-muted);
