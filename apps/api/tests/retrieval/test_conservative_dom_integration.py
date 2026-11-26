@@ -198,9 +198,7 @@ def test_exact_shared_text_observations_and_artifact_passages_are_unaffected():
         assert owner.supports(ch.span)
 
     # Exact shared-text observations (both collector and chunking helpers) stay unaffected.
-    obs_collector = observed_relationships(
-        (), {art_a.version_id: art_a, art_b.version_id: art_b}
-    )
+    obs_collector = observed_relationships((), {art_a.version_id: art_a, art_b.version_id: art_b})
     assert len(obs_collector) == 1
     assert shared_boilerplate in obs_collector[0].supporting_spans[0].quote
 
@@ -371,17 +369,15 @@ def test_adversarial_html_stays_bounded_in_runtime_and_metadata():
     huge_class = " ".join(f"cls-{i}" for i in range(200))
     links_html = "".join(f'<li><a href="/p/{i}">Item {i}</a></li>' for i in range(600))
     raw = (
-        f'<html><body><article>{"<div>" * depth}'
+        f"<html><body><article>{'<div>' * depth}"
         f'<p class="{huge_class}">Primary adversarial evidence paragraph.</p>'
         f"<ul>{links_html}</ul>"
-        f'{"</div>" * depth}</article></body></html>'
+        f"{'</div>' * depth}</article></body></html>"
     ).encode()
 
     t0 = time.perf_counter()
     art, struct = _build_artifact("https://example.org/adversarial", raw)
-    chunks = chunk_artifacts(
-        (art,), passage_filter="conservative_dom", passage_structure=(struct,)
-    )
+    chunks = chunk_artifacts((art,), passage_filter="conservative_dom", passage_structure=(struct,))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     assert len(struct.passages) == len(art.passages)
@@ -562,4 +558,3 @@ def test_production_neural_retrieval_cpu_only_through_analysis_process():
     for sp in inferred[0].supporting_spans:
         assert artifacts[sp.artifact_version_id].supports(sp)
         assert "cookies" not in sp.quote.lower()
-

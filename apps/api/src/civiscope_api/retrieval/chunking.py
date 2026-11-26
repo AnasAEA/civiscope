@@ -21,9 +21,7 @@ SHARED_TEXT_METHOD = MethodRef(name="exact-passage-match", version="1.0")
 PassageFilterMode = Literal["none", "conservative_dom"]
 PASSAGE_FILTER_MODES: tuple[str, ...] = ("none", "conservative_dom")
 
-_SYNTHETIC_BANNERS = frozenset(
-    {"contenu synthétique", "contenu synthetique", "synthetic content"}
-)
+_SYNTHETIC_BANNERS = frozenset({"contenu synthétique", "contenu synthetique", "synthetic content"})
 _ARCHIVE_PREFIXES = (
     "mode archive web",
     "⚠️ mode archive web",
