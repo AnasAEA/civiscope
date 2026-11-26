@@ -1,5 +1,6 @@
 """Admin moderation queue, resolutions, hide/restore, lock/unlock and action history."""
 
+import threading
 import time
 from uuid import UUID, uuid4
 
@@ -493,3 +494,219 @@ def test_direct_runtime_mutations_and_suspended_moderator_refused(open_platform,
                VALUES (%s, 'investigation', %s, %s, 'hide', 'spam', 'direct bypass', %s)""",
             (uuid4(), open_platform.investigation_id, open_platform.investigation_id, mod),
         )
+
+
+def _act(client, who: str, kind: str, target_id: UUID, action: str, request_id: str | None = None):
+    payload: dict = {
+        "target": {"kind": kind, "id": str(target_id)},
+        "action": action,
+        "reason_code": "abuse",
+        "note": f"{action} by {who}",
+    }
+    if request_id is not None:
+        payload["request_id"] = request_id
+    return client.post("/admin/moderation-actions", headers=as_user(who), json=payload)
+
+
+def _dispute(client, who: str, target_kind: str, target_id: UUID, key: str) -> str:
+    r = client.post(
+        "/moderation-requests",
+        headers=as_user(who),
+        json={
+            "kind": "dispute",
+            "target": {"kind": target_kind, "id": str(target_id)},
+            "reason_code": "other",
+            "idempotency_key": key,
+        },
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["request_id"]
+
+
+def _overturn(client, who: str, request_id: str):
+    return client.post(
+        f"/admin/moderation-requests/{request_id}/resolve",
+        headers=as_user(who),
+        json={"outcome": "overturned", "note": "overturned on appeal"},
+    )
+
+
+def test_overturning_superseded_or_already_reversed_moderation_actions(open_platform, firebase):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    make_admin(open_platform, "mod", "admin:moderation")
+    comment_rehidden = _insert_comment(open_platform, alice, "contains a phone number")
+    comment_restored = _insert_comment(open_platform, alice, "already restored comment")
+    client = TestClient(create_app(open_platform.settings))
+
+    # Case 1 (B1): hide A1 -> dispute A1 -> restore A2 -> hide A3 -> overturn A1 gets 409.
+    first_hide = UUID(_act(client, "mod", "comment", comment_rehidden, "hide").json()["action_id"])
+    dispute = _dispute(client, "alice", "moderation_action", first_hide, "b1-superseded-01")
+    assert _act(client, "mod", "comment", comment_rehidden, "restore").status_code == 201
+    assert _act(client, "mod", "comment", comment_rehidden, "hide").status_code == 201
+
+    answer = _overturn(client, "mod", dispute)
+    assert answer.status_code == 409, answer.text
+    assert answer.json() == {"detail": "Moderation action was superseded"}
+    with connection(open_platform.settings) as conn:
+        assert policy.content_state(conn, "comment", comment_rehidden).hidden is True
+        res_count = conn.execute(
+            "SELECT count(*) AS n FROM moderation_resolutions WHERE request_id = %s",
+            (UUID(dispute),),
+        ).fetchone()["n"]
+    assert res_count == 0
+
+    # Case 2 (B1): hide A1 -> dispute A1 -> restore A2 -> overturn A1 gives 204, no new action.
+    hide_once = UUID(_act(client, "mod", "comment", comment_restored, "hide").json()["action_id"])
+    dispute2 = _dispute(client, "alice", "moderation_action", hide_once, "b1-already-rev-01")
+    assert _act(client, "mod", "comment", comment_restored, "restore").status_code == 201
+
+    answer2 = _overturn(client, "mod", dispute2)
+    assert answer2.status_code == 204, answer2.text
+    with connection(open_platform.settings) as conn:
+        assert policy.content_state(conn, "comment", comment_restored).hidden is False
+        action_count = conn.execute(
+            "SELECT count(*) AS n FROM moderation_actions WHERE target_id = %s",
+            (comment_restored,),
+        ).fetchone()["n"]
+    assert action_count == 2
+
+
+def test_overturning_hide_after_later_lock_restores_only_hide(open_platform, firebase):
+    register(open_platform.settings, "alice")
+    make_admin(open_platform, "boss", "admin:moderation", "admin:investigations")
+    case = open_platform.investigation_id
+    client = TestClient(create_app(open_platform.settings))
+
+    hide = UUID(_act(client, "boss", "investigation", case, "hide").json()["action_id"])
+    dispute = _dispute(client, "alice", "moderation_action", hide, "b1-dimension-01")
+    assert _act(client, "boss", "investigation", case, "lock").status_code == 201
+
+    assert _overturn(client, "boss", dispute).status_code == 204
+    with connection(open_platform.settings) as conn:
+        st = policy.content_state(conn, "investigation", case)
+    assert (st.hidden, st.locked) == (False, True)
+
+
+def test_overturning_superseded_correction_follows_successor_chain(open_platform, firebase):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    register(open_platform.settings, "bob")
+    make_admin(open_platform, "mod", "admin:moderation")
+    c1 = _insert_correction(open_platform, alice)
+    c2 = _insert_correction(open_platform, alice, action="supersede", prior_id=c1)
+    client = TestClient(create_app(open_platform.settings))
+
+    # C1 was superseded by C2 (still active): overturning dispute on C1 must return 409.
+    dispute = _dispute(client, "bob", "correction", c1, "b2-chain-01")
+    answer = _overturn(client, "mod", dispute)
+    assert answer.status_code == 409, answer.text
+    assert answer.json() == {"detail": "Correction is still active"}
+
+    # Once C2 is withdrawn by C3, the chain head is withdrawn and overturning C1 succeeds.
+    _insert_correction(open_platform, alice, action="withdraw", prior_id=c2)
+    assert _overturn(client, "mod", dispute).status_code == 204
+
+
+def test_concurrent_overturn_of_one_dispute_writes_one_reversal(open_platform, firebase):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    make_admin(open_platform, "mod1", "admin:moderation")
+    make_admin(open_platform, "mod2", "admin:moderation")
+    comment = _insert_comment(open_platform, alice, "disputed comment")
+    app = create_app(open_platform.settings)
+    setup = TestClient(app)
+    hide = UUID(_act(setup, "mod1", "comment", comment, "hide").json()["action_id"])
+    dispute = _dispute(setup, "alice", "moderation_action", hide, "b1-concurrent-01")
+
+    blocker = psycopg.connect(str(open_platform.owner.database_url))
+    blocker.execute(
+        "SELECT 1 FROM content_states WHERE target_kind = 'comment' AND target_id = %s FOR UPDATE",
+        (comment,),
+    )
+    statuses: list[int] = []
+
+    def resolve(who: str) -> None:
+        statuses.append(_overturn(TestClient(app), who, dispute).status_code)
+
+    threads = [threading.Thread(target=resolve, args=(who,)) for who in ("mod1", "mod2")]
+    for thread in threads:
+        thread.start()
+    time.sleep(1.5)
+    blocker.rollback()
+    blocker.close()
+    for thread in threads:
+        thread.join(30)
+
+    assert sorted(statuses) == [204, 409]
+    with connection(open_platform.owner, environment_check=False) as conn:
+        counts = conn.execute(
+            """SELECT
+                 (SELECT count(*) FROM moderation_resolutions WHERE request_id = %(r)s)
+                     AS resolutions,
+                 (SELECT count(*) FROM moderation_actions WHERE target_id = %(c)s) AS actions,
+                 (SELECT count(*) FROM audit_events WHERE action = 'request.resolved'
+                     AND object_id = %(r)s) AS resolved_audit,
+                 (SELECT count(*) FROM audit_events WHERE action = 'content.restored'
+                     AND detail->>'target_id' = %(cs)s) AS restored_audit,
+                 (SELECT hidden FROM content_states
+                     WHERE target_kind = 'comment' AND target_id = %(c)s) AS hidden""",
+            {"r": UUID(dispute), "c": comment, "cs": str(comment)},
+        ).fetchone()
+    assert dict(counts) == {
+        "resolutions": 1,
+        "actions": 2,
+        "resolved_audit": 1,
+        "restored_audit": 1,
+        "hidden": False,
+    }
+
+
+def test_moderation_action_request_id_must_match_target(open_platform, firebase):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    make_admin(open_platform, "mod", "admin:moderation")
+    comment_a = _insert_comment(open_platform, alice, "comment A")
+    comment_b = _insert_comment(open_platform, alice, "comment B")
+    with connection(open_platform.settings) as conn:
+        contribution_id = conn.execute(
+            "SELECT id FROM contributions WHERE investigation_id = %s LIMIT 1",
+            (open_platform.investigation_id,),
+        ).fetchone()["id"]
+    client = TestClient(create_app(open_platform.settings))
+
+    flag_a = client.post(
+        "/moderation-requests",
+        headers=as_user("alice"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "comment", "id": str(comment_a)},
+            "reason_code": "spam",
+            "idempotency_key": "req-match-a-01",
+        },
+    ).json()["request_id"]
+    flag_contrib = client.post(
+        "/moderation-requests",
+        headers=as_user("alice"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "contribution", "id": str(contribution_id)},
+            "reason_code": "spam",
+            "idempotency_key": "req-match-contrib-01",
+        },
+    ).json()["request_id"]
+
+    # Unrelated target (flag_a is on comment_a, action targets comment_b) is refused with 422.
+    bad = _act(client, "mod", "comment", comment_b, "hide", request_id=flag_a)
+    assert bad.status_code == 422
+    assert bad.json() == {"detail": "Moderation request does not match target"}
+
+    # Exact target match succeeds.
+    assert _act(client, "mod", "comment", comment_a, "hide", request_id=flag_a).status_code == 201
+
+    # P0 contribution flag allows hiding its parent investigation.
+    ok_contrib = _act(
+        client,
+        "mod",
+        "investigation",
+        open_platform.investigation_id,
+        "hide",
+        request_id=flag_contrib,
+    )
+    assert ok_contrib.status_code == 201

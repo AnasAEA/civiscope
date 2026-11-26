@@ -270,3 +270,23 @@ def test_granular_permission_matrix_and_read_only_refuses_all_admin_routes(open_
     assert client.get("/admin/controls", headers=as_user("only-config")).status_code == 200
     firebase.sign_in("only-audit", at=now - (12 * 3600 + 60))
     assert client.get("/admin/audit", headers=as_user("only-audit")).status_code == 403
+
+
+def test_audit_returns_503_for_principal_without_handle_never_operator(open_platform, firebase):
+    make_admin(open_platform, "auditor", "admin:audit")
+    unhandled_id = uuid4()
+    with connection(open_platform.owner, environment_check=False) as conn:
+        conn.execute(
+            """INSERT INTO principals (id, kind, credential_digest, enabled, identity_verified)
+               VALUES (%s, 'human', NULL, true, true)""",
+            (unhandled_id,),
+        )
+        audit.record(conn, "flag.created", actor_principal_id=unhandled_id)
+
+    client = TestClient(create_app(open_platform.settings))
+    resp = client.get(
+        f"/admin/audit?actor={unhandled_id}",
+        headers=as_user("auditor"),
+    )
+    assert resp.status_code == 503
+    assert resp.json() == {"detail": "Stored account failed validation"}

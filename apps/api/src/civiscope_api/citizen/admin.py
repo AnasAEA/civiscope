@@ -488,12 +488,26 @@ def _apply_moderation_action(
 
 
 def _correction_is_active(conn, correction_id: UUID) -> bool:
+    """Walk the linear successor chain to its head and return whether the rejection still holds."""
     row = conn.execute(
-        """SELECT (s.id IS NULL AND c.action IN ('reject', 'supersede')) AS active
-           FROM corrections c
-           LEFT JOIN corrections s ON s.prior_correction_id = c.id
-               AND s.investigation_id = c.investigation_id
-           WHERE c.id = %s""",
+        """WITH RECURSIVE chain AS (
+               SELECT id, investigation_id, action
+               FROM corrections
+               WHERE id = %s
+               UNION ALL
+               SELECT c.id, c.investigation_id, c.action
+               FROM corrections c
+               JOIN chain ch ON c.prior_correction_id = ch.id
+                            AND c.investigation_id = ch.investigation_id
+           )
+           SELECT ch.action IN ('reject', 'supersede') AS active
+           FROM chain ch
+           WHERE NOT EXISTS (
+               SELECT 1 FROM corrections s
+               WHERE s.prior_correction_id = ch.id
+                 AND s.investigation_id = ch.investigation_id
+           )
+           LIMIT 1""",
         (correction_id,),
     ).fetchone()
     return bool(row and row["active"])
@@ -802,28 +816,62 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
                         raise ReviewError(409, "Correction is still active")
                 elif req["target_kind"] == "moderation_action":
                     orig = conn.execute(
-                        """SELECT target_kind, target_id, investigation_id, action
+                        """SELECT id, target_kind, target_id, investigation_id, action
                            FROM moderation_actions WHERE id = %s""",
                         (req["target_id"],),
                     ).fetchone()
                     if orig is None:
                         raise ReviewError(404, "Resource not found")
-                    reversing = REVERSE_ACTION[orig["action"]]
-                    if reversing in ("lock", "unlock") and (
-                        "admin:investigations" not in policy.admin_permissions(conn, admin["id"])
-                    ):
-                        raise ReviewError(403, "Administrator access required")
-                    reversed_action_id = _apply_moderation_action(
-                        conn,
-                        actor_id=admin["id"],
-                        target_kind=orig["target_kind"],
-                        target_id=orig["target_id"],
-                        investigation_id=orig["investigation_id"],
-                        action=reversing,
-                        reason_code="dispute_overturned",
-                        note=body.note,
-                        request_id=request_id,
+                    # Lock content_states BEFORE checking the newest action in this dimension,
+                    # so a concurrent moderation action or parallel resolution cannot slip in.
+                    conn.execute(
+                        """SELECT 1 FROM content_states
+                           WHERE target_kind = %s AND target_id = %s FOR UPDATE""",
+                        (orig["target_kind"], orig["target_id"]),
                     )
+                    if (
+                        conn.execute(
+                            "SELECT 1 FROM moderation_resolutions WHERE request_id = %s",
+                            (request_id,),
+                        ).fetchone()
+                        is not None
+                    ):
+                        raise ReviewError(409, "Moderation request is already resolved")
+                    dimension = (
+                        ["hide", "restore"]
+                        if orig["action"] in ("hide", "restore")
+                        else ["lock", "unlock"]
+                    )
+                    latest = conn.execute(
+                        """SELECT id, action FROM moderation_actions
+                           WHERE target_kind = %s AND target_id = %s AND action = ANY(%s)
+                           ORDER BY created_at DESC, id DESC
+                           LIMIT 1""",
+                        (orig["target_kind"], orig["target_id"], dimension),
+                    ).fetchone()
+                    reversing = REVERSE_ACTION[orig["action"]]
+                    if latest is not None and latest["id"] == orig["id"]:
+                        if reversing in ("lock", "unlock") and (
+                            "admin:investigations"
+                            not in policy.admin_permissions(conn, admin["id"])
+                        ):
+                            raise ReviewError(403, "Administrator access required")
+                        reversed_action_id = _apply_moderation_action(
+                            conn,
+                            actor_id=admin["id"],
+                            target_kind=orig["target_kind"],
+                            target_id=orig["target_id"],
+                            investigation_id=orig["investigation_id"],
+                            action=reversing,
+                            reason_code="dispute_overturned",
+                            note=body.note,
+                            request_id=request_id,
+                        )
+                    elif latest is not None and latest["action"] == orig["action"]:
+                        # A later independent action re-applied the same effect; never undo it.
+                        raise ReviewError(409, "Moderation action was superseded")
+                    # Otherwise a later action already reversed orig: record overturned without
+                    # writing a redundant or conflicting action.
 
             try:
                 conn.execute(
@@ -861,10 +909,23 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
             investigation_id = _resolve_action_target(conn, body.target.kind, body.target.id)
             if body.request_id is not None:
                 req = conn.execute(
-                    "SELECT 1 FROM moderation_requests WHERE id = %s", (body.request_id,)
+                    """SELECT target_kind, target_id, investigation_id
+                       FROM moderation_requests WHERE id = %s""",
+                    (body.request_id,),
                 ).fetchone()
                 if req is None:
                     raise ReviewError(404, "Resource not found")
+                exact_match = (req["target_kind"], req["target_id"]) == (
+                    body.target.kind,
+                    body.target.id,
+                )
+                contribution_case_match = (
+                    req["target_kind"] == "contribution"
+                    and body.target.kind == "investigation"
+                    and req["investigation_id"] == investigation_id
+                )
+                if not (exact_match or contribution_case_match):
+                    raise ReviewError(422, "Moderation request does not match target")
             action_id = _apply_moderation_action(
                 conn,
                 actor_id=admin["id"],
@@ -996,13 +1057,15 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
                 for r in page_rows
                 if r["actor_kind"] == "principal" and r["actor_principal_id"] is not None
             }
-            handle_map = _optional_handles(conn, principal_ids)
+            # Contract rule: every principal in an open DB has a handle; missing handle is 503,
+            # never misattributed as "operator".
+            handle_map = handles.handles(conn, principal_ids)
             items = [
                 AuditEventItem(
                     event_id=r["id"],
                     occurred_at=r["occurred_at"],
                     actor="operator"
-                    if r["actor_kind"] == "operator" or r["actor_principal_id"] not in handle_map
+                    if r["actor_kind"] == "operator"
                     else HandleRef(handle=handle_map[r["actor_principal_id"]]),
                     action=r["action"],
                     investigation_id=r["investigation_id"],
@@ -1023,10 +1086,10 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
 
     @router.put("/controls/{key}", status_code=204)
     def update_control(key: str, body: ControlUpdateBody, caller: Caller) -> None:
-        if key not in controls.KEYS:
-            raise ReviewError(404, "Resource not found")
         with checkpoint_store.connection(settings) as conn:
             admin = policy.require_admin(conn, caller, "admin:config", write=True)
+            if key not in controls.KEYS:
+                raise ReviewError(404, "Resource not found")
             conn.execute(
                 """UPDATE platform_controls
                    SET enabled = %s, updated_by = %s, updated_at = now()
