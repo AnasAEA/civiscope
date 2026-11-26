@@ -28,7 +28,7 @@ jobs:
   backend:
     name: Backend lint and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/api
