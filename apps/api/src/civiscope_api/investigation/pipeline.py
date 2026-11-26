@@ -29,7 +29,11 @@ def analyze(run: InvestigationRunResult, retrieval: RetrievalProvider) -> Analys
     retrieval failed. Provider-declared ``limitations`` are added to the result.
     """
     try:
-        analysis = analyze_evidence(run.artifacts, retrieval)
+        analysis = analyze_evidence(
+            run.artifacts,
+            retrieval,
+            passage_structure=run.passage_structure,
+        )
         declared = tuple(getattr(retrieval, "limitations", ()) or ())
         if declared:
             analysis = AnalysisResult(

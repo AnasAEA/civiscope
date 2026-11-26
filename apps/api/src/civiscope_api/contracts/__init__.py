@@ -53,22 +53,28 @@ from civiscope_api.contracts.relationships import (
 )
 from civiscope_api.contracts.reports import ContributorContext, ReportSubmission
 from civiscope_api.contracts.runs import (
+    PASSAGE_STRUCTURE_META_VERSION,
+    ArtifactPassageStructure,
     BudgetConsumption,
     CoverageLimitation,
     CoverageLimitationCode,
     DiscoveryEvent,
+    ExtractedPassageMeta,
     FrontierDecision,
     InvestigationRunResult,
     RunStatus,
     StopReason,
+    resolve_passage_structure,
 )
 
 __all__ = [
     "CONTRACT_VERSION",
+    "PASSAGE_STRUCTURE_META_VERSION",
     "AcquisitionBudget",
     "AcquisitionRequest",
     "AcquisitionResult",
     "AnalysisResult",
+    "ArtifactPassageStructure",
     "ArtifactRef",
     "ArtifactVersion",
     "BudgetConsumption",
@@ -84,6 +90,7 @@ __all__ = [
     "DiscoveryEvent",
     "DiscoveryMethod",
     "EvidenceSpan",
+    "ExtractedPassageMeta",
     "ExtractionStatus",
     "FailureDetail",
     "FailureStage",
@@ -110,6 +117,7 @@ __all__ = [
     "TextSpan",
     "artifact_id_for",
     "artifact_version_id_for",
+    "resolve_passage_structure",
     "sha256_digest",
     "text_digest",
 ]
