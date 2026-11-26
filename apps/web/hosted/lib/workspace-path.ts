@@ -35,9 +35,9 @@ const AUDIT_ACTION_RE = /^[a-z]+\.[a-z]+$/;
 
 const COMMENT_TARGET_KINDS = new Set(["version", "relationship", "evidence_request", "correction"]);
 const MOD_ACTION_TARGET_KINDS = new Set(["investigation", "correction", "comment"]);
-const MOD_REQUEST_STATES = new Set(["open", "actioned", "dismissed", "upheld", "overturned"]);
+const MOD_REQUEST_STATES = new Set(["open", "resolved", "actioned", "dismissed", "upheld", "overturned", "all"]);
 const MOD_REQUEST_KINDS = new Set(["flag", "dispute"]);
-const ACCOUNT_STATUSES = new Set(["active", "suspended"]);
+const ACCOUNT_STATUSES = new Set(["active", "suspended", "closed", "disabled"]);
 
 const PAGINATED_OPEN_LISTS = new Set([
   "me/follows",

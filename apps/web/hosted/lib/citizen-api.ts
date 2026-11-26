@@ -204,26 +204,42 @@ export const myModerationRequestItemSchema = z.object({
   kind: z.enum(["flag", "dispute"]),
   target: z.object({
     kind: z.enum(["investigation", "contribution", "correction", "comment", "moderation_action"]),
-    id: z.string(),
+    id: uuid,
   }),
+  investigation_id: uuid.nullable(),
   reason_code: moderationReasonSchema,
-  note: z.string().nullable().optional(),
+  note: z.string().nullable(),
   state: moderationRequestStateSchema,
-  resolution_note: z.string().nullable().optional(),
+  resolution_note: z.string().nullable(),
+  resolved_at: datetime.nullable(),
   created_at: datetime,
 });
 export const myModerationRequestsPageSchema = z.object({
   items: z.array(myModerationRequestItemSchema),
-  next_before: z.string().nullable(),
+  next_before: uuid.nullable(),
 });
 
-// Admin P0 schemas
+// Admin P0 schemas (aligned with P3 backend models)
+export const adminAccountStatusSchema = z.enum(["active", "suspended", "closed", "disabled"]);
+export type AdminAccountStatus = z.infer<typeof adminAccountStatusSchema>;
+
+export const adminQueueStateFilterSchema = z.enum([
+  "open",
+  "resolved",
+  "actioned",
+  "dismissed",
+  "upheld",
+  "overturned",
+  "all",
+]);
+export type AdminQueueStateFilter = z.infer<typeof adminQueueStateFilterSchema>;
+
 export const adminAccountItemSchema = z.object({
   principal_id: uuid,
   handle: z.string(),
   account_type: z.enum(["citizen", "administrator"]),
   enrollment: z.enum(["operator", "self_service"]),
-  status: z.enum(["active", "suspended"]),
+  status: adminAccountStatusSchema,
   created_at: datetime,
   open_requests: z.number().int().nonnegative(),
 });
@@ -231,85 +247,116 @@ export type AdminAccountItem = z.infer<typeof adminAccountItemSchema>;
 
 export const adminAccountsPageSchema = z.object({
   items: z.array(adminAccountItemSchema),
-  next_before: z.string().nullable(),
+  next_before: uuid.nullable(),
 });
 
+export const adminRestrictionItemSchema = z.object({
+  restriction_id: uuid,
+  kind: z.enum(["suspended", "restricted"]),
+  reason_code: z.string(),
+  note: z.string(),
+  ends_at: datetime.nullable(),
+  actor: handleRef,
+  created_at: datetime,
+  lifted_at: datetime.nullable(),
+  lifted_by: handleRef.nullable(),
+});
+export type AdminRestrictionItem = z.infer<typeof adminRestrictionItemSchema>;
+
+export const adminAccountActivityCountsSchema = z.object({
+  investigations: z.number().int().nonnegative(),
+  contributions: z.number().int().nonnegative(),
+  corrections: z.number().int().nonnegative(),
+  comments: z.number().int().nonnegative(),
+  moderation_requests: z.number().int().nonnegative(),
+});
+export type AdminAccountActivityCounts = z.infer<typeof adminAccountActivityCountsSchema>;
+
 export const adminAccountDetailSchema = adminAccountItemSchema.extend({
-  restrictions: z.array(z.object({
-    restriction_id: uuid,
-    kind: z.enum(["suspended", "restricted"]),
-    reason_code: z.string(),
-    note: z.string(),
-    ends_at: datetime.nullable(),
-    created_at: datetime,
-    lifted_at: datetime.nullable(),
-  })),
-  activity_counts: z.record(z.string(), z.number().int().nonnegative()),
+  restrictions: z.array(adminRestrictionItemSchema),
+  activity_counts: adminAccountActivityCountsSchema,
 });
 export type AdminAccountDetail = z.infer<typeof adminAccountDetailSchema>;
+
+export const adminTargetSummarySchema = z.object({
+  title: z.string().nullable().default(null),
+  excerpt: z.string().nullable().default(null),
+  author: handleRef.nullable().default(null),
+  hidden: z.boolean().default(false),
+  locked: z.boolean().default(false),
+});
+export type AdminTargetSummary = z.infer<typeof adminTargetSummarySchema>;
+
+export const adminResolutionInfoSchema = z.object({
+  outcome: z.enum(["actioned", "dismissed", "upheld", "overturned"]),
+  note: z.string(),
+  resolved_by: handleRef,
+  resolved_at: datetime,
+});
+export type AdminResolutionInfo = z.infer<typeof adminResolutionInfoSchema>;
 
 export const adminModerationRequestItemSchema = z.object({
   request_id: uuid,
   kind: z.enum(["flag", "dispute"]),
-  state: moderationRequestStateSchema,
-  reason_code: moderationReasonSchema,
-  note: z.string().nullable().optional(),
-  reporter: handleRef,
   target: z.object({
     kind: z.enum(["investigation", "contribution", "correction", "comment", "moderation_action"]),
-    id: z.string(),
-    title: z.string().nullable().optional(),
-    excerpt: z.string().nullable().optional(),
-    author: handleRef.nullable().optional(),
-    hidden: z.boolean().optional(),
-    locked: z.boolean().optional(),
+    id: uuid,
   }),
+  investigation_id: uuid.nullable(),
+  reason_code: moderationReasonSchema,
+  note: z.string().nullable(),
+  reporter: handleRef,
+  state: moderationRequestStateSchema,
+  resolution: adminResolutionInfoSchema.nullable(),
+  target_summary: adminTargetSummarySchema,
   created_at: datetime,
 });
 export type AdminModerationRequestItem = z.infer<typeof adminModerationRequestItemSchema>;
 
 export const adminModerationRequestsPageSchema = z.object({
   items: z.array(adminModerationRequestItemSchema),
-  next_before: z.string().nullable(),
+  next_before: uuid.nullable(),
 });
 
 export const adminModerationActionItemSchema = z.object({
   action_id: uuid,
   target: z.object({
     kind: z.enum(["investigation", "correction", "comment"]),
-    id: z.string(),
-    title: z.string().nullable().optional(),
-    excerpt: z.string().nullable().optional(),
-    author: handleRef.nullable().optional(),
+    id: uuid,
   }),
+  investigation_id: uuid,
   action: z.enum(["hide", "restore", "lock", "unlock"]),
   reason_code: z.string(),
   note: z.string(),
   actor: handleRef,
-  request_id: uuid.nullable().optional(),
+  request_id: uuid.nullable(),
   created_at: datetime,
+  target_summary: adminTargetSummarySchema,
 });
 export type AdminModerationActionItem = z.infer<typeof adminModerationActionItemSchema>;
 
 export const adminModerationActionsPageSchema = z.object({
   items: z.array(adminModerationActionItemSchema),
-  next_before: z.string().nullable(),
+  next_before: uuid.nullable(),
 });
 
+export const adminAuditActorSchema = z.union([z.literal("operator"), handleRef]);
+export type AdminAuditActor = z.infer<typeof adminAuditActorSchema>;
+
 export const adminAuditRowSchema = z.object({
-  audit_id: uuid.optional(),
-  actor: z.string(),
+  event_id: uuid,
+  occurred_at: datetime,
+  actor: adminAuditActorSchema,
   action: z.string(),
-  target_kind: z.string().nullable().optional(),
-  target_id: z.string().nullable().optional(),
-  investigation_id: uuid.nullable().optional(),
-  created_at: datetime,
+  investigation_id: uuid.nullable(),
+  object_id: uuid.nullable(),
+  detail: z.record(z.string(), z.unknown()),
 });
 export type AdminAuditRow = z.infer<typeof adminAuditRowSchema>;
 
 export const adminAuditPageSchema = z.object({
   items: z.array(adminAuditRowSchema),
-  next_before: z.string().nullable(),
+  next_before: uuid.nullable(),
 });
 
 export class CitizenApiError extends Error {
@@ -382,6 +429,12 @@ export function mapCitizenApiError(error: unknown): string {
       return "This evidence request is no longer open. Reload the list to see current requests.";
     case "Correction is still active":
       return "Withdraw the active correction first before resolving this dispute as overturned.";
+    case "Moderation action was superseded":
+      return "This moderation action was already superseded by a later action and cannot be automatically reversed. Review the action history before resolving the dispute.";
+    case "Moderation request is already resolved":
+      return "This moderation request has already been resolved. Reload the queue to see the latest state.";
+    case "Restriction is already lifted":
+      return "This account restriction has already been lifted.";
     case "Only machine suggestions can be rejected":
       return "Only machine-inferred relationships can be rejected.";
     case "URL is outside the collection's source profile":
@@ -635,7 +688,7 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
     },
 
     // Admin P0
-    adminListAccounts(params: { status?: "active" | "suspended"; handle?: string; before?: string; limit?: number } = {}, signal?: AbortSignal) {
+    adminListAccounts(params: { status?: AdminAccountStatus; handle?: string; before?: string; limit?: number } = {}, signal?: AbortSignal) {
       return request("GET", `/admin/accounts${buildQuery(params)}`, {
         schema: adminAccountsPageSchema,
         signal,
@@ -666,7 +719,7 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
       return request<void>("POST", `/admin/accounts/${principalId}/sessions/revoke`);
     },
     adminListModerationRequests(
-      params: { state?: string; kind?: "flag" | "dispute"; before?: string; limit?: number } = {},
+      params: { state?: AdminQueueStateFilter; kind?: "flag" | "dispute"; before?: string; limit?: number } = {},
       signal?: AbortSignal,
     ) {
       return request("GET", `/admin/moderation-requests${buildQuery(params)}`, {

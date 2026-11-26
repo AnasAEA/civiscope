@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  adminAuditRowSchema,
   CitizenApiError,
   createCitizenApiClient,
+  mapCitizenApiError,
   withRecentSignInRetry,
 } from "../lib/citizen-api.ts";
 import {
@@ -157,4 +159,266 @@ test("withRecentSignInRetry reauthenticates once on 403 Recent sign-in required"
   assert.equal(result, "ok");
   assert.equal(attempts, 2);
   assert.equal(reauthCalls, 1);
+});
+
+test("admin and moderation schemas match canonical P3 backend response models", async () => {
+  const UUID3 = "3c4d5e6f-1111-4222-8333-444455557777";
+  const UUID4 = "4d5e6f70-1111-4222-8333-444455558888";
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url === "/api/workspace/admin/accounts?status=closed" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            principal_id: UUID1,
+            handle: "citizen-active01",
+            account_type: "citizen",
+            enrollment: "self_service",
+            status: "active",
+            created_at: NOW,
+            open_requests: 1,
+          },
+          {
+            principal_id: UUID2,
+            handle: "citizen-susp0002",
+            account_type: "citizen",
+            enrollment: "self_service",
+            status: "suspended",
+            created_at: NOW,
+            open_requests: 0,
+          },
+          {
+            principal_id: UUID3,
+            handle: "citizen-closed03",
+            account_type: "citizen",
+            enrollment: "self_service",
+            status: "closed",
+            created_at: NOW,
+            open_requests: 0,
+          },
+          {
+            principal_id: UUID4,
+            handle: "citizen-disabl04",
+            account_type: "administrator",
+            enrollment: "operator",
+            status: "disabled",
+            created_at: NOW,
+            open_requests: 0,
+          },
+        ],
+        next_before: UUID4,
+      });
+    }
+
+    if (url === `/api/workspace/admin/accounts/${UUID2}` && method === "GET") {
+      return Response.json({
+        principal_id: UUID2,
+        handle: "citizen-susp0002",
+        account_type: "citizen",
+        enrollment: "self_service",
+        status: "suspended",
+        created_at: NOW,
+        open_requests: 0,
+        restrictions: [
+          {
+            restriction_id: UUID3,
+            kind: "suspended",
+            reason_code: "abuse",
+            note: "Repeated spam",
+            ends_at: null,
+            actor: { handle: "citizen-admin001" },
+            created_at: NOW,
+            lifted_at: null,
+            lifted_by: null,
+          },
+        ],
+        activity_counts: {
+          investigations: 1,
+          contributions: 2,
+          corrections: 3,
+          comments: 4,
+          moderation_requests: 1,
+        },
+      });
+    }
+
+    if (url === "/api/workspace/admin/moderation-requests?state=all&limit=25" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            request_id: UUID1,
+            kind: "dispute",
+            target: { kind: "moderation_action", id: UUID2 },
+            investigation_id: UUID3,
+            reason_code: "other",
+            note: "Please review this hide",
+            reporter: { handle: "citizen-7k2m9qxa" },
+            state: "open",
+            resolution: null,
+            target_summary: {
+              title: "hide comment",
+              excerpt: "Hidden for personal data",
+              author: { handle: "citizen-admin001" },
+              hidden: true,
+              locked: false,
+            },
+            created_at: NOW,
+          },
+        ],
+        next_before: null,
+      });
+    }
+
+    if (url === "/api/workspace/admin/moderation-actions?limit=25" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            action_id: UUID2,
+            target: { kind: "comment", id: UUID4 },
+            investigation_id: UUID3,
+            action: "hide",
+            reason_code: "personal_data",
+            note: "Contains phone number",
+            actor: { handle: "citizen-admin001" },
+            request_id: UUID1,
+            created_at: NOW,
+            target_summary: {
+              title: "Public procurement review",
+              excerpt: "Comment excerpt...",
+              author: { handle: "citizen-7k2m9qxa" },
+              hidden: true,
+              locked: false,
+            },
+          },
+        ],
+        next_before: null,
+      });
+    }
+
+    if (url === "/api/workspace/admin/audit?limit=25" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            event_id: UUID1,
+            occurred_at: NOW,
+            actor: "operator",
+            action: "admin.granted",
+            investigation_id: null,
+            object_id: UUID4,
+            detail: { permission: "admin:moderation" },
+          },
+          {
+            event_id: UUID2,
+            occurred_at: NOW,
+            actor: { handle: "citizen-admin001" },
+            action: "content.hidden",
+            investigation_id: UUID3,
+            object_id: UUID2,
+            detail: {
+              target_kind: "comment",
+              target_id: UUID4,
+              action: "hide",
+              reason_code: "personal_data",
+            },
+          },
+        ],
+        next_before: UUID2,
+      });
+    }
+
+    if (url === "/api/workspace/me/moderation-requests" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            request_id: UUID1,
+            kind: "flag",
+            target: { kind: "comment", id: UUID4 },
+            investigation_id: UUID3,
+            reason_code: "spam",
+            note: "Spam link",
+            state: "actioned",
+            resolution_note: "Hidden by moderator",
+            resolved_at: NOW,
+            created_at: NOW,
+          },
+        ],
+        next_before: null,
+      });
+    }
+
+    if (url === `/api/workspace/admin/moderation-requests/${UUID1}/resolve` && method === "POST") {
+      return Response.json({ detail: "Moderation action was superseded" }, { status: 409 });
+    }
+
+    return Response.json({ detail: "Resource not found" }, { status: 404 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+
+  const accounts = await client.adminListAccounts({ status: "closed" });
+  assert.deepEqual(
+    accounts.items.map((item) => item.status),
+    ["active", "suspended", "closed", "disabled"],
+  );
+  assert.equal(accounts.next_before, UUID4);
+
+  const detail = await client.adminGetAccount(UUID2);
+  assert.equal(detail.restrictions[0].actor.handle, "citizen-admin001");
+  assert.equal(detail.restrictions[0].lifted_by, null);
+  assert.equal(detail.activity_counts.comments, 4);
+
+  const requests = await client.adminListModerationRequests({ state: "all", limit: 25 });
+  assert.equal(requests.items[0].investigation_id, UUID3);
+  assert.equal(requests.items[0].target_summary.title, "hide comment");
+  assert.equal(requests.items[0].target_summary.hidden, true);
+  assert.equal(requests.items[0].target_summary.author?.handle, "citizen-admin001");
+
+  const actions = await client.adminListModerationActions({ limit: 25 });
+  assert.equal(actions.items[0].investigation_id, UUID3);
+  assert.equal(actions.items[0].target_summary.title, "Public procurement review");
+  assert.equal(actions.items[0].target_summary.excerpt, "Comment excerpt...");
+
+  const audit = await client.adminListAudit({ limit: 25 });
+  assert.equal(audit.items[0].event_id, UUID1);
+  assert.equal(audit.items[0].occurred_at, NOW);
+  assert.equal(audit.items[0].actor, "operator");
+  assert.deepEqual(audit.items[1].actor, { handle: "citizen-admin001" });
+  assert.equal(audit.items[1].object_id, UUID2);
+  assert.equal(audit.items[1].detail.target_kind, "comment");
+
+  const myRequests = await client.listMyModerationRequests();
+  assert.equal(myRequests.items[0].investigation_id, UUID3);
+  assert.equal(myRequests.items[0].resolved_at, NOW);
+
+  // Reject legacy non-canonical audit shape (string handle actor / created_at).
+  assert.equal(
+    adminAuditRowSchema.safeParse({
+      audit_id: UUID1,
+      created_at: NOW,
+      actor: "citizen-admin001",
+      action: "content.hidden",
+    }).success,
+    false,
+  );
+
+  // Handle 409 "Moderation action was superseded" explicitly in proxy and client error mapping.
+  assert.deepEqual(resolveCitizenProxyError(409, "Moderation action was superseded"), {
+    status: 409,
+    detail: "Moderation action was superseded",
+    retryAfter: undefined,
+  });
+
+  await assert.rejects(
+    () => client.adminResolveModerationRequest(UUID1, { outcome: "overturned", note: "Overturn" }),
+    (err: unknown) => {
+      assert.ok(err instanceof CitizenApiError);
+      assert.equal(err.status, 409);
+      assert.equal(err.detail, "Moderation action was superseded");
+      assert.match(mapCitizenApiError(err), /superseded/i);
+      return true;
+    },
+  );
 });

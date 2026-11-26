@@ -5,13 +5,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { formatUtc } from "@/lib/investigation";
 import {
   CitizenApiError,
   createCitizenApiClient,
   mapCitizenApiError,
   type AdminAccountItem,
+  type AdminAccountStatus,
+  type AdminAuditActor,
   type AdminAuditRow,
   type AdminModerationActionItem,
   type AdminModerationRequestItem,
@@ -29,6 +31,38 @@ import {
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 
 type AdminSection = "accounts" | "moderation" | "actions" | "controls" | "audit";
+
+function accountStatusTone(status: AdminAccountStatus): BadgeTone {
+  switch (status) {
+    case "active":
+      return "ok";
+    case "suspended":
+      return "danger";
+    case "disabled":
+      return "warn";
+    case "closed":
+      return "neutral";
+  }
+}
+
+function formatAuditActor(actor: AdminAuditActor): string {
+  return actor === "operator" ? "operator" : `@${actor.handle}`;
+}
+
+function formatAuditTarget(row: AdminAuditRow): string | null {
+  const detailKind = typeof row.detail.target_kind === "string" ? row.detail.target_kind : null;
+  const detailId = typeof row.detail.target_id === "string" ? row.detail.target_id : null;
+  if (detailKind) {
+    return detailId ? `${detailKind} ${detailId}` : detailKind;
+  }
+  if (row.object_id) {
+    return `object ${row.object_id}`;
+  }
+  if (row.investigation_id) {
+    return `investigation ${row.investigation_id}`;
+  }
+  return null;
+}
 
 export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [authReady, setAuthReady] = useState(false);
@@ -296,7 +330,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const ADMIN_NAV: { id: AdminSection; label: string; allowed: boolean }[] = [
     { id: "accounts", label: "Accounts", allowed: hasPerm("admin:accounts") },
     { id: "moderation", label: "Moderation queue", allowed: hasPerm("admin:moderation") },
-    { id: "actions", label: "Moderation actions", allowed: hasPerm("admin:moderation") || hasPerm("admin:investigations") },
+    { id: "actions", label: "Moderation actions", allowed: hasPerm("admin:moderation") },
     { id: "controls", label: "Platform pauses", allowed: hasPerm("admin:config") },
     { id: "audit", label: "Audit trail", allowed: hasPerm("admin:audit") },
   ];
@@ -415,14 +449,14 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                           <td>{acc.account_type}</td>
                           <td>{acc.enrollment}</td>
                           <td>
-                            <StatusBadge label={acc.status} tone={acc.status === "active" ? "ok" : "danger"} />
+                            <StatusBadge label={acc.status} tone={accountStatusTone(acc.status)} />
                           </td>
                           <td>
                             <div className="workspace-toolbar">
                               <button
                                 type="button"
                                 className="button-secondary"
-                                disabled={isAdminTarget || acc.status === "suspended"}
+                                disabled={isAdminTarget || acc.status !== "active"}
                                 onClick={() => void handleSuspend(acc)}
                               >
                                 Suspend
@@ -430,7 +464,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                               <button
                                 type="button"
                                 className="button-secondary"
-                                disabled={isAdminTarget}
+                                disabled={isAdminTarget || acc.status === "closed"}
                                 onClick={() => void handleCutSessions(acc)}
                               >
                                 Cut sessions
@@ -463,12 +497,18 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                         <StatusBadge label={req.kind} tone="info" />
                         <StatusBadge label={req.reason_code} tone="warn" />
                         <StatusBadge label={req.target.kind} tone="neutral" />
+                        {req.target_summary.hidden ? <StatusBadge label="hidden" tone="danger" /> : null}
+                        {req.target_summary.locked ? <StatusBadge label="locked" tone="warn" /> : null}
                       </div>
                       <time dateTime={req.created_at}>{formatUtc(req.created_at)}</time>
                     </div>
-                    <strong>{req.target.title ?? req.target.id}</strong>
-                    {req.target.excerpt ? <p className="hosted-subnote">{req.target.excerpt}</p> : null}
-                    <p className="hosted-subnote">Reported by @{req.reporter.handle}</p>
+                    <strong>{req.target_summary.title ?? req.target.id}</strong>
+                    {req.target_summary.excerpt ? <p className="hosted-subnote">{req.target_summary.excerpt}</p> : null}
+                    {req.note ? <p className="hosted-subnote">Reporter note: {req.note}</p> : null}
+                    <p className="hosted-subnote">
+                      Reported by @{req.reporter.handle}
+                      {req.target_summary.author ? ` · Target author: @${req.target_summary.author.handle}` : ""}
+                    </p>
                     <div className="workspace-toolbar">
                       {req.kind === "flag" ? (
                         <>
@@ -533,11 +573,15 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                       <StatusBadge label={act.action} tone="info" />
                       <span>{act.target.kind}</span>
                       <span>by @{act.actor.handle}</span>
+                      {act.target_summary.hidden ? <StatusBadge label="hidden" tone="danger" /> : null}
+                      {act.target_summary.locked ? <StatusBadge label="locked" tone="warn" /> : null}
                       <time dateTime={act.created_at}>{formatUtc(act.created_at)}</time>
                     </div>
-                    <strong>{act.target.title ?? act.target.id}</strong>
+                    <strong>{act.target_summary.title ?? act.target.id}</strong>
+                    {act.target_summary.excerpt ? <p className="hosted-subnote">{act.target_summary.excerpt}</p> : null}
                     <p className="hosted-subnote">
                       {act.reason_code}: {act.note}
+                      {act.target_summary.author ? ` · Author: @${act.target_summary.author.handle}` : ""}
                     </p>
                   </li>
                 ))}
@@ -580,20 +624,19 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
             <section className="hosted-panel citizen-card">
               <h2>Audit trail (admin:audit)</h2>
               <ul className="citizen-activity-list">
-                {auditRows.map((row, index) => (
-                  <li key={row.audit_id ?? `${row.created_at}-${index}`} className="citizen-activity-item">
-                    <div className="citizen-activity-meta">
-                      <StatusBadge label={row.action} tone="neutral" />
-                      <span>{row.actor}</span>
-                      <time dateTime={row.created_at}>{formatUtc(row.created_at)}</time>
-                    </div>
-                    {row.target_kind ? (
-                      <p className="hosted-subnote">
-                        Target: {row.target_kind} {row.target_id ?? ""}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
+                {auditRows.map((row) => {
+                  const target = formatAuditTarget(row);
+                  return (
+                    <li key={row.event_id} className="citizen-activity-item">
+                      <div className="citizen-activity-meta">
+                        <StatusBadge label={row.action} tone="neutral" />
+                        <span>{formatAuditActor(row.actor)}</span>
+                        <time dateTime={row.occurred_at}>{formatUtc(row.occurred_at)}</time>
+                      </div>
+                      {target ? <p className="hosted-subnote">Target: {target}</p> : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}
