@@ -144,8 +144,16 @@ export function CitizenDashboard({
   const loadAccount = useCallback(async () => {
     if (!user || !api) return;
     if (!user.emailVerified) {
-      setAccountState({ kind: "unverified" });
-      return;
+      try {
+        const refreshed = await reloadAndRefreshCitizenToken(user);
+        if (!refreshed.emailVerified) {
+          setAccountState({ kind: "unverified" });
+          return;
+        }
+      } catch {
+        setAccountState({ kind: "unverified" });
+        return;
+      }
     }
     if (!config.apiConfigured) {
       setAccountState({

@@ -130,7 +130,11 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
   const authDomain = env.HOSTED_FIREBASE_AUTH_DOMAIN;
   const projectId = env.HOSTED_FIREBASE_PROJECT_ID;
   const synthetic = hasValidSyntheticPolicy(env);
-  if (synthetic === "invalid" || (synthetic === "valid" && env.HOSTED_NONCE_BUILD !== "true")) return null;
+  // Hosted citizen mode always requires #96's nonce CSP and exact Host policy
+  // because browserLocalPersistence stores refresh tokens on the origin.
+  // Reference process.env.HOSTED_NONCE_BUILD directly so Next.js inlines it at build time.
+  const nonceBuild = env === process.env ? process.env.HOSTED_NONCE_BUILD : env.HOSTED_NONCE_BUILD;
+  if (synthetic !== "valid" || nonceBuild !== "true") return null;
   if (!api || !hostedOrigin || !audience || !apiKey || !authDomain || !projectId) return null;
   if (api === hostedOrigin || !/^[a-z0-9.-]+$/i.test(authDomain)) return null;
 
@@ -141,7 +145,7 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
     audience,
     firebase: { apiKey, authDomain, projectId },
     emulatorUrl: null,
-    writes: synthetic === "valid" && env.HOSTED_WORKSPACE_WRITES_ENABLED === "true",
+    writes: env.HOSTED_WORKSPACE_WRITES_ENABLED === "true",
     publicRequests: env.HOSTED_PUBLIC_REQUESTS_ENABLED === "true",
     termsVersion,
   };

@@ -5,12 +5,20 @@ import { citizenConfig } from "../lib/citizen-config.ts";
 
 const hostedCitizenEnv = {
   HOSTED_CITIZEN_ENABLED: "true",
+  HOSTED_NONCE_BUILD: "true",
+  HOSTED_SYNTHETIC_ORIGIN: "https://citizen.example",
   HOSTED_WEB_ORIGIN: "https://citizen.example",
+  HOSTED_READ_ONLY_ORIGIN: "https://reader.example",
   HOSTED_PRIVATE_API_ORIGIN: "https://api.citizen.example",
   HOSTED_WORKLOAD_AUDIENCE: "https://api.citizen.example",
   HOSTED_FIREBASE_WEB_API_KEY: "test-api-key",
   HOSTED_FIREBASE_AUTH_DOMAIN: "citizen.firebaseapp.com",
   HOSTED_FIREBASE_PROJECT_ID: "civiscope-citizen-test",
+  HOSTED_SYNTHETIC_AUTH_ORIGINS: JSON.stringify({
+    frame: "https://citizen.firebaseapp.com",
+    script: ["https://apis.google.com"],
+    connect: ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"],
+  }),
 };
 
 test("citizen platform is disabled by default", () => {
@@ -45,6 +53,20 @@ test("hosted citizen mode requires complete HTTPS config and refuses emulator or
   );
   assert.equal(
     citizenConfig({ ...hostedCitizenEnv, HOSTED_PRIVATE_API_ORIGIN: undefined }),
+    null,
+  );
+  // Hosted citizen mode must refuse to run without nonce CSP / synthetic policy
+  assert.equal(
+    citizenConfig({ ...hostedCitizenEnv, HOSTED_NONCE_BUILD: "false" }),
+    null,
+  );
+  assert.equal(
+    citizenConfig({
+      ...hostedCitizenEnv,
+      HOSTED_SYNTHETIC_ORIGIN: undefined,
+      HOSTED_READ_ONLY_ORIGIN: undefined,
+      HOSTED_SYNTHETIC_AUTH_ORIGINS: undefined,
+    }),
     null,
   );
 });

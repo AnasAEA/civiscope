@@ -6,6 +6,8 @@ import { workspacePath } from "../../../../lib/workspace-path";
 export const dynamic = "force-dynamic";
 
 const TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+// Official Firebase Auth Emulator issues alg=none JWTs with an empty signature segment.
+const EMULATOR_TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
 const METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
 const MAX_BODY_BYTES = 16 * 1024;
 const SIGN_IN = "Valid sign-in required";
@@ -137,7 +139,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   }
 
   const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
-  if (!token || token.length > 8192 || !TOKEN.test(token)) return error(401, SIGN_IN);
+  const tokenPattern = citizen?.mode === "emulator" ? EMULATOR_TOKEN : TOKEN;
+  if (!token || token.length > 8192 || !tokenPattern.test(token)) return error(401, SIGN_IN);
 
   const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "application/json" });
   // Invited mode requires Civiscope-Invitation on /contributions; open citizen mode does not.

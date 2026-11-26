@@ -57,9 +57,10 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
       try {
         if (mode === "verifyEmail") {
           await applyCitizenEmailVerification(config, oobCode);
-          const current = citizenAuth(config).currentUser;
-          if (current) {
-            await reloadAndRefreshCitizenToken(current).catch(() => {});
+          const auth = citizenAuth(config);
+          await auth.authStateReady();
+          if (auth.currentUser) {
+            await reloadAndRefreshCitizenToken(auth.currentUser).catch(() => {});
           }
           if (!cancelled) setState({ kind: "verify_ok" });
           return;

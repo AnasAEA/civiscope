@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { request as httpRequest } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+
+const PORT = 13105;
+const CITIZEN_ROUTES = ["/register", "/login", "/recover", "/account/action", "/dashboard", "/admin"];
+const UUID = "8cfe424a-f9e2-49ba-a8d9-73237524aebb";
+
+function sendRequest(path, { method = "GET", headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      { hostname: "127.0.0.1", port: PORT, path, method, headers },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            text: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function waitForHealth() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await sendRequest("/healthz");
+      if (res.status === 200) return;
+    } catch {
+      // retry
+    }
+    await delay(200);
+  }
+  throw new Error("Timed out waiting for hosted Next server");
+}
+
+function startServer(env) {
+  return spawn(
+    "corepack",
+    ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(PORT)],
+    { cwd: process.cwd(), env: { ...process.env, ...env }, stdio: "pipe" },
+  );
+}
+
+// 1. Hosted citizen mode with synthetic nonce CSP build
+const hostedEnv = {
+  HOSTED_CITIZEN_ENABLED: "true",
+  HOSTED_WORKSPACE_WRITES_ENABLED: "true",
+  HOSTED_SYNTHETIC_ORIGIN: "https://citizen.example",
+  HOSTED_WEB_ORIGIN: "https://citizen.example",
+  HOSTED_READ_ONLY_ORIGIN: "https://reader.example",
+  HOSTED_PRIVATE_API_ORIGIN: "https://api.citizen.example",
+  HOSTED_WORKLOAD_AUDIENCE: "https://api.citizen.example",
+  HOSTED_FIREBASE_PROJECT_ID: "civiscope-citizen-test",
+  HOSTED_FIREBASE_AUTH_DOMAIN: "citizen.firebaseapp.com",
+  HOSTED_FIREBASE_WEB_API_KEY: "test-api-key",
+  HOSTED_SYNTHETIC_AUTH_ORIGINS: JSON.stringify({
+    frame: "https://citizen.firebaseapp.com",
+    script: ["https://apis.google.com"],
+    connect: ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"],
+  }),
+};
+
+let server = startServer(hostedEnv);
+try {
+  await waitForHealth();
+  for (const route of CITIZEN_ROUTES) {
+    const r1 = await sendRequest(route, { headers: { Host: "citizen.example" } });
+    const r2 = await sendRequest(route, { headers: { Host: "citizen.example" } });
+    assert.equal(r1.status, 200, `Expected 200 on ${route} with matching Host`);
+    const csp1 = String(r1.headers["content-security-policy"] ?? "");
+    const csp2 = String(r2.headers["content-security-policy"] ?? "");
+    const nonce1 = csp1.match(/'nonce-([^']+)'/)?.[1];
+    const nonce2 = csp2.match(/'nonce-([^']+)'/)?.[1];
+    assert(nonce1 && nonce2 && nonce1 !== nonce2, `Expected distinct per-request nonces on ${route}`);
+    assert(!/unsafe-inline|unsafe-eval|\*/.test(csp1), `Disallowed CSP directive on ${route}: ${csp1}`);
+    assert(csp1.includes("frame-src https://citizen.firebaseapp.com"), `Missing frame-src on ${route}`);
+    assert.equal(r1.headers["cross-origin-opener-policy"], "same-origin-allow-popups", `COOP on ${route}`);
+    assert.equal(r1.headers["referrer-policy"], "no-referrer", `Referrer-Policy on ${route}`);
+    assert.equal(r1.headers["x-content-type-options"], "nosniff", `nosniff on ${route}`);
+    assert.equal(r1.headers["cache-control"], "no-store", `Cache-Control on ${route}`);
+
+    const wrongHost = await sendRequest(route, { headers: { Host: "evil.example" } });
+    assert.equal(wrongHost.status, 404, `Expected 404 on ${route} with wrong Host`);
+  }
+
+  // Same-origin proxy mutation protections (POST and PUT)
+  const crossOriginPost = await sendRequest("/api/workspace/me/registration", {
+    method: "POST",
+    headers: {
+      Host: "citizen.example",
+      Origin: "https://evil.example",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ terms_version: "2026-12-01", locale: "en" }),
+  });
+  assert.equal(crossOriginPost.status, 403);
+  assert.equal(JSON.parse(crossOriginPost.text).detail, "Request origin is not allowed");
+
+  const crossOriginPut = await sendRequest(`/api/workspace/me/follows/${UUID}`, {
+    method: "PUT",
+    headers: {
+      Host: "citizen.example",
+      Origin: "https://evil.example",
+    },
+  });
+  assert.equal(crossOriginPut.status, 403);
+  assert.equal(JSON.parse(crossOriginPut.text).detail, "Request origin is not allowed");
+
+  // Unsigned emulator JWT must be rejected in hosted citizen mode
+  const unsignedToken = await sendRequest("/api/workspace/me", {
+    headers: {
+      Host: "citizen.example",
+      Authorization: "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1In0.",
+    },
+  });
+  assert.equal(unsignedToken.status, 401);
+  assert.equal(JSON.parse(unsignedToken.text).detail, "Valid sign-in required");
+
+  console.log("Hosted citizen CSP, Host, Origin, COOP, Referrer-Policy, and token checks PASSED.");
+} finally {
+  server.kill("SIGTERM");
+  await delay(500);
+}
+
+// 2. Default public reader mode (no citizen flags) returns 404 on all citizen routes
+server = startServer({
+  HOSTED_CITIZEN_ENABLED: "",
+  HOSTED_WORKSPACE_ENABLED: "",
+  HOSTED_SYNTHETIC_ORIGIN: "",
+  HOSTED_READ_ONLY_ORIGIN: "",
+  HOSTED_SYNTHETIC_AUTH_ORIGINS: "",
+});
+try {
+  await waitForHealth();
+  for (const route of CITIZEN_ROUTES) {
+    const res = await sendRequest(route);
+    assert.equal(res.status, 404, `Expected 404 in default mode on ${route}`);
+  }
+  console.log("Default public reader isolation (404 on all citizen routes) PASSED.");
+} finally {
+  server.kill("SIGTERM");
+}
