@@ -1,0 +1,2215 @@
+{
+  "experiment": "B_production_path_retrieval",
+  "corpus": "train_9 (ville_a excluded)",
+  "families_count": 9,
+  "documents_count": 72,
+  "cleaning_summary": {
+    "total_passages": 454,
+    "kept_passages": 259,
+    "dropped_passages": 195,
+    "dropped_pct": 42.95
+  },
+  "in_family_7cand": {
+    "bm25_raw": {
+      "mean_p_at_5": 0.2,
+      "mean_r_at_5": 0.5,
+      "mean_ndcg_at_5": 0.2616,
+      "mean_mrr": 0.2463,
+      "xlang_at_5": "0/9",
+      "denial_at_5": "9/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.5,
+        "7": 1.0
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 1.0,
+        "7": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2641,
+          "mrr": 0.25,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2641,
+          "mrr": 0.25,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2641,
+          "mrr": 0.25,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "bm25_cleaned": {
+      "mean_p_at_5": 0.2,
+      "mean_r_at_5": 0.5,
+      "mean_ndcg_at_5": 0.2663,
+      "mean_mrr": 0.2555,
+      "xlang_at_5": "0/9",
+      "denial_at_5": "9/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.5,
+        "7": 1.0
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 1.0,
+        "7": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 6,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2641,
+          "mrr": 0.25,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 6,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2641,
+          "mrr": 0.25,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "e5_raw": {
+      "mean_p_at_5": 0.2889,
+      "mean_r_at_5": 0.7222,
+      "mean_ndcg_at_5": 0.503,
+      "mean_mrr": 0.5204,
+      "xlang_at_5": "5/9",
+      "denial_at_5": "8/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.7222,
+        "7": 1.0
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.8889,
+        "7": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3869,
+          "mrr": 0.5,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5013,
+          "mrr": 0.25,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.8503,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "7": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.2372,
+          "mrr": 0.2,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.8503,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "e5_cleaned": {
+      "mean_p_at_5": 0.3778,
+      "mean_r_at_5": 0.9444,
+      "mean_ndcg_at_5": 0.6984,
+      "mean_mrr": 0.6944,
+      "xlang_at_5": "9/9",
+      "denial_at_5": "7/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.9444,
+        "7": 1.0
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.7778,
+        "7": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.8503,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "7": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.8503,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5013,
+          "mrr": 0.25,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5438,
+          "mrr": 0.3333,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5438,
+          "mrr": 0.3333,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5438,
+          "mrr": 0.3333,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "7": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 7,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "7": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "7": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    }
+  },
+  "all_corpus_71cand": {
+    "bm25_raw": {
+      "mean_p_at_5": 0.0222,
+      "mean_r_at_5": 0.0556,
+      "mean_ndcg_at_5": 0.0681,
+      "mean_mrr": 0.1457,
+      "xlang_at_5": "0/9",
+      "denial_at_5": "7/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.0556,
+        "10": 0.1111,
+        "20": 0.1111,
+        "30": 0.1667
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.7778,
+        "10": 0.7778,
+        "20": 1.0,
+        "30": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0357,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0286,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.1111,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0263,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0323,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0323,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0208,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0238,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "bm25_cleaned": {
+      "mean_p_at_5": 0.0222,
+      "mean_r_at_5": 0.0556,
+      "mean_ndcg_at_5": 0.0681,
+      "mean_mrr": 0.1747,
+      "xlang_at_5": "0/9",
+      "denial_at_5": "6/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.0556,
+        "10": 0.1667,
+        "20": 0.3333,
+        "30": 0.4444
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.6667,
+        "10": 0.8889,
+        "20": 1.0,
+        "30": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0909,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.5,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0556,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 61,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 0.5,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.1667,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 63,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.025,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 60,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0435,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.027,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0208,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 58,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.1429,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "e5_raw": {
+      "mean_p_at_5": 0.0889,
+      "mean_r_at_5": 0.2222,
+      "mean_ndcg_at_5": 0.2133,
+      "mean_mrr": 0.3553,
+      "xlang_at_5": "1/9",
+      "denial_at_5": "5/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.2222,
+        "10": 0.3889,
+        "20": 0.6111,
+        "30": 0.7778
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.5556,
+        "10": 0.6667,
+        "20": 0.8889,
+        "30": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 0.5,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0294,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 0.5,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3869,
+          "mrr": 0.5,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0714,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.5,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0909,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.0476,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.125,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    },
+    "e5_cleaned": {
+      "mean_p_at_5": 0.2444,
+      "mean_r_at_5": 0.6111,
+      "mean_ndcg_at_5": 0.5373,
+      "mean_mrr": 0.6852,
+      "xlang_at_5": "7/9",
+      "denial_at_5": "6/9",
+      "denial_in_pool": "9/9",
+      "mean_survival_by_depth": {
+        "5": 0.6111,
+        "10": 0.9444,
+        "20": 0.9444,
+        "30": 0.9444
+      },
+      "mean_denial_survival_by_depth": {
+        "5": 0.6667,
+        "10": 0.7778,
+        "20": 0.8889,
+        "30": 1.0
+      },
+      "per_family": [
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "alpes_token"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "badge_rh"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.9197,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "boue_bleue_toxique"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 0.5,
+            "20": 0.5,
+            "30": 0.5
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "ia_education"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.0,
+          "r_at_5": 0.0,
+          "ndcg_at_5": 0.0,
+          "mrr": 0.1667,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "maxiburger_insectes"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.4,
+          "r_at_5": 1.0,
+          "ndcg_at_5": 0.5438,
+          "mrr": 0.3333,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "montre_pulsex"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 0,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "pluie_oiseaux"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.3066,
+          "mrr": 0.3333,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 0,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 0.0,
+            "10": 0.0,
+            "20": 0.0,
+            "30": 1.0
+          },
+          "family_id": "satellite_pathogene"
+        },
+        {
+          "ranked_count": 71,
+          "p_at_5": 0.2,
+          "r_at_5": 0.5,
+          "ndcg_at_5": 0.6131,
+          "mrr": 1.0,
+          "xlang_at_5": 1,
+          "xlang_total": 1,
+          "denial_at_5": 1,
+          "denial_in_pool": 1,
+          "denial_total": 1,
+          "survival_by_depth": {
+            "5": 0.5,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "denial_survival_by_depth": {
+            "5": 1.0,
+            "10": 1.0,
+            "20": 1.0,
+            "30": 1.0
+          },
+          "family_id": "tgv_sismique"
+        }
+      ]
+    }
+  },
+  "paired_in_family": {
+    "bm25_cleaned_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.0047,
+        "ci95": [
+          0.0,
+          0.0142
+        ],
+        "exact_signflip_p": 1.0,
+        "wins_ties_losses": [
+          1,
+          8,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "exact_signflip_p": 1.0,
+        "wins_ties_losses": [
+          0,
+          9,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.0093,
+        "ci95": [
+          0.0,
+          0.0278
+        ],
+        "exact_signflip_p": 1.0,
+        "wins_ties_losses": [
+          1,
+          8,
+          0
+        ]
+      }
+    },
+    "e5_raw_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.2414,
+        "ci95": [
+          0.0775,
+          0.4129
+        ],
+        "exact_signflip_p": 0.03125,
+        "wins_ties_losses": [
+          6,
+          1,
+          2
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.2222,
+        "ci95": [
+          0.0556,
+          0.3889
+        ],
+        "exact_signflip_p": 0.125,
+        "wins_ties_losses": [
+          4,
+          5,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.2741,
+        "ci95": [
+          0.0778,
+          0.4889
+        ],
+        "exact_signflip_p": 0.054688,
+        "wins_ties_losses": [
+          6,
+          1,
+          2
+        ]
+      }
+    },
+    "e5_cleaned_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.4368,
+        "ci95": [
+          0.3376,
+          0.5437
+        ],
+        "exact_signflip_p": 0.003906,
+        "wins_ties_losses": [
+          9,
+          0,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.4444,
+        "ci95": [
+          0.3333,
+          0.5
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.4481,
+        "ci95": [
+          0.2315,
+          0.6648
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      }
+    }
+  },
+  "paired_all_corpus": {
+    "bm25_cleaned_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "exact_signflip_p": 1.0,
+        "wins_ties_losses": [
+          0,
+          9,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "exact_signflip_p": 1.0,
+        "wins_ties_losses": [
+          0,
+          9,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.0291,
+        "ci95": [
+          0.0065,
+          0.057
+        ],
+        "exact_signflip_p": 0.0625,
+        "wins_ties_losses": [
+          5,
+          2,
+          2
+        ]
+      }
+    },
+    "e5_raw_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.1452,
+        "ci95": [
+          0.0,
+          0.2904
+        ],
+        "exact_signflip_p": 0.25,
+        "wins_ties_losses": [
+          3,
+          6,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.1667,
+        "ci95": [
+          0.0,
+          0.3333
+        ],
+        "exact_signflip_p": 0.25,
+        "wins_ties_losses": [
+          3,
+          6,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.2096,
+        "ci95": [
+          0.0482,
+          0.4299
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      }
+    },
+    "e5_cleaned_vs_bm25_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.4692,
+        "ci95": [
+          0.3066,
+          0.6395
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.5556,
+        "ci95": [
+          0.3889,
+          0.7222
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.5395,
+        "ci95": [
+          0.2933,
+          0.7944
+        ],
+        "exact_signflip_p": 0.007812,
+        "wins_ties_losses": [
+          8,
+          1,
+          0
+        ]
+      }
+    },
+    "e5_cleaned_vs_e5_raw": {
+      "ndcg_at_5": {
+        "mean_delta": 0.324,
+        "ci95": [
+          0.1865,
+          0.4679
+        ],
+        "exact_signflip_p": 0.015625,
+        "wins_ties_losses": [
+          7,
+          2,
+          0
+        ]
+      },
+      "r_at_5": {
+        "mean_delta": 0.3889,
+        "ci95": [
+          0.2222,
+          0.6111
+        ],
+        "exact_signflip_p": 0.03125,
+        "wins_ties_losses": [
+          6,
+          3,
+          0
+        ]
+      },
+      "mrr": {
+        "mean_delta": 0.3299,
+        "ci95": [
+          0.1486,
+          0.5436
+        ],
+        "exact_signflip_p": 0.015625,
+        "wins_ties_losses": [
+          7,
+          2,
+          0
+        ]
+      }
+    }
+  },
+  "analysis_process_latency": {
+    "bm25_raw": {
+      "cold_prepare_ms": 1743.1,
+      "in_family_8doc_p50_ms": 7.38,
+      "in_family_8doc_p95_ms": 18.28,
+      "in_family_8doc_max_ms": 23.44,
+      "in_family_8doc_all_ms": [
+        23.44,
+        7.38,
+        6.67,
+        5.76,
+        9.0,
+        4.95,
+        5.92,
+        8.78,
+        10.55
+      ],
+      "all_corpus_72doc_ms": 37.17,
+      "fits_10s_worker_timeout": true
+    },
+    "bm25_cleaned": {
+      "cold_prepare_ms": 809.02,
+      "in_family_8doc_p50_ms": 4.82,
+      "in_family_8doc_p95_ms": 8.28,
+      "in_family_8doc_max_ms": 9.52,
+      "in_family_8doc_all_ms": [
+        9.52,
+        4.7,
+        5.7,
+        6.43,
+        4.82,
+        4.5,
+        4.37,
+        5.39,
+        4.1
+      ],
+      "all_corpus_72doc_ms": 32.72,
+      "fits_10s_worker_timeout": true
+    },
+    "e5_raw": {
+      "cold_prepare_ms": 11924.41,
+      "in_family_8doc_p50_ms": 202.5,
+      "in_family_8doc_p95_ms": 2006.1,
+      "in_family_8doc_max_ms": 2348.85,
+      "in_family_8doc_all_ms": [
+        2348.85,
+        484.63,
+        293.84,
+        1491.98,
+        202.5,
+        122.71,
+        153.62,
+        119.73,
+        96.25
+      ],
+      "all_corpus_72doc_ms": 716.17,
+      "fits_10s_worker_timeout": true
+    },
+    "e5_cleaned": {
+      "cold_prepare_ms": 10731.07,
+      "in_family_8doc_p50_ms": 125.22,
+      "in_family_8doc_p95_ms": 817.66,
+      "in_family_8doc_max_ms": 939.91,
+      "in_family_8doc_all_ms": [
+        939.91,
+        117.28,
+        67.57,
+        634.29,
+        129.34,
+        125.22,
+        86.33,
+        104.26,
+        140.5
+      ],
+      "all_corpus_72doc_ms": 532.45,
+      "fits_10s_worker_timeout": true
+    }
+  },
+  "worker_analysis_timeout_s": 10.0,
+  "bge_v2_m3_status": {
+    "locally_cached": false,
+    "executed_locally": false,
+    "reason": "Not cached locally (~2.27 GB download avoided per boundary); audited from Salah 7877e1b CPU/GPU telemetry."
+  }
+}

@@ -1,0 +1,1502 @@
+{
+  "experiment": "A_structural_cleaner_robustness",
+  "documents": 12,
+  "total_passages": 76,
+  "evidence_passages": 51,
+  "boilerplate_passages": 25,
+  "span_invariants_verified": true,
+  "runtime_ms": 7.72,
+  "results": {
+    "raw_unfiltered": {
+      "evidence_kept": 51,
+      "evidence_total": 51,
+      "evidence_recall": 1.0,
+      "evidence_loss_count": 0,
+      "boilerplate_dropped": 0,
+      "boilerplate_total": 25,
+      "boilerplate_removal_rate": 0.0,
+      "category_breakdown": {
+        "article_header_headline": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "date_or_byline": {
+          "total": 6,
+          "kept": 6,
+          "dropped": 0
+        },
+        "body_claim": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "repeated_assertion": {
+          "total": 9,
+          "kept": 9,
+          "dropped": 0
+        },
+        "paywall_or_cookie": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "footer_or_nav": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "linked_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "section_lead_in": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "nav_link_item": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "table_header_or_meta": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "table_evidence": {
+          "total": 10,
+          "kept": 10,
+          "dropped": 0
+        },
+        "list_evidence": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "breadcrumb_or_cookie": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "headline": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "short_claim": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "quoted_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "refutation": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "short_unpunctuated_claim": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "sidebar_chrome": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "banner_chrome": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "legal_footer": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "archive_banner": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        }
+      },
+      "dropped_evidence": [],
+      "kept_boilerplate": [
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0001",
+          "category": "date_or_byline",
+          "text": "Publié le 14 novembre 2026"
+        },
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0004",
+          "category": "paywall_or_cookie",
+          "text": "Connectez-vous pour lire la suite de cet article."
+        },
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0005",
+          "category": "footer_or_nav",
+          "text": "Contacter la rédaction"
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0001",
+          "category": "date_or_byline",
+          "text": "Published on November 14, 2026"
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0004",
+          "category": "section_lead_in",
+          "text": "Related read:"
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0005",
+          "category": "nav_link_item",
+          "text": "School board budget overview"
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0006",
+          "category": "nav_link_item",
+          "text": "Weekend rain forecast"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0001",
+          "category": "date_or_byline",
+          "text": "Date du rapport : 12 novembre 2026"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0002",
+          "category": "table_header_or_meta",
+          "text": "Station"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0003",
+          "category": "table_header_or_meta",
+          "text": "Mesure"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0004",
+          "category": "table_header_or_meta",
+          "text": "Seuil"
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0000",
+          "category": "breadcrumb_or_cookie",
+          "text": "Home > Bulletins > Recall 402"
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0002",
+          "category": "section_lead_in",
+          "text": "Inspection findings:"
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0000",
+          "category": "paywall_or_cookie",
+          "text": "Accepter tous les cookies pour continuer la navigation."
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0004",
+          "category": "sidebar_chrome",
+          "text": "À lire aussi"
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0005",
+          "category": "nav_link_item",
+          "text": "État du trafic en temps réel"
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0000",
+          "category": "banner_chrome",
+          "text": "Breaking News Wire"
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0004",
+          "category": "legal_footer",
+          "text": "All rights reserved Wire Dispatch 2026."
+        },
+        {
+          "doc_id": "fr_05_wire_repeat",
+          "passage_id": "p0000",
+          "category": "date_or_byline",
+          "text": "Dépêche du 14 novembre 2026"
+        },
+        {
+          "doc_id": "en_05_wire_repeat",
+          "passage_id": "p0000",
+          "category": "date_or_byline",
+          "text": "November 14, 2026"
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0000",
+          "category": "archive_banner",
+          "text": "Mode archive web - version figée"
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0004",
+          "category": "nav_link_item",
+          "text": "Télécharger le rapport complet de l'inspection des tunnels 2026."
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0000",
+          "category": "paywall_or_cookie",
+          "text": "Manage cookie preferences"
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0002",
+          "category": "date_or_byline",
+          "text": "Published: November 15, 2026"
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0006",
+          "category": "footer_or_nav",
+          "text": "Privacy Policy"
+        }
+      ]
+    },
+    "pr80_regex": {
+      "evidence_kept": 19,
+      "evidence_total": 51,
+      "evidence_recall": 0.3725,
+      "evidence_loss_count": 32,
+      "boilerplate_dropped": 21,
+      "boilerplate_total": 25,
+      "boilerplate_removal_rate": 0.84,
+      "category_breakdown": {
+        "article_header_headline": {
+          "total": 7,
+          "kept": 0,
+          "dropped": 7
+        },
+        "date_or_byline": {
+          "total": 6,
+          "kept": 0,
+          "dropped": 6
+        },
+        "body_claim": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "repeated_assertion": {
+          "total": 9,
+          "kept": 0,
+          "dropped": 9
+        },
+        "paywall_or_cookie": {
+          "total": 3,
+          "kept": 1,
+          "dropped": 2
+        },
+        "footer_or_nav": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "linked_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "section_lead_in": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "nav_link_item": {
+          "total": 4,
+          "kept": 1,
+          "dropped": 3
+        },
+        "table_header_or_meta": {
+          "total": 3,
+          "kept": 0,
+          "dropped": 3
+        },
+        "table_evidence": {
+          "total": 10,
+          "kept": 6,
+          "dropped": 4
+        },
+        "list_evidence": {
+          "total": 4,
+          "kept": 0,
+          "dropped": 4
+        },
+        "breadcrumb_or_cookie": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "headline": {
+          "total": 3,
+          "kept": 0,
+          "dropped": 3
+        },
+        "short_claim": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "quoted_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "refutation": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "short_unpunctuated_claim": {
+          "total": 4,
+          "kept": 0,
+          "dropped": 4
+        },
+        "sidebar_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "banner_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "legal_footer": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "archive_banner": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        }
+      },
+      "dropped_evidence": [
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Le pont nord reste fermé"
+        },
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Water lead tests failed"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "main",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Arrêté préfectoral relatif aux nitrates"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0005",
+          "category": "table_evidence",
+          "block_tag": "td",
+          "ancestors": [
+            "main",
+            "table",
+            "tbody",
+            "tr",
+            "td"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Captage Belledonne"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0008",
+          "category": "table_evidence",
+          "block_tag": "td",
+          "ancestors": [
+            "main",
+            "table",
+            "tbody",
+            "tr",
+            "td"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Captage Chartreuse"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0011",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ol",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "navigation_or_link",
+          "text": "1. La consommation d'eau du robinet est restreinte pour les nourrissons du secteur Est."
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0012",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ol",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "navigation_or_link",
+          "text": "2. Une distribution de bouteilles débute dès 14 heures en mairie."
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0013",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "main",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0001",
+          "category": "headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "main",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Safety recall of AeroBrake valves"
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0003",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ul",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "navigation_or_link",
+          "text": "- Batch B-402 failed pressure testing at 140 bar."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0004",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ul",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "navigation_or_link",
+          "text": "- Distributors must quarantine remaining units before Friday."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0005",
+          "category": "table_evidence",
+          "block_tag": "td",
+          "ancestors": [
+            "main",
+            "table",
+            "tr",
+            "td"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Batch B-402"
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0007",
+          "category": "table_evidence",
+          "block_tag": "td",
+          "ancestors": [
+            "main",
+            "table",
+            "tr",
+            "td"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Batch B-403"
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0009",
+          "category": "short_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "main",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_03_quote_refutation",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Vérification sur la rivière Drac"
+        },
+        {
+          "doc_id": "fr_03_quote_refutation",
+          "passage_id": "p0003",
+          "category": "short_unpunctuated_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Aucune fuite détectée"
+        },
+        {
+          "doc_id": "en_03_quote_refutation",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Transit authority denies midnight fare hike"
+        },
+        {
+          "doc_id": "en_03_quote_refutation",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0001",
+          "category": "short_unpunctuated_claim",
+          "block_tag": "h1",
+          "ancestors": [
+            "body",
+            "div",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Fermeture du tunnel Est"
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "body",
+            "div",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0001",
+          "category": "short_unpunctuated_claim",
+          "block_tag": "h2",
+          "ancestors": [
+            "body",
+            "h2"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "AeroBrake valve recall expands"
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "body",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_05_wire_repeat",
+          "passage_id": "p0001",
+          "category": "headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Circulation interrompue sous le massif"
+        },
+        {
+          "doc_id": "fr_05_wire_repeat",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_05_wire_repeat",
+          "passage_id": "p0001",
+          "category": "headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Suppliers halt AeroBrake shipments"
+        },
+        {
+          "doc_id": "en_05_wire_repeat",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0001",
+          "category": "article_header_headline",
+          "block_tag": "h2",
+          "ancestors": [
+            "article",
+            "header",
+            "h2"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "Bilan technique de l'incident"
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0001",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "City fleet pauses AeroBrake buses"
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0005",
+          "category": "short_unpunctuated_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "short_label",
+          "text": "No injuries reported"
+        }
+      ],
+      "kept_boilerplate": [
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0000",
+          "category": "breadcrumb_or_cookie",
+          "text": "Home > Bulletins > Recall 402"
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0000",
+          "category": "paywall_or_cookie",
+          "text": "Accepter tous les cookies pour continuer la navigation."
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0004",
+          "category": "legal_footer",
+          "text": "All rights reserved Wire Dispatch 2026."
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0004",
+          "category": "nav_link_item",
+          "text": "Télécharger le rapport complet de l'inspection des tunnels 2026."
+        }
+      ]
+    },
+    "salah_s0c": {
+      "evidence_kept": 30,
+      "evidence_total": 51,
+      "evidence_recall": 0.5882,
+      "evidence_loss_count": 21,
+      "boilerplate_dropped": 22,
+      "boilerplate_total": 25,
+      "boilerplate_removal_rate": 0.88,
+      "category_breakdown": {
+        "article_header_headline": {
+          "total": 7,
+          "kept": 0,
+          "dropped": 7
+        },
+        "date_or_byline": {
+          "total": 6,
+          "kept": 0,
+          "dropped": 6
+        },
+        "body_claim": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "repeated_assertion": {
+          "total": 9,
+          "kept": 0,
+          "dropped": 9
+        },
+        "paywall_or_cookie": {
+          "total": 3,
+          "kept": 0,
+          "dropped": 3
+        },
+        "footer_or_nav": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "linked_claim": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "section_lead_in": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "nav_link_item": {
+          "total": 4,
+          "kept": 0,
+          "dropped": 4
+        },
+        "table_header_or_meta": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "table_evidence": {
+          "total": 10,
+          "kept": 10,
+          "dropped": 0
+        },
+        "list_evidence": {
+          "total": 4,
+          "kept": 2,
+          "dropped": 2
+        },
+        "breadcrumb_or_cookie": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "headline": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "short_claim": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "quoted_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "refutation": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "short_unpunctuated_claim": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "sidebar_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "banner_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "legal_footer": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "archive_banner": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        }
+      },
+      "dropped_evidence": [
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Le pont nord reste fermé"
+        },
+        {
+          "doc_id": "fr_01_article_header",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Water lead tests failed"
+        },
+        {
+          "doc_id": "en_01_article_header_linked",
+          "passage_id": "p0002",
+          "category": "linked_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p",
+            "a"
+          ],
+          "link_density": 1.0,
+          "repeated_count": 1,
+          "reason": "high_link_density(1.00)",
+          "text": "The regional water board ordered an immediate flush of school pipes across District 4."
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "main",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Arrêté préfectoral relatif aux nitrates"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0013",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "main",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0003",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ul",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "nav_bullet",
+          "text": "- Batch B-402 failed pressure testing at 140 bar."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0004",
+          "category": "list_evidence",
+          "block_tag": "li",
+          "ancestors": [
+            "main",
+            "ul",
+            "li"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "nav_bullet",
+          "text": "- Distributors must quarantine remaining units before Friday."
+        },
+        {
+          "doc_id": "en_02_official_table_bullets",
+          "passage_id": "p0009",
+          "category": "short_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "main",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_03_quote_refutation",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Vérification sur la rivière Drac"
+        },
+        {
+          "doc_id": "en_03_quote_refutation",
+          "passage_id": "p0000",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Transit authority denies midnight fare hike"
+        },
+        {
+          "doc_id": "en_03_quote_refutation",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_04_body_only_cookie_sidebar",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "body",
+            "div",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "body",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "en_04_body_only_repeated",
+          "passage_id": "p0003",
+          "category": "linked_claim",
+          "block_tag": "p",
+          "ancestors": [
+            "body",
+            "p",
+            "a"
+          ],
+          "link_density": 1.0,
+          "repeated_count": 1,
+          "reason": "high_link_density(1.00)",
+          "text": "Regulators confirmed 420 defective valves were shipped to regional depots."
+        },
+        {
+          "doc_id": "fr_05_wire_repeat",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_05_wire_repeat",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0001",
+          "category": "article_header_headline",
+          "block_tag": "h2",
+          "ancestors": [
+            "article",
+            "header",
+            "h2"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "Bilan technique de l'incident"
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0002",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "Le préfet confirme la fermeture du tunnel."
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0001",
+          "category": "article_header_headline",
+          "block_tag": "h1",
+          "ancestors": [
+            "article",
+            "header",
+            "h1"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 1,
+          "reason": "dom_chrome_tag",
+          "text": "City fleet pauses AeroBrake buses"
+        },
+        {
+          "doc_id": "en_06_civic_portal",
+          "passage_id": "p0003",
+          "category": "repeated_assertion",
+          "block_tag": "p",
+          "ancestors": [
+            "article",
+            "p"
+          ],
+          "link_density": 0.0,
+          "repeated_count": 5,
+          "reason": "repeated_boilerplate",
+          "text": "The recall applies nationwide."
+        }
+      ],
+      "kept_boilerplate": [
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0002",
+          "category": "table_header_or_meta",
+          "text": "Station"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0003",
+          "category": "table_header_or_meta",
+          "text": "Mesure"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0004",
+          "category": "table_header_or_meta",
+          "text": "Seuil"
+        }
+      ]
+    },
+    "conservative_dom": {
+      "evidence_kept": 51,
+      "evidence_total": 51,
+      "evidence_recall": 1.0,
+      "evidence_loss_count": 0,
+      "boilerplate_dropped": 21,
+      "boilerplate_total": 25,
+      "boilerplate_removal_rate": 0.84,
+      "category_breakdown": {
+        "article_header_headline": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "date_or_byline": {
+          "total": 6,
+          "kept": 0,
+          "dropped": 6
+        },
+        "body_claim": {
+          "total": 7,
+          "kept": 7,
+          "dropped": 0
+        },
+        "repeated_assertion": {
+          "total": 9,
+          "kept": 9,
+          "dropped": 0
+        },
+        "paywall_or_cookie": {
+          "total": 3,
+          "kept": 0,
+          "dropped": 3
+        },
+        "footer_or_nav": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "linked_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "section_lead_in": {
+          "total": 2,
+          "kept": 0,
+          "dropped": 2
+        },
+        "nav_link_item": {
+          "total": 4,
+          "kept": 1,
+          "dropped": 3
+        },
+        "table_header_or_meta": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "table_evidence": {
+          "total": 10,
+          "kept": 10,
+          "dropped": 0
+        },
+        "list_evidence": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "breadcrumb_or_cookie": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "headline": {
+          "total": 3,
+          "kept": 3,
+          "dropped": 0
+        },
+        "short_claim": {
+          "total": 1,
+          "kept": 1,
+          "dropped": 0
+        },
+        "quoted_claim": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "refutation": {
+          "total": 2,
+          "kept": 2,
+          "dropped": 0
+        },
+        "short_unpunctuated_claim": {
+          "total": 4,
+          "kept": 4,
+          "dropped": 0
+        },
+        "sidebar_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "banner_chrome": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "legal_footer": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        },
+        "archive_banner": {
+          "total": 1,
+          "kept": 0,
+          "dropped": 1
+        }
+      },
+      "dropped_evidence": [],
+      "kept_boilerplate": [
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0002",
+          "category": "table_header_or_meta",
+          "text": "Station"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0003",
+          "category": "table_header_or_meta",
+          "text": "Mesure"
+        },
+        {
+          "doc_id": "fr_02_official_table_list",
+          "passage_id": "p0004",
+          "category": "table_header_or_meta",
+          "text": "Seuil"
+        },
+        {
+          "doc_id": "fr_06_archive_and_claim",
+          "passage_id": "p0004",
+          "category": "nav_link_item",
+          "text": "Télécharger le rapport complet de l'inspection des tunnels 2026."
+        }
+      ]
+    }
+  }
+}
