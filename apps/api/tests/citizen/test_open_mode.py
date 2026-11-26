@@ -4,7 +4,7 @@ invited behaviour itself is covered by the existing hosted suites, unchanged."""
 from types import SimpleNamespace
 
 import pytest
-from citizen_platform import OPEN, register
+from citizen_platform import CITIZEN_FIXTURE, OPEN, register
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -36,7 +36,6 @@ def headers(subject: str) -> dict:
 
 def invited_only_requests(client, subject: str, investigation_id) -> list[int]:
     return [
-        client.get("/me", headers=headers(subject)).status_code,
         client.post("/reports", headers=headers(subject), json={}).status_code,
         client.get(
             f"/investigations/{investigation_id}/recipients", headers=headers(subject)
@@ -60,11 +59,48 @@ def test_invited_read_only_routes_are_unchanged():
     [
         ({"hosted_terms_version": None}, "needs HOSTED_TERMS_VERSION"),
         ({"hosted_participation": "invited"}, "needs HOSTED_PARTICIPATION=open"),
+        # Never next to a live source profile, alone or with a fixture.
+        (
+            {"hosted_source_profiles": ("govuk-news",), "hosted_fixture_collection": False},
+            r"never runs with a live source profile \(govuk-news\)",
+        ),
+        (
+            {"hosted_source_profiles": (CITIZEN_FIXTURE.name, "govuk-news")},
+            "never runs with a live source profile",
+        ),
+        # The rehearsal fixture belongs to invited rehearsals.
+        (
+            {"hosted_source_profiles": ("rehearsal-fixture",)},
+            "rehearsal-fixture runs with invited participation only",
+        ),
     ],
 )
 def test_check_mode_refuses_incomplete_open_settings(overrides, problem):
     with pytest.raises(ValueError, match=problem):
         check_mode(settings(**overrides))
+
+
+def test_open_settings_with_a_citizen_fixture_pass():
+    check_mode(settings())
+    check_mode(
+        settings(
+            hosted_access_mode="read_only",
+            hosted_source_profiles=(),
+            hosted_fixture_collection=False,
+        )
+    )
+
+
+def test_invited_rehearsals_keep_their_profiles():
+    for profiles, fixture in ((("govuk-news",), False), (("rehearsal-fixture",), True)):
+        check_mode(
+            settings(
+                hosted_participation="invited",
+                hosted_registration_enabled=False,
+                hosted_source_profiles=profiles,
+                hosted_fixture_collection=fixture,
+            )
+        )
 
 
 def test_open_participation_needs_the_hosted_configuration():
@@ -120,8 +156,9 @@ def test_an_open_api_refuses_an_invited_database(invited_platform):
 @pytest.mark.integration
 def test_open_app_routes(open_platform, firebase):
     client = TestClient(create_app(open_platform.settings))
-    # Not installed in open mode (the open GET /me comes with package 1).
-    assert invited_only_requests(client, "alice", open_platform.investigation_id) == [404] * 3
+    # Not installed in open mode. GET /me is citizen/accounts.py's there.
+    assert invited_only_requests(client, "alice", open_platform.investigation_id) == [404] * 2
+    assert client.get("/me", headers=headers("alice")).json() == {"detail": "Registration required"}
     # The shared routes resolve callers through the open policy.
     assert client.get("/me/receipts", headers=headers("alice")).json() == {
         "detail": "Registration required"
@@ -137,6 +174,7 @@ def test_invited_app_keeps_its_routes(invited_platform, firebase):
     client = TestClient(create_app(invited_platform.settings))
     statuses = invited_only_requests(client, "nobody", invited_platform.investigation_id)
     assert 404 not in statuses
+    # The invited workspace, not the citizen account.
     assert client.get("/me", headers=headers("nobody")).json() == {
         "detail": "Participant access required"
     }

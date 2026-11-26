@@ -3,9 +3,15 @@
 Runs in the operator session over IAP with the operator database role, never in the API or the
 worker. Each change and its audit row commit together. Accounts are named by their provider
 subject (the Firebase UID), never by an e-mail address.
+
+The open citizen platform (citizen-platform.md) adds, run with HOSTED_PARTICIPATION=open:
+``mark-open`` once on a fresh hosted database, ``add-issuer`` and ``retire-issuer`` for the
+trusted Firebase projects, ``grant-admin`` and ``revoke-admin`` one permission at a time. In an
+open database ``bind`` (the first administrators) also gives the account its handle.
 """
 
 import argparse
+import re
 import sys
 from uuid import UUID, uuid4
 
@@ -13,12 +19,29 @@ import psycopg
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import audit
-from civiscope_api.hosted.environment import DatabaseEnvironmentError, marked_environment
+from civiscope_api.hosted.environment import (
+    DatabaseEnvironmentError,
+    marked_environment,
+    marked_platform,
+)
 from civiscope_api.hosted.public_requests import REF, REQUEST_ID, new_ref
 from civiscope_api.hosted.routes import ACTIONS
 from civiscope_api.settings import get_settings
 
 PERMISSIONS = tuple(ACTIONS)
+# Same list as citizen/policy.py and the admin_grants CHECK. Not imported: policy.py pulls in
+# the review store, which the operator tool has no use for.
+ADMIN_PERMISSIONS = (
+    "admin:accounts",
+    "admin:moderation",
+    "admin:investigations",
+    "admin:audit",
+    "admin:config",
+)
+PROJECT = r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
+HANDLE_TRIES = 5
+# Commands that only make sense on an open platform database.
+OPEN_COMMANDS = ("mark-open", "add-issuer", "retire-issuer", "grant-admin", "revoke-admin")
 # A change waits for the write in progress on the same row, and never longer than this: a stuck
 # request must not hang the operator's unbind or disable.
 LOCK_TIMEOUT = "5s"
@@ -32,6 +55,37 @@ def _issuer(settings) -> str:
     if settings.hosted_identity_project_id is None:
         raise OperatorError("HOSTED_IDENTITY_PROJECT_ID is required")
     return f"https://securetoken.google.com/{settings.hosted_identity_project_id}"
+
+
+def project_issuer(project: str) -> str:
+    """The issuer of a Firebase project's ID tokens. Named by project, never by URL, so a typo
+    can't list something that is not a Firebase issuer."""
+    if not re.fullmatch(PROJECT, project):
+        raise OperatorError(f"not a Google Cloud project ID: {project!r}")
+    return f"https://securetoken.google.com/{project}"
+
+
+def check_database(conn, settings, command: str) -> None:
+    """What every command needs from the database, before it changes anything.
+
+    Like hosted/environment.py's check, except for the issuer: the operator is the one who
+    lists and retires issuers, so it must still work while the API's own issuer is missing or
+    retired. mark-hosted checks for itself."""
+    if command == "mark-hosted":
+        return
+    if marked_environment(conn) != "hosted":
+        raise DatabaseEnvironmentError("hosted mode needs a database marked hosted")
+    platform = marked_platform(conn)
+    if settings.hosted_participation == "open":
+        if command != "mark-open" and platform != "open":
+            raise DatabaseEnvironmentError("open participation needs a database marked open")
+    else:
+        if command in OPEN_COMMANDS:
+            raise OperatorError(f"{command} runs with HOSTED_PARTICIPATION=open only")
+        if platform == "open":
+            raise DatabaseEnvironmentError(
+                "this database is marked open; an invited API and its tools refuse it"
+            )
 
 
 def mark_hosted(conn) -> None:
@@ -52,22 +106,130 @@ def mark_hosted(conn) -> None:
 
 def bind(conn, issuer: str, subject: str, label: str | None, verified: bool) -> UUID:
     """A new principal for one provider account. A binding is kept after unbind, so an unbound
-    account stays retired and the same account cannot be bound again."""
+    account stays retired and the same account cannot be bound again. In an open database the
+    account also gets its handle, like a registered citizen (handles.py needs one for
+    everybody), and the issuer must be listed and current (the 0011 trigger checks it)."""
     principal_id = uuid4()
     conn.execute(
         """INSERT INTO principals (id, kind, credential_digest, enabled, identity_verified)
            VALUES (%s, 'human', NULL, true, %s)""",
         (principal_id, verified),
     )
-    row = conn.execute(
-        """INSERT INTO principal_identities (issuer, subject, principal_id, label)
-           VALUES (%s, %s, %s, %s) ON CONFLICT (issuer, subject) DO NOTHING RETURNING subject""",
-        (issuer, subject, principal_id, label),
-    ).fetchone()
+    try:
+        row = conn.execute(
+            """INSERT INTO principal_identities (issuer, subject, principal_id, label)
+               VALUES (%s, %s, %s, %s) ON CONFLICT (issuer, subject) DO NOTHING
+               RETURNING subject""",
+            (issuer, subject, principal_id, label),
+        ).fetchone()
+    except psycopg.errors.RaiseException as error:
+        raise OperatorError(error.diag.message_primary) from None
     if row is None:
         raise OperatorError("this account already has a binding (unbound accounts stay retired)")
+    if marked_platform(conn) == "open":
+        give_handle(conn, principal_id)
     audit.record(conn, "identity.bound", object_id=principal_id, detail={"verified": verified})
     return principal_id
+
+
+def give_handle(conn, principal_id: UUID) -> str:
+    """Drawn the way register_citizen draws it: citizen- and 8 random characters, a few tries
+    on a collision. Each try in its own savepoint, so a collision doesn't end the transaction."""
+    for _ in range(HANDLE_TRIES):
+        try:
+            with conn.transaction():
+                return conn.execute(
+                    """INSERT INTO principal_handles (principal_id, handle)
+                       VALUES (%s, 'citizen-' || substr(replace(gen_random_uuid()::text, '-', ''),
+                                                        1, 8))
+                       RETURNING handle""",
+                    (principal_id,),
+                ).fetchone()["handle"]
+        except psycopg.errors.UniqueViolation as error:
+            if error.diag.constraint_name != "principal_handles_handle_key":
+                raise
+    raise OperatorError(f"no free handle after {HANDLE_TRIES} tries; run the command again")
+
+
+def mark_open(conn) -> None:
+    """Mark a hosted database as the open citizen platform, once, while it is still empty. An
+    invited rehearsal never becomes open: the two modes never share a database."""
+    if marked_platform(conn) is not None:
+        raise OperatorError("this database is already marked open")
+    used = conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM principals)
+               OR EXISTS (SELECT 1 FROM investigations) AS found"""
+    ).fetchone()["found"]
+    if used:
+        raise OperatorError("mark-open needs a fresh database (no principal, no investigation)")
+    conn.execute("INSERT INTO platform_mode (mode) VALUES ('open')")
+    audit.record(conn, "platform.marked", detail={"mode": "open"})
+
+
+def add_issuer(conn, project: str, label: str) -> str:
+    issuer = project_issuer(project)
+    if not 1 <= len(label) <= 80 or label != label.strip():
+        raise OperatorError("the label is 1 to 80 characters, without spaces around it")
+    row = conn.execute(
+        """INSERT INTO identity_issuers (issuer, label) VALUES (%s, %s)
+           ON CONFLICT (issuer) DO NOTHING RETURNING issuer""",
+        (issuer, label),
+    ).fetchone()
+    if row is None:
+        raise OperatorError("this issuer is already listed (a retired issuer stays retired)")
+    audit.record(conn, "issuer.added", detail={"issuer": issuer})
+    return issuer
+
+
+def retire_issuer(conn, project: str) -> str:
+    """Its sign-ins stop at once (401), and so do its administrators' grants. Final."""
+    issuer = project_issuer(project)
+    row = conn.execute(
+        """UPDATE identity_issuers SET retired_at = clock_timestamp()
+           WHERE issuer = %s AND retired_at IS NULL RETURNING issuer""",
+        (issuer,),
+    ).fetchone()
+    if row is None:
+        raise OperatorError("no listed, current issuer for this project")
+    audit.record(conn, "issuer.retired", detail={"issuer": issuer})
+    return issuer
+
+
+def grant_admin(conn, principal_id: UUID, permission: str) -> None:
+    """One admin permission. Already held: nothing changes. The 0011 trigger refuses a person
+    who is not enabled, verified and open, whatever the operator typed."""
+    if permission not in ADMIN_PERMISSIONS:
+        raise OperatorError(f"unknown admin permission {permission}, expected {ADMIN_PERMISSIONS}")
+    # The grant trigger runs before the foreign key would, so say it plainly first.
+    if conn.execute("SELECT 1 FROM principals WHERE id = %s", (principal_id,)).fetchone() is None:
+        raise OperatorError("unknown principal")
+    try:
+        row = conn.execute(
+            """INSERT INTO admin_grants (principal_id, permission) VALUES (%s, %s)
+               ON CONFLICT (principal_id, permission) WHERE revoked_at IS NULL DO NOTHING
+               RETURNING id""",
+            (principal_id, permission),
+        ).fetchone()
+    except psycopg.errors.RaiseException as error:
+        raise OperatorError(error.diag.message_primary) from None
+    if row is not None:
+        audit.record(
+            conn, "admin.granted", object_id=principal_id, detail={"permission": permission}
+        )
+
+
+def revoke_admin(conn, principal_id: UUID, permission: str) -> None:
+    """Final for that grant row. Granting the permission again later makes a new row."""
+    if permission not in ADMIN_PERMISSIONS:
+        raise OperatorError(f"unknown admin permission {permission}, expected {ADMIN_PERMISSIONS}")
+    row = conn.execute(
+        """UPDATE admin_grants SET revoked_at = clock_timestamp()
+           WHERE principal_id = %s AND permission = %s AND revoked_at IS NULL RETURNING id""",
+        (principal_id, permission),
+    ).fetchone()
+    if row is None:
+        raise OperatorError("no such admin grant")
+    audit.record(conn, "admin.revoked", object_id=principal_id, detail={"permission": permission})
 
 
 def unbind(conn, issuer: str, subject: str) -> UUID:
@@ -242,6 +404,16 @@ def main(argv=None) -> int:
     publish.add_argument("--investigation", type=UUID, required=True)
     publish.add_argument("--request", required=True, help="erq_ ID from the reviewed request set")
     commands.add_parser("withdraw-request-ref").add_argument("--ref", required=True)
+    commands.add_parser("mark-open", help="mark a fresh hosted database as the open platform")
+    added = commands.add_parser("add-issuer", help="trust one more Firebase project's sign-ins")
+    added.add_argument("--project", required=True, help="Firebase (Google Cloud) project ID")
+    added.add_argument("--label", required=True)
+    retired = commands.add_parser("retire-issuer", help="stop trusting a Firebase project, once")
+    retired.add_argument("--project", required=True)
+    for name in ("grant-admin", "revoke-admin"):
+        command = commands.add_parser(name)
+        command.add_argument("--principal", type=UUID, required=True)
+        command.add_argument("--permission", required=True, choices=ADMIN_PERMISSIONS)
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -255,11 +427,21 @@ def main(argv=None) -> int:
     settings = settings.model_copy(update={"hosted_access_mode": "read_write"})
     try:
         # Every command but mark-hosted needs a database already marked hosted.
-        marking = args.command == "mark-hosted"
-        with connection(settings, environment_check=not marking) as conn:
+        with connection(settings, environment_check=False) as conn:
+            check_database(conn, settings, args.command)
             conn.execute("SELECT set_config('lock_timeout', %s, false)", (LOCK_TIMEOUT,))
-            if marking:
+            if args.command == "mark-hosted":
                 mark_hosted(conn)
+            elif args.command == "mark-open":
+                mark_open(conn)
+            elif args.command == "add-issuer":
+                print(add_issuer(conn, args.project, args.label))
+            elif args.command == "retire-issuer":
+                print(retire_issuer(conn, args.project))
+            elif args.command == "grant-admin":
+                grant_admin(conn, args.principal, args.permission)
+            elif args.command == "revoke-admin":
+                revoke_admin(conn, args.principal, args.permission)
             elif args.command == "bind":
                 principal_id = bind(
                     conn, _issuer(settings), args.subject, args.label, args.verified
