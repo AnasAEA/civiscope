@@ -4,13 +4,29 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, PostgresDsn, SecretStr
+from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 RetrievalMode = Literal["disabled", "bm25", "e5", "verified"]
 PassageFilterMode = Literal["none", "conservative_dom"]
+# Per-account limits of the open citizen platform, rolling 24 hours (citizen/limits.py).
+OPEN_LIMIT_KINDS = (
+    "investigations",
+    "contributions",
+    "corrections",
+    "comments",
+    "moderation_requests",
+)
+# (standard, new) per kind: the `new` trust tier covers an account's first 24 hours.
+DEFAULT_OPEN_LIMITS = {
+    "investigations": (3, 1),
+    "contributions": (10, 3),
+    "corrections": (10, 2),
+    "comments": (40, 10),
+    "moderation_requests": (20, 5),
+}
 
 
 class Settings(BaseSettings):
@@ -68,6 +84,33 @@ class Settings(BaseSettings):
     hosted_corrections_per_principal_per_day: int = Field(default=10, ge=1, le=1000)
     hosted_max_pending_jobs_per_investigation: int = Field(default=2, ge=1, le=100)
     hosted_max_pending_jobs: int = Field(default=8, ge=1, le=10_000)
+    # Who may participate (docs/architecture/citizen-platform.md). invited: today's enrolled
+    # participants with grants. open: self-registered citizens by policy, only against a
+    # database the operator marked open (hosted/environment.py).
+    hosted_participation: Literal["invited", "open"] = "invited"
+    # Open mode only. Off unless the deployment turns it on; administrators can pause it too.
+    hosted_registration_enabled: bool = False
+    hosted_registrations_per_hour: int = Field(default=60, ge=1, le=10_000)
+    hosted_terms_version: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,40}$")
+    # A token whose sign-in (auth_time) is older than this is refused, whatever the browser keeps.
+    hosted_max_session_age_seconds: int = Field(default=2_592_000, ge=300, le=31_536_000)
+    hosted_open_limits: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: dict(DEFAULT_OPEN_LIMITS)
+    )
+    hosted_open_investigations_per_hour: int = Field(default=20, ge=1, le=10_000)
+    hosted_open_comments_per_hour: int = Field(default=300, ge=1, le=100_000)
+
+    @field_validator("hosted_open_limits")
+    @classmethod
+    def _every_kind_once(cls, limits: dict[str, tuple[int, int]]) -> dict[str, tuple[int, int]]:
+        if set(limits) != set(OPEN_LIMIT_KINDS):
+            raise ValueError(f"HOSTED_OPEN_LIMITS needs exactly {', '.join(OPEN_LIMIT_KINDS)}")
+        for kind, (standard, new) in limits.items():
+            if not 1 <= new <= standard <= 1000:
+                raise ValueError(
+                    f"{kind}: need 1 <= new <= standard <= 1000, got {standard}, {new}"
+                )
+        return limits
 
 
 @lru_cache

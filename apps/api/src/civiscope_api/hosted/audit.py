@@ -24,6 +24,30 @@ ACTIONS = (
     "environment.marked",
     "reference.published",
     "reference.withdrawn",
+    # Citizen platform (0011). No underscore: audit_events.action is ^[a-z]+\.[a-z]+$.
+    # identity.registered, sessions.revoked (self), sessions.cut and account.closed are also
+    # written by the database functions themselves.
+    "identity.registered",
+    "account.closed",
+    "sessions.cut",
+    "investigation.created",
+    "comment.created",
+    "comment.retracted",
+    "flag.created",
+    "dispute.created",
+    "request.resolved",
+    "content.hidden",
+    "content.restored",
+    "investigation.locked",
+    "investigation.unlocked",
+    "account.suspended",
+    "account.lifted",
+    "controls.changed",
+    "issuer.added",
+    "issuer.retired",
+    "platform.marked",
+    "admin.granted",
+    "admin.revoked",
 )
 
 

@@ -80,8 +80,12 @@ def create_app(
     install_review_api(app, config, correction_integration, hosted_gate)
     if hosted_gate is not None:
         install_hosted_routes(app, config, hosted_gate.caller)
+        if config.hosted_participation == "open":
+            from civiscope_api.citizen import install_citizen_routes
+
+            install_citizen_routes(app, config, hosted_gate.caller)
         # Outermost, so a refused request never reaches the gate, a route or the database.
-        modes.install(app, config.hosted_access_mode)
+        modes.install(app, config.hosted_access_mode, config.hosted_participation)
 
     @app.exception_handler(psycopg.Error)
     async def database_unavailable(_request, _error) -> JSONResponse:

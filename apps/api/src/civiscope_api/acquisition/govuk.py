@@ -161,8 +161,12 @@ def _grant_runtime_role(conn: psycopg.Connection, schema: str, runtime_role: str
                 schema_id, sql.Identifier(table), role
             )
         )
-    # Every connection checks that the database is not a hosted one (hosted/environment.py).
-    conn.execute(sql.SQL("GRANT SELECT ON {}.database_environment TO {}").format(schema_id, role))
+    # Every connection checks that the database is neither hosted nor an open citizen platform
+    # (hosted/environment.py), so it reads both markers.
+    for table in ("database_environment", "platform_mode"):
+        conn.execute(
+            sql.SQL("GRANT SELECT ON {}.{} TO {}").format(schema_id, sql.Identifier(table), role)
+        )
 
 
 def provision_pilot_schema(

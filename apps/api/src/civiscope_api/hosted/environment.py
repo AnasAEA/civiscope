@@ -5,6 +5,11 @@ database is provisioned and never changed. A hosted process refuses a database w
 local demo, the development bootstrap, the local worker and the live pilot refuse a database with
 it, wherever the connection comes from: an IAP tunnel makes the hosted database look like a
 loopback address, so the address check alone is not enough.
+
+The open citizen platform adds a second marker, ``platform_mode`` (``open``, migration 0011). An
+open API refuses a database without it, an invited API refuses a database with it, so the open
+platform and the rehearsal never share a database. An open API also needs its Firebase project
+listed as a current issuer.
 """
 
 import psycopg
@@ -28,17 +33,52 @@ def marked_environment(conn) -> str | None:
     return row["environment"] if row else None
 
 
+def marked_platform(conn) -> str | None:
+    row = conn.execute("SELECT to_regclass('platform_mode') IS NOT NULL AS present").fetchone()
+    if not row["present"]:
+        return None  # before 0011: can't be open
+    row = conn.execute("SELECT mode FROM platform_mode").fetchone()
+    return row["mode"] if row else None
+
+
+def check_platform(conn, settings) -> None:
+    platform = marked_platform(conn)
+    if settings.hosted_participation == "open":
+        if platform != "open":
+            raise DatabaseEnvironmentError("open participation needs a database marked open")
+        issuer = f"https://securetoken.google.com/{settings.hosted_identity_project_id}"
+        row = conn.execute(
+            "SELECT retired_at FROM identity_issuers WHERE issuer = %s", (issuer,)
+        ).fetchone()
+        if row is None or row["retired_at"] is not None:
+            raise DatabaseEnvironmentError(
+                "the configured identity project is not a listed, current issuer"
+            )
+    elif platform == "open":
+        raise DatabaseEnvironmentError(
+            "this database is marked open; an invited API and its tools refuse it"
+        )
+
+
 def check(conn, settings) -> None:
     marked = marked_environment(conn)
     if settings.hosted_api_enabled and marked != "hosted":
         raise DatabaseEnvironmentError("hosted mode needs a database marked hosted")
     if settings.hosted_api_enabled:
+        check_platform(conn, settings)
         problem = modes.check_login(conn, settings)
         if problem:
             raise DatabaseEnvironmentError(problem)
     if not settings.hosted_api_enabled and marked == "hosted":
         raise DatabaseEnvironmentError(
             "this database is marked hosted; the local demo, bootstrap and development tools "
+            "refuse it"
+        )
+    # On its own too: an open marker without the hosted one is not a state the operator's
+    # commands produce, but local tools must not take such a database for a local one.
+    if not settings.hosted_api_enabled and marked_platform(conn) is not None:
+        raise DatabaseEnvironmentError(
+            "this database is marked open; the local demo, bootstrap and development tools "
             "refuse it"
         )
 
