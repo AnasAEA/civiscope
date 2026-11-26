@@ -110,9 +110,12 @@ def _scoped_key(principal_id: UUID, key: str) -> str:
 def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -> None:
     Caller = Annotated[EnrolledCaller, Depends(caller_dependency)]
     router = APIRouter()
+    # Invited participation only: the open platform has its own GET /me (citizen/accounts.py),
+    # creates investigations instead of submitting reports, and never lists invitees.
+    invited = APIRouter()
     mode = settings.hosted_access_mode
 
-    @router.get("/me")
+    @invited.get("/me")
     def workspace(caller: Caller) -> Workspace:
         with checkpoint_store.connection(settings) as conn:
             principal = require_principal(conn, caller)
@@ -193,7 +196,7 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
             items=items, next_before=items[-1].receipt_id if len(rows) > limit else None
         )
 
-    @router.post("/reports", status_code=202)
+    @invited.post("/reports", status_code=202)
     def submit_report(
         report: ReportSubmission, caller: Caller, response: Response
     ) -> HostedReportAccepted:
@@ -335,7 +338,7 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
             actions=actions,
         )
 
-    @router.get("/investigations/{investigation_id}/recipients")
+    @invited.get("/investigations/{investigation_id}/recipients")
     def recipients(investigation_id: UUID, caller: Caller) -> dict[str, list[Recipient]]:
         """Who a manager can invite: enrolled participants of the collection who hold no review
         or management grant here. Labels are the operator's aliases, never an address."""
@@ -365,3 +368,5 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
         return {"items": [Recipient(**row) for row in rows]}
 
     app.include_router(router)
+    if settings.hosted_participation == "invited":
+        app.include_router(invited)

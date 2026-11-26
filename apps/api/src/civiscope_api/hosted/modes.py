@@ -13,8 +13,13 @@ Two checks, each enough on its own:
    the workload and user tokens are read and before any database access, so the write
    handlers never run. A route added later is refused until someone lists it here.
 2. ``check_login`` (on every connection, with the hosted marker): read-only mode refuses a
-   database login that can insert, delete or update anything. A route listed here by mistake
-   or a read that writes still can't change a row.
+   database login that can insert, delete or update anything, or execute a SECURITY DEFINER
+   function (those write with their owner's rights). A route listed here by mistake or a read
+   that writes still can't change a row.
+
+The open citizen platform (``HOSTED_PARTICIPATION=open``) adds its own reads. They are only
+listed in open mode, so an invited API in read-only mode refuses exactly what it refused before.
+No admin route is ever served in read-only mode.
 """
 
 from fastapi import FastAPI, Request
@@ -42,6 +47,15 @@ READ_ONLY_ROUTES = frozenset(
 )
 # Not in READ_ONLY_ROUTES on purpose: /investigations/{id}/recipients is a read, but it only
 # serves to pick who to invite, and it lists participants.
+OPEN_READ_ONLY_ROUTES = frozenset(
+    {
+        "/investigations",
+        "/investigations/{investigation_id}/comments",
+        "/me/follows",
+        "/me/activity",
+        "/me/moderation-requests",
+    }
+)
 CLOSED = (503, "Hosted access is closed")
 READ_ONLY = (403, "Hosted access is read-only")
 
@@ -57,11 +71,13 @@ LOCK_ONLY_COLUMNS = frozenset(
 )
 
 
-def allowed_routes(mode: str) -> frozenset[str] | None:
+def allowed_routes(mode: str, participation: str = "invited") -> frozenset[str] | None:
     """None: every installed route."""
     if mode == "read_write":
         return None
     if mode == "read_only":
+        if participation == "open":
+            return PUBLIC_ROUTES | READ_ONLY_ROUTES | OPEN_READ_ONLY_ROUTES
         return PUBLIC_ROUTES | READ_ONLY_ROUTES
     return PUBLIC_ROUTES
 
@@ -81,8 +97,8 @@ def listed(templates: frozenset[str], path: str) -> bool:
     return False
 
 
-def install(app: FastAPI, mode: str) -> None:
-    allowed = allowed_routes(mode)
+def install(app: FastAPI, mode: str, participation: str = "invited") -> None:
+    allowed = allowed_routes(mode, participation)
     if allowed is None:
         return
     status, detail = CLOSED if mode == "closed" else READ_ONLY
@@ -118,11 +134,22 @@ def writable_tables(conn) -> list[str]:
     )
 
 
+def executable_definer_functions(conn) -> list[str]:
+    """SECURITY DEFINER functions of the current schema this login may execute. Such a function
+    writes with its owner's rights, so being able to call it is a way to write."""
+    rows = conn.execute(
+        """SELECT p.oid::regprocedure::text AS name FROM pg_proc p
+           WHERE p.pronamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())
+             AND p.prosecdef AND has_function_privilege(p.oid, 'EXECUTE')"""
+    ).fetchall()
+    return sorted(row["name"] for row in rows)
+
+
 def check_login(conn, settings) -> str | None:
     """The problem with this connection's login for the configured mode, or None."""
     if settings.hosted_access_mode != "read_only":
         return None
-    tables = writable_tables(conn)
-    if tables:
-        return f"read-only mode needs a database login that cannot write ({', '.join(tables)})"
+    writable = writable_tables(conn) + executable_definer_functions(conn)
+    if writable:
+        return f"read-only mode needs a database login that cannot write ({', '.join(writable)})"
     return None
