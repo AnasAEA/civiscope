@@ -134,7 +134,8 @@ def test_closed_mode_serves_only_liveness_and_readiness(hosted):  # noqa: F811
     assert hosted.accounts.calls == 0  # no token was even read
     assert row_counts(hosted.settings) == before
     assert client.get("/health").status_code == 200
-    assert client.get("/ready").json()["access_mode"] == "closed"
+    closed_ready = client.get("/ready").json()
+    assert (closed_ready["access_mode"], closed_ready["collection"]) == ("closed", "none")
 
 
 def test_read_only_mode_refuses_every_write_before_authentication(hosted):  # noqa: F811
@@ -277,6 +278,7 @@ def test_read_only_mode_needs_a_login_that_cannot_write(hosted):  # noqa: F811
         "check": "readiness",
         "checks": {"database": "ok", "environment": "ok"},
         "access_mode": "read_only",
+        "collection": "none",
     }
     # Someone grants the read-only group a write after startup: the next request refuses.
     with connection(hosted.owner) as conn:
@@ -371,9 +373,12 @@ def test_every_hosted_route_uses_the_shared_principal_step(hosted, monkeypatch):
 
 
 def test_readiness_names_the_mode(hosted):  # noqa: F811
-    assert hosted.client.get("/ready").json()["access_mode"] == "read_write"
+    live_ready = hosted.client.get("/ready").json()
+    assert (live_ready["access_mode"], live_ready["collection"]) == ("read_write", "live")
     # The local demo's readiness is unchanged.
-    assert "access_mode" not in hosted.local_client.get("/ready").json()
+    local_ready = hosted.local_client.get("/ready").json()
+    assert "access_mode" not in local_ready
+    assert "collection" not in local_ready
 
 
 def test_operator_tool_works_while_the_api_is_read_only(hosted, monkeypatch, capsys):  # noqa: F811

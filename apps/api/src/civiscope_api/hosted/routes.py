@@ -17,7 +17,7 @@ from civiscope_api.checkpoint_corpus import COLLECTION_ID as SYNTHETIC_COLLECTIO
 from civiscope_api.contracts import ArtifactVersion, ReportSubmission
 from civiscope_api.hosted import admission, audit, public_requests
 from civiscope_api.hosted.enrollment import EnrolledCaller
-from civiscope_api.hosted.sources import profile_for_collection
+from civiscope_api.hosted.sources import PROFILES, profile_for_collection
 from civiscope_api.receipts import HostedReceiptResponse, JobStatus
 from civiscope_api.review.access import REVIEW_OR_MANAGE_PERMISSIONS
 from civiscope_api.review.store import ReviewError, authorize_scope, require_principal
@@ -36,8 +36,12 @@ WORKSPACE_INVESTIGATIONS = 50
 
 
 def work_of(collection_id: str) -> Work:
-    """Synthetic training material lives in its own collection, never mixed with real work."""
-    return "synthetic" if collection_id == SYNTHETIC_COLLECTION_ID else "real"
+    """Synthetic training material lives in its own collection, never mixed with real work. The
+    hosted rehearsal fixture is synthetic too, whether or not it is switched on right now."""
+    profile = PROFILES.get(collection_id)
+    if collection_id == SYNTHETIC_COLLECTION_ID or (profile is not None and profile.fixture):
+        return "synthetic"
+    return "real"
 
 
 class CollectionAccess(BaseModel):
@@ -197,7 +201,7 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
         if report.excerpt is not None:
             # An excerpt is text nobody collected; hosted reports point at a page instead.
             raise ReviewError(422, "Hosted reports take a page URL, not an excerpt")
-        if profile is None or not profile.accepts_page(report.submitted_url):
+        if profile is None or not profile.accepts_seed(report.submitted_url):
             raise ReviewError(422, "URL is outside the collection's source profile")
         assert settings.receipt_signing_key is not None
         with checkpoint_store.connection(settings) as conn:

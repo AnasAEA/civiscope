@@ -33,6 +33,7 @@ the same API and worker, and the two never share a process or a database.
 | `HOSTED_ACCESS_MODE` | unused | `closed` (default), `read_only` or `read_write`, see [Access modes](#access-modes) |
 | `HOSTED_IDENTITY_PROJECT_ID`, `HOSTED_WORKLOAD_AUDIENCE`, `HOSTED_WORKLOAD_SUBJECT` | unused | required |
 | `HOSTED_SOURCE_PROFILES` | unused | `read_write`: at least one known profile, as a JSON list. Otherwise left out |
+| `HOSTED_FIXTURE_COLLECTION` | unused | `false` (default). `true` only with `rehearsal-fixture`, see [Rehearsal fixture](#rehearsal-fixture) |
 | `RECEIPT_SIGNING_KEY` | required | `read_write` only |
 | Database marker (`database_environment`) | must be absent | must say `hosted` |
 
@@ -94,7 +95,7 @@ marker, and in `read_only` the login check. If that fails, it doesn't start.
 | Endpoint | Answer |
 |---|---|
 | `GET /health` | Always 200 `{"status": "ok", "check": "liveness", ...}`, in every mode. It says nothing about dependencies |
-| `GET /ready` | 200 `{"status": "ready", "check": "readiness", "checks": {"database": "ok", "environment": "ok"}, "access_mode": "<mode>"}` when a connection passes the same checks as a request |
+| `GET /ready` | 200 `{"status": "ready", "check": "readiness", "checks": {"database": "ok", "environment": "ok"}, "access_mode": "<mode>", "collection": "<none, fixture or live>"}` when a connection passes the same checks as a request |
 | | 503 with `"checks": {"database": "ok", "environment": "mismatch"}`: unmarked database, or in `read_only` a login that can write |
 | | 503 with `"checks": {"database": "unavailable", "environment": "unknown"}`: database unreachable |
 
@@ -348,12 +349,37 @@ tests pass on staging.
 
 The hosted worker is the existing worker with the hosted settings. It claims only hosted jobs,
 refuses a job whose stored request differs from what its source profile builds, fetches only
-through `public_boundary` and stops collection after 20 s, inside the 40 s lease.
+through `public_boundary` (the rehearsal fixture below excepted, it fetches nothing outside) and
+stops collection after 20 s, inside the 40 s lease.
 
 A source profile is a reviewed source policy, its page rule and its budget, written in code. The
 operator only switches profiles on. `govuk-news` covers GOV.UK news stories and speeches with the
 live pilot's origins, feed and search index, and 8 pages per run. It has no recorded approval: the
 #68 approval covered the drought rehearsal, not this profile.
+
+### Rehearsal fixture
+
+`rehearsal-fixture` lets a hosted rehearsal run the whole write path (admission, worker,
+retrieval, versions, invitations, contributions, corrections, receipts) without live collection.
+It collects the synthetic corpus packaged with the API (`checkpoint.example`, the same 7 documents
+as the local checkpoint) from a server the worker starts on an ephemeral loopback port for each
+job. Nothing leaves the worker.
+
+- It starts only with `HOSTED_SOURCE_PROFILES=["rehearsal-fixture"]`, `HOSTED_FIXTURE_COLLECTION=true`,
+  `HOSTED_ACCESS_MODE=read_write` and `HOSTED_RELEASE_STAGE=rehearsal`, and never next to a live
+  profile. The API and the worker refuse any other combination. One switch alone turns nothing on.
+- `collect_hosted` builds the boundary itself, with `hosted_rehearsal_boundary`: the fixture
+  boundary's rules (reserved names, loopback targets, no DNS) behind the same four conditions. A
+  caller can't hand it a boundary. `public_boundary` is unchanged and live profiles still refuse
+  anything else. `fixture_boundary` still refuses every hosted environment.
+- Reports start only from the corpus seed. Contributions take only in-policy HTML pages of the
+  corpus, never the feed or the out-of-policy control.
+- The profile has its own policy ID (`hosted-rehearsal-fixture`), so a local checkpoint run is never
+  taken for a hosted one. Its runs and receipts say `fixture`, `/me` labels the collection
+  `synthetic`, and the exporter refuses its versions in both modes. A live deployment over the same
+  database refuses fixture reports and contributions, and its worker fails the fixture jobs left in
+  the queue without fetching anything.
+- It has no approval and never gets one: the release stage refuses it.
 
 ## Audit
 
@@ -402,7 +428,7 @@ decision. It also needs `HOSTED_ACCESS_MODE=read_write`: what a read-only releas
 on the source approvals of the data it holds, which the code can't see, so it isn't defined yet.
 
 1. **Approved source profile.** Every enabled profile names the review that approved it (licence,
-   reuse, origins). `govuk-news` has none yet.
+   reuse, origins). `govuk-news` has none yet. `rehearsal-fixture` never does.
 2. **Persistent retention policy.** `HOSTED_RETENTION_POLICY` names the approved decision on how
    long page text, reports and audit rows are kept in the persistent database, and how they are
    deleted.

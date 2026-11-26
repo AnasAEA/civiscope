@@ -1,6 +1,6 @@
 """Application factory. Run with: uvicorn civiscope_api.main:create_app --factory"""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
@@ -23,6 +23,7 @@ from civiscope_api.hosted import modes
 from civiscope_api.hosted.config import check_mode
 from civiscope_api.hosted.http import gate_for
 from civiscope_api.hosted.routes import install_hosted_routes
+from civiscope_api.hosted.sources import collection_kind
 from civiscope_api.receipts import ReceiptResponse, ReportAccepted
 from civiscope_api.review.api import install_review_api
 from civiscope_api.review.store import CorrectionIntegration
@@ -43,6 +44,8 @@ class ReadinessResponse(BaseModel):
     checks: dict[str, str]
     # Hosted only: closed, read_only or read_write.
     access_mode: str | None = None
+    # Hosted only: what the worker collects from. "fixture" never fetches anything outside.
+    collection: Literal["none", "fixture", "live"] | None = None
 
 
 def create_app(
@@ -217,6 +220,7 @@ def create_app(
             check="readiness",
             checks=checks,
             access_mode=config.hosted_access_mode,
+            collection=collection_kind(config),
         )
 
     @app.get(

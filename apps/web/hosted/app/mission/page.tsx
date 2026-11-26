@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 
 export default function HostedMissionPage() {
   return (
-    <main id="main" className="home-main">
+    <main id="main" tabIndex={-1} className="home-main">
       <MissionPageContent
-        primaryCta={{ href: "/#investigations", label: "Explore published investigations" }}
+        primaryCta={{ href: "/cases", label: "Explore published investigations" }}
         secondaryCta={{ href: "/#how-it-works", label: "How the reader works" }}
       />
     </main>

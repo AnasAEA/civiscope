@@ -10,7 +10,7 @@ export default function WorkspacePage() {
   const config = workspaceConfig();
   if (!config) notFound();
   return (
-    <main id="main" className="hosted-main">
+    <main id="main" tabIndex={-1} className="hosted-main">
       <header className="hosted-case-header">
         <p className="hosted-kicker">Participant access</p>
         <h1>Citizen workspace</h1>

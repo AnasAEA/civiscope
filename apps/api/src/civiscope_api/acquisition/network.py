@@ -4,7 +4,8 @@ Two boundaries exist and they share no switch:
 
 * the public boundary connects only to globally routable addresses;
 * the fixture boundary connects only to the loopback targets of an explicit host map, and only
-  outside hosted environments.
+  outside hosted environments. The one hosted exception is ``hosted_rehearsal_boundary``: the
+  same loopback-only boundary, for a hosted rehearsal that switched fixture collection on.
 
 Both are enforced where the socket is created, on the address the connection will really use. A
 host name is therefore never validated against one DNS answer and connected using another.
@@ -184,6 +185,38 @@ def fixture_boundary(hosts: Mapping[str, str], *, environment: str) -> NetworkBo
         raise FixtureUnavailableError(
             "the fixture connector is only available in development and test environments"
         )
+    return _loopback_boundary(hosts)
+
+
+def hosted_rehearsal_boundary(
+    hosts: Mapping[str, str],
+    *,
+    environment: str,
+    access_mode: str,
+    release_stage: str,
+    fixture_collection: bool,
+) -> NetworkBoundary:
+    """The fixture boundary for the hosted ``rehearsal-fixture`` profile (hosted/sources.py).
+
+    Same rules as ``fixture_boundary``: reserved names, loopback targets, nothing else, and the
+    runs it collects are marked ``fixture``. Only who may build it differs: a hosted read-write
+    deployment in the rehearsal stage that switched fixture collection on. The public boundary
+    has no switch and doesn't change.
+    """
+    if not (
+        environment == "hosted"
+        and access_mode == "read_write"
+        and release_stage == "rehearsal"
+        and fixture_collection is True
+    ):
+        raise FixtureUnavailableError(
+            "hosted fixture collection needs a read-write rehearsal with fixture collection on"
+        )
+    return _loopback_boundary(hosts)
+
+
+def _loopback_boundary(hosts: Mapping[str, str]) -> NetworkBoundary:
+    """Only through the two gated constructors above."""
     targets: dict[str, tuple[IPAddress, int]] = {}
     for name, target in hosts.items():
         host = name.lower()

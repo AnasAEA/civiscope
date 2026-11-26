@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { BrandLogo } from "@/app/brand-logo";
 import { StatusBadge, type BadgeTone } from "./status-badge";
@@ -11,6 +12,7 @@ export type NavItem = {
 export type SiteHeaderProps = {
   linkedLogo?: boolean;
   navItems?: readonly NavItem[];
+  navigation?: ReactNode;
   contextLabel?: string;
   contextTone?: BadgeTone;
 };
@@ -22,6 +24,7 @@ export type SiteHeaderProps = {
 export function SiteHeader({
   linkedLogo = false,
   navItems = [],
+  navigation,
   contextLabel,
   contextTone = "info",
 }: SiteHeaderProps) {
@@ -30,7 +33,7 @@ export function SiteHeader({
       <div className="cs-header-inner">
         <BrandLogo linked={linkedLogo} />
 
-        {navItems.length > 0 ? (
+        {navigation ?? (navItems.length > 0 ? (
           <nav className="cs-nav" aria-label="Primary">
             {navItems.map((item) =>
               item.href.startsWith("#") ? (
@@ -44,7 +47,7 @@ export function SiteHeader({
               )
             )}
           </nav>
-        ) : null}
+        ) : null)}
 
         {contextLabel ? (
           <div className="cs-header-meta">

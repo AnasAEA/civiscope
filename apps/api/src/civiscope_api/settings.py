@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     hosted_workload_subject: str | None = Field(default=None, pattern=r"^[0-9]{1,32}$")
     # Reviewed source profiles the operator switches on, by name (hosted/sources.py).
     hosted_source_profiles: tuple[str, ...] = ()
+    # Second switch for the rehearsal-fixture profile: the worker collects the packaged synthetic
+    # corpus over loopback and fetches nothing outside. Rehearsal stage only (hosted/config.py).
+    hosted_fixture_collection: bool = False
     # 'release' refuses to start until every release gate has a recorded decision.
     hosted_release_stage: Literal["rehearsal", "release"] = "rehearsal"
     hosted_retention_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
