@@ -604,3 +604,92 @@ def test_concurrent_state_change_during_dispute_submission(open_platform, fireba
             "SELECT count(*) AS n FROM moderation_requests WHERE target_id = %s", (hide_id,)
         ).fetchone()["n"]
     assert count == 0
+
+
+def test_dispute_on_correction_withdrawal_refused_and_replay_preserves_submission_state(
+    open_platform, firebase
+):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    register(open_platform.settings, "bob")
+    mod = make_admin(open_platform, "mod", "admin:moderation")
+    c1 = _insert_correction(open_platform, alice, "initial rejection")
+    version_id = _ensure_version_id(open_platform)
+    c_withdraw = uuid4()
+    with connection(open_platform.owner, environment_check=False) as conn:
+        conn.execute(
+            """INSERT INTO corrections
+                   (id, investigation_id, action, target_version_record_id, relationship_id,
+                    prior_correction_id, reason, author_id, accepted_revision,
+                    idempotency_key, payload_fingerprint)
+               VALUES (%s, %s, 'withdraw', %s, 'rel-p3-test', %s,
+                       'withdrawing correction', %s, 2, %s, 'fp-wd')""",
+            (c_withdraw, open_platform.investigation_id, version_id, c1, alice, uuid4().hex),
+        )
+    client = TestClient(create_app(open_platform.settings))
+
+    # Disputing a withdrawal event is refused with 422 (no meaningful overturn is possible).
+    dispute_wd = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "correction", "id": str(c_withdraw)},
+            "reason_code": "wrong_correction",
+            "idempotency_key": "dispute-wd-0001",
+        },
+    )
+    assert dispute_wd.status_code == 422, dispute_wd.text
+    assert dispute_wd.json() == {"detail": "Withdrawal corrections cannot be disputed"}
+
+    # Flagging a withdrawal event (e.g. for abusive reason text) is still allowed.
+    flag_wd = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "correction", "id": str(c_withdraw)},
+            "reason_code": "abuse",
+            "idempotency_key": "flag-wd-0001",
+        },
+    )
+    assert flag_wd.status_code == 201, flag_wd.text
+    req_id = flag_wd.json()["request_id"]
+
+    # Resolve the flag as dismissed: POST replay still returns the original submission state
+    # ("open"), while GET /me/moderation-requests returns the current state ("dismissed").
+    res = client.post(
+        f"/admin/moderation-requests/{req_id}/resolve",
+        headers=as_user("mod"),
+        json={"outcome": "dismissed", "note": "reason text is fine"},
+    )
+    assert res.status_code == 204
+    replay = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "correction", "id": str(c_withdraw)},
+            "reason_code": "abuse",
+            "idempotency_key": "flag-wd-0001",
+        },
+    )
+    assert replay.status_code == 201
+    assert replay.json() == {"request_id": req_id, "state": "open"}
+    tracked = client.get("/me/moderation-requests", headers=as_user("bob")).json()["items"]
+    assert next(i["state"] for i in tracked if i["request_id"] == req_id) == "dismissed"
+
+    # Hiding the withdrawal correction causes a dispute attempt to return 404 (not 422),
+    # so hidden corrections never leak their action kind.
+    moderate(open_platform, mod, "correction", c_withdraw, "hide")
+    hidden_wd = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "correction", "id": str(c_withdraw)},
+            "reason_code": "wrong_correction",
+            "idempotency_key": "dispute-hidden-wd-0001",
+        },
+    )
+    assert hidden_wd.status_code == 404
+    assert hidden_wd.json() == {"detail": "Resource not found"}

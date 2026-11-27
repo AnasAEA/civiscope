@@ -162,9 +162,13 @@ def _resolve_moderation_action_target(conn, target_id: UUID, principal_id: UUID)
 
 
 def _resolve_visible_target(
-    conn, target_kind: TargetKind, target_id: UUID, principal_id: UUID
+    conn,
+    target_kind: TargetKind,
+    target_id: UUID,
+    principal_id: UUID,
+    request_kind: RequestKind,
 ) -> UUID:
-    """Return the target's investigation_id if it exists and is authorized, else 404."""
+    """Return the target's investigation_id if it exists and is authorized, else 404/422."""
     if target_kind == "investigation":
         row = conn.execute("SELECT id FROM investigations WHERE id = %s", (target_id,)).fetchone()
         if row is None or content_state(conn, "investigation", target_id).hidden:
@@ -181,7 +185,7 @@ def _resolve_visible_target(
 
     if target_kind == "correction":
         row = conn.execute(
-            "SELECT investigation_id FROM corrections WHERE id = %s", (target_id,)
+            "SELECT investigation_id, action FROM corrections WHERE id = %s", (target_id,)
         ).fetchone()
         if (
             row is None
@@ -189,6 +193,9 @@ def _resolve_visible_target(
             or content_state(conn, "correction", target_id).hidden
         ):
             raise ReviewError(404, "Resource not found")
+        # A withdrawal event is already terminal; overturning it cannot restore a rejection.
+        if request_kind == "dispute" and row["action"] == "withdraw":
+            raise ReviewError(422, "Withdrawal corrections cannot be disputed")
         return row["investigation_id"]
 
     if target_kind == "comment":
@@ -237,10 +244,12 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
             if existing is not None:
                 if existing["payload_fingerprint"] != fingerprint:
                     raise ReviewError(409, "Idempotency key payload conflict")
+                # Replay returns the original submission state ('open');
+                # GET /me/moderation-requests returns the current state.
                 return ModerationRequestCreated(request_id=existing["id"], state="open")
 
             investigation_id = _resolve_visible_target(
-                conn, body.target.kind, body.target.id, principal["id"]
+                conn, body.target.kind, body.target.id, principal["id"], body.kind
             )
             try:
                 limits.admit(conn, settings, principal, "moderation_requests")
