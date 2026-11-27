@@ -693,3 +693,157 @@ def test_dispute_on_correction_withdrawal_refused_and_replay_preserves_submissio
     )
     assert hidden_wd.status_code == 404
     assert hidden_wd.json() == {"detail": "Resource not found"}
+
+
+def _insert_withdrawal(platform, author_id: UUID, prior_id: UUID) -> UUID:
+    wd_id = uuid4()
+    with connection(platform.owner, environment_check=False) as conn:
+        conn.execute(
+            """INSERT INTO corrections
+                   (id, investigation_id, action, target_version_record_id, relationship_id,
+                    prior_correction_id, reason, author_id, accepted_revision,
+                    idempotency_key, payload_fingerprint)
+               VALUES (%s, %s, 'withdraw', %s, 'rel-p3-test', %s,
+                       'withdrawn', %s, 2, %s, 'fp-wd')""",
+            (
+                wd_id,
+                platform.investigation_id,
+                _ensure_version_id(platform),
+                prior_id,
+                author_id,
+                uuid4().hex,
+            ),
+        )
+    return wd_id
+
+
+def test_refused_withdrawal_dispute_writes_nothing_and_consumes_no_quota(open_platform, firebase):
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    register(open_platform.settings, "bob")
+    c1 = _insert_correction(open_platform, alice, "initial rejection")
+    wd = _insert_withdrawal(open_platform, alice, c1)
+    limits = dict(open_platform.settings.hosted_open_limits)
+    limits["moderation_requests"] = (1, 1)
+    client = TestClient(
+        create_app(open_platform.settings.model_copy(update={"hosted_open_limits": limits}))
+    )
+
+    def counts() -> tuple[int, int]:
+        with connection(open_platform.owner, environment_check=False) as conn:
+            reqs = conn.execute("SELECT count(*) AS n FROM moderation_requests").fetchone()["n"]
+            auds = conn.execute(
+                """SELECT count(*) AS n FROM audit_events
+                   WHERE action IN ('dispute.created', 'flag.created')"""
+            ).fetchone()["n"]
+        return reqs, auds
+
+    before = counts()
+    for n in range(3):
+        r = client.post(
+            "/moderation-requests",
+            headers=as_user("bob"),
+            json={
+                "kind": "dispute",
+                "target": {"kind": "correction", "id": str(wd)},
+                "reason_code": "wrong_correction",
+                "idempotency_key": f"wd-noquota-dispute-{n}",
+            },
+        )
+        assert r.status_code == 422, r.text
+        assert r.json() == {"detail": "Withdrawal corrections cannot be disputed"}
+    assert counts() == before
+
+    # The single quota slot is still free after three refused disputes.
+    flag = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "correction", "id": str(wd)},
+            "reason_code": "abuse",
+            "idempotency_key": "wd-noquota-flag-1",
+        },
+    )
+    assert flag.status_code == 201, flag.text
+
+    # At quota: target refusal (422) still precedes quota (429).
+    at_quota = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "correction", "id": str(wd)},
+            "reason_code": "wrong_correction",
+            "idempotency_key": "wd-atquota-dispute",
+        },
+    )
+    assert at_quota.status_code == 422, at_quota.text
+    assert at_quota.json() == {"detail": "Withdrawal corrections cannot be disputed"}
+
+    over_quota_flag = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "flag",
+            "target": {"kind": "correction", "id": str(wd)},
+            "reason_code": "abuse",
+            "idempotency_key": "wd-noquota-flag-2",
+        },
+    )
+    assert over_quota_flag.status_code == 429, over_quota_flag.text
+
+
+def test_legacy_withdrawal_dispute_replays_with_original_id_and_open_state(open_platform, firebase):
+    from civiscope_api.citizen.moderation import ModerationRequestCreate, _payload_fingerprint
+
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    bob = register(open_platform.settings, "bob")["registered_principal_id"]
+    c1 = _insert_correction(open_platform, alice, "initial rejection")
+    wd = _insert_withdrawal(open_platform, alice, c1)
+    client = TestClient(create_app(open_platform.settings))
+
+    legacy_body = {
+        "kind": "dispute",
+        "target": {"kind": "correction", "id": str(wd)},
+        "reason_code": "wrong_correction",
+        "idempotency_key": "wd-legacy-replay-01",
+    }
+    legacy_id = uuid4()
+    fingerprint = _payload_fingerprint(ModerationRequestCreate(**legacy_body))
+    with connection(open_platform.owner, environment_check=False) as conn:
+        conn.execute(
+            """INSERT INTO moderation_requests
+                   (id, kind, requester_id, target_kind, target_id, investigation_id,
+                    reason_code, note, idempotency_key, payload_fingerprint)
+               VALUES (%s, 'dispute', %s, 'correction', %s, %s, 'wrong_correction', NULL,
+                       'wd-legacy-replay-01', %s)""",
+            (legacy_id, bob, wd, open_platform.investigation_id, fingerprint),
+        )
+
+    # Replaying the pre-amendment withdrawal dispute returns 201 with original ID and "open".
+    replay = client.post("/moderation-requests", headers=as_user("bob"), json=legacy_body)
+    assert replay.status_code == 201, replay.text
+    assert replay.json() == {"request_id": str(legacy_id), "state": "open"}
+
+    # Same key with another payload gets 409 before target checks.
+    conflict = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={**legacy_body, "kind": "flag", "reason_code": "abuse"},
+    )
+    assert conflict.status_code == 409, conflict.text
+
+    # A refused key stores nothing and can be reused for a valid flag.
+    refused_body = {**legacy_body, "idempotency_key": "wd-refused-reuse-01"}
+    assert (
+        client.post("/moderation-requests", headers=as_user("bob"), json=refused_body).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/moderation-requests",
+            headers=as_user("bob"),
+            json={**refused_body, "kind": "flag", "reason_code": "abuse"},
+        ).status_code
+        == 201
+    )
