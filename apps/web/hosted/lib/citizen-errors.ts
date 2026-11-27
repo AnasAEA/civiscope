@@ -1,5 +1,5 @@
 /**
- * Exact error details from the pinned P0 API contract (521d74b).
+ * Exact error details from the pinned P0 API contract (c394dad).
  *
  * The same-origin proxy passes these through unchanged in citizen mode;
  * any unlisted detail falls back to the generic status message.
@@ -23,6 +23,7 @@ export const CITIZEN_PASSTHROUGH_ERRORS: Readonly<Record<number, ReadonlySet<str
     "Self-review is not permitted",
     "Affected input attribution is unknown",
     "Correction author or moderator required",
+    "Only the comment author can retract a comment",
     "Hosted access is read-only",
     "Participant access required",
   ]),
@@ -46,6 +47,7 @@ export const CITIZEN_PASSTHROUGH_ERRORS: Readonly<Record<number, ReadonlySet<str
     "Only machine suggestions can be rejected",
     "URL is outside the collection's source profile",
     "Follow limit reached",
+    "Moderation request does not match target",
   ]),
   429: new Set([
     "Admission limit reached",

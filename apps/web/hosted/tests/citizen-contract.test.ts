@@ -9,6 +9,7 @@ import {
   DEFAULT_CITIZEN_LOCALE,
   investigationLockDisputableAction,
   mapCitizenApiError,
+  moderationRequestCreatedSchema,
   resolveCitizenLocale,
   submitModerationActionDispute,
   withRecentSignInRetry,
@@ -491,8 +492,18 @@ test("moderation-action discovery DTOs, dispute submission, stale handling, and 
             title: "Municipal contracts",
             created_at: NOW,
             receipt_id: UUID2,
-            state: "locked",
+            state: "completed",
             moderation_action_id: LOCK_ACTION_ID,
+          },
+          {
+            kind: "investigation",
+            id: "92a3b4c5-1111-4222-8333-44445555dddd",
+            investigation_id: "92a3b4c5-1111-4222-8333-44445555dddd",
+            title: null,
+            created_at: NOW,
+            receipt_id: UUID2,
+            state: "completed",
+            moderation_action_id: HIDE_ACTION_ID,
           },
           {
             kind: "contribution",
@@ -547,7 +558,8 @@ test("moderation-action discovery DTOs, dispute submission, stale handling, and 
   const activity = await client.listActivity({ limit: 20 });
   assert.equal(activity.items[0].moderation_action_id, HIDE_ACTION_ID);
   assert.equal(activity.items[1].moderation_action_id, LOCK_ACTION_ID);
-  assert.equal(activity.items[2].moderation_action_id, null);
+  assert.equal(activity.items[2].moderation_action_id, HIDE_ACTION_ID);
+  assert.equal(activity.items[3].moderation_action_id, null);
 
   const hiddenCommentAction = activityDisputableAction(activity.items[0]);
   assert.deepEqual(hiddenCommentAction, {
@@ -558,14 +570,31 @@ test("moderation-action discovery DTOs, dispute submission, stale handling, and 
     investigationId: INV_ID,
   });
 
+  // Investigation activity `state` is job status (e.g. "completed"), not moderation status:
+  // non-null title => lock, null title => hide.
   const lockedInvFromActivity = activityDisputableAction(activity.items[1]);
   assert.equal(lockedInvFromActivity?.decisionKind, "lock");
-  assert.equal(activityDisputableAction(activity.items[2]), null);
+  assert.equal(lockedInvFromActivity?.targetLabel, "Municipal contracts");
+
+  const hiddenInvFromActivity = activityDisputableAction(activity.items[2]);
+  assert.equal(hiddenInvFromActivity?.decisionKind, "hide");
+  assert.equal(hiddenInvFromActivity?.targetLabel, "Hidden investigation");
+
+  assert.equal(activityDisputableAction(activity.items[3]), null);
+
+  // Comments/corrections with non-null titles are still hides (never locks).
+  assert.equal(
+    activityDisputableAction({
+      ...activity.items[0],
+      title: "Visible parent investigation",
+    })?.decisionKind,
+    "hide",
+  );
 
   // Privacy/eligibility boundary: contributions and moderation_requests are never disputable via activity.
   assert.equal(
     activityDisputableAction({
-      ...activity.items[2],
+      ...activity.items[3],
       moderation_action_id: HIDE_ACTION_ID,
     }),
     null,
@@ -615,4 +644,82 @@ test("moderation-action discovery DTOs, dispute submission, stale handling, and 
   assert.equal(stale.outcome, "stale");
   assert.match(stale.message, /no longer active/i);
   assert.doesNotMatch(stale.message, /superseded|restored|unlocked|hidden/i);
+});
+
+test("c394dad contract alignment: comment retract 403, target mismatch 422, and moderation replay state", async () => {
+  // 1. Missing passthrough errors from contract pin c394dad
+  assert.deepEqual(resolveCitizenProxyError(403, "Only the comment author can retract a comment"), {
+    status: 403,
+    detail: "Only the comment author can retract a comment",
+    retryAfter: undefined,
+  });
+  assert.deepEqual(resolveCitizenProxyError(422, "Moderation request does not match target"), {
+    status: 422,
+    detail: "Moderation request does not match target",
+    retryAfter: undefined,
+  });
+  assert.match(
+    mapCitizenApiError(new CitizenApiError(403, "Only the comment author can retract a comment")),
+    /author of a comment/i,
+  );
+  assert.match(
+    mapCitizenApiError(new CitizenApiError(422, "Moderation request does not match target")),
+    /does not match/i,
+  );
+
+  // 2. Moderation replay response schema preserves state === "open" (state when filed);
+  //    authoritative current state is read from GET /me/moderation-requests.
+  assert.equal(
+    moderationRequestCreatedSchema.safeParse({ request_id: UUID1, state: "open" }).success,
+    true,
+  );
+  assert.equal(
+    moderationRequestCreatedSchema.safeParse({ request_id: UUID1, state: "overturned" }).success,
+    false,
+  );
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url === "/api/workspace/moderation-requests" && method === "POST") {
+      // Idempotent replay still returns state: "open" even after resolution.
+      return Response.json({ request_id: UUID1, state: "open" }, { status: 201 });
+    }
+    if (url === "/api/workspace/me/moderation-requests" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            request_id: UUID1,
+            kind: "dispute",
+            target: { kind: "moderation_action", id: UUID2 },
+            investigation_id: UUID2,
+            reason_code: "other",
+            note: "Please review",
+            state: "overturned",
+            resolution_note: "Action reversed after review",
+            resolved_at: NOW,
+            created_at: NOW,
+          },
+        ],
+        next_before: null,
+      });
+    }
+    return Response.json({ detail: "Resource not found" }, { status: 404 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+  const replayed = await client.createModerationRequest({
+    kind: "dispute",
+    target: { kind: "moderation_action", id: UUID2 },
+    reason_code: "other",
+    note: "Please review",
+    idempotency_key: "dsp_replay_123456",
+  });
+  assert.equal(replayed.request_id, UUID1);
+  assert.equal(replayed.state, "open");
+
+  const current = await client.listMyModerationRequests();
+  assert.equal(current.items[0].request_id, UUID1);
+  assert.equal(current.items[0].state, "overturned");
+  assert.equal(current.items[0].resolution_note, "Action reversed after review");
 });

@@ -220,6 +220,8 @@ export const moderationRequestStateSchema = z.enum([
   "overturned",
 ]);
 
+// Replay of POST /moderation-requests always returns state "open" (state when filed);
+// read the current request state from GET /me/moderation-requests.
 export const moderationRequestCreatedSchema = z.object({
   request_id: uuid,
   state: z.literal("open"),
@@ -240,10 +242,12 @@ export const myModerationRequestItemSchema = z.object({
   resolved_at: datetime.nullable(),
   created_at: datetime,
 });
+export type MyModerationRequestItem = z.infer<typeof myModerationRequestItemSchema>;
 export const myModerationRequestsPageSchema = z.object({
   items: z.array(myModerationRequestItemSchema),
   next_before: uuid.nullable(),
 });
+export type MyModerationRequestsPage = z.infer<typeof myModerationRequestsPageSchema>;
 
 // Admin P0 schemas (aligned with P3 backend models)
 export const adminAccountStatusSchema = z.enum(["active", "suspended", "closed", "disabled"]);
@@ -445,6 +449,8 @@ export function mapCitizenApiError(error: unknown): string {
       return "Attribution for this relationship could not be verified yet. Try later or flag it.";
     case "Correction author or moderator required":
       return "Only the correction author or a moderator can perform this action.";
+    case "Only the comment author can retract a comment":
+      return "Only the author of a comment can retract it.";
     case "Hosted access is read-only":
       return "The platform is currently in read-only mode. Writes and admin actions are temporarily disabled.";
     case "Terms changed":
@@ -467,6 +473,8 @@ export function mapCitizenApiError(error: unknown): string {
       return "That URL is outside the selected collection's allowed source profile.";
     case "Follow limit reached":
       return "You have reached the maximum of 200 followed investigations.";
+    case "Moderation request does not match target":
+      return "The selected moderation request does not match this target.";
     case "Workspace temporarily unavailable":
       return "Backend citizen API is currently unavailable.";
     default:
@@ -855,13 +863,17 @@ const DISPUTABLE_ACTIVITY_KINDS = new Set<ActivityItem["kind"]>([
 /**
  * Derive an eligible moderation action from an owner-only GET /me/activity item.
  * Exposes no administrator handle, reason code, or internal note.
+ *
+ * For investigations, `state` is the job status rather than moderation status;
+ * hidden investigations carry `title === null`, while visible locked ones carry
+ * a non-null `title`.
  */
 export function activityDisputableAction(item: ActivityItem): DisputableModerationAction | null {
   if (!item.moderation_action_id) return null;
   if (!DISPUTABLE_ACTIVITY_KINDS.has(item.kind)) return null;
 
   const decisionKind: "hide" | "lock" =
-    item.kind === "investigation" && item.state === "locked" ? "lock" : "hide";
+    item.kind === "investigation" && item.title !== null ? "lock" : "hide";
   const targetLabel = item.title ?? `Hidden ${item.kind}`;
 
   return {

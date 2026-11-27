@@ -27,6 +27,7 @@ import {
   type DisputableModerationAction,
   type FollowsPage,
   type ModerationReasonCode,
+  type MyModerationRequestItem,
 } from "../../lib/citizen-api";
 import {
   executeAccountClosure,
@@ -95,6 +96,7 @@ export function CitizenDashboard({
   const [investigations, setInvestigations] = useState<CitizenInvestigationItem[]>([]);
   const [follows, setFollows] = useState<FollowsPage["items"]>([]);
   const [activity, setActivity] = useState<ActivityPage["items"]>([]);
+  const [myModerationRequests, setMyModerationRequests] = useState<MyModerationRequestItem[]>([]);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
   const [listError, setListError] = useState("");
@@ -235,7 +237,7 @@ export function CitizenDashboard({
     if (!api || accountState.kind !== "ready" || accountState.me.status === "suspended") return;
     setListError("");
     try {
-      const [invPage, followPage, actPage] = await Promise.all([
+      const [invPage, followPage, actPage, modReqPage] = await Promise.all([
         api.listInvestigations({
           following: onlyFollowing ? true : undefined,
           open_requests: onlyOpenRequests ? true : undefined,
@@ -243,10 +245,12 @@ export function CitizenDashboard({
         }),
         api.listFollows({ limit: 20 }),
         api.listActivity({ limit: 20 }),
+        api.listMyModerationRequests({ limit: 20 }),
       ]);
       setInvestigations(invPage.items);
       setFollows(followPage.items);
       setActivity(actPage.items);
+      setMyModerationRequests(modReqPage.items);
     } catch (err) {
       setListError(mapCitizenApiError(err));
     }
@@ -1514,6 +1518,38 @@ export function CitizenDashboard({
                 ) : (
                   <p className="hosted-subnote">
                     {backendAvailable ? "You are not following any investigations yet." : "Unavailable until backend API is connected."}
+                  </p>
+                )}
+
+                <h3>Your moderation requests (GET /me/moderation-requests)</h3>
+                {myModerationRequests.length ? (
+                  <ul className="citizen-activity-list">
+                    {myModerationRequests.map((req) => (
+                      <li key={req.request_id} className="citizen-activity-item">
+                        <div className="citizen-activity-meta">
+                          <StatusBadge label={req.kind} tone="info" />
+                          <StatusBadge
+                            label={req.state}
+                            tone={req.state === "open" ? "warn" : "neutral"}
+                          />
+                          <StatusBadge label={req.reason_code} tone="neutral" />
+                          <time dateTime={req.created_at}>{formatUtc(req.created_at)}</time>
+                        </div>
+                        <p className="hosted-subnote">
+                          Target: {req.target.kind} <code>{req.target.id.slice(0, 8)}</code>
+                        </p>
+                        {req.resolution_note ? (
+                          <p className="hosted-subnote">
+                            Resolution: {req.resolution_note}
+                            {req.resolved_at ? ` (${formatUtc(req.resolved_at)})` : ""}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hosted-subnote">
+                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable until backend API is connected."}
                   </p>
                 )}
               </div>
