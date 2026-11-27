@@ -60,6 +60,7 @@ test("open citizen mode allows all P0 citizen and admin routes with contract que
     ["GET", ["me", "activity"], "limit=10", "/me/activity?limit=10"],
     ["GET", ["me", "moderation-requests"], "limit=10", "/me/moderation-requests?limit=10"],
     ["GET", ["investigations"], "following=true&open_requests=true&limit=20", "/investigations?following=true&open_requests=true&limit=20"],
+    ["GET", ["investigations", id], "", `/investigations/${id}`],
     ["POST", ["investigations"], "", "/investigations"],
     ["POST", ["investigations", id, "contributions"], "", `/investigations/${id}/contributions`],
     ["GET", ["investigations", id, "corrections", id2], "", `/investigations/${id}/corrections/${id2}`],

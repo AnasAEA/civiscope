@@ -95,12 +95,33 @@ export const activityItemSchema = z.object({
   created_at: datetime,
   receipt_id: uuid.nullable(),
   state: z.string().nullable(),
+  moderation_action_id: uuid.nullable().default(null),
 });
+export type ActivityItem = z.infer<typeof activityItemSchema>;
 export const activityPageSchema = z.object({
   items: z.array(activityItemSchema),
   next_before: z.string().nullable(),
 });
 export type ActivityPage = z.infer<typeof activityPageSchema>;
+
+export const citizenInvestigationDetailSchema = z.object({
+  investigation_id: uuid,
+  revision: z.number().int().nonnegative(),
+  applied_revision: z.number().int().nonnegative(),
+  update_pending: z.boolean(),
+  current_version: z.object({
+    version_record_id: uuid,
+    sequence: z.number().int().positive(),
+    created_at: datetime,
+  }).nullable(),
+  active_correction_ids: z.array(uuid),
+  title: z.string().nullable().default(null),
+  created_by: handleRef.nullable().default(null),
+  locked: z.boolean().default(false),
+  lock_action_id: uuid.nullable().default(null),
+  following: z.boolean().default(false),
+});
+export type CitizenInvestigationDetail = z.infer<typeof citizenInvestigationDetailSchema>;
 
 export const citizenInvestigationItemSchema = z.object({
   investigation_id: uuid,
@@ -580,6 +601,12 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         signal,
       });
     },
+    getInvestigation(investigationId: string, signal?: AbortSignal) {
+      return request("GET", `/investigations/${investigationId}`, {
+        schema: citizenInvestigationDetailSchema,
+        signal,
+      });
+    },
     createInvestigation(input: {
       collection_id: string;
       submitted_url: string;
@@ -801,5 +828,113 @@ export async function withRecentSignInRetry<T>(
       return await operation();
     }
     throw error;
+  }
+}
+
+export type ModerationActionSource = "activity" | "investigation";
+
+export type DisputableModerationAction = {
+  actionId: string;
+  source: ModerationActionSource;
+  targetLabel: string;
+  decisionKind: "hide" | "lock";
+  investigationId: string | null;
+};
+
+export type DisputeSubmissionResult =
+  | { outcome: "submitted"; requestId: string; message: string }
+  | { outcome: "stale"; message: string }
+  | { outcome: "error"; message: string };
+
+const DISPUTABLE_ACTIVITY_KINDS = new Set<ActivityItem["kind"]>([
+  "investigation",
+  "correction",
+  "comment",
+]);
+
+/**
+ * Derive an eligible moderation action from an owner-only GET /me/activity item.
+ * Exposes no administrator handle, reason code, or internal note.
+ */
+export function activityDisputableAction(item: ActivityItem): DisputableModerationAction | null {
+  if (!item.moderation_action_id) return null;
+  if (!DISPUTABLE_ACTIVITY_KINDS.has(item.kind)) return null;
+
+  const decisionKind: "hide" | "lock" =
+    item.kind === "investigation" && item.state === "locked" ? "lock" : "hide";
+  const targetLabel = item.title ?? `Hidden ${item.kind}`;
+
+  return {
+    actionId: item.moderation_action_id,
+    source: "activity",
+    targetLabel,
+    decisionKind,
+    investigationId: item.investigation_id,
+  };
+}
+
+/**
+ * Derive an eligible lock action from a visible GET /investigations/{id} payload.
+ * Requires both locked === true and a non-null lock_action_id.
+ */
+export function investigationLockDisputableAction(
+  detail: CitizenInvestigationDetail,
+): DisputableModerationAction | null {
+  if (!detail.locked || !detail.lock_action_id) return null;
+
+  return {
+    actionId: detail.lock_action_id,
+    source: "investigation",
+    targetLabel: detail.title ?? `Investigation ${detail.investigation_id.slice(0, 8)}`,
+    decisionKind: "lock",
+    investigationId: detail.investigation_id,
+  };
+}
+
+/**
+ * Submit a citizen dispute against an active moderation action through
+ * POST /moderation-requests.
+ *
+ * A 404 response means the action is no longer active (restored, unlocked,
+ * superseded, hidden, or unauthorized). Treat it as stale without leaking
+ * the underlying reason.
+ */
+export async function submitModerationActionDispute(
+  api: Pick<CitizenApiClient, "createModerationRequest">,
+  action: DisputableModerationAction,
+  input: {
+    reasonCode: ModerationReasonCode;
+    note?: string;
+    idempotencyKey?: string;
+  },
+): Promise<DisputeSubmissionResult> {
+  const trimmedNote = input.note?.trim();
+  try {
+    const res = await api.createModerationRequest({
+      kind: "dispute",
+      target: {
+        kind: "moderation_action",
+        id: action.actionId,
+      },
+      reason_code: input.reasonCode,
+      note: trimmedNote ? trimmedNote : undefined,
+      idempotency_key: input.idempotencyKey ?? createIdempotencyKey("dsp"),
+    });
+    return {
+      outcome: "submitted",
+      requestId: res.request_id,
+      message: `Dispute submitted (${res.request_id.slice(0, 8)}). An administrator will review this decision.`,
+    };
+  } catch (err) {
+    if (err instanceof CitizenApiError && err.status === 404) {
+      return {
+        outcome: "stale",
+        message: "This moderation decision is no longer active or cannot be disputed. Refreshing the latest status.",
+      };
+    }
+    return {
+      outcome: "error",
+      message: mapCitizenApiError(err),
+    };
   }
 }

@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  activityDisputableAction,
   adminAuditRowSchema,
   CitizenApiError,
   createCitizenApiClient,
   DEFAULT_CITIZEN_LOCALE,
+  investigationLockDisputableAction,
   mapCitizenApiError,
   resolveCitizenLocale,
+  submitModerationActionDispute,
   withRecentSignInRetry,
 } from "../lib/citizen-api.ts";
 import {
@@ -454,4 +457,162 @@ test("GET /me accepts null locale for operator-enrolled accounts and resolves de
   assert.equal(me.locale, null);
   assert.equal(resolveCitizenLocale(me.locale), DEFAULT_CITIZEN_LOCALE);
   assert.equal(resolveCitizenLocale("fr"), "fr");
+});
+
+test("moderation-action discovery DTOs, dispute submission, stale handling, and privacy boundaries", async () => {
+  const INV_ID = "5e6f7081-1111-4222-8333-444455559999";
+  const HIDE_ACTION_ID = "6f708192-1111-4222-8333-44445555aaaa";
+  const LOCK_ACTION_ID = "708192a3-1111-4222-8333-44445555bbbb";
+  const REQ_ID = "8192a3b4-1111-4222-8333-44445555cccc";
+  const submittedBodies: Record<string, unknown>[] = [];
+  let staleMode = false;
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url === "/api/workspace/me/activity?limit=20" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            kind: "comment",
+            id: UUID1,
+            investigation_id: INV_ID,
+            title: null,
+            created_at: NOW,
+            receipt_id: null,
+            state: "hidden",
+            moderation_action_id: HIDE_ACTION_ID,
+          },
+          {
+            kind: "investigation",
+            id: INV_ID,
+            investigation_id: INV_ID,
+            title: "Municipal contracts",
+            created_at: NOW,
+            receipt_id: UUID2,
+            state: "locked",
+            moderation_action_id: LOCK_ACTION_ID,
+          },
+          {
+            kind: "contribution",
+            id: UUID2,
+            investigation_id: INV_ID,
+            title: "Municipal contracts",
+            created_at: NOW,
+            receipt_id: UUID2,
+            state: null,
+            moderation_action_id: null,
+          },
+        ],
+        next_before: null,
+      });
+    }
+
+    if (url === `/api/workspace/investigations/${INV_ID}` && method === "GET") {
+      return Response.json({
+        investigation_id: INV_ID,
+        revision: 3,
+        applied_revision: 3,
+        update_pending: false,
+        current_version: {
+          version_record_id: UUID1,
+          sequence: 2,
+          created_at: NOW,
+        },
+        active_correction_ids: [],
+        title: "Municipal contracts",
+        created_by: { handle: "citizen-7k2m9qxa" },
+        locked: true,
+        lock_action_id: LOCK_ACTION_ID,
+        following: true,
+      });
+    }
+
+    if (url === "/api/workspace/moderation-requests" && method === "POST") {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      submittedBodies.push(parsed);
+      if (staleMode) {
+        return Response.json({ detail: "Resource not found" }, { status: 404 });
+      }
+      return Response.json({ request_id: REQ_ID, state: "open" }, { status: 201 });
+    }
+
+    return Response.json({ detail: "Resource not found" }, { status: 404 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+
+  // 1. Personal activity discovery (owner-only moderation_action_id)
+  const activity = await client.listActivity({ limit: 20 });
+  assert.equal(activity.items[0].moderation_action_id, HIDE_ACTION_ID);
+  assert.equal(activity.items[1].moderation_action_id, LOCK_ACTION_ID);
+  assert.equal(activity.items[2].moderation_action_id, null);
+
+  const hiddenCommentAction = activityDisputableAction(activity.items[0]);
+  assert.deepEqual(hiddenCommentAction, {
+    actionId: HIDE_ACTION_ID,
+    source: "activity",
+    targetLabel: "Hidden comment",
+    decisionKind: "hide",
+    investigationId: INV_ID,
+  });
+
+  const lockedInvFromActivity = activityDisputableAction(activity.items[1]);
+  assert.equal(lockedInvFromActivity?.decisionKind, "lock");
+  assert.equal(activityDisputableAction(activity.items[2]), null);
+
+  // Privacy/eligibility boundary: contributions and moderation_requests are never disputable via activity.
+  assert.equal(
+    activityDisputableAction({
+      ...activity.items[2],
+      moderation_action_id: HIDE_ACTION_ID,
+    }),
+    null,
+  );
+
+  // 2. Investigation detail discovery (lock_action_id)
+  const detail = await client.getInvestigation(INV_ID);
+  assert.equal(detail.locked, true);
+  assert.equal(detail.lock_action_id, LOCK_ACTION_ID);
+  const lockAction = investigationLockDisputableAction(detail);
+  assert.deepEqual(lockAction, {
+    actionId: LOCK_ACTION_ID,
+    source: "investigation",
+    targetLabel: "Municipal contracts",
+    decisionKind: "lock",
+    investigationId: INV_ID,
+  });
+  // Unlocked investigations are never disputable even if an ID were present.
+  assert.equal(investigationLockDisputableAction({ ...detail, locked: false }), null);
+
+  // 3. Submit dispute through POST /moderation-requests (omits empty note, uses provided idempotency key)
+  assert.ok(hiddenCommentAction);
+  const submitted = await submitModerationActionDispute(client, hiddenCommentAction, {
+    reasonCode: "other",
+    note: "   ",
+    idempotencyKey: "dsp_1234567890abcdef",
+  });
+  assert.equal(submitted.outcome, "submitted");
+  if (submitted.outcome === "submitted") {
+    assert.equal(submitted.requestId, REQ_ID);
+  }
+  assert.deepEqual(submittedBodies[0], {
+    kind: "dispute",
+    target: { kind: "moderation_action", id: HIDE_ACTION_ID },
+    reason_code: "other",
+    idempotency_key: "dsp_1234567890abcdef",
+  });
+
+  // 4. Stale action (404 Resource not found) is handled gracefully without leaking hidden/superseded state.
+  staleMode = true;
+  assert.ok(lockAction);
+  const stale = await submitModerationActionDispute(client, lockAction, {
+    reasonCode: "other",
+    note: "Please unlock",
+    idempotencyKey: "dsp_abcdef1234567890",
+  });
+  assert.equal(stale.outcome, "stale");
+  assert.match(stale.message, /no longer active/i);
+  assert.doesNotMatch(stale.message, /superseded|restored|unlocked|hidden/i);
 });

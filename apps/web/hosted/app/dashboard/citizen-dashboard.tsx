@@ -9,17 +9,24 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { formatUtc } from "@/lib/investigation";
 import {
+  activityDisputableAction,
   CitizenApiError,
   createCitizenApiClient,
+  createIdempotencyKey,
+  investigationLockDisputableAction,
   mapCitizenApiError,
   resolveCitizenLocale,
+  submitModerationActionDispute,
   type ActivityPage,
   type CitizenComment,
   type CitizenCorrection,
+  type CitizenInvestigationDetail,
   type CitizenInvestigationItem,
   type CitizenLocale,
   type CitizenMe,
+  type DisputableModerationAction,
   type FollowsPage,
+  type ModerationReasonCode,
 } from "../../lib/citizen-api";
 import {
   executeAccountClosure,
@@ -112,6 +119,7 @@ export function CitizenDashboard({
 
   // Corrections & comments inspector
   const [inspectInvId, setInspectInvId] = useState("");
+  const [inspectedInvestigation, setInspectedInvestigation] = useState<CitizenInvestigationDetail | null>(null);
   const [corrections, setCorrections] = useState<CitizenCorrection[]>([]);
   const [comments, setComments] = useState<CitizenComment[]>([]);
   const [inspectBusy, setInspectBusy] = useState(false);
@@ -120,6 +128,15 @@ export function CitizenDashboard({
   const [commentStance, setCommentStance] = useState<"supports" | "disputes" | "context" | "question">("context");
   const [commentVersionId, setCommentVersionId] = useState("");
   const [commentFeedback, setCommentFeedback] = useState("");
+
+  // Moderation-action dispute state (personal activity & investigation lock)
+  const [activeDispute, setActiveDispute] = useState<DisputableModerationAction | null>(null);
+  const [disputeReason, setDisputeReason] = useState<ModerationReasonCode>("other");
+  const [disputeNote, setDisputeNote] = useState("");
+  const [disputeKey, setDisputeKey] = useState("");
+  const [disputeBusy, setDisputeBusy] = useState(false);
+  const [disputeNotice, setDisputeNotice] = useState("");
+  const [disputeError, setDisputeError] = useState("");
 
   // Account & sessions state
   const [sessionBusy, setSessionBusy] = useState(false);
@@ -380,22 +397,88 @@ export function CitizenDashboard({
     }
   }
 
-  async function handleInspectInvestigation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!api || !inspectInvId.trim()) return;
+  async function inspectInvestigationById(investigationId: string) {
+    const trimmed = investigationId.trim();
+    if (!api || !trimmed) return;
     setInspectError("");
     setInspectBusy(true);
     try {
-      const [corr, comm] = await Promise.all([
-        api.listCorrections(inspectInvId.trim(), true),
-        api.listComments(inspectInvId.trim(), { limit: 20 }),
+      const [detail, corr, comm] = await Promise.all([
+        api.getInvestigation(trimmed),
+        api.listCorrections(trimmed, true),
+        api.listComments(trimmed, { limit: 20 }),
       ]);
+      setInspectedInvestigation(detail);
       setCorrections(corr.items);
       setComments(comm.items);
+      if (detail.current_version && !commentVersionId) {
+        setCommentVersionId(detail.current_version.version_record_id);
+      }
     } catch (err) {
+      setInspectedInvestigation(null);
+      setCorrections([]);
+      setComments([]);
       setInspectError(mapCitizenApiError(err));
     } finally {
       setInspectBusy(false);
+    }
+  }
+
+  async function handleInspectInvestigation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await inspectInvestigationById(inspectInvId);
+  }
+
+  function openModerationDispute(action: DisputableModerationAction) {
+    setActiveDispute(action);
+    setDisputeReason("other");
+    setDisputeNote("");
+    setDisputeKey(createIdempotencyKey("dsp"));
+    setDisputeError("");
+    setDisputeNotice("");
+  }
+
+  function closeModerationDispute() {
+    setActiveDispute(null);
+    setDisputeError("");
+  }
+
+  async function handleSubmitModerationDispute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !activeDispute) return;
+    setDisputeError("");
+    setDisputeNotice("");
+    setDisputeBusy(true);
+    try {
+      const result = await submitModerationActionDispute(api, activeDispute, {
+        reasonCode: disputeReason,
+        note: disputeNote,
+        idempotencyKey: disputeKey || createIdempotencyKey("dsp"),
+      });
+      if (result.outcome === "submitted") {
+        const target = activeDispute;
+        setActiveDispute(null);
+        setDisputeNote("");
+        setDisputeNotice(result.message);
+        await loadAccount();
+        await loadLists();
+        if (target.source === "investigation" && target.investigationId) {
+          await inspectInvestigationById(target.investigationId);
+        }
+      } else if (result.outcome === "stale") {
+        const target = activeDispute;
+        setActiveDispute(null);
+        setDisputeNote("");
+        setDisputeNotice(result.message);
+        await loadLists();
+        if (target.source === "investigation" && target.investigationId) {
+          await inspectInvestigationById(target.investigationId);
+        }
+      } else {
+        setDisputeError(result.message);
+      }
+    } finally {
+      setDisputeBusy(false);
     }
   }
 
@@ -827,6 +910,7 @@ export function CitizenDashboard({
                             onClick={() => {
                               setInspectInvId(inv.investigation_id);
                               setSection("reviews");
+                              void inspectInvestigationById(inv.investigation_id);
                             }}
                           >
                             Inspect corrections &amp; comments
@@ -987,7 +1071,114 @@ export function CitizenDashboard({
                   </button>
                 </form>
                 {inspectError ? <p role="alert" className="form-alert">{inspectError}</p> : null}
+                {disputeNotice && section === "reviews" ? (
+                  <p role="status" className="hosted-subnote">{disputeNotice}</p>
+                ) : null}
               </div>
+
+              {inspectedInvestigation ? (
+                <section className="hosted-panel citizen-card" aria-label="Investigation moderation status">
+                  <div className="citizen-card-head">
+                    <h3>{inspectedInvestigation.title ?? `Investigation ${inspectedInvestigation.investigation_id.slice(0, 8)}`}</h3>
+                    <div className="citizen-hero-badges">
+                      {inspectedInvestigation.locked ? (
+                        <StatusBadge label="Locked" tone="warn" />
+                      ) : (
+                        <StatusBadge label="Open" tone="ok" />
+                      )}
+                      {inspectedInvestigation.current_version ? (
+                        <StatusBadge label={`Version ${inspectedInvestigation.current_version.sequence}`} tone="neutral" />
+                      ) : null}
+                    </div>
+                  </div>
+                  <p className="hosted-subnote">
+                    {inspectedInvestigation.created_by
+                      ? `Created by @${inspectedInvestigation.created_by.handle}`
+                      : "Investigation details loaded"}
+                    {inspectedInvestigation.locked
+                      ? " · Citizen writes are paused while this investigation is locked."
+                      : ""}
+                  </p>
+                  {(() => {
+                    const lockDisputable = investigationLockDisputableAction(inspectedInvestigation);
+                    if (!lockDisputable) return null;
+                    const isOpen =
+                      activeDispute?.source === "investigation" &&
+                      activeDispute.actionId === lockDisputable.actionId;
+                    return (
+                      <div className="citizen-stack">
+                        <div className="workspace-toolbar">
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            disabled={!canWrite || disputeBusy}
+                            onClick={() => openModerationDispute(lockDisputable)}
+                          >
+                            Dispute lock decision
+                          </button>
+                        </div>
+                        {isOpen ? (
+                          <form className="auth-form" onSubmit={handleSubmitModerationDispute}>
+                            <div className="field-group">
+                              <label className="field-label" htmlFor="inv-dispute-reason">
+                                Dispute reason
+                              </label>
+                              <select
+                                id="inv-dispute-reason"
+                                className="text-input"
+                                value={disputeReason}
+                                disabled={disputeBusy}
+                                onChange={(event) => {
+                                  setDisputeReason(event.target.value as ModerationReasonCode);
+                                  setDisputeKey(createIdempotencyKey("dsp"));
+                                }}
+                              >
+                                <option value="other">Other</option>
+                                <option value="misleading">Misleading</option>
+                                <option value="wrong_correction">Wrong correction</option>
+                                <option value="spam">Spam</option>
+                                <option value="abuse">Abuse</option>
+                                <option value="personal_data">Personal data</option>
+                              </select>
+                            </div>
+                            <div className="field-group">
+                              <label className="field-label" htmlFor="inv-dispute-note">
+                                Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                              </label>
+                              <textarea
+                                id="inv-dispute-note"
+                                className="text-input"
+                                rows={3}
+                                maxLength={1000}
+                                value={disputeNote}
+                                disabled={disputeBusy}
+                                onChange={(event) => {
+                                  setDisputeNote(event.target.value);
+                                  setDisputeKey(createIdempotencyKey("dsp"));
+                                }}
+                              />
+                            </div>
+                            {disputeError ? <p role="alert" className="form-alert">{disputeError}</p> : null}
+                            <div className="workspace-toolbar">
+                              <button type="submit" className="button-primary" disabled={disputeBusy}>
+                                {disputeBusy ? "Submitting..." : "Submit dispute"}
+                              </button>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={disputeBusy}
+                                onClick={closeModerationDispute}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+                </section>
+              ) : null}
 
               {corrections.length ? (
                 <ul className="published-list">
@@ -1044,7 +1235,7 @@ export function CitizenDashboard({
                         id="comment-version-id"
                         type="text"
                         className="text-input"
-                        disabled={!canWrite || !me?.controls.comments}
+                        disabled={!canWrite || !me?.controls.comments || Boolean(inspectedInvestigation?.locked)}
                         value={commentVersionId}
                         onChange={(event) => setCommentVersionId(event.target.value)}
                       />
@@ -1201,23 +1392,106 @@ export function CitizenDashboard({
             <section className="citizen-grid-2" aria-labelledby="activity-heading">
               <div className="hosted-panel citizen-card">
                 <h2 id="activity-heading">Your activity (GET /me/activity)</h2>
+                {disputeNotice && section === "activity" ? (
+                  <p role="status" className="hosted-subnote">{disputeNotice}</p>
+                ) : null}
                 {activity.length ? (
                   <ul className="citizen-activity-list">
-                    {activity.map((item) => (
-                      <li key={item.id} className="citizen-activity-item">
-                        <div className="citizen-activity-meta">
-                          <StatusBadge label={item.kind} tone="info" />
-                          {item.state ? <StatusBadge label={item.state} tone="neutral" /> : null}
-                          <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
-                        </div>
-                        <strong>{item.title ?? "Hidden investigation"}</strong>
-                        {item.receipt_id ? (
-                          <p className="hosted-subnote">
-                            Receipt <code>{item.receipt_id}</code>
-                          </p>
-                        ) : null}
-                      </li>
-                    ))}
+                    {activity.map((item) => {
+                      const disputable = activityDisputableAction(item);
+                      const isOpen =
+                        disputable !== null &&
+                        activeDispute?.source === "activity" &&
+                        activeDispute.actionId === disputable.actionId;
+                      return (
+                        <li key={item.id} className="citizen-activity-item">
+                          <div className="citizen-activity-meta">
+                            <StatusBadge label={item.kind} tone="info" />
+                            {item.state ? <StatusBadge label={item.state} tone="neutral" /> : null}
+                            <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
+                          </div>
+                          <strong>{item.title ?? `Hidden ${item.kind}`}</strong>
+                          {item.receipt_id ? (
+                            <p className="hosted-subnote">
+                              Receipt <code>{item.receipt_id}</code>
+                            </p>
+                          ) : null}
+                          {disputable ? (
+                            <div className="citizen-stack">
+                              <div className="workspace-toolbar">
+                                <button
+                                  type="button"
+                                  className="button-secondary"
+                                  disabled={!canWrite || disputeBusy}
+                                  onClick={() => openModerationDispute(disputable)}
+                                >
+                                  {disputable.decisionKind === "lock"
+                                    ? "Dispute lock decision"
+                                    : "Dispute hide decision"}
+                                </button>
+                              </div>
+                              {isOpen ? (
+                                <form className="auth-form" onSubmit={handleSubmitModerationDispute}>
+                                  <div className="field-group">
+                                    <label className="field-label" htmlFor={`act-dispute-reason-${item.id}`}>
+                                      Dispute reason
+                                    </label>
+                                    <select
+                                      id={`act-dispute-reason-${item.id}`}
+                                      className="text-input"
+                                      value={disputeReason}
+                                      disabled={disputeBusy}
+                                      onChange={(event) => {
+                                        setDisputeReason(event.target.value as ModerationReasonCode);
+                                        setDisputeKey(createIdempotencyKey("dsp"));
+                                      }}
+                                    >
+                                      <option value="other">Other</option>
+                                      <option value="misleading">Misleading</option>
+                                      <option value="wrong_correction">Wrong correction</option>
+                                      <option value="spam">Spam</option>
+                                      <option value="abuse">Abuse</option>
+                                      <option value="personal_data">Personal data</option>
+                                    </select>
+                                  </div>
+                                  <div className="field-group">
+                                    <label className="field-label" htmlFor={`act-dispute-note-${item.id}`}>
+                                      Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                                    </label>
+                                    <textarea
+                                      id={`act-dispute-note-${item.id}`}
+                                      className="text-input"
+                                      rows={3}
+                                      maxLength={1000}
+                                      value={disputeNote}
+                                      disabled={disputeBusy}
+                                      onChange={(event) => {
+                                        setDisputeNote(event.target.value);
+                                        setDisputeKey(createIdempotencyKey("dsp"));
+                                      }}
+                                    />
+                                  </div>
+                                  {disputeError ? <p role="alert" className="form-alert">{disputeError}</p> : null}
+                                  <div className="workspace-toolbar">
+                                    <button type="submit" className="button-primary" disabled={disputeBusy}>
+                                      {disputeBusy ? "Submitting..." : "Submit dispute"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="button-secondary"
+                                      disabled={disputeBusy}
+                                      onClick={closeModerationDispute}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
