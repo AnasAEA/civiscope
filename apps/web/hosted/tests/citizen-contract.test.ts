@@ -8,10 +8,12 @@ import {
   correctionModerationOptions,
   createCitizenApiClient,
   DEFAULT_CITIZEN_LOCALE,
+  formatCorrectionAction,
   investigationLockDisputableAction,
   mapCitizenApiError,
   moderationRequestCreatedSchema,
   resolveCitizenLocale,
+  submitCorrectionModerationRequest,
   submitModerationActionDispute,
   withRecentSignInRetry,
 } from "../lib/citizen-api.ts";
@@ -725,7 +727,7 @@ test("c394dad contract alignment: comment retract 403, target mismatch 422, and 
   assert.equal(current.items[0].resolution_note, "Action reversed after review");
 });
 
-test("amendment 16 (9c83e3c): withdrawal corrections disallow disputes, allow flags, and preserve replay handling", async () => {
+test("amendment 16 (3c23a21): withdrawal corrections disallow disputes, allow flags, and preserve replay handling", async () => {
   // 1. 422 passthrough and client error mapping
   assert.deepEqual(resolveCitizenProxyError(422, "Withdrawal corrections cannot be disputed"), {
     status: 422,
@@ -825,4 +827,78 @@ test("amendment 16 (9c83e3c): withdrawal corrections disallow disputes, allow fl
 
   const mine = await client.listMyModerationRequests();
   assert.equal(mine.items[0].state, "dismissed");
+});
+
+test("correction moderation helper handles stale 404 neutrally, maps 422, and formats readable action labels", async () => {
+  // Readable labels instead of raw action enum values
+  assert.equal(formatCorrectionAction("reject"), "Rejection");
+  assert.equal(formatCorrectionAction("withdraw"), "Withdrawal");
+  assert.equal(formatCorrectionAction("supersede"), "Replacement");
+
+  let mode: "ok" | "stale" | "withdraw_422" = "ok";
+  const sentBodies: Record<string, unknown>[] = [];
+  const mockFetch: typeof fetch = async (_input, init) => {
+    sentBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+    if (mode === "stale") {
+      return Response.json({ detail: "Resource not found" }, { status: 404 });
+    }
+    if (mode === "withdraw_422") {
+      return Response.json({ detail: "Withdrawal corrections cannot be disputed" }, { status: 422 });
+    }
+    return Response.json({ request_id: UUID1, state: "open" }, { status: 201 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+
+  // Successful dispute omits blank note and returns submitted outcome
+  const ok = await submitCorrectionModerationRequest(client, {
+    correctionId: UUID2,
+    kind: "dispute",
+    reasonCode: "wrong_correction",
+    note: "   ",
+    idempotencyKey: "mod_corr_ok_0001",
+  });
+  assert.equal(ok.outcome, "submitted");
+  if (ok.outcome === "submitted") {
+    assert.equal(ok.requestId, UUID1);
+  }
+  assert.deepEqual(sentBodies[0], {
+    kind: "dispute",
+    target: { kind: "correction", id: UUID2 },
+    reason_code: "wrong_correction",
+    idempotency_key: "mod_corr_ok_0001",
+  });
+
+  // 404 on dispute or flag returns neutral stale outcome (no hidden/deleted leak)
+  mode = "stale";
+  const staleDispute = await submitCorrectionModerationRequest(client, {
+    correctionId: UUID2,
+    kind: "dispute",
+    reasonCode: "wrong_correction",
+    idempotencyKey: "mod_corr_stale_01",
+  });
+  assert.equal(staleDispute.outcome, "stale");
+  assert.match(staleDispute.message, /no longer available to dispute/i);
+  assert.doesNotMatch(staleDispute.message, /hidden|deleted|removed/i);
+
+  const staleFlag = await submitCorrectionModerationRequest(client, {
+    correctionId: UUID2,
+    kind: "flag",
+    reasonCode: "abuse",
+    idempotencyKey: "mod_corr_stale_02",
+  });
+  assert.equal(staleFlag.outcome, "stale");
+  assert.match(staleFlag.message, /no longer available to flag/i);
+  assert.doesNotMatch(staleFlag.message, /hidden|deleted|removed/i);
+
+  // 422 withdrawal dispute returns mapped error outcome
+  mode = "withdraw_422";
+  const withdrawErr = await submitCorrectionModerationRequest(client, {
+    correctionId: UUID2,
+    kind: "dispute",
+    reasonCode: "wrong_correction",
+    idempotencyKey: "mod_corr_422_0001",
+  });
+  assert.equal(withdrawErr.outcome, "error");
+  assert.match(withdrawErr.message, /cannot be disputed/i);
 });

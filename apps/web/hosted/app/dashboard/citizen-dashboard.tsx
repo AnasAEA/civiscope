@@ -14,9 +14,11 @@ import {
   correctionModerationOptions,
   createCitizenApiClient,
   createIdempotencyKey,
+  formatCorrectionAction,
   investigationLockDisputableAction,
   mapCitizenApiError,
   resolveCitizenLocale,
+  submitCorrectionModerationRequest,
   submitModerationActionDispute,
   type ActivityPage,
   type CitizenComment,
@@ -144,6 +146,7 @@ export function CitizenDashboard({
   // Correction moderation request state (disputes disallowed on withdraw, flags allowed)
   const [activeCorrectionReq, setActiveCorrectionReq] = useState<{
     correctionId: string;
+    investigationId: string;
     kind: "flag" | "dispute";
   } | null>(null);
   const [corrReqReason, setCorrReqReason] = useState<ModerationReasonCode>("wrong_correction");
@@ -462,7 +465,11 @@ export function CitizenDashboard({
   function openCorrectionModerationRequest(correction: CitizenCorrection, kind: "flag" | "dispute") {
     const options = correctionModerationOptions(correction);
     if (kind === "dispute" && !options.canDispute) return;
-    setActiveCorrectionReq({ correctionId: correction.correction_id, kind });
+    setActiveCorrectionReq({
+      correctionId: correction.correction_id,
+      investigationId: correction.investigation_id,
+      kind,
+    });
     setCorrReqReason(kind === "dispute" ? "wrong_correction" : "other");
     setCorrReqNote("");
     setCorrReqKey(createIdempotencyKey("mod"));
@@ -482,22 +489,30 @@ export function CitizenDashboard({
     setDisputeNotice("");
     setCorrReqBusy(true);
     try {
-      const trimmedNote = corrReqNote.trim();
-      const res = await api.createModerationRequest({
-        kind: activeCorrectionReq.kind,
-        target: { kind: "correction", id: activeCorrectionReq.correctionId },
-        reason_code: corrReqReason,
-        note: trimmedNote ? trimmedNote : undefined,
-        idempotency_key: corrReqKey || createIdempotencyKey("mod"),
+      const target = activeCorrectionReq;
+      const result = await submitCorrectionModerationRequest(api, {
+        correctionId: target.correctionId,
+        kind: target.kind,
+        reasonCode: corrReqReason,
+        note: corrReqNote,
+        idempotencyKey: corrReqKey || createIdempotencyKey("mod"),
       });
-      const label = activeCorrectionReq.kind === "dispute" ? "Dispute" : "Flag";
-      setActiveCorrectionReq(null);
-      setCorrReqNote("");
-      setDisputeNotice(`${label} submitted (${res.request_id.slice(0, 8)}). Track status in Your moderation requests.`);
-      await loadAccount();
-      await loadLists();
-    } catch (err) {
-      setCorrReqError(mapCitizenApiError(err));
+      if (result.outcome === "submitted") {
+        setActiveCorrectionReq(null);
+        setCorrReqNote("");
+        setDisputeNotice(result.message);
+        await loadAccount();
+        await loadLists();
+        await inspectInvestigationById(target.investigationId);
+      } else if (result.outcome === "stale") {
+        setActiveCorrectionReq(null);
+        setCorrReqNote("");
+        setDisputeNotice(result.message);
+        await loadLists();
+        await inspectInvestigationById(target.investigationId);
+      } else {
+        setCorrReqError(result.message);
+      }
     } finally {
       setCorrReqBusy(false);
     }
@@ -1254,7 +1269,7 @@ export function CitizenDashboard({
                         <div className="citizen-card-head">
                           <div className="citizen-hero-badges">
                             <StatusBadge {...authorityBadge} />
-                            <StatusBadge label={item.action} tone="neutral" />
+                            <StatusBadge label={formatCorrectionAction(item.action)} tone="neutral" />
                             {item.disputed ? <StatusBadge label="Disputed" tone="warn" /> : null}
                             <StatusBadge label={item.active ? "Active" : "Inactive"} tone={item.active ? "ok" : "neutral"} />
                           </div>

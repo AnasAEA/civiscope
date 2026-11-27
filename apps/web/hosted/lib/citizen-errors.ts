@@ -1,5 +1,5 @@
 /**
- * Exact error details from the pinned P0 API contract (9c83e3c, incl. pending amendment 16).
+ * Exact error details from the pinned P0 API contract (3c23a21).
  *
  * The same-origin proxy passes these through unchanged in citizen mode;
  * any unlisted detail falls back to the generic status message.

@@ -876,6 +876,70 @@ export function correctionModerationOptions(
   };
 }
 
+export function formatCorrectionAction(action: CitizenCorrection["action"]): string {
+  switch (action) {
+    case "reject":
+      return "Rejection";
+    case "withdraw":
+      return "Withdrawal";
+    case "supersede":
+      return "Replacement";
+  }
+}
+
+/**
+ * Submit a citizen flag or dispute against a visible correction through
+ * POST /moderation-requests.
+ *
+ * A 404 response means the correction or its investigation is no longer
+ * available. Return a neutral stale outcome so the UI closes the form and
+ * refreshes without leaking hidden state.
+ */
+export async function submitCorrectionModerationRequest(
+  api: Pick<CitizenApiClient, "createModerationRequest">,
+  input: {
+    correctionId: string;
+    kind: "flag" | "dispute";
+    reasonCode: ModerationReasonCode;
+    note?: string;
+    idempotencyKey?: string;
+  },
+): Promise<DisputeSubmissionResult> {
+  const trimmedNote = input.note?.trim();
+  try {
+    const res = await api.createModerationRequest({
+      kind: input.kind,
+      target: {
+        kind: "correction",
+        id: input.correctionId,
+      },
+      reason_code: input.reasonCode,
+      note: trimmedNote ? trimmedNote : undefined,
+      idempotency_key: input.idempotencyKey ?? createIdempotencyKey("mod"),
+    });
+    const label = input.kind === "dispute" ? "Dispute" : "Flag";
+    return {
+      outcome: "submitted",
+      requestId: res.request_id,
+      message: `${label} submitted (${res.request_id.slice(0, 8)}). Track status in Your moderation requests.`,
+    };
+  } catch (err) {
+    if (err instanceof CitizenApiError && err.status === 404) {
+      return {
+        outcome: "stale",
+        message:
+          input.kind === "dispute"
+            ? "This correction is no longer available to dispute. Refreshing the investigation."
+            : "This correction is no longer available to flag. Refreshing the investigation.",
+      };
+    }
+    return {
+      outcome: "error",
+      message: mapCitizenApiError(err),
+    };
+  }
+}
+
 /**
  * Derive an eligible moderation action from an owner-only GET /me/activity item.
  * Exposes no administrator handle, reason code, or internal note.
