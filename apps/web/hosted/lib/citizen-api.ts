@@ -665,6 +665,8 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         relationship_id: string;
         prior_correction_id?: string | null;
         reason: string;
+        expected_machine_version_id: string;
+        expected_revision: number;
         idempotency_key?: string;
       },
     ) {

@@ -866,7 +866,12 @@ export function CitizenDashboard({
               role="tab"
               aria-selected={section === item.id}
               className="platform-rail-btn"
-              onClick={() => setSection(item.id)}
+              onClick={() => {
+                setSection(item.id);
+                if (item.id === "activity" || item.id === "explore") {
+                  void loadLists();
+                }
+              }}
             >
               <span>{item.label}</span>
               {item.count !== undefined ? <span className="citizen-tab-count">{item.count}</span> : null}
