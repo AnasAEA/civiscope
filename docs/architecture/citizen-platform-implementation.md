@@ -13,8 +13,8 @@ Where it stands on 27 November:
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
 | P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
-| P3 moderation | #103 | `77fabf6` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Integration branch merged in, test commits on top, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for A's check of the new commits |
-| Frontend | #100 | `4ad7cf4` | At `93ccffc`: amendment 16 done, one gap left ([API](citizen-platform-api.md#frontend-compatibility)). `4ad7cf4` is for that gap, not reviewed yet |
+| P3 moderation | #103 | `77fabf6` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Integration branch merged in, test commits on top, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for H's incremental check of the new commits (taken over from A) |
+| Frontend | #100 | `4ad7cf4` | Amendment 16 done, the `404` on a correction flag or dispute handled. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)) |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -609,8 +609,8 @@ own full suite and CI.
    - `77fabf6`: A's two notes on the joint tests.
 
    Nothing outside `apps/api/tests` changed since the merge, and the production code is the
-   same as at G's scratch `f8be371`, the one A ran in the forward tree. Left: A's check of
-   `41bd8aa..77fabf6`, then the user's go.
+   same as at G's scratch `f8be371`, the one A ran in the forward tree. Left: an incremental
+   check of `41bd8aa..77fabf6`, by H, who took it over from A, then the user's go.
 4. **Cross-package tests:**
    - an administrator's withdrawal through P2's route, then `overturned`, end to end: G's
      `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, lands with P3;
@@ -628,9 +628,10 @@ own full suite and CI.
    ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 is policy accepted:
    Anas's product approval (#98, 7228477657) and A's independent security acceptance at
    `41bd8aa` (#103, 7229104440). It's integrated when P3 merges.
-6. **Frontend (#100).** At `93ccffc`, amendment 16 done, one gap left: a `404` on a correction
-   flag or dispute ([API](citizen-platform-api.md#frontend-compatibility)). `4ad7cf4` is F's fix
-   for it, not reviewed yet. Then a run against the integration branch.
+6. **Frontend (#100).** At `4ad7cf4`: amendment 16 done, and a `404` on a correction flag or
+   dispute handled ([API](citizen-platform-api.md#frontend-compatibility)). No test covers the
+   dashboard steps after a submit yet (closing the form, reloading the investigation). Then a
+   run against the integration branch.
 7. **Integration PR to main.** After the full suite on the integration branch, the migration
    checks on a disposable database and A's review. Migration numbering with Abdel as above.
 

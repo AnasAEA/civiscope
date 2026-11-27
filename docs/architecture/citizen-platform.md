@@ -40,8 +40,8 @@ Where the code is:
   only adds tests to `22ae1d8`.
 - P3 #103 is at `77fabf6`: amendment 16, A's two tests, `d226ae6` merged in and G's test
   commits. CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Not merged.
-- Frontend #100: the [table](citizen-platform-api.md#frontend-compatibility) describes `93ccffc`.
-  F pushed `4ad7cf4` after it, for the `404` gap, not reviewed yet.
+- Frontend #100 is at `4ad7cf4`, compatible with this contract, see the
+  [table](citizen-platform-api.md#frontend-compatibility).
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Where the code is:
 | 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
 | 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
-| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** on #103 at `77fabf6` with A's two tests (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for A's check of the new commits and Anas's go |
+| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** on #103 at `77fabf6` with A's two tests (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for H's incremental check of the new commits (H took it over from A) and Anas's go |
 
 The two questions that were open are decided as product rules. Anas approved both on #98
 (7228477657), and they're amendment 16:

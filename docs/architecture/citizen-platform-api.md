@@ -438,7 +438,7 @@ Who can flag or dispute what. Anything else is `404 Resource not found`:
 independent security acceptance of the production change at `41bd8aa` (#103, 7229104440). That
 accepts the policy, not the merge. #103 is at `77fabf6` now, with A's two tests for the quota
 order and the replay below (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138
-passed, 2 xfailed). The merge waits for A's check of those commits and Anas's go, and lands on
+passed, 2 xfailed). The merge waits for H's check of those commits and Anas's go, and lands on
 `feat/citizen-platform` with the rest of P3.
 
 A withdrawal is a correction event with `action: "withdraw"`, written when the author or an
@@ -633,10 +633,11 @@ through unchanged.
 
 ## Frontend compatibility
 
-What the web app has to do for the rules above, and where #100 stands at `93ccffc` (CI 4/4, run
-46070647729). `93ccffc` adds the amendment 16 changes on top of `4cb3916` and removes nothing.
+What the web app has to do for the rules above, and where #100 stands at `4ad7cf4` (CI 4/4, run
+46076687918). `93ccffc` adds the amendment 16 changes on top of `4cb3916` and removes nothing,
+and `4ad7cf4` handles a `404` on the new correction form.
 
-| Rule | Web app | #100 at `93ccffc` |
+| Rule | Web app | #100 at `4ad7cf4` |
 |---|---|---|
 | `GET /me` `locale: null` for operator-bound accounts | Use the default language | Done (`8789896`) |
 | [Admin shapes](#admin-shapes) | Parse them as they are | Done (`8789896`) |
@@ -644,8 +645,8 @@ What the web app has to do for the rules above, and where #100 stands at `93ccff
 | Discovery IDs | Offer a dispute on a moderation action only for a non-null `moderation_action_id` or `lock_action_id`. A `404` on submit means "can't be disputed any more" | Done |
 | Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Done in `4cb3916` (it used `state === "locked"` before, which labelled a lock as a hide) |
 | State of a moderation request | From `GET /me/moderation-requests`, never the replay answer. The `POST` answer stays `"open"` for good (amendment 16) | Done in `4cb3916`: the list has its own schema, and the `POST` answer is parsed as `state: "open"`. `93ccffc` adds a client test: a replay answers `open` while the list says `dismissed` |
-| Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`, new there: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`) |
-| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Not yet: the correction form shows the raw `Resource not found` and keeps the card as it was. The moderation-action dispute already does it (`submitModerationActionDispute`). Not blocking |
+| Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`, new there: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`). `4ad7cf4` labels the action (Rejection, Withdrawal, Replacement) |
+| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Done in `4ad7cf4`: `submitCorrectionModerationRequest` turns a `404` into "no longer available to dispute" (or "to flag"), with nothing about why. The form closes and the investigation reloads, also after a successful submit, so `Disputed` shows. The helper is tested. The dashboard wiring isn't (see the review on #100) |
 | `target_summary.hidden` and `.locked` | Always sent | Default to `false` when missing. A required field would fail loudly instead (A's note, not blocking) |
 | Session cut while an action waits | `401` means sign in again, like any other `401` | Nothing new |
 
