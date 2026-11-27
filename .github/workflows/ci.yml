@@ -59,7 +59,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked --extra hosted pytest
+      # The duration report is output only. It shows which tests and fixtures slow the job down.
+      - run: uv run --locked --extra hosted pytest --durations=30 --durations-min=1
 
   frontend:
     name: Frontend lint, types and build
@@ -84,7 +85,8 @@ jobs:
 
   smoke:
     name: End-to-end smoke test
-    needs: [backend, frontend]
+    # No `needs`: this job installs, migrates and builds everything itself and reads no
+    # artifact from the backend or frontend job, so it runs next to them instead of after.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
