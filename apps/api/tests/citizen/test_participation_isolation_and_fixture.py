@@ -228,13 +228,22 @@ def test_follows_and_activity_isolation_between_two_citizens(open_platform, fire
 
 
 def test_citizen_fixture_corpus_is_diverse_synthetic_training_only_and_excludes_ville_a():
+    from civiscope_api.checkpoint_corpus import CORPUS_DIR
+
     assert "citizen-fixture" in PROFILES
     assert PROFILES["citizen-fixture"] is CITIZEN_FIXTURE
     assert work_of("citizen-fixture") == "synthetic"
+    # Citizen fixture lives outside CORPUS_DIR so the checkpoint corpus stays untouched.
+    assert CITIZEN_FIXTURE_FAMILY.directory.name == "citizen_corpus"
+    assert CITIZEN_FIXTURE_FAMILY.directory.parent == CORPUS_DIR.parent
+    assert CORPUS_DIR not in CITIZEN_FIXTURE_FAMILY.directory.parents
 
     manifest = load_corpus(CITIZEN_FIXTURE_FAMILY)
     assert manifest.synthetic is True
     assert manifest.split == "train"
+    # Every file in citizen_corpus is declared in its manifest.
+    declared = {doc.file for doc in manifest.documents} | {"synthetic-manifest.json"}
+    assert declared == {path.name for path in CITIZEN_FIXTURE_FAMILY.directory.iterdir()}
     # At least 5 diverse training families.
     assert len(manifest.seed_urls) >= 5
     # ville_a (held-out) must never appear anywhere in the citizen fixture.
