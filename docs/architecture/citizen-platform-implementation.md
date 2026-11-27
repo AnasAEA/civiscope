@@ -2,9 +2,21 @@
 
 How the backend of [citizen-platform.md](citizen-platform.md) and
 [citizen-platform-api.md](citizen-platform-api.md) gets built by three agents in parallel,
-26 November 2026. The frontend (F) builds against the API contract with the Firebase emulator
-and is not part of these packages. Provisioning and deployment are separate and need their own
-authorization.
+26 November 2026, updated 27 November. The frontend (F) builds against the API contract with
+the Firebase emulator and is not part of these packages. Provisioning and deployment are
+separate and need their own authorization.
+
+Where it stands on 27 November:
+
+| Package | PR | Head | Review |
+|---|---|---|---|
+| Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
+| P1 identity | #105 | `22ae1d8` | D's three findings fixed, independent review in progress |
+| P2 participation | #104 | `1dbbd66` | Accepted, merge waits for P1 |
+| P3 moderation | #103 | `d69e658` | Accepted, merge waits for P1 and P2 |
+| Frontend | #100 | `73ab494` | Aligned with the admin shapes, two items left ([API](citizen-platform-api.md#frontend-compatibility)) |
+
+The steps to put them together are under [Integration](#integration).
 
 ## Rules
 
@@ -343,7 +355,10 @@ class CitizenCaller:                       # the caller in open mode, like Enrol
         # 403 Account closed, 403 Participant access required (identity retired or disabled),
         # 403 Account suspended, 401 past the session age, the cut-off or a retired issuer.
         # lock=True: identity then principal FOR SHARE. Use lock=False before calling
-        # revoke_own_sessions or close_citizen_account (they lock FOR UPDATE themselves).
+        # revoke_own_sessions or close_citizen_account: the route then locks its own
+        # account FOR UPDATE and loads again under the lock (accounts.lock_own_account).
+    def permissions(self, conn, principal: dict) -> set[str]
+        # the citizen permissions of the access mode, plus the caller's admin permissions
     def authorize(self, conn, investigation_id, permission: str | None)
         -> tuple[dict, dict, set[str]]
         # same signature and lock order as authorize_principal_scope, so review/store.py
@@ -366,6 +381,7 @@ def lock_account(conn, principal_id) -> None
 def content_state(conn, target_kind: str, target_id) -> ContentState   # hidden, locked
 def hidden_ids(conn, target_kind: str, ids) -> set
 def function_error(error) -> ReviewError | None   # API answer for a CV0xx from the functions
+SUSPENSION_IN_FORCE: str   # SQL condition on principal p, for queries that list accounts
 
 # citizen/handles.py
 def handles(conn, principal_ids) -> dict[UUID, str]   # 503 if any principal has no handle
@@ -385,9 +401,17 @@ def require_enabled(conn, settings, key: str) -> None
     # FOR SHARE on the row, after authorize. 'registration' also needs
     # HOSTED_REGISTRATION_ENABLED: 403 Registration is closed. Others: 403 Paused by
     # administrators
+KEYS = ("registration", "investigations", "contributions", "corrections", "comments")
+
+# hosted/environment.py (pending with #105)
+TRANSITION_LOCK: int                 # pg_advisory_xact_lock key, used by these two only
+def hold_markers(conn) -> None       # shared: environment.check, operator commands, bind
+def lock_markers(conn) -> None       # exclusive: mark-hosted and mark-open only
 ```
 
-A change to these signatures goes through #98, like a schema change.
+Package code never calls the two marker functions itself: `checkpoint_store.connection` takes
+the shared lock through `environment.check`. A change to these signatures goes through #98,
+like a schema change.
 
 ## Package 1: identity, migration, registration, privileges
 
@@ -400,12 +424,17 @@ After the foundation:
 - Done in the foundation: the gate returning a `CitizenCaller`, the `platform_mode` marker
   both ways and the issuer check at startup, the terms and registration checks in
   `hosted/config.py`.
-- `hosted/config.py`: never open next to a live source profile.
+- `hosted/config.py`: never open next to a live source profile, and refuse
+  `rehearsal-fixture` by name in open mode. P2's `citizen-fixture` then passes the usual
+  fixture rules with no change here.
 - `hosted/operator.py`: `mark-open`, `add-issuer`, `retire-issuer`, `grant-admin`,
   `revoke-admin`; `bind` creates a handle in an open database.
-- `citizen/accounts.py`: `POST /me/registration`, `GET /me`, `POST /me/sessions/revoke`,
-  `POST /me/close`.
-- Tests: `tests/citizen/test_identity.py`, `test_registration.py`, `test_accounts.py`. The
+- `hosted/environment.py` and `hosted/operator.py`: the
+  [transition lock](citizen-platform.md#environment-markers-and-the-transition-lock).
+- `citizen/accounts.py`: `POST /me/registration` (a replay loads the caller), `GET /me`,
+  `POST /me/sessions/revoke`, `POST /me/close` (both lock the own account and load again).
+- Tests: `tests/citizen/test_sign_in.py` (not `test_identity.py`: `tests/gaps/` already has
+  that module name), `test_registration.py`, `test_accounts.py`, `test_operator.py`. The
   foundation already has `test_privileges.py`, `test_migration_0011.py`, `test_policy.py`,
   `test_lock_order.py` and `test_open_mode.py`.
 
@@ -421,7 +450,11 @@ Done when, as the runtime, read-only and operator logins with the real grants fi
   EXECUTE refused, runtime can't write the authority tables, admin grant refused for an
   unverified principal, finality triggers;
 - migration: fresh chain and upgrade from 0010 give the same schema, downgrade guard;
-- invited mode: the existing hosted suite passes unchanged.
+- invited mode: the existing hosted suite passes unchanged;
+- D's findings on #105: a replay after a cut (refreshed `iat`, old `auth_time`), disabled and
+  suspended accounts; revoke and close queued behind a cut, a suspension and a closure on real
+  locks; `mark-open` against an invited `bind` and `mark-hosted` against local writes, both
+  orders.
 
 ## Package 2: open participation and citizen activity
 
@@ -438,10 +471,12 @@ Done when, as the runtime, read-only and operator logins with the real grants fi
   rates, today's pending job caps.
 - `hosted/routes.py` (after the foundation): receipts unchanged in open mode,
   `/public-requests/{ref}` 404 for a hidden investigation.
-- `hosted/sources.py` and `fixtures/corpus/`: a citizen fixture profile with seeds from several
-  training families, `ville_a` excluded, every collection `synthetic`.
+- `hosted/sources.py` and `fixtures/citizen_corpus/`: the `citizen-fixture` profile with seeds
+  from five training families, `ville_a` excluded, every collection `synthetic`. Outside
+  `fixtures/corpus/`, which the checkpoint corpus test reads whole.
 - `citizen/participation.py`: `GET` and `POST /investigations`, comments (list, create,
-  retract), follows, `GET /me/activity`.
+  retract), follows, `GET /me/activity` with `moderation_action_id`, and `lock_action_id` on
+  `GET /investigations/{id}` (in `review/access.py`).
 - First commit: the list of read fields that carry a principal ID or a private note, for A.
 - Tests: `tests/citizen/test_participation_*.py`.
 
@@ -458,9 +493,14 @@ correctable; correction `disputed` and `authority` from rows inserted directly i
   lift, session cut (through `admin_cut_sessions`), the queue and resolutions, moderation
   actions writing `moderation_actions` and `content_states` in one transaction, action
   history, audit read, pauses.
-- Resolution `overturned` on a correction dispute only checks that the correction is no longer
-  active (`409 Correction is still active`). It never writes a correction itself, so P3 doesn't
-  touch P2's code.
+- Resolution `overturned` on a correction dispute only checks that the head of the
+  correction's replacement chain is no longer active (`409 Correction is still active`). It
+  never writes a correction itself, so P3 doesn't touch P2's code.
+- Resolution `overturned` on a moderation action dispute goes by the newest action in the
+  dimension, under the state row lock (`409 Moderation action was superseded`).
+- `POST /moderation-requests` on a `moderation_action` target follows the
+  [authorization table](citizen-platform-api.md#flags-and-disputes), for flags and disputes
+  alike, and agrees with P2's discovery fields.
 - Tests: `tests/citizen/test_moderation_*.py`, `test_admin_*.py`.
 
 Done when: each admin permission alone, every admin route refused without it; recent sign-in
@@ -479,11 +519,11 @@ outcomes per kind; every admin write has its audit row; admin routes refused in 
 | `src/civiscope_api/hosted_identity.py` | P1 |
 | `src/civiscope_api/hosted/{audit,config,enrollment,environment,http,modes,operator}.py` | P1 |
 | `src/civiscope_api/citizen/{__init__,policy,handles,limits,controls,accounts}.py` | P1 |
-| `tests/conftest.py`, `tests/citizen/conftest.py` | P1 |
+| `tests/conftest.py`, `tests/citizen/conftest.py`, `tests/citizen/citizen_platform.py` | P1 |
 | `src/civiscope_api/review/{store,access,api}.py` | P2 |
 | `src/civiscope_api/checkpoint_store.py`, `receipts.py` | P2 |
 | `src/civiscope_api/hosted/{admission,routes,sources}.py` (`routes.py` after the foundation) | P2 |
-| `src/civiscope_api/fixtures/corpus/` (new citizen fixture only) | P2 |
+| `src/civiscope_api/fixtures/citizen_corpus/` | P2 |
 | `src/civiscope_api/citizen/participation.py` | P2 |
 | `src/civiscope_api/citizen/{moderation,admin}.py` | P3 |
 | `apps/web/hosted/**`, including the handler and `lib/workspace-path.ts` | F (frontend) |
@@ -504,6 +544,49 @@ Each package runs its own disposable PostgreSQL, so parallel runs don't collide:
 | Integration | `civiscope-citizen-int` | 55114 |
 
 Each run ends with `down -v`. Never point a test at a shared or hosted database.
+
+## Integration
+
+The order stays P1, P2, P3 into `feat/citizen-platform`, each after merging the integration
+branch in and running the full suite there. Every merge needs its accepted review, green CI and
+the user's go. Nothing here deploys anything.
+
+A merged the three heads in a scratch clone (`ff4bb1e`: P1 `22ae1d8`, P2 `1dbbd66`, P3
+`d69e658`). It merges clean as text, and the joint tests pass once they collect with
+`citizen-fixture`. 14 of P2's and P3's own tests fail there, all on test fixtures. So:
+
+1. **P1 (#105).** Waits for the independent review of `22ae1d8` and green CI on that head.
+   After the merge, P1 posts the new integration SHA on #98.
+2. **P2 (#104).** Merge the integration branch in, then fix the fixtures:
+   - P1's stand-in profile `citizen-test-fixture` (`CITIZEN_FIXTURE` in
+     `tests/citizen/citizen_platform.py`) gives way to P2's real `citizen-fixture`. P1 owns
+     that file and makes the change in this merge;
+   - the 9 P2 tests that collect with `govuk-news` move to `citizen-fixture`, because an open
+     API refuses live profiles now (P2);
+   - `firebase.sign_in(subject, at=...)` came from the invited suite's stand-in, and P1's
+     stand-in replaced it with `firebase.account(subject, auth_time=..., ...)`. Proposed: P1
+     adds a `sign_in(subject, at=None)` helper that sets a fresh `auth_time` and `iat`, so the
+     1 P2 test and the 4 P3 tests that call it keep working. It lands with this merge, not on
+     #105 during its review;
+   - the full suite on the merged tree (`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, the
+     integration database on 55114).
+3. **P3 (#103).** Merge the integration branch in, then the full suite.
+4. **Cross-package tests still missing** (A's gates on #103 and #104):
+   - an administrator withdraws a correction through P2's route, then resolves its dispute
+     `overturned`, end to end;
+   - one permanent test that runs P2 and P3 together: A's joint test (kept locally in
+     `output/acceptance-a-2026-11-27/joint-104-103/`), or P2's discovery test calling the admin
+     route instead of writing `moderation_actions` with SQL;
+   - every principal that can write an audit row in an open database has a handle,
+     `citizen-fixture` included, so `/admin/audit` never answers `503` for the whole page.
+5. **Contract.** The pin on #98 moves to the commit with this section. Amendments 11 to 13
+   ([list](citizen-platform.md#amendments-since-235f08a)) become accepted with #105's review, or
+   come back through #98 with changes. The two open questions get a decision on #98.
+6. **Frontend (#100).** The two missing error details and the hide-or-lock label
+   ([API](citizen-platform-api.md#frontend-compatibility)), then a run against the integration
+   branch.
+7. **Integration PR to main.** After the full suite on the integration branch, the migration
+   checks on a disposable database and A's review. Migration numbering with Abdel as above.
 
 ## After the backend
 

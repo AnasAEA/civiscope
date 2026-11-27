@@ -1,16 +1,48 @@
 # Citizen platform
 
-Implementation contract, 26 November 2026. The proposal at `f490bc4` got a conditional accept
-(#97, review comment 7195530056). This version applies the five required corrections and the P0
-scope cuts from that review, with the product decisions below. Nothing is implemented,
-configured or deployed.
+Implementation contract, updated 27 November 2026. The proposal at `f490bc4` got a conditional
+accept (#97, review comment 7195530056). `521d74b` applied the five required corrections and the
+P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundation (#101). This
+version folds in the amendments agreed or proposed since then on #98, #103, #104 and #105
+([list below](#amendments-since-235f08a)). The packages are built in draft PRs, none merged.
+Nothing is configured or deployed.
 
 Three files, pinned together on #98:
 
 - this file: the design and why;
 - [citizen-platform-api.md](citizen-platform-api.md): the API the web app builds against;
 - [citizen-platform-implementation.md](citizen-platform-implementation.md): the migration, the
-  three backend packages, who owns which file and the merge order.
+  three backend packages, who owns which file, the merge order and the integration steps.
+
+## Amendments since 235f08a
+
+"Accepted" means an independent review accepted the code that does it. "Pending" means it's
+built and waiting for that review. Code heads: P1 #105 `22ae1d8`, P2 #104 `1dbbd66`, P3 #103
+`d69e658`, frontend #100 `73ab494`.
+
+| # | Amendment | Source | Status |
+|---|---|---|---|
+| 1 | `GET /me` gives `locale: null` for an operator-bound account | #98 (7203803684) | Agreed, #100 handles it |
+| 2 | Exact admin response shapes, admin account status adds `closed` and `disabled` | #98 (7203884014, 7203912297) | Accepted on #103, #100 aligned |
+| 3 | Overturning a moderation action goes by the newest action in its dimension, new `409 Moderation action was superseded` | #103 (B1) | Accepted |
+| 4 | Overturning a correction dispute follows the replacement chain to its head | #103 (B2) | Accepted |
+| 5 | Audit actors by handle, `503` when a handle is missing, never `operator` | #103 | Accepted |
+| 6 | A manual action's `request_id` must match its target (`422`), the controls key is checked after the permission | #103 | Accepted |
+| 7 | Discovery fields `moderation_action_id` and `lock_action_id` | #98 (7213030014), #104 | Accepted (joint review of #103 and #104) |
+| 8 | Who can flag or dispute a moderation action, and the uniform 404 | #98 (7213030014), #103 | Accepted (joint review) |
+| 9 | Lock order for moderation requests and actions (`content_states`) | #98 (7213030014), #103 | Accepted (joint review) |
+| 10 | Replay rules per route, and the moderation replay answering the state when filed | #103 and #104 reviews | Written down as built. Returning the current state is open |
+| 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Pending: independent review of #105 |
+| 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Pending, same review |
+| 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Pending, same review |
+| 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | P2 part accepted, P1 part pending |
+
+Still open, not decided:
+
+- a dispute on a correction withdrawal event: refuse it when filed, or allow only `upheld` and
+  `dismissed` ([API](citizen-platform-api.md#admin));
+- the replay answer of a moderation request: keep "state when filed", or return the current
+  state ([API](citizen-platform-api.md#replays)).
 
 ## Short version
 
@@ -49,7 +81,8 @@ Three files, pinned together on #98:
 One switch says which mode an API runs: `HOSTED_PARTICIPATION=invited` (default, today's
 behaviour) or `open`. An open API also needs the one-row marker `platform_mode = 'open'` in its
 database, written once by the operator, and an invited API refuses a database that has it. The
-two modes never share a database.
+two modes never share a database, and marking a database never overlaps with enrolling people
+in it ([transition lock](#environment-markers-and-the-transition-lock)).
 
 | Pilot | Open mode |
 |---|---|
@@ -95,7 +128,9 @@ can't lock the other administrators out.
 | Operations | Audit trail, moderation queue, platform controls | Administrators, by permission |
 
 Every principal in an open database has a `handle` (`citizen-` and 8 random characters), kept
-forever, also after the account is closed. Other people only ever appear as
+forever, also after the account is closed. Registration and the operator's `bind` give it, and
+`mark-open` needs an empty database, so no older principal goes without one. A missing handle
+is a broken database: the routes that show it answer `503`, they never guess. Other people only ever appear as
 `{"handle": "citizen-..."}`. Every read route that returns a principal ID or a private note
 today (a correction's `author_id`, for example) gets the handle instead, or drops the field.
 Package 2 lists those fields as its first commit and A reviews the list.
@@ -136,10 +171,16 @@ Google sign-in starts at step 4. The account pages are ours, Firebase sends the 
 - A replay by an already registered identity gets `200` with the existing
   `{principal_id, handle}`. `locale` is ignored and `terms_version` is only checked for new
   registrations.
+- A replay is still a signed-in request (**pending**, #105). After the admission lock the
+  caller is loaded `FOR SHARE` and checked like on any route: session age and cut-off, retired
+  issuer or identity, disabled, closed, suspended. Only the pause, the terms and the hourly
+  rate are skipped. Before this, a session cut by "sign out everywhere" could still get the
+  account back through a replay with a refreshed token (D's finding 1 on #105).
 - `register_citizen` draws the handle and retries on a uniqueness collision, at most 5 times,
   inside the same call.
 - Two parallel first registrations of one UID: the unique `(issuer, subject)` decides, the
-  loser gets the winner's answer as a replay.
+  loser gets the winner's answer as a replay, checked the same way. The same goes when the
+  operator's `bind` creates the identity between the API's check and the function.
 
 ### What we check on every request
 
@@ -231,7 +272,7 @@ citizen platform to another Firebase project later would add an identity to the 
 | Suspended | Admin, with reason and optional end | `403 Account suspended` everywhere except `GET /me` and `POST /me/sessions/revoke` |
 | Sessions cut | Citizen or admin | Sign in again |
 | Closed | `POST /me/close` | `403 Account closed` everywhere. Content stays under the handle |
-| Disabled | Operator tool | Today's infrastructure stop |
+| Disabled | Operator tool | Today's infrastructure stop: `403 Participant access required` everywhere |
 
 `restricted` (read-only account) is P1. The schema accepts it, the P0 API doesn't create it.
 
@@ -267,8 +308,9 @@ replaces the `identity_verified` checks for citizen reads and writes:
 | Admin routes | Holder of that admin permission | Recent sign-in, per the table above |
 
 No route takes a principal, role or collection from the client. Investigation locks and the
-admission lock keep today's [lock order](hosted-backend-contract.md#lock-order), with
-[account changes](#lock-order-for-account-changes) added after the caller.
+admission lock keep today's [lock order](hosted-backend-contract.md#lock-order), with the
+transition lock before them and account changes and moderation state after the caller
+([full order](#lock-order-for-account-changes)).
 
 ## Corrections and disputes
 
@@ -276,8 +318,8 @@ admission lock keep today's [lock order](hosted-backend-contract.md#lock-order),
   next version lists the relationship in `suppressed_by_correction`. The earlier version stays
   as it was.
 - **Never authoritative.** Every correction read carries `authority` (`citizen`, or
-  `admin_upheld` once an administrator resolved a dispute on it as `upheld`) and `disputed`
-  (true while a dispute on it is open). The web app labels each one as a citizen correction and
+  `admin_upheld` once an administrator resolved a dispute on it as `upheld`, which then stays)
+  and `disputed` (true while a dispute on it is open). The web app labels each one as a citizen correction and
   shows, next to it, the original machine relationship from the target version, the reason and
   the author's handle. Never "verified", "confirmed" or "false" for a citizen correction.
 - **Not in the public catalog by itself.** `publication_export.py` only exports records the
@@ -288,8 +330,10 @@ admission lock keep today's [lock order](hosted-backend-contract.md#lock-order),
 - **Disputes.** A citizen disputes a correction or a moderation action. An administrator resolves
   it: `upheld` (the item stands), `overturned` (the item is reversed) or `dismissed` (not a
   valid dispute). Overturning a correction means an admin withdrawal first, then the
-  resolution: the API refuses `overturned` while the correction is still active. Overturning a
-  hide or a lock writes the reversing action with the resolution.
+  resolution: the API refuses `overturned` while the correction is still active, following
+  its replacement chain to the head (a superseded correction is "active" through its
+  successor). Overturning a hide or a lock writes the reversing action with the resolution,
+  but only while the disputed action still holds the state ([Moderation](#moderation)).
 - **Comments** are the citizen's review, with a stance (`supports`, `disputes`, `context`,
   `question`). They never change machine output and are never counted or ranked by volume (#6:
   volume is not credibility).
@@ -319,6 +363,23 @@ admission lock keep today's [lock order](hosted-backend-contract.md#lock-order),
   target summary in the queue and in the action history, which is enough to decide a restore.
 - A locked investigation refuses citizen writes with `409 Investigation is locked`.
   Administrators can still withdraw corrections and moderate it.
+- **Disputing a moderation action.** A citizen can dispute (or flag) a hide only on an item
+  they own directly, and a lock on a visible investigation, and only while that action holds
+  the state now: the newest action in its dimension by `(created_at, id)`. Everything else
+  gets the same `404` as an unknown ID. The IDs reach exactly those people, through
+  `GET /me/activity` (owner only) and `GET /investigations/{id}` (the lock), with no
+  administrator, reason or note. Action IDs can't be guessed, so who sees them is who can
+  dispute. The table is in the [API contract](citizen-platform-api.md#flags-and-disputes).
+- **Overturning a moderation action.** The resolve locks the target's state row and looks at
+  the newest action in the same dimension (`hide`/`restore` or `lock`/`unlock`). If the
+  disputed action is still the newest, the reversing action is written. If a later action
+  already reversed it, the outcome is recorded and nothing else. If a later action applied the
+  same effect again, `409 Moderation action was superseded`, nothing is written and the request
+  stays open. Without that, overturning an old hide would undo a later hide nobody disputed,
+  and with `personal_data` hides that puts the content back in view (A's B1 on #103).
+- **Replays of a moderation request** answer `"state": "open"` even after the request was
+  resolved: it's the state when filed, and the list has the real one
+  ([API](citizen-platform-api.md#replays)).
 - `account_restrictions`: `suspended` in P0, reason, optional end, actor, lift time set once.
   No admin can restrict, suspend or cut the sessions of an account holding an admin grant.
 - `platform_controls`: five pause switches in P0. Quota values come from deployment settings
@@ -435,18 +496,79 @@ of cycles:
   lock (two administrators acting on each other would each hold their own rows and wait for
   the other's);
 - a route that calls `revoke_own_sessions` or `close_citizen_account` loads its caller with
-  `lock=False` and lets the function lock: two requests of one person that both held their
-  rows `FOR SHARE` first would both wait to upgrade.
+  `lock=False`, then locks its own account `FOR UPDATE` in this order and loads the caller again
+  under those locks, before the function (`accounts.lock_own_account`, **pending** #105). Two
+  requests of one person that both held their rows `FOR SHARE` first would both wait to
+  upgrade. And a session cut, suspension or closure that committed while the request waited
+  must stop it: before this, a close queued behind a cut still closed the account with the old
+  session (D's finding 2 on #105). The function then takes locks it already holds.
 
-The full order for a write: admission lock, investigation, caller's identity, caller's
-principal, then for account changes the target's identities and principal, then a pause switch
-(`platform_controls FOR SHARE`).
+The full order. A path takes only the steps it needs, always in this order:
+
+```text
+1. transition lock, shared               every checked connection. Exclusive: mark-hosted,
+                                         mark-open (next section)
+2. admission lock                        every write that counts against a quota or a rate:
+                                         registration, investigations, contributions,
+                                         corrections, comments, follows, moderation requests
+   registration lock (issuer, subject)   inside register_citizen only
+3. investigation row                     writes on an investigation
+4. caller's identity, then principal     FOR SHARE (load(lock=True)). FOR UPDATE when the
+                                         change is to the caller's own account
+5. target's identities, then principal   FOR UPDATE, an administrator changing an account
+6. target's content_states row           FOR SHARE: a citizen's flag or dispute on a
+                                         moderation action. FOR UPDATE: an administrator's
+                                         moderation action or dispute resolution
+7. platform_controls row                 FOR SHARE, the pause switch
+```
+
+P2 never locks `content_states`, it reads the state without a lock. Admin routes take no
+admission lock. One step is out of order and that's fine: an administrator's moderation action
+holds the state row, and its insert then key-shares the investigation row (foreign key). A
+citizen write on that investigation waits for it and then sees the lock
+(`409 Investigation is locked`). The citizen write never asks for the state row, so there is no
+cycle. A raced these paths three ways on the combined #103 and #104 tree, in both orders, with
+no deadlock.
 
 Two honest limits: the functions trust the `(issuer, subject)` and `actor` the API passes, so a
 compromised runtime could register any UID or act as any administrator. It still can't create
 an admin grant, verify a person, touch source profiles or rewrite evidence and audit. The admin
 triggers protect against bugs, not against a compromised runtime. A separate admin service with
 its own login is later work.
+
+### Environment markers and the transition lock
+
+Two one-row markers say what a database is. `database_environment = 'hosted'` is written by the
+operator's `mark-hosted` on a freshly migrated database. `platform_mode = 'open'` is written by
+`mark-open` on a hosted database with no principal and no investigation. The API, the worker,
+the local tools and the operator read them before anything else (`hosted/environment.py`,
+`hosted/operator.py`).
+
+Reading a marker and then writing must not race with writing the marker. D showed it on #105:
+an invited `bind` and a `mark-open` both committed, which left an open database with an
+invited identity and no handle (finding 3). So there is one transaction advisory lock,
+`environment.TRANSITION_LOCK` (**pending**, #105):
+
+- `mark-hosted` and `mark-open` take it exclusively, then check that the database is still
+  fresh, then write the marker;
+- every connection checked by `environment.check` takes it shared before reading the markers:
+  API, worker, the review bootstrap, the local demo. It keeps it until its first transaction
+  ends, and that's the transaction that does the work;
+- every other operator command takes it shared in its database check, and `bind` takes it
+  again before reading the marker that decides the handle, so it also holds when `bind` is
+  called directly;
+- the operator sets its 5-second `lock_timeout` before that check, so a marking command waits
+  at most 5 seconds, then stops without changing anything.
+
+So a marking waits for the writes in progress and then sees them (refused: not a fresh
+database), and a write that waited for a marking sees the new marker: an invited process
+refuses the open database, an open `bind` gives the handle. #105 tests both orders, through
+the command line and through the functions, plus `mark-hosted` against a local write and
+against the development bootstrap.
+
+One rule for package code: a checked connection holds the lock for its first transaction only.
+Don't commit and keep writing on the same connection expecting the markers to stay put. Nothing
+does that today.
 
 ### Read-only mode
 
@@ -582,4 +704,7 @@ on the integration project, and a VM stop deadline after the event.
   restore time all need the live citizen project.
 - Firebase limits and prices are from Firebase's pages on 26 November. The VM price is from a
   third-party list.
-- The list of read fields that carry principal IDs or notes is package 2's first commit.
+- The list of read fields that carry principal IDs or notes is package 2's first commit
+  (`CONTENT_FIELD_INVENTORY`, reviewed on #104).
+- The full backend suite has run on P2 and P3 together (1050 passed, 2 xfailed), not yet on
+  all three packages on the integration branch.
