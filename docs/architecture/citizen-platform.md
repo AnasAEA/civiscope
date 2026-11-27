@@ -4,9 +4,11 @@ Implementation contract, updated 27 November 2026. The proposal at `f490bc4` got
 accept (#97, review comment 7195530056). `521d74b` applied the five required corrections and the
 P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundation (#101).
 `c394dad` folded in the amendments agreed or proposed since then on #98, #103, #104 and #105
-([list below](#amendments-since-235f08a)). This version records the two independent
-acceptances of #105 (A and H) and what a marking does to requests that arrive while it waits.
-The packages are built in draft PRs, none merged. Nothing is configured or deployed.
+([list below](#amendments-since-235f08a)). This version records the two acceptances of #105,
+A's technical acceptance and H's independent security acceptance, its merge, and what a marking
+does to requests that arrive while it waits. P1 is merged into `feat/citizen-platform` at
+`cda2e16`. P2 and P3 are still in their PRs, nothing is on main, and nothing is configured or
+deployed.
 
 Three files, pinned together on #98:
 
@@ -17,9 +19,12 @@ Three files, pinned together on #98:
 
 ## Amendments since 235f08a
 
-"Accepted" means an independent review accepted the code that does it. Nothing is pending any
-more. Code heads: P1 #105 `e97fd9f` (accepted at `22ae1d8`, the commit after it only adds
-tests), P2 #104 `1dbbd66`, P3 #103 `d69e658`, frontend #100 `4cb3916`.
+"Accepted" means a review by someone who didn't write the code accepted the code that does
+it. For #105 there are two, kept apart: A's technical acceptance (7222536000) and H's
+independent security acceptance (7223164249), both at `22ae1d8`. H's covers the production code
+only and didn't rely on A's. Nothing is pending any more. Code: P1 merged at `cda2e16` (the tree
+of `e97fd9f`, which only adds tests to `22ae1d8`), P2 #104 `1dbbd66`, P3 #103 `d69e658`,
+frontend #100 `4cb3916`.
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -33,11 +38,11 @@ tests), P2 #104 `1dbbd66`, P3 #103 `d69e658`, frontend #100 `4cb3916`.
 | 8 | Who can flag or dispute a moderation action, and the uniform 404 | #98 (7213030014), #103 | Accepted (joint review) |
 | 9 | Lock order for moderation requests and actions (`content_states`) | #98 (7213030014), #103 | Accepted (joint review) |
 | 10 | Replay rules per route, and the moderation replay answering the state when filed | #103 and #104 reviews | Written down as built. Returning the current state is open |
-| 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Accepted on #105 (A, 7222536000; H, security, 7223164249) |
-| 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Accepted (same two reviews) |
-| 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted (same two reviews) |
+| 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Accepted on #105: technical (A), independent security (H) |
+| 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
+| 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
-| 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A, finding 3; H) | Written down. Expected behaviour, no code change |
+| 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
 
 Still open, not decided:
 

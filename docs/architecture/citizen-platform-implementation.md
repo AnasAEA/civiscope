@@ -11,8 +11,8 @@ Where it stands on 27 November:
 | Package | PR | Head | Review |
 |---|---|---|---|
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
-| P1 identity | #105 | `e97fd9f` | Accepted at `22ae1d8` (A, and H for security), then A's three probes added as tests |
-| P2 participation | #104 | `1dbbd66` | Accepted, merge waits for P1. Fixture changes ready (E, local) |
+| P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
+| P2 participation | #104 | `1dbbd66` | Accepted, next to merge. Fixture changes ready (E, local) |
 | P3 moderation | #103 | `d69e658` | Accepted, merge waits for P1 and P2. Fixture changes ready (G, local) |
 | Frontend | #100 | `4cb3916` | Aligned with `c394dad` ([API](citizen-platform-api.md#frontend-compatibility)) |
 
@@ -579,16 +579,18 @@ the full backend suite gives 1131 passed, 2 xfailed (GAP-3 and GAP-6), nothing s
 the fixture changes, not the integration branch: each package still merges in order, with its
 own full suite and CI.
 
-1. **P1 (#105).** Accepted at `22ae1d8` (A, 7222536000; H, security, 7223164249). `e97fd9f`
-   only adds A's three probes as tests, which both reviews said doesn't reopen them. Merge after green CI on that head and the user's go. P1 then posts the integration
-   SHA on #98.
-2. **P2 (#104).** Merge the integration branch in, then put E's `c492968` changes on the P2
-   branch, the test files only. `citizen_platform.py` and `tests/citizen/conftest.py` are P1's
-   files, and P1 agrees to E's change. One cleanup in the same commit, not blocking: drop the
-   `citizen_fixture_profile` fixture that now does nothing (and its import in `conftest.py`),
-   and fix the module docstring that still calls `CITIZEN_FIXTURE` a stand-in. Then the full
-   suite on the merged tree (`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, the integration
-   database on 55114).
+1. **P1 (#105), done.** A's technical acceptance (7222536000) and H's independent security
+   acceptance (7223164249) at `22ae1d8`. `e97fd9f` only adds A's three probes as tests, which
+   both reviews said doesn't reopen them. CI 4/4 on `e97fd9f`, then squash-merged with the
+   user's go: `feat/citizen-platform` is at `cda2e16`, the same tree as `e97fd9f`.
+2. **P2 (#104).** Merge `feat/citizen-platform` at `cda2e16` in, not P1's own commits: the
+   integration branch has P1 as one squashed commit. Then put E's `c492968` changes on the P2
+   branch (a cherry-pick of that one commit), the test files only. `citizen_platform.py` and
+   `tests/citizen/conftest.py` are P1's files, and P1 agrees to E's change. One cleanup in the
+   same commit, not blocking: drop the `citizen_fixture_profile` fixture that now does nothing
+   (and its import in `conftest.py`), and fix the module docstring that still calls
+   `CITIZEN_FIXTURE` a stand-in. Then the full suite on the merged tree
+   (`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, the integration database on 55114).
 3. **P3 (#103).** Merge the integration branch in (P1 and P2 by then), then G's `eb25b56`
    changes on the P3 branch, then the full suite.
 4. **Cross-package tests:**

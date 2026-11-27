@@ -1,7 +1,7 @@
 # Citizen platform API contract
 
-For the web app and the backend packages, updated 27 November 2026. Built in the draft PRs
-#105 (P1), #104 (P2) and #103 (P3) on `feat/citizen-platform`, none merged yet. The reasons
+For the web app and the backend packages, updated 27 November 2026. Built in #105 (P1, merged
+into `feat/citizen-platform` at `cda2e16`), #104 (P2) and #103 (P3), nothing on main. The reasons
 behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
 [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is
 P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
