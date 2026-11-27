@@ -25,10 +25,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check-repo-safety.sh
 
-  backend:
-    name: Backend lint and tests
+  backend-shard:
+    # Each shard is its own runner with its own PostgreSQL service, so tests in different shards
+    # never share a cluster, a schema, a role or a grant. The job below is the required check.
+    name: Backend tests (shard ${{ matrix.shard }} of 3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: apps/api
@@ -50,6 +56,8 @@ jobs:
       CIVISCOPE_TEST_DATABASE_URL: postgresql://civiscope:ci-placeholder@127.0.0.1:5432/civiscope_test
       # Any skipped test fails the job, so the PostgreSQL and hosted tests can't drop out quietly.
       CIVISCOPE_REQUIRE_FULL_SUITE: "1"
+      CIVISCOPE_TEST_SHARD: ${{ matrix.shard }}/3
+      CIVISCOPE_TEST_SHARD_MANIFEST: ${{ github.workspace }}/backend-shard.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -57,10 +65,43 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
       - run: uv sync --locked
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
+      - if: matrix.shard == 1
+        run: uv run --locked ruff check .
+      - if: matrix.shard == 1
+        run: uv run --locked ruff format --check .
       # The duration report is output only. It shows which tests and fixtures slow the job down.
       - run: uv run --locked --extra hosted pytest --durations=30 --durations-min=1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-shard-${{ matrix.shard }}
+          path: backend-shard.json
+          if-no-files-found: error
+          retention-days: 7
+
+  backend:
+    name: Backend lint and tests
+    needs: [backend-shard]
+    # Runs when a shard fails too, so this check goes red instead of being skipped.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backend-shard-*
+          path: backend-shards
+      # Every collected test ran in exactly one shard, and none failed or was skipped.
+      - run: scripts/check-test-shards.py backend-shards
+      - if: ${{ !cancelled() }}
+        env:
+          SHARDS: ${{ needs.backend-shard.result }}
+        run: |
+          if [ "$SHARDS" != success ]; then
+            echo "Backend shards finished with: $SHARDS" >&2
+            exit 1
+          fi
 
   frontend:
     name: Frontend lint, types and build
