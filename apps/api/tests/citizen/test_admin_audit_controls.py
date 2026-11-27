@@ -258,7 +258,7 @@ def test_granular_permission_matrix_and_read_only_refuses_all_admin_routes(open_
 
     # Recent sign-in for audit (12h) and config (1h write, 12h read).
     now = int(time.time())
-    firebase.sign_in("only-config", at=now - 61 * 60)
+    firebase.account("only-config", auth_time=now - 61 * 60)
     assert (
         client.put(
             "/admin/controls/comments",
@@ -268,7 +268,7 @@ def test_granular_permission_matrix_and_read_only_refuses_all_admin_routes(open_
         == 403
     )
     assert client.get("/admin/controls", headers=as_user("only-config")).status_code == 200
-    firebase.sign_in("only-audit", at=now - (12 * 3600 + 60))
+    firebase.account("only-audit", auth_time=now - (12 * 3600 + 60))
     assert client.get("/admin/audit", headers=as_user("only-audit")).status_code == 403
 
 

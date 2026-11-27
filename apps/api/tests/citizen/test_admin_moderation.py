@@ -480,7 +480,7 @@ def test_direct_runtime_mutations_and_suspended_moderator_refused(open_platform,
     client = TestClient(create_app(open_platform.settings))
 
     # Stale sign-in (>1h) refused for moderation write.
-    firebase.sign_in("mod", at=int(time.time()) - 61 * 60)
+    firebase.account("mod", auth_time=int(time.time()) - 61 * 60)
     assert (
         client.post(
             "/admin/moderation-actions",
@@ -727,3 +727,138 @@ def test_moderation_action_request_id_must_match_target(open_platform, firebase)
         request_id=flag_contrib,
     )
     assert ok_contrib.status_code == 201
+
+
+def test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3(demo, firebase):
+    """End-to-end correction reject -> supersede -> dispute -> 409 -> P2 admin withdraw
+    (with recent sign-in) -> P3 overturn, using only HTTP routes."""
+    from citizen_platform import platform_database
+    from test_citizen_update_loop_integration import work
+
+    local_settings, _, _ = demo
+    work(local_settings)
+    with platform_database(demo, open_marker=True) as platform:
+        register(platform.settings, "bob")
+        register(platform.settings, "carol")
+        mod_id = make_admin(platform, "mod", "admin:moderation")
+        inv_id = platform.investigation_id
+        client = TestClient(create_app(platform.settings))
+
+        # 1. Read published version and locate a machine_inferred relationship.
+        state = client.get(f"/investigations/{inv_id}", headers=as_user("bob")).json()
+        version_rec = state["current_version"]
+        assert version_rec is not None
+        inferred_idx = next(
+            i
+            for i, rel in enumerate(version_rec["version"]["relationships"])
+            if rel["basis"] == "machine_inferred"
+        )
+        rel_id = version_rec["relationship_refs"][inferred_idx]["relationship_id"]
+        base_req = {
+            "target_version_record_id": version_rec["version_record_id"],
+            "expected_machine_version_id": version_rec["machine_version_id"],
+        }
+
+        # 2. Bob rejects the relationship (C1), then supersedes it (C2) via P2 routes.
+        r_c1 = client.post(
+            f"/investigations/{inv_id}/corrections",
+            headers=as_user("bob"),
+            json={
+                **base_req,
+                "expected_revision": state["revision"],
+                "action": "reject",
+                "relationship_id": rel_id,
+                "reason": "Initial citizen rejection",
+                "idempotency_key": "e2e-withdraw-c1",
+            },
+        )
+        assert r_c1.status_code == 202, r_c1.text
+        c1_id = r_c1.json()["correction"]["correction_id"]
+        rev_after_c1 = r_c1.json()["correction"]["accepted_revision"]
+
+        r_c2 = client.post(
+            f"/investigations/{inv_id}/corrections",
+            headers=as_user("bob"),
+            json={
+                **base_req,
+                "expected_revision": rev_after_c1,
+                "action": "supersede",
+                "relationship_id": rel_id,
+                "prior_correction_id": c1_id,
+                "reason": "Refined citizen rejection",
+                "idempotency_key": "e2e-withdraw-c2",
+            },
+        )
+        assert r_c2.status_code == 202, r_c2.text
+        c2_id = r_c2.json()["correction"]["correction_id"]
+        rev_after_c2 = r_c2.json()["correction"]["accepted_revision"]
+
+        # 3. Carol disputes C1 via P3 POST /moderation-requests.
+        dispute_id = _dispute(client, "carol", "correction", UUID(c1_id), "e2e-dispute-c1")
+
+        # 4. Overturning C1 fails with 409 because its successor C2 is still active.
+        blocked = _overturn(client, "mod", dispute_id)
+        assert blocked.status_code == 409
+        assert blocked.json() == {"detail": "Correction is still active"}
+
+        # 5. Stale moderator (>1h) cannot withdraw C2 through P2; fresh moderator can.
+        now = int(time.time())
+        firebase.account("mod", auth_time=now - 61 * 60)
+        stale_withdraw = client.post(
+            f"/investigations/{inv_id}/corrections",
+            headers=as_user("mod"),
+            json={
+                **base_req,
+                "expected_revision": rev_after_c2,
+                "action": "withdraw",
+                "relationship_id": rel_id,
+                "prior_correction_id": c2_id,
+                "reason": "Moderator withdrawing disputed rejection",
+                "idempotency_key": "e2e-withdraw-stale",
+            },
+        )
+        assert stale_withdraw.status_code == 403
+        assert stale_withdraw.json() == {"detail": "Recent sign-in required"}
+
+        firebase.account("mod", auth_time=now - 60)
+        ok_withdraw = client.post(
+            f"/investigations/{inv_id}/corrections",
+            headers=as_user("mod"),
+            json={
+                **base_req,
+                "expected_revision": rev_after_c2,
+                "action": "withdraw",
+                "relationship_id": rel_id,
+                "prior_correction_id": c2_id,
+                "reason": "Moderator withdrawing disputed rejection",
+                "idempotency_key": "e2e-withdraw-ok",
+            },
+        )
+        assert ok_withdraw.status_code == 202, ok_withdraw.text
+
+        # 6. Now overturning the dispute on C1 succeeds through P3!
+        assert _overturn(client, "mod", dispute_id).status_code == 204
+
+        # 7. Verify P2 correction state, P3 personal tracking, and audit trail.
+        c2_read = client.get(
+            f"/investigations/{inv_id}/corrections/{c2_id}", headers=as_user("carol")
+        )
+        assert c2_read.status_code == 200
+        assert c2_read.json()["active"] is False
+
+        carol_reqs = client.get("/me/moderation-requests", headers=as_user("carol")).json()["items"]
+        assert carol_reqs[0]["request_id"] == dispute_id
+        assert carol_reqs[0]["state"] == "overturned"
+
+        with connection(platform.settings) as conn:
+            actions = [
+                row["action"]
+                for row in conn.execute(
+                    """SELECT action FROM audit_events
+                       WHERE actor_principal_id = %s
+                         AND action IN ('correction.accepted', 'request.resolved')
+                       ORDER BY occurred_at""",
+                    (mod_id,),
+                ).fetchall()
+            ]
+        assert actions == ["correction.accepted", "request.resolved"]

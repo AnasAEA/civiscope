@@ -160,7 +160,7 @@ def test_suspend_lift_and_revoke_sessions_workflow(open_platform, firebase):
     assert cut.status_code == 204
     # Bob's pre-cut token gets 401; a fresh sign-in works.
     assert client.get("/me/moderation-requests", headers=as_user("bob")).status_code == 401
-    firebase.sign_in("bob")
+    firebase.account("bob", auth_time=int(time.time()) + 1)
     assert client.get("/me/moderation-requests", headers=as_user("bob")).status_code == 200
 
     # All three mutations have audit rows attributed to acct-admin.
@@ -207,7 +207,7 @@ def test_recent_sign_in_and_revoked_suspended_or_retired_issuer_admin(open_platf
     now = int(time.time())
 
     # 59 minutes ago: write allowed.
-    firebase.sign_in("acct-admin", at=now - 59 * 60)
+    firebase.account("acct-admin", auth_time=now - 59 * 60)
     r_ok = client.post(
         f"/admin/accounts/{bob}/sessions/revoke",
         headers=as_user("acct-admin"),
@@ -215,7 +215,7 @@ def test_recent_sign_in_and_revoked_suspended_or_retired_issuer_admin(open_platf
     assert r_ok.status_code == 204
 
     # 61 minutes ago: write refused (403 Recent sign-in required), read still allowed.
-    firebase.sign_in("acct-admin", at=now - 61 * 60)
+    firebase.account("acct-admin", auth_time=now - 61 * 60)
     r_stale = client.post(
         f"/admin/accounts/{bob}/sessions/revoke",
         headers=as_user("acct-admin"),
@@ -225,13 +225,13 @@ def test_recent_sign_in_and_revoked_suspended_or_retired_issuer_admin(open_platf
     assert client.get("/admin/accounts", headers=as_user("acct-admin")).status_code == 200
 
     # 12h01m ago: read refused too.
-    firebase.sign_in("acct-admin", at=now - (12 * 3600 + 60))
+    firebase.account("acct-admin", auth_time=now - (12 * 3600 + 60))
     r_stale_read = client.get("/admin/accounts", headers=as_user("acct-admin"))
     assert r_stale_read.status_code == 403
     assert r_stale_read.json() == {"detail": "Recent sign-in required"}
 
     # Fresh sign-in, then operator revokes admin grant: API and direct DB insert both refuse.
-    firebase.sign_in("acct-admin", at=now - 60)
+    firebase.account("acct-admin", auth_time=now - 60)
     with connection(open_platform.operator_settings) as conn:
         conn.execute(
             """UPDATE admin_grants SET revoked_at = now()
