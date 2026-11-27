@@ -389,7 +389,7 @@ def _install_pause(platform):
         conn.execute(
             """CREATE FUNCTION jt_pause() RETURNS trigger LANGUAGE plpgsql AS $$
                BEGIN
-                   IF NEW.note LIKE 'JTPAUSE%' THEN PERFORM pg_sleep(1.5); END IF;
+                   IF NEW.note LIKE 'JTPAUSE%' THEN PERFORM pg_sleep(2); END IF;
                    RETURN NEW;
                END $$"""
         )
@@ -403,15 +403,19 @@ def _install_pause(platform):
         )
 
 
-def _together(app, *calls, gap=0.5):
+def _together(app, *calls, gap=0.6):
     out = [None] * len(calls)
+    started = [0.0] * len(calls)
+    finished = [0.0] * len(calls)
     errors = []
 
     def run(index, call):
+        started[index] = time.monotonic()
         try:
             out[index] = call(TestClient(app))
         except BaseException as error:  # noqa: BLE001
             errors.append((index, repr(error)))
+        finished[index] = time.monotonic()
 
     threads = [threading.Thread(target=run, args=pair) for pair in enumerate(calls)]
     for thread in threads:
@@ -421,6 +425,12 @@ def _together(app, *calls, gap=0.5):
         thread.join(40)
     assert not any(t.is_alive() for t in threads), "a request never finished (deadlock?)"
     assert not errors, errors
+    # Verify genuine overlap: every subsequent thread started before the paused first thread
+    # finished, so the concurrency race was actually exercised.
+    for index in range(1, len(calls)):
+        assert started[index] < finished[0], (
+            f"thread {index} started after thread 0 finished ({started[index]} >= {finished[0]})"
+        )
     return out
 
 
@@ -522,7 +532,7 @@ def test_races_between_admin_actions_and_requests_through_routes(published_open,
         lambda c: _request(c, "carol", "flag", lock_i0, note="JTPAUSE three way"),
         lambda c: _act(c, "investigation", i0, "unlock"),
         lambda c: comment(c, "jt_race_comment_01"),
-        gap=0.35,
+        gap=0.4,
     )
     assert held.status_code == 201, held.text
     assert posted.status_code in (201, 409), posted.text
@@ -531,7 +541,7 @@ def test_races_between_admin_actions_and_requests_through_routes(published_open,
         lambda c: _act(c, "investigation", i0, "lock", note="JTPAUSE lock three"),
         lambda c: comment(c, "jt_race_comment_02"),
         lambda c: _request(c, "carol", "flag", lock_i0),
-        gap=0.35,
+        gap=0.4,
     )
     assert posted_2.status_code == 409, posted_2.text
     assert late_flag.status_code == 404, late_flag.text
@@ -767,3 +777,9 @@ def test_audit_handle_coverage_for_citizen_fixture_principals(fresh_platform, fi
             assert isinstance(event["actor"], dict) and event["actor"]["handle"].startswith(
                 "citizen-"
             ), event
+
+    # Pagination completeness and uniqueness: no duplicated or skipped audit events across pages.
+    ids = [e["event_id"] for e in events]
+    with connection(fresh_platform.owner, environment_check=False) as conn:
+        total = conn.execute("SELECT count(*) AS n FROM audit_events").fetchone()["n"]
+    assert len(ids) == len(set(ids)) == total
