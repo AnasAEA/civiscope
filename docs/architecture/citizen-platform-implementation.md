@@ -505,6 +505,11 @@ correctable; correction `disputed` and `authority` from rows inserted directly i
 - `POST /moderation-requests` on a `moderation_action` target follows the
   [authorization table](citizen-platform-api.md#flags-and-disputes), for flags and disputes
   alike, and agrees with P2's discovery fields.
+- Pending, amendment 16 (G's `1c70bc2`): a `dispute` on a correction that is a withdrawal event
+  answers `422 Withdrawal corrections cannot be disputed`, after the `404` checks and before the
+  quota. Flags unchanged, the resolve route unchanged, the replay answer stays `"open"`. One
+  change in `citizen/moderation.py` and one test in `test_moderation_requests.py`. It goes to
+  #103 for an independent acceptance and needs Anas's product approval before it's merged.
 - Tests: `tests/citizen/test_moderation_*.py`, `test_admin_*.py`.
 
 Done when: each admin permission alone, every admin route refused without it; recent sign-in
@@ -603,8 +608,10 @@ own full suite and CI.
      `citizen-fixture` included, so `/admin/audit` never answers `503` for the whole page.
      Still to check on the integration branch.
 5. **Contract.** Amendments 11 to 14 are accepted
-   ([list](citizen-platform.md#amendments-since-235f08a)). The two open questions get a
-   decision on #98.
+   ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 answers both open
+   questions and is pending: G puts `1c70bc2` on #103 (it applies cleanly on `d69e658`), it gets
+   an independent acceptance of that production change and CI, and Anas approves the product
+   rule. Then the next pin marks it accepted. F adds the new `422` detail to #100.
 6. **Frontend (#100).** Aligned with `c394dad` at `4cb3916`
    ([API](citizen-platform-api.md#frontend-compatibility)). Then a run against the integration
    branch.

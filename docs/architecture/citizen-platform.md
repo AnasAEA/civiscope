@@ -19,12 +19,13 @@ Three files, pinned together on #98:
 
 ## Amendments since 235f08a
 
-"Accepted" means a review by someone who didn't write the code accepted the code that does
-it. For #105 there are two, kept apart: A's technical acceptance (7222536000) and H's
-independent security acceptance (7223164249), both at `22ae1d8`. H's covers the production code
-only and didn't rely on A's. Nothing is pending any more. Code: P1 merged at `cda2e16` (the tree
-of `e97fd9f`, which only adds tests to `22ae1d8`), P2 #104 `1dbbd66`, P3 #103 `d69e658`,
-frontend #100 `4cb3916`.
+"Accepted" means a review by someone who didn't write the code accepted the code that does it.
+For #105 there are two, kept apart: A's technical acceptance (7222536000) and H's independent
+security acceptance (7223164249), both at `22ae1d8`. H's covers the production code only and
+didn't rely on A's. "Pending" means built on a branch, waiting for an independent acceptance and
+Anas's product approval: only amendment 16 is. Code: P1 merged at `cda2e16` (the tree of
+`e97fd9f`, which only adds tests to `22ae1d8`), P2 #104 `1dbbd66`, P3 #103 `d69e658`, frontend
+#100 `4cb3916`.
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -43,13 +44,17 @@ frontend #100 `4cb3916`.
 | 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
 | 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
+| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2` (local, not on #103 yet), #98 | **Pending:** independent acceptance of `1c70bc2` once it's on #103, and Anas's product approval |
 
-Still open, not decided:
+The two questions that were open both have a proposal now, amendment 16, still pending:
 
-- a dispute on a correction withdrawal event: refuse it when filed, or allow only `upheld` and
-  `dismissed` ([API](citizen-platform-api.md#admin));
-- the replay answer of a moderation request: keep "state when filed", or return the current
-  state ([API](citizen-platform-api.md#replays)).
+- a dispute on a correction withdrawal event: refused when filed, rather than accepted and
+  limited to `upheld` and `dismissed` ([API](citizen-platform-api.md#withdrawal-events));
+- the replay answer of a moderation request: it keeps the state when filed, `"open"`, and never
+  returns the current state ([API](citizen-platform-api.md#replays)).
+
+Until both are accepted and approved, what's built on #103 stays the contract: no rule against
+those disputes yet (the web app doesn't offer them), and the replay already answers `"open"`.
 
 ## Short version
 
@@ -386,7 +391,13 @@ transition lock before them and account changes and moderation state after the c
   and with `personal_data` hides that puts the content back in view (A's B1 on #103).
 - **Replays of a moderation request** answer `"state": "open"` even after the request was
   resolved: it's the state when filed, and the list has the real one
-  ([API](citizen-platform-api.md#replays)).
+  ([API](citizen-platform-api.md#replays)). Amendment 16 (pending) makes that the rule for good
+  instead of a limitation.
+- **Disputes on withdrawal events** (amendment 16, pending). Withdrawing a correction writes a
+  new correction event with `action = 'withdraw'`, and that event is final. A dispute on it could
+  only be overturned with nothing to undo, so it's refused when filed. A flag on it still goes
+  through, for example for abusive reason text, and a hidden one stays `404` like any hidden
+  correction.
 - `account_restrictions`: `suspended` in P0, reason, optional end, actor, lift time set once.
   No admin can restrict, suspend or cut the sessions of an account holding an admin grant.
 - `platform_controls`: five pause switches in P0. Quota values come from deployment settings
