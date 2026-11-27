@@ -1,7 +1,10 @@
 """Citizen moderation requests: POST /moderation-requests and GET /me/moderation-requests."""
 
+import threading
+import time
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from citizen_platform import make_admin, moderate, register, suspend
 from fastapi.testclient import TestClient
@@ -358,3 +361,246 @@ def test_suspended_and_unregistered_callers_refused(open_platform, firebase):
     r = client.get("/me/moderation-requests", headers=as_user("bob"))
     assert r.status_code == 403
     assert r.json() == {"detail": "Account suspended"}
+
+
+def _attach_topic(platform, owner_id: UUID, title: str = "Citizen topic title") -> None:
+    with connection(platform.settings) as conn:
+        contrib = conn.execute(
+            "SELECT id FROM contributions WHERE investigation_id = %s LIMIT 1",
+            (platform.investigation_id,),
+        ).fetchone()["id"]
+        conn.execute(
+            """INSERT INTO investigation_topics
+                   (investigation_id, title, created_by, founding_contribution_id)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (investigation_id) DO NOTHING""",
+            (platform.investigation_id, title, owner_id, contrib),
+        )
+
+
+def test_moderation_action_dispute_and_flag_authorization_adversarial(open_platform, firebase):
+    """Unauthorized citizens supplied with real action IDs cannot dispute or flag them."""
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    register(open_platform.settings, "bob")
+    mod = make_admin(open_platform, "mod", "admin:moderation", "admin:investigations")
+    _attach_topic(open_platform, alice)
+    comment_id = _insert_comment(open_platform, alice, "alice comment")
+    correction_id = _insert_correction(open_platform, alice, "alice correction")
+    client = TestClient(create_app(open_platform.settings))
+
+    # Hide Alice's investigation, correction and comment.
+    inv_hide = moderate(open_platform, mod, "investigation", open_platform.investigation_id, "hide")
+    corr_hide = moderate(open_platform, mod, "correction", correction_id, "hide")
+    comm_hide = moderate(open_platform, mod, "comment", comment_id, "hide")
+
+    # Bob (unauthorized) supplied with Alice's real hide action IDs gets 404 for both dispute
+    # and flag (no kind="flag" bypass).
+    for idx, aid in enumerate((inv_hide, corr_hide, comm_hide)):
+        for kind in ("dispute", "flag"):
+            r = client.post(
+                "/moderation-requests",
+                headers=as_user("bob"),
+                json={
+                    "kind": kind,
+                    "target": {"kind": "moderation_action", "id": str(aid)},
+                    "reason_code": "other",
+                    "idempotency_key": f"bob-unauth-{kind}-{idx}",
+                },
+            )
+            assert r.status_code == 404, (kind, aid, r.text)
+            assert r.json() == {"detail": "Resource not found"}
+
+    # Lock on a hidden investigation: neither Bob nor Alice can dispute the lock while hidden.
+    hidden_lock = moderate(
+        open_platform, mod, "investigation", open_platform.investigation_id, "lock"
+    )
+    for who in ("bob", "alice"):
+        for kind in ("dispute", "flag"):
+            r = client.post(
+                "/moderation-requests",
+                headers=as_user(who),
+                json={
+                    "kind": kind,
+                    "target": {"kind": "moderation_action", "id": str(hidden_lock)},
+                    "reason_code": "other",
+                    "idempotency_key": f"{who}-hidden-lock-{kind}",
+                },
+            )
+            assert r.status_code == 404, (who, kind, r.text)
+
+    # Alice (owner) can dispute her currently effective hides on comment and correction.
+    r_comm = client.post(
+        "/moderation-requests",
+        headers=as_user("alice"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "moderation_action", "id": str(comm_hide)},
+            "reason_code": "other",
+            "idempotency_key": "alice-comm-hide-01",
+        },
+    )
+    assert r_comm.status_code == 201, r_comm.text
+    r_corr = client.post(
+        "/moderation-requests",
+        headers=as_user("alice"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "moderation_action", "id": str(corr_hide)},
+            "reason_code": "other",
+            "idempotency_key": "alice-corr-hide-01",
+        },
+    )
+    assert r_corr.status_code == 201, r_corr.text
+
+    # Restore investigation: now Bob can dispute the active lock (visible + locked),
+    # while the restore action itself and the superseded inv_hide return 404.
+    inv_restore = moderate(
+        open_platform, mod, "investigation", open_platform.investigation_id, "restore"
+    )
+    for kind in ("dispute", "flag"):
+        assert (
+            client.post(
+                "/moderation-requests",
+                headers=as_user("alice"),
+                json={
+                    "kind": kind,
+                    "target": {"kind": "moderation_action", "id": str(inv_restore)},
+                    "reason_code": "other",
+                    "idempotency_key": f"alice-restore-{kind}",
+                },
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/moderation-requests",
+                headers=as_user("alice"),
+                json={
+                    "kind": kind,
+                    "target": {"kind": "moderation_action", "id": str(inv_hide)},
+                    "reason_code": "other",
+                    "idempotency_key": f"alice-old-hide-{kind}",
+                },
+            ).status_code
+            == 404
+        )
+
+    # Bob disputes the active lock on the now-visible investigation -> 201.
+    r_lock = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "moderation_action", "id": str(hidden_lock)},
+            "reason_code": "other",
+            "idempotency_key": "bob-visible-lock-01",
+        },
+    )
+    assert r_lock.status_code == 201, r_lock.text
+
+    # Supersede comm_hide (restore + hide2) and unlock the investigation:
+    # - new disputes against superseded comm_hide, old lock, unlock, and unknown UUID get 404;
+    # - authorized idempotent replays for comm_hide and hidden_lock still return 201!
+    moderate(open_platform, mod, "comment", comment_id, "restore")
+    moderate(open_platform, mod, "comment", comment_id, "hide")
+    inv_unlock = moderate(
+        open_platform, mod, "investigation", open_platform.investigation_id, "unlock"
+    )
+    for idx, aid in enumerate((comm_hide, hidden_lock, inv_unlock, uuid4())):
+        for kind in ("dispute", "flag"):
+            r = client.post(
+                "/moderation-requests",
+                headers=as_user("alice"),
+                json={
+                    "kind": kind,
+                    "target": {"kind": "moderation_action", "id": str(aid)},
+                    "reason_code": "other",
+                    "idempotency_key": f"alice-stale-{kind}-{idx}",
+                },
+            )
+            assert r.status_code == 404, (kind, aid, r.text)
+
+    # Authorized idempotent replays still succeed even after the actions were superseded/unlocked.
+    replay_comm = client.post(
+        "/moderation-requests",
+        headers=as_user("alice"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "moderation_action", "id": str(comm_hide)},
+            "reason_code": "other",
+            "idempotency_key": "alice-comm-hide-01",
+        },
+    )
+    assert replay_comm.status_code == 201
+    assert replay_comm.json() == r_comm.json()
+
+    replay_lock = client.post(
+        "/moderation-requests",
+        headers=as_user("bob"),
+        json={
+            "kind": "dispute",
+            "target": {"kind": "moderation_action", "id": str(hidden_lock)},
+            "reason_code": "other",
+            "idempotency_key": "bob-visible-lock-01",
+        },
+    )
+    assert replay_lock.status_code == 201
+    assert replay_lock.json() == r_lock.json()
+
+
+def test_concurrent_state_change_during_dispute_submission(open_platform, firebase):
+    """A dispute waits on content_states FOR SHARE while an admin restore commits, then sees
+    the restored state and refuses with 404 instead of creating a stale dispute."""
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    mod = make_admin(open_platform, "mod", "admin:moderation")
+    comment_id = _insert_comment(open_platform, alice, "contested comment")
+    hide_id = moderate(open_platform, mod, "comment", comment_id, "hide")
+    app = create_app(open_platform.settings)
+
+    # Admin starts restoring the comment and holds content_states FOR UPDATE before committing.
+    admin_conn = psycopg.connect(str(open_platform.settings.database_url))
+    admin_conn.execute(
+        "SELECT 1 FROM content_states WHERE target_kind = 'comment' AND target_id = %s FOR UPDATE",
+        (comment_id,),
+    )
+    restore_id = uuid4()
+    admin_conn.execute(
+        """INSERT INTO moderation_actions
+               (id, target_kind, target_id, investigation_id, action, reason_code, note, actor_id)
+           VALUES (%s, 'comment', %s, %s, 'restore', 'other', 'restored', %s)""",
+        (restore_id, comment_id, open_platform.investigation_id, mod),
+    )
+    admin_conn.execute(
+        """UPDATE content_states SET hidden = false, last_action_id = %s
+           WHERE target_kind = 'comment' AND target_id = %s""",
+        (restore_id, comment_id),
+    )
+
+    result: list[int] = []
+
+    def submit_dispute() -> None:
+        r = TestClient(app).post(
+            "/moderation-requests",
+            headers=as_user("alice"),
+            json={
+                "kind": "dispute",
+                "target": {"kind": "moderation_action", "id": str(hide_id)},
+                "reason_code": "other",
+                "idempotency_key": "concurrent-restore-01",
+            },
+        )
+        result.append(r.status_code)
+
+    thread = threading.Thread(target=submit_dispute)
+    thread.start()
+    time.sleep(1.0)
+    admin_conn.commit()
+    admin_conn.close()
+    thread.join(30)
+
+    assert result == [404]
+    with connection(open_platform.settings) as conn:
+        count = conn.execute(
+            "SELECT count(*) AS n FROM moderation_requests WHERE target_id = %s", (hide_id,)
+        ).fetchone()["n"]
+    assert count == 0

@@ -89,8 +89,82 @@ def _payload_fingerprint(body: ModerationRequestCreate) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def _resolve_visible_target(conn, target_kind: TargetKind, target_id: UUID) -> UUID:
-    """Return the target's investigation_id if it exists and is visible to a citizen, else 404."""
+def _resolve_moderation_action_target(conn, target_id: UUID, principal_id: UUID) -> UUID:
+    """Authorize a citizen referencing a moderation_action (flag or dispute).
+
+    - ``hide``: only the owner of the directly targeted investigation, correction or comment,
+      and only while this action is the currently effective hide in the hide/restore dimension.
+    - ``lock``: any active citizen, only while this action is the currently effective lock in
+      the lock/unlock dimension and the investigation is visible (not hidden).
+    - ``restore``, ``unlock``, superseded actions, unauthorized targets and unknown IDs: 404.
+    """
+    action_row = conn.execute(
+        """SELECT id, target_kind, target_id, investigation_id, action
+           FROM moderation_actions WHERE id = %s""",
+        (target_id,),
+    ).fetchone()
+    if action_row is None or action_row["action"] not in ("hide", "lock"):
+        raise ReviewError(404, "Resource not found")
+
+    target_kind = action_row["target_kind"]
+    item_id = action_row["target_id"]
+    action = action_row["action"]
+
+    # Share-lock content_states AFTER caller.load(conn, True) (same order as admin.py's
+    # FOR UPDATE), so a concurrent restore/unlock/hide/lock commits before we decide.
+    state = conn.execute(
+        """SELECT hidden, locked FROM content_states
+           WHERE target_kind = %s AND target_id = %s FOR SHARE""",
+        (target_kind, item_id),
+    ).fetchone()
+    if state is None:
+        raise ReviewError(404, "Resource not found")
+
+    if action == "hide":
+        if not state["hidden"]:
+            raise ReviewError(404, "Resource not found")
+        if target_kind == "investigation":
+            owner = conn.execute(
+                """SELECT created_by AS owner_id
+                   FROM investigation_topics WHERE investigation_id = %s""",
+                (item_id,),
+            ).fetchone()
+        elif target_kind == "correction":
+            owner = conn.execute(
+                "SELECT author_id AS owner_id FROM corrections WHERE id = %s", (item_id,)
+            ).fetchone()
+        elif target_kind == "comment":
+            owner = conn.execute(
+                "SELECT author_id AS owner_id FROM comments WHERE id = %s", (item_id,)
+            ).fetchone()
+        else:
+            owner = None
+        if owner is None or owner["owner_id"] != principal_id:
+            raise ReviewError(404, "Resource not found")
+        dimension = ["hide", "restore"]
+    else:
+        # lock: only on a visible (not hidden), currently locked investigation.
+        if target_kind != "investigation" or not state["locked"] or state["hidden"]:
+            raise ReviewError(404, "Resource not found")
+        dimension = ["lock", "unlock"]
+
+    latest = conn.execute(
+        """SELECT id, action FROM moderation_actions
+           WHERE target_kind = %s AND target_id = %s AND action = ANY(%s)
+           ORDER BY created_at DESC, id DESC
+           LIMIT 1""",
+        (target_kind, item_id, dimension),
+    ).fetchone()
+    if latest is None or latest["id"] != target_id or latest["action"] != action:
+        raise ReviewError(404, "Resource not found")
+
+    return action_row["investigation_id"]
+
+
+def _resolve_visible_target(
+    conn, target_kind: TargetKind, target_id: UUID, principal_id: UUID
+) -> UUID:
+    """Return the target's investigation_id if it exists and is authorized, else 404."""
     if target_kind == "investigation":
         row = conn.execute("SELECT id FROM investigations WHERE id = %s", (target_id,)).fetchone()
         if row is None or content_state(conn, "investigation", target_id).hidden:
@@ -129,13 +203,7 @@ def _resolve_visible_target(conn, target_kind: TargetKind, target_id: UUID) -> U
             raise ReviewError(404, "Resource not found")
         return row["investigation_id"]
 
-    # moderation_action: citizens can dispute an action even when it hid the underlying content.
-    row = conn.execute(
-        "SELECT investigation_id FROM moderation_actions WHERE id = %s", (target_id,)
-    ).fetchone()
-    if row is None:
-        raise ReviewError(404, "Resource not found")
-    return row["investigation_id"]
+    return _resolve_moderation_action_target(conn, target_id, principal_id)
 
 
 def install(app: FastAPI, settings, caller_dependency) -> None:
@@ -171,7 +239,9 @@ def install(app: FastAPI, settings, caller_dependency) -> None:
                     raise ReviewError(409, "Idempotency key payload conflict")
                 return ModerationRequestCreated(request_id=existing["id"], state="open")
 
-            investigation_id = _resolve_visible_target(conn, body.target.kind, body.target.id)
+            investigation_id = _resolve_visible_target(
+                conn, body.target.kind, body.target.id, principal["id"]
+            )
             try:
                 limits.admit(conn, settings, principal, "moderation_requests")
             except admission.AdmissionRefused:

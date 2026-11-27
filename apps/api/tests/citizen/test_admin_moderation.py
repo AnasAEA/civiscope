@@ -276,8 +276,24 @@ def test_hide_restore_lock_unlock_and_action_history(open_platform, firebase):
     ]
 
 
+def _attach_topic_owner(platform, owner_id: UUID, title: str = "Citizen topic title") -> None:
+    with connection(platform.settings) as conn:
+        contrib = conn.execute(
+            "SELECT id FROM contributions WHERE investigation_id = %s LIMIT 1",
+            (platform.investigation_id,),
+        ).fetchone()["id"]
+        conn.execute(
+            """INSERT INTO investigation_topics
+                   (investigation_id, title, created_by, founding_contribution_id)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (investigation_id) DO NOTHING""",
+            (platform.investigation_id, title, owner_id, contrib),
+        )
+
+
 def test_moderation_queue_and_resolution_including_correction_dispute_409(open_platform, firebase):
     alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    _attach_topic_owner(open_platform, alice)
     make_admin(open_platform, "mod", "admin:moderation")
     make_admin(open_platform, "supermod", "admin:moderation", "admin:investigations")
     correction_id = _insert_correction(open_platform, alice)
@@ -572,7 +588,8 @@ def test_overturning_superseded_or_already_reversed_moderation_actions(open_plat
 
 
 def test_overturning_hide_after_later_lock_restores_only_hide(open_platform, firebase):
-    register(open_platform.settings, "alice")
+    alice = register(open_platform.settings, "alice")["registered_principal_id"]
+    _attach_topic_owner(open_platform, alice)
     make_admin(open_platform, "boss", "admin:moderation", "admin:investigations")
     case = open_platform.investigation_id
     client = TestClient(create_app(open_platform.settings))
