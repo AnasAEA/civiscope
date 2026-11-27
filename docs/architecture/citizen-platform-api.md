@@ -51,10 +51,11 @@ the one source for it, and in `GET /me/activity`. The web app shows the state fr
 never from the `POST` answer. Because the target isn't checked again, a replay also stays `201`
 with the first `request_id` after the action it disputes was restored, unlocked or superseded.
 
-That's how #103 behaves today. Amendment 16 (**pending**, G's `1c70bc2`) makes it the rule for
-good: the replay answer never changes to the current state, so `"open"` in #100's schema stays
-right. Until the amendment is accepted and approved it's written down as a known limitation, and
-changing it would come back through #98.
+That's how #103 behaves today. Amendment 16 makes it the rule for good: the replay answer is the
+original submission response and never changes to the current state, so `"open"` in #100's
+schema stays right. Anas approved that as the product rule (#98, 7228477657). The amendment is
+**pending** an independent security acceptance of G's `1c70bc2`, and changing the rule later
+would come back through #98.
 
 ## Not found
 
@@ -434,9 +435,9 @@ Who can flag or dispute what. Anything else is `404 Resource not found`:
 
 #### Withdrawal events
 
-**Amendment 16, pending** (G's `1c70bc2`, not on #103 yet). It needs an independent acceptance
-and Anas's product approval before it's the contract. Until then #103 accepts these disputes and
-the web app doesn't offer them.
+**Amendment 16.** Product rule approved by Anas (#98, 7228477657). **Pending** an independent
+security acceptance of the production change, G's `1c70bc2`, which isn't on #103 yet. Until
+then #103 accepts these disputes and the web app doesn't offer them.
 
 A withdrawal is a correction event with `action: "withdraw"`, written when the author or an
 administrator withdraws a correction. It's final: overturning a dispute on it would have nothing
@@ -471,7 +472,7 @@ to undo, so the dispute is refused when it's filed.
 ```
 
 This is where a request's current state is, not in the replay answer of the `POST`. It's the
-authoritative one (amendment 16, pending, makes that permanent).
+authoritative one (amendment 16 makes that permanent: approved, pending security acceptance).
 
 ## Admin
 
@@ -622,7 +623,7 @@ through unchanged.
 | 422 | `Only machine suggestions can be rejected` | Hide reject on observed relationships |
 | 422 | `URL is outside the collection's source profile` | Show it |
 | 422 | `Moderation request does not match target` | Show it (admin) |
-| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16, **pending**. Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
+| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16, approved, **pending** security acceptance. Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
 | 422 | `Follow limit reached`, validation details | Show it |
 | 429 | `Admission limit reached`, with `Retry-After` | Show the time, `limits` in `GET /me` |
 | 503 | `Workspace temporarily unavailable` | Today's meaning. The handler also shows it for the API's `503 Stored account failed validation` |
