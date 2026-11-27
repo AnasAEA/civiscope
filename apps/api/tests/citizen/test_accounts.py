@@ -391,3 +391,27 @@ def test_a_change_queued_behind_a_suspension_or_closure(open_platform, firebase,
         queued.close()
     assert (running.error.status, running.error.detail) == (403, "Account closed")
     assert account_state(open_platform, "bob")["cuts"] == 0
+
+
+def test_close_checks_the_five_minutes_again_after_waiting(open_platform, firebase):
+    """A's probe on #105: the close passes the window, then waits for the account behind another
+    request of the same person until the window is over. The check under the lock refuses it and
+    the account stays open."""
+    sign_up(client(open_platform), "alice")
+    # Inside the window by 4 seconds when the close starts, outside once it gets the lock.
+    signed_in_at = int(time.time()) - policy.CLOSE_SIGN_IN_SECONDS + 4
+    late = caller(open_platform.settings, "alice", auth_time=signed_in_at)
+    other, queued = in_progress(open_platform, "alice"), session(open_platform.settings)
+    try:
+        running = Change(queued, lambda conn: accounts.close(conn, late))
+        running.start()
+        wait_until_blocked(open_platform.owner, queued.info.backend_pid)
+        time.sleep(max(0.0, signed_in_at + policy.CLOSE_SIGN_IN_SECONDS + 1 - time.time()))
+        other.commit()
+        running.finish()
+    finally:
+        other.close()
+        queued.close()
+    assert isinstance(running.error, ReviewError), running.error
+    assert (running.error.status, running.error.detail) == (403, "Recent sign-in required")
+    assert account_state(open_platform, "alice")["closed_at"] is None

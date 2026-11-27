@@ -26,7 +26,7 @@ from test_hosted_api_integration import as_user
 from test_lock_order import Change, session, wait_until_blocked
 
 from civiscope_api.checkpoint_store import connection
-from civiscope_api.citizen import accounts
+from civiscope_api.citizen import accounts, limits
 from civiscope_api.hosted import operator
 from civiscope_api.main import create_app
 from civiscope_api.review.store import ReviewError
@@ -398,3 +398,37 @@ def test_a_replay_is_checked_like_any_request(open_platform, firebase):
     )
     assert response.status_code == 200, response.text
     assert response.json()["handle"] == registered(open_platform, "alice")["handle"]
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+def test_a_registration_that_loses_to_a_bind_is_checked_as_a_replay(
+    open_platform, firebase, monkeypatch, disabled
+):
+    """A's probe on #105: the identity is unknown when the route looks, then the operator binds
+    it (and maybe disables it) before register_citizen runs. The function answers created =
+    false, and the route loads the caller like on any replay."""
+    admit_registration = limits.admit_registration
+    bound = {}
+
+    def bind_meanwhile(conn, settings):
+        with connection(open_platform.operator_settings) as op:
+            operator.check_database(op, open_platform.operator_settings, "bind")
+            bound["id"] = operator.bind(op, ISSUER, "dave", None, True)
+            if disabled:
+                operator.set_enabled(op, bound["id"], False)
+        return admit_registration(conn, settings)
+
+    monkeypatch.setattr(limits, "admit_registration", bind_meanwhile)
+    response = client(open_platform).post("/me/registration", headers=as_user("dave"), json=body())
+    row = registered(open_platform, "dave")
+    if disabled:
+        assert (response.status_code, response.json()) == (
+            403,
+            {"detail": "Participant access required"},
+        )
+    else:
+        assert response.status_code == 200, response.text
+        assert response.json() == {"principal_id": str(bound["id"]), "handle": row["handle"]}
+    # The operator's account, with nothing registered on top of it.
+    assert row["id"] == bound["id"] and row["enrollment"] == "operator"
+    assert (row["locale"], row["audited"]) == (None, 0)

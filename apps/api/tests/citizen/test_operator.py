@@ -2,6 +2,7 @@
 them: the operator's own login with the deployment's grants, the API's identity project.
 Provisioning day in order: mark-open, add-issuer, bind the first administrator, grant-admin."""
 
+import threading
 import time
 from types import SimpleNamespace
 from uuid import uuid4
@@ -16,7 +17,7 @@ from test_lock_order import Change, session, wait_until_blocked
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import operator
-from civiscope_api.hosted.environment import DatabaseEnvironmentError
+from civiscope_api.hosted.environment import TRANSITION_LOCK, DatabaseEnvironmentError
 from civiscope_api.main import create_app
 from civiscope_api.receipts import token_digest
 from civiscope_api.review.bootstrap import provision
@@ -322,6 +323,44 @@ def test_a_direct_mark_open_sees_a_bind_in_progress(fresh_platform):
     )
     assert isinstance(change.error, operator.OperatorError)
     assert counts(fresh_platform)["marked"] == 0
+
+
+class Command(threading.Thread):
+    """An operator command on its own thread, so the test can still let go of the lock when the
+    command never gives up."""
+
+    def __init__(self, platform, *argv: str):
+        super().__init__(daemon=True)
+        self.platform, self.argv = platform, argv
+        self.code = self.elapsed = None
+
+    def run(self):
+        started = time.monotonic()
+        self.code = run_operator(self.platform, *self.argv)
+        self.elapsed = time.monotonic() - started
+
+
+def test_mark_open_gives_up_after_the_lock_timeout(fresh_platform, capsys):
+    """A's probe on #105: the operator sets its lock_timeout before it waits for the transition
+    lock, so a marking behind a checked request gives up after 5 seconds, changes nothing, and
+    the next try goes through."""
+    request = session(fresh_platform.settings)
+    try:
+        # What every checked connection holds for its first transaction.
+        request.execute("SELECT pg_advisory_xact_lock_shared(%s)", (TRANSITION_LOCK,))
+        marking = Command(fresh_platform, "mark-open")
+        marking.start()
+        marking.join(9)
+        gave_up = not marking.is_alive()
+    finally:
+        request.rollback()
+        request.close()
+    marking.join(15)
+    assert gave_up, "mark-open still waiting after 9 s: no lock_timeout before the transition lock"
+    assert marking.code == 3 and 4.5 < marking.elapsed < 8, (marking.code, marking.elapsed)
+    assert "nothing was changed, run the command again" in capsys.readouterr().err
+    assert counts(fresh_platform)["marked"] == 0
+    assert run_operator(fresh_platform, "mark-open") == 0
 
 
 def local_platform(database):
