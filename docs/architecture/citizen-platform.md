@@ -22,11 +22,25 @@ Three files, pinned together on #98:
 "Accepted" means a review by someone who didn't write the code accepted the code that does it.
 For #105 there are two, kept apart: A's technical acceptance (7222536000) and H's independent
 security acceptance (7223164249), both at `22ae1d8`. H's covers the production code only and
-didn't rely on A's. "Pending" means not the contract yet: only amendment 16 is. Anas approved
-its product rule (#98, 7228477657), and it waits for an independent security acceptance of the
-production change. Code: P1 merged at `cda2e16` (the tree of
-`e97fd9f`, which only adds tests to `22ae1d8`), P2 #104 `1dbbd66`, P3 #103 `d69e658`, frontend
-#100 `4cb3916`.
+didn't rely on A's.
+
+The Status column is about the rule, not where its code is. Three levels are kept apart:
+
+- **Policy accepted:** the rule is the contract. It has the product approval where it changes
+  what citizens can do, and an independent acceptance of the code that does it, at one head.
+- **Integrated:** merged into `feat/citizen-platform`, with green CI and the user's go.
+- **Released:** merged into main and deployed. Nothing in the citizen platform is, and no
+  deployment is authorized.
+
+Where the code is:
+
+- P1 is integrated: `feat/citizen-platform` is at `cda2e16`, the tree of `e97fd9f`, which only
+  adds tests to `22ae1d8`.
+- P2 #104 is at `78361e0`, with A's incremental acceptance (#104, 7228929578) and CI 4/4. Not
+  merged yet.
+- P3 #103 is at `41bd8aa`, `d69e658` plus amendment 16. CI is red there until G's fixture
+  commit lands.
+- Frontend #100 is at `93ccffc`, see the [table](citizen-platform-api.md#frontend-compatibility).
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -39,13 +53,13 @@ production change. Code: P1 merged at `cda2e16` (the tree of
 | 7 | Discovery fields `moderation_action_id` and `lock_action_id` | #98 (7213030014), #104 | Accepted (joint review of #103 and #104) |
 | 8 | Who can flag or dispute a moderation action, and the uniform 404 | #98 (7213030014), #103 | Accepted (joint review) |
 | 9 | Lock order for moderation requests and actions (`content_states`) | #98 (7213030014), #103 | Accepted (joint review) |
-| 10 | Replay rules per route, and the moderation replay answering the state when filed | #103 and #104 reviews | Written down as built. Returning the current state is open |
+| 10 | Replay rules per route, and the moderation replay answering the state when filed | #103 and #104 reviews | Written down as built. The replay answer stays the state when filed (amendment 16) |
 | 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Accepted on #105: technical (A), independent security (H) |
 | 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
 | 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
-| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2` (local, not on #103 yet), #98 (7228427286) | Product rule approved by Anas (#98, 7228477657). **Pending:** independent security acceptance of `1c70bc2` once it's on #103 |
+| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** CI on `41bd8aa` is red on P1's fixture calls, A asked for two tests before merge |
 
 The two questions that were open are decided as product rules. Anas approved both on #98
 (7228477657), and they're amendment 16:
@@ -55,9 +69,8 @@ The two questions that were open are decided as product rules. Anas approved bot
 - the replay answer of a moderation request is the original submission response, `"open"`, and
   never the current state ([API](citizen-platform-api.md#replays)).
 
-Amendment 16 stays pending until the production change gets an independent security
-acceptance. Until then what's built on #103 stays the contract: no rule against those disputes
-yet (the web app doesn't offer them), and the replay already answers `"open"`.
+A accepted the production change on #103 at `41bd8aa` (7229104440), so amendment 16 is the
+contract. It isn't integrated yet: it lands on `feat/citizen-platform` with the rest of P3.
 
 ## Short version
 
@@ -394,13 +407,13 @@ transition lock before them and account changes and moderation state after the c
   and with `personal_data` hides that puts the content back in view (A's B1 on #103).
 - **Replays of a moderation request** answer `"state": "open"` even after the request was
   resolved: it's the state when filed, and the list has the real one
-  ([API](citizen-platform-api.md#replays)). Amendment 16 (product rule approved, pending) makes
-  that the rule for good instead of a limitation.
-- **Disputes on withdrawal events** (amendment 16: product rule approved, pending security
-  acceptance). Withdrawing a correction writes a new correction event with
-  `action = 'withdraw'`, and that event is final. A dispute on it could only be overturned with
-  nothing to undo, so it's refused when filed. A flag on it still goes through, for example for
-  abusive reason text, and a hidden one stays `404` like any hidden correction.
+  ([API](citizen-platform-api.md#replays)). Amendment 16 (policy accepted) makes that the rule
+  for good instead of a limitation.
+- **Disputes on withdrawal events** (amendment 16, policy accepted). Withdrawing a correction
+  writes a new correction event with `action = 'withdraw'`, and that event is final. A dispute
+  on it could only be overturned with nothing to undo, so it's refused when filed. A flag on it
+  still goes through, for example for abusive reason text, and a hidden one stays `404` like any
+  hidden correction.
 - `account_restrictions`: `suspended` in P0, reason, optional end, actor, lift time set once.
   No admin can restrict, suspend or cut the sessions of an account holding an admin grant.
 - `platform_controls`: five pause switches in P0. Quota values come from deployment settings

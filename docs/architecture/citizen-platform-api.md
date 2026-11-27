@@ -5,7 +5,8 @@ into `feat/citizen-platform` at `cda2e16`), #104 (P2) and #103 (P3), nothing on 
 behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
 [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is
 P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
-[amendments](citizen-platform.md#amendments-since-235f08a), with the two questions still open.
+[amendments](citizen-platform.md#amendments-since-235f08a). Amendment 16 settled the two open
+questions.
 Build against the commit pinned on #98, not the branch head.
 
 ## Conventions
@@ -51,11 +52,10 @@ the one source for it, and in `GET /me/activity`. The web app shows the state fr
 never from the `POST` answer. Because the target isn't checked again, a replay also stays `201`
 with the first `request_id` after the action it disputes was restored, unlocked or superseded.
 
-That's how #103 behaves today. Amendment 16 makes it the rule for good: the replay answer is the
-original submission response and never changes to the current state, so `"open"` in #100's
-schema stays right. Anas approved that as the product rule (#98, 7228477657). The amendment is
-**pending** an independent security acceptance of G's `1c70bc2`, and changing the rule later
-would come back through #98.
+Amendment 16 makes it the rule for good: the replay answer is the original submission response
+and never changes to the current state, so `"open"` in #100's schema stays right. It's policy
+accepted: Anas's product approval (#98, 7228477657) and A's independent security acceptance at
+`41bd8aa` (#103, 7229104440). Changing it later would come back through #98.
 
 ## Not found
 
@@ -70,7 +70,7 @@ the same headers apart from `Date` (checked on #103 and #104). Before answering 
   permission learns nothing about IDs or control keys;
 - a `404` about a target comes before any `422` about the same target. A hidden withdrawal event
   is `404`, never `422 Withdrawal corrections cannot be disputed`, so it doesn't show its kind
-  ([withdrawal events](#withdrawal-events), pending).
+  ([withdrawal events](#withdrawal-events)).
 
 Where it applies:
 
@@ -435,9 +435,12 @@ Who can flag or dispute what. Anything else is `404 Resource not found`:
 
 #### Withdrawal events
 
-**Amendment 16.** Product rule approved by Anas (#98, 7228477657). **Pending** an independent
-security acceptance of the production change, G's `1c70bc2`, which isn't on #103 yet. Until
-then #103 accepts these disputes and the web app doesn't offer them.
+**Amendment 16, policy accepted.** Product approval by Anas (#98, 7228477657), and A's
+independent security acceptance of the production change at `41bd8aa` (#103, 7229104440). That
+accepts the policy, not the merge. CI on `41bd8aa` is red on P1's fixture calls (G's `eb25b56`
+fixes them, not on #103 yet), A asked for two tests before merge, for the quota order and the
+replay below, and the merge needs Anas's go. It lands on `feat/citizen-platform` with the rest
+of P3.
 
 A withdrawal is a correction event with `action: "withdraw"`, written when the author or an
 administrator withdraws a correction. It's final: overturning a dispute on it would have nothing
@@ -457,7 +460,8 @@ to undo, so the dispute is refused when it's filed.
 - Disputing the correction that was withdrawn (a `reject` or `supersede`) doesn't change, and
   neither does the resolve route.
 - A replay isn't checked again. No open database exists yet, so there is no older dispute on a
-  withdrawal to replay.
+  withdrawal to replay. A checked it with a row written directly: the replay answers `201`
+  `open`, and resolving it `overturned` writes nothing.
 
 `GET /me/moderation-requests`, the caller's own requests, newest first, also in read-only mode:
 
@@ -472,7 +476,7 @@ to undo, so the dispute is refused when it's filed.
 ```
 
 This is where a request's current state is, not in the replay answer of the `POST`. It's the
-authoritative one (amendment 16 makes that permanent: approved, pending security acceptance).
+authoritative one (amendment 16 makes that permanent).
 
 ## Admin
 
@@ -536,9 +540,9 @@ Known limitations, accepted on #103 as not blocking:
   With the overturn rule above, a dispute on the first of two hides answers "superseded", and
   the hide to dispute is the second one.
 - A dispute on a withdrawal event can be resolved `overturned`, and nothing changes. Amendment
-  16 (pending) refuses those disputes when they're filed
-  ([withdrawal events](#withdrawal-events)) and leaves the resolve route as it is. Until it's
-  accepted and approved, the web app doesn't offer a dispute on a withdrawal.
+  16 refuses those disputes when they're filed ([withdrawal events](#withdrawal-events)) and
+  leaves the resolve route as it is, so only a dispute filed before it gets there. None exists,
+  since no open database does.
 
 ### Admin shapes
 
@@ -623,24 +627,26 @@ through unchanged.
 | 422 | `Only machine suggestions can be rejected` | Hide reject on observed relationships |
 | 422 | `URL is outside the collection's source profile` | Show it |
 | 422 | `Moderation request does not match target` | Show it (admin) |
-| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16, approved, **pending** security acceptance. Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
+| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16 (on #103 at `41bd8aa`, not integrated). Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
 | 422 | `Follow limit reached`, validation details | Show it |
 | 429 | `Admission limit reached`, with `Retry-After` | Show the time, `limits` in `GET /me` |
 | 503 | `Workspace temporarily unavailable` | Today's meaning. The handler also shows it for the API's `503 Stored account failed validation` |
 
 ## Frontend compatibility
 
-What the web app has to do for the rules above, and where #100 stands at `4cb3916`:
+What the web app has to do for the rules above, and where #100 stands at `93ccffc` (CI 4/4, run
+46070647729). `93ccffc` adds the amendment 16 changes on top of `4cb3916` and removes nothing.
 
-| Rule | Web app | #100 at `4cb3916` |
+| Rule | Web app | #100 at `93ccffc` |
 |---|---|---|
 | `GET /me` `locale: null` for operator-bound accounts | Use the default language | Done (`8789896`) |
 | [Admin shapes](#admin-shapes) | Parse them as they are | Done (`8789896`) |
-| Error details | Pass every detail of [Errors](#errors) through | Done, the last two added in `4cb3916`. Missing `Withdrawal corrections cannot be disputed` (amendment 16, pending): adding it now is harmless |
-| Discovery IDs | Offer a dispute only for a non-null `moderation_action_id` or `lock_action_id`. A `404` on submit means "can't be disputed any more" | Done |
+| Error details | Pass every detail of [Errors](#errors) through | Done. `Withdrawal corrections cannot be disputed` added in `93ccffc`, with a message that points to a flag |
+| Discovery IDs | Offer a dispute on a moderation action only for a non-null `moderation_action_id` or `lock_action_id`. A `404` on submit means "can't be disputed any more" | Done |
 | Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Done in `4cb3916` (it used `state === "locked"` before, which labelled a lock as a hide) |
-| State of a moderation request | From `GET /me/moderation-requests`, never the replay answer. The `POST` answer stays `"open"` for good under amendment 16 (pending) | Done in `4cb3916`: the list has its own schema, and the `POST` answer is parsed as `state: "open"`, which stays right |
-| Disputes on withdrawal events | Don't offer a dispute on a withdrawal. A flag on it is fine | Not offered: #100 only files disputes on moderation actions so far |
+| State of a moderation request | From `GET /me/moderation-requests`, never the replay answer. The `POST` answer stays `"open"` for good (amendment 16) | Done in `4cb3916`: the list has its own schema, and the `POST` answer is parsed as `state: "open"`. `93ccffc` adds a client test: a replay answers `open` while the list says `dismissed` |
+| Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`, new there: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`) |
+| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Not yet: the correction form shows the raw `Resource not found` and keeps the card as it was. The moderation-action dispute already does it (`submitModerationActionDispute`). Not blocking |
 | `target_summary.hidden` and `.locked` | Always sent | Default to `false` when missing. A required field would fail loudly instead (A's note, not blocking) |
 | Session cut while an action waits | `401` means sign in again, like any other `401` | Nothing new |
 
