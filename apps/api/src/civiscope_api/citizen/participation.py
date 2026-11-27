@@ -271,6 +271,7 @@ class ActivityItem(BaseModel):
     created_at: datetime
     receipt_id: UUID | None
     state: str | None
+    moderation_action_id: UUID | None = None
 
 
 class ActivityPage(BaseModel):
@@ -917,12 +918,37 @@ def install(app: FastAPI, settings: Settings, caller_dependency) -> None:
                           CASE WHEN COALESCE(inv_cs.hidden, false) THEN NULL
                                ELSE t.title
                           END AS title,
-                          a.created_at, a.receipt_id, a.state
+                          a.created_at, a.receipt_id, a.state,
+                          CASE
+                              WHEN a.kind = 'investigation' AND COALESCE(inv_cs.hidden, false) THEN
+                                  (SELECT ma.id FROM moderation_actions ma
+                                   WHERE ma.target_kind = 'investigation' AND ma.target_id = a.id
+                                     AND ma.action IN ('hide', 'restore')
+                                   ORDER BY ma.created_at DESC, ma.id DESC
+                                   LIMIT 1)
+                              WHEN a.kind = 'investigation' AND COALESCE(inv_cs.locked, false) THEN
+                                  (SELECT ma.id FROM moderation_actions ma
+                                   WHERE ma.target_kind = 'investigation' AND ma.target_id = a.id
+                                     AND ma.action IN ('lock', 'unlock')
+                                   ORDER BY ma.created_at DESC, ma.id DESC
+                                   LIMIT 1)
+                              WHEN a.kind IN ('correction', 'comment')
+                                   AND COALESCE(item_cs.hidden, false) THEN
+                                  (SELECT ma.id FROM moderation_actions ma
+                                   WHERE ma.target_kind = a.kind AND ma.target_id = a.id
+                                     AND ma.action IN ('hide', 'restore')
+                                   ORDER BY ma.created_at DESC, ma.id DESC
+                                   LIMIT 1)
+                              ELSE NULL
+                          END AS moderation_action_id
                    FROM activity a
                    LEFT JOIN investigation_topics t ON t.investigation_id = a.investigation_id
                    LEFT JOIN content_states inv_cs
                      ON inv_cs.target_kind = 'investigation'
                     AND inv_cs.target_id = a.investigation_id
+                   LEFT JOIN content_states item_cs
+                     ON item_cs.target_kind = a.kind
+                    AND item_cs.target_id = a.id
                    WHERE %(cursor_ts)s::timestamptz IS NULL
                       OR (a.created_at, a.id) < (%(cursor_ts)s, %(cursor_id)s)
                    ORDER BY a.created_at DESC, a.id DESC

@@ -92,6 +92,7 @@ class CitizenInvestigationState(InvestigationState):
     title: str | None = None
     created_by: dict[str, str] | None = None
     locked: bool = False
+    lock_action_id: UUID | None = None
     following: bool = False
 
 
@@ -559,6 +560,18 @@ def read_state(
                 (investigation_id,),
             ).fetchone()
             locked = policy.content_state(conn, "investigation", investigation_id).locked
+            lock_action_id = None
+            if locked:
+                lock_row = conn.execute(
+                    """SELECT id, action FROM moderation_actions
+                       WHERE target_kind = 'investigation' AND target_id = %s
+                         AND action IN ('lock', 'unlock')
+                       ORDER BY created_at DESC, id DESC
+                       LIMIT 1""",
+                    (investigation_id,),
+                ).fetchone()
+                if lock_row is not None and lock_row["action"] == "lock":
+                    lock_action_id = lock_row["id"]
             following = (
                 conn.execute(
                     """SELECT 1 FROM investigation_follows
@@ -577,6 +590,7 @@ def read_state(
                 title=topic["title"] if topic else None,
                 created_by=handles.author(conn, topic["created_by"]) if topic else None,
                 locked=locked,
+                lock_action_id=lock_action_id,
                 following=following,
             )
         return InvestigationState(
