@@ -9,7 +9,8 @@ same two methods, so review/store.py, hosted/routes.py and the receipt code use 
   a locked one refuses citizen writes, and the permissions come from this policy. It never reads
   ``identity_verified`` or ``principal_permissions``.
 
-LOCK ORDER, for every path: the admission lock, the investigation, the caller's identity, the
+LOCK ORDER, for every path: the transition lock (shared, taken by every checked connection,
+hosted/environment.py), the admission lock, the investigation, the caller's identity, the
 caller's principal, then (account changes only) the target's identities in (issuer, subject)
 order and the target's principal, then a pause switch. ``load(lock=True)`` holds the caller's
 identity and principal FOR SHARE. Account changes (suspend, lift, close, cut sessions) lock the
@@ -20,8 +21,9 @@ Two rules keep that order free of cycles:
 - an administrator is never the target of an account change, and that is refused before any
   lock is taken (two administrators acting on each other would otherwise wait on each other);
 - a route that calls ``revoke_own_sessions`` or ``close_citizen_account`` loads its caller with
-  ``lock=False``: the function locks the same rows FOR UPDATE, and two requests of one person
-  that both held them FOR SHARE first would deadlock.
+  ``lock=False``: it then locks the same rows FOR UPDATE, and two requests of one person that
+  both held them FOR SHARE first would deadlock. Under those locks it loads the caller again
+  (citizen/accounts.py), so a session cut committed while it waited stops it.
 """
 
 import time

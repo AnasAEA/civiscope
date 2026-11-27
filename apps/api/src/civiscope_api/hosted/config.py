@@ -1,6 +1,6 @@
 """Startup checks that keep hosted mode and the local demo apart, and the release gates."""
 
-from civiscope_api.hosted.sources import PROFILES
+from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
 
 def check_mode(settings) -> None:
@@ -79,9 +79,18 @@ def participation_problems(settings) -> list[str]:
     problems = []
     if settings.hosted_registration_enabled and settings.hosted_terms_version is None:
         problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_TERMS_VERSION")
-    if settings.hosted_fixture_collection:
-        # The rehearsal fixture assumes invited participants and their grants.
-        problems.append("fixture collection runs with invited participation only")
+    named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
+    live = sorted(profile.name for profile in named if profile.fixture is None)
+    if live:
+        # Anyone can sign up, so nothing collected here may come from outside: synthetic
+        # fixtures only until live sources have their own review (citizen-platform.md, later).
+        problems.append(
+            f"open participation never runs with a live source profile ({', '.join(live)})"
+        )
+    if REHEARSAL_FIXTURE.name in settings.hosted_source_profiles:
+        # The rehearsal fixture assumes invited participants and their grants. A fixture made
+        # for citizens (package 2) goes through fixture_problems like any other.
+        problems.append(f"{REHEARSAL_FIXTURE.name} runs with invited participation only")
     return problems
 
 

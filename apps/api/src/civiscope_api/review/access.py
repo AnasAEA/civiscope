@@ -88,6 +88,14 @@ class InvestigationState(ContractModel):
     endorsements: tuple[()] = ()
 
 
+class CitizenInvestigationState(InvestigationState):
+    title: str | None = None
+    created_by: dict[str, str] | None = None
+    locked: bool = False
+    lock_action_id: UUID | None = None
+    following: bool = False
+
+
 # Any of these makes a principal a reviewer or a manager of the investigation. Such a principal
 # can't be the contributor an invitation names: the issuer would record it as the supplier of
 # pages it never saw, and the self-review check would then bar it from reviewing them.
@@ -394,6 +402,104 @@ def submit_contribution(
         return accepted
 
 
+def submit_open_contribution(
+    settings: Settings,
+    caller: Credential,
+    investigation_id: UUID,
+    body: ContributionRequest,
+) -> checkpoint_store.ContributionAccepted:
+    """Open-platform contribution without an invitation header."""
+    import hashlib
+
+    from civiscope_api.citizen import controls
+    from civiscope_api.receipts import receipt_token
+
+    assert settings.receipt_signing_key is not None
+    signing_key = settings.receipt_signing_key.get_secret_value()
+    with checkpoint_store.connection(settings) as conn:
+        # Lock order: admission -> investigation -> caller -> controls.
+        admission.lock(conn)
+        investigation, principal, _ = authorize_scope(
+            conn, caller, investigation_id, permission="contribution:write"
+        )
+        report = ReportSubmission(
+            collection_id=investigation["collection_id"],
+            submitted_url=body.submitted_url,
+            contributor={"session_ref": "citizen", "note": body.note},
+            idempotency_key=body.idempotency_key,
+        )
+        fingerprint = (
+            report.payload_fingerprint()
+            if body.evidence_request_id is None
+            else hashlib.sha256(
+                f"{report.payload_fingerprint()}:{body.evidence_request_id}".encode()
+            ).hexdigest()
+        )
+        replay = conn.execute(
+            """SELECT c.id, c.payload_fingerprint, c.accepted_revision, r.id AS receipt_id
+               FROM contributions c JOIN receipts r ON r.report_id = c.report_id
+               WHERE c.investigation_id = %s AND c.contributor_principal_id = %s
+                 AND c.idempotency_key = %s AND c.attribution_kind = 'citizen'""",
+            (investigation_id, principal["id"], body.idempotency_key),
+        ).fetchone()
+        if replay is not None:
+            if replay["payload_fingerprint"] != fingerprint:
+                raise ReviewError(409, "Idempotency key payload conflict")
+            return checkpoint_store.ContributionAccepted(
+                contribution_id=replay["id"],
+                investigation_id=investigation_id,
+                accepted_revision=replay["accepted_revision"],
+                receipt_id=replay["receipt_id"],
+                private_token=receipt_token(replay["receipt_id"], signing_key),
+            )
+        controls.require_enabled(conn, settings, "contributions")
+        profile = profile_for_collection(settings, investigation["collection_id"])
+        if profile is None or not profile.accepts_page(body.submitted_url):
+            raise ReviewError(422, "URL is outside the collection's source profile")
+        if body.evidence_request_id is not None:
+            current_requests, _, _ = read_current_requests(conn, investigation_id)
+            target_request = (
+                current_requests.get(body.evidence_request_id)
+                if current_requests is not None and current_requests.state == "available"
+                else None
+            )
+            if target_request is None or target_request.gap.state is not GapState.OPEN:
+                raise ReviewError(409, "Evidence request is not open")
+        try:
+            accepted = checkpoint_store.contribute(
+                conn,
+                investigation_id,
+                report,
+                signing_key,
+                citizen_principal_id=principal["id"],
+                evidence_request_id=body.evidence_request_id,
+                hosted_profile=profile,
+                admit=lambda: admission.admit_open_contribution(
+                    conn, settings, principal, investigation_id
+                ),
+            )
+        except checkpoint_store.IdempotencyConflict:
+            raise ReviewError(409, "Idempotency key payload conflict") from None
+        except admission.AdmissionRefused:
+            raise ReviewError(429, admission.REFUSED_DETAIL) from None
+        except ValueError:
+            raise ReviewError(422, "URL is outside the collection's source profile") from None
+        assert isinstance(accepted, checkpoint_store.ContributionAccepted)
+        if not audit.recorded(conn, accepted.contribution_id):
+            audit.record(
+                conn,
+                "contribution.accepted",
+                actor_principal_id=principal["id"],
+                investigation_id=investigation_id,
+                object_id=accepted.contribution_id,
+                detail={
+                    "attribution_kind": "citizen",
+                    "addresses_request": body.evidence_request_id is not None,
+                },
+            )
+        return accepted
+
+
 def _version_record(row: dict, investigation_id: UUID) -> VersionRecord:
     version = validated_version(row, investigation_id)
     return VersionRecord(
@@ -426,25 +532,74 @@ def _stored_record(conn, investigation_id: UUID, version_record_id: UUID) -> dic
     return row
 
 
-def read_state(settings: Settings, token: Credential, investigation_id: UUID) -> InvestigationState:
+def read_state(
+    settings: Settings, token: Credential, investigation_id: UUID
+) -> InvestigationState | CitizenInvestigationState:
+    open_mode = settings.hosted_api_enabled and settings.hosted_participation == "open"
     with checkpoint_store.connection(settings) as conn:
-        investigation, _, _ = authorize_scope(conn, token, investigation_id)
+        investigation, principal, _ = authorize_scope(conn, token, investigation_id)
         pointer = investigation["current_version_record_id"]
         row = _stored_record(conn, investigation_id, pointer) if pointer is not None else None
-        active = conn.execute(
-            """SELECT c.id FROM corrections c WHERE c.investigation_id = %s
-               AND c.action IN ('reject', 'supersede')
-               AND NOT EXISTS (SELECT 1 FROM corrections s WHERE s.prior_correction_id = c.id)
-               ORDER BY c.accepted_revision, c.id""",
-            (investigation_id,),
-        )
+        active = [
+            event["id"]
+            for event in conn.execute(
+                """SELECT c.id FROM corrections c WHERE c.investigation_id = %s
+                   AND c.action IN ('reject', 'supersede')
+                   AND NOT EXISTS (SELECT 1 FROM corrections s WHERE s.prior_correction_id = c.id)
+                   ORDER BY c.accepted_revision, c.id""",
+                (investigation_id,),
+            )
+        ]
+        if open_mode:
+            from civiscope_api.citizen import handles, policy
+
+            hidden = policy.hidden_ids(conn, "correction", active)
+            active = [cid for cid in active if cid not in hidden]
+            topic = conn.execute(
+                "SELECT title, created_by FROM investigation_topics WHERE investigation_id = %s",
+                (investigation_id,),
+            ).fetchone()
+            locked = policy.content_state(conn, "investigation", investigation_id).locked
+            lock_action_id = None
+            if locked:
+                lock_row = conn.execute(
+                    """SELECT id, action FROM moderation_actions
+                       WHERE target_kind = 'investigation' AND target_id = %s
+                         AND action IN ('lock', 'unlock')
+                       ORDER BY created_at DESC, id DESC
+                       LIMIT 1""",
+                    (investigation_id,),
+                ).fetchone()
+                if lock_row is not None and lock_row["action"] == "lock":
+                    lock_action_id = lock_row["id"]
+            following = (
+                conn.execute(
+                    """SELECT 1 FROM investigation_follows
+                       WHERE principal_id = %s AND investigation_id = %s""",
+                    (principal["id"], investigation_id),
+                ).fetchone()
+                is not None
+            )
+            return CitizenInvestigationState(
+                investigation_id=investigation_id,
+                revision=investigation["revision"],
+                applied_revision=investigation["applied_revision"],
+                update_pending=investigation["revision"] != investigation["applied_revision"],
+                current_version=_version_record(row, investigation_id) if row is not None else None,
+                active_correction_ids=active,
+                title=topic["title"] if topic else None,
+                created_by=handles.author(conn, topic["created_by"]) if topic else None,
+                locked=locked,
+                lock_action_id=lock_action_id,
+                following=following,
+            )
         return InvestigationState(
             investigation_id=investigation_id,
             revision=investigation["revision"],
             applied_revision=investigation["applied_revision"],
             update_pending=investigation["revision"] != investigation["applied_revision"],
             current_version=_version_record(row, investigation_id) if row is not None else None,
-            active_correction_ids=[event["id"] for event in active],
+            active_correction_ids=active,
         )
 
 
