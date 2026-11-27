@@ -574,10 +574,10 @@ test says which timestamp it means. A fresh sign-in after a session cut is an `a
 the cut-off, `int(time.time()) + 1` in G's test.
 
 G's `eb25b56`, E's `c492968` and P1's `e97fd9f` merge clean as text. On that local merge,
-`tests/citizen` gives 205 passed (disposable PostgreSQL on 55114). The full suite on that merge
-didn't finish: the local Docker stopped during the run, so it's no result either way. It's a
-check of the fixture changes, not the integration branch: each package still merges in order,
-with its own full suite and CI.
+the full backend suite gives 1131 passed, 2 xfailed (GAP-3 and GAP-6), nothing skipped
+(`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, disposable PostgreSQL on 55114). It's a check of
+the fixture changes, not the integration branch: each package still merges in order, with its
+own full suite and CI.
 
 1. **P1 (#105).** Accepted at `22ae1d8` (A, 7222536000; H, security, 7223164249). `e97fd9f`
    only adds A's three probes as tests, which both reviews said doesn't reopen them. Merge after green CI on that head and the user's go. P1 then posts the integration

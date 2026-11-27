@@ -718,7 +718,6 @@ on the integration project, and a VM stop deadline after the event.
   third-party list.
 - The list of read fields that carry principal IDs or notes is package 2's first commit
   (`CONTENT_FIELD_INVENTORY`, reviewed on #104).
-- The full backend suite has run on P1 alone (1091 passed, 2 xfailed at `e97fd9f`) and on P2 and
-  P3 together (1050 passed, 2 xfailed, A). On a local merge of all three with E's and G's fixture
-  changes only `tests/citizen` has run (205 passed). The full suite on all three is still to
-  run, at the P2 and P3 merges.
+- The full backend suite has run on P1 alone (1091 passed, 2 xfailed at `e97fd9f`), on P2 and P3
+  together (1050 passed, 2 xfailed, A) and on a local merge of all three with E's and G's fixture
+  changes (1131 passed, 2 xfailed). Not yet on the integration branch itself.
