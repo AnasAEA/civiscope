@@ -12,9 +12,9 @@ Where it stands on 27 November:
 |---|---|---|---|
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
-| P2 participation | #104 | `78361e0` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0` with P1 merged in and E's fixture changes. CI 4/4, next to merge |
-| P3 moderation | #103 | `41bd8aa` | Accepted at `d69e658`. Amendment 16 on top: security acceptance (A) of the policy at `41bd8aa`. CI red until G's fixture commit `eb25b56`, merge waits for P2 |
-| Frontend | #100 | `93ccffc` | Amendment 16 done, one gap left ([API](citizen-platform-api.md#frontend-compatibility)) |
+| P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
+| P3 moderation | #103 | `77fabf6` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Integration branch merged in, test commits on top, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for A's check of the new commits |
+| Frontend | #100 | `4ad7cf4` | At `93ccffc`: amendment 16 done, one gap left ([API](citizen-platform-api.md#frontend-compatibility)). `4ad7cf4` is for that gap, not reviewed yet |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -509,7 +509,7 @@ correctable; correction `disputed` and `authority` from rows inserted directly i
   `41bd8aa`): a `dispute` on a correction that is a withdrawal event answers
   `422 Withdrawal corrections cannot be disputed`, after the `404` checks and before the quota.
   Flags unchanged, the resolve route unchanged, the replay answer stays `"open"`. On #103 as
-  `41bd8aa` (G's `1c70bc2`), not merged. Before merge, A asked for two tests: a refused dispute
+  `41bd8aa` (G's `1c70bc2`), not merged. A's two tests are in `a1dc8f8`: a refused dispute
   counts no quota, also at quota (`422`, not `429`), and a replay of an older dispute on a
   withdrawal still answers `201` `open`.
 - Tests: `tests/citizen/test_moderation_*.py`, `test_admin_*.py`.
@@ -590,39 +590,47 @@ own full suite and CI.
    acceptance (7223164249) at `22ae1d8`. `e97fd9f` only adds A's three probes as tests, which
    both reviews said doesn't reopen them. CI 4/4 on `e97fd9f`, then squash-merged with the
    user's go: `feat/citizen-platform` is at `cda2e16`, the same tree as `e97fd9f`.
-2. **P2 (#104), ready, not merged.** At `78361e0`: the merge `90236f7` of `cda2e16`, then E's
+2. **P2 (#104), done.** `feat/citizen-platform` is at `d226ae6`, #104 squashed at `78361e0`
+   (same tree, single parent `cda2e16`). `78361e0` is the merge `90236f7` of `cda2e16`, then E's
    `c492968` with the cleanup (the no-op `citizen_fixture_profile` and the stand-in docstring
    removed). A's incremental acceptance (7228929578): P2's production code is byte for byte
-   what A accepted at `1dbbd66`, full suite 1107 passed, 2 xfailed, CI 4/4. The merge into
-   `feat/citizen-platform` needs the user's go. A's three surviving mutations were already there
+   what A accepted at `1dbbd66`, full suite 1107 passed, 2 xfailed, CI 4/4. No CI ran on the
+   push to `feat/citizen-platform` itself. A's three surviving mutations were already there
    at `1dbbd66` and don't block. One is worth a test: create-or-join with the seed of a hidden
    case must not hand out its ID.
-3. **P3 (#103).** At `41bd8aa`, `d69e658` plus amendment 16. After P2 lands, merge
-   `feat/citizen-platform` in, not P2's own commits. Then G's two test commits from
-   `scratch/p3-integration-compat`: `eb25b56` (the 4 `firebase.account` calls that make CI
-   green, and the withdrawal-then-`overturned` test) and `f8be371` (the joint P2/P3 tests and
-   the audit handle test). `1c70bc2` is already on #103 as `41bd8aa`, so it isn't picked again.
-   Then A's two amendment 16 tests, the full suite and CI.
+3. **P3 (#103).** At `77fabf6`, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed):
+   - `41bd8aa`: `d69e658` plus amendment 16 (G's `1c70bc2`);
+   - `a1dc8f8`: A's two amendment 16 tests;
+   - `6be27b6`: `feat/citizen-platform` at `d226ae6` merged in. It's the plain merge, nothing
+     changed by hand;
+   - `460ba83` and `f15646b`: G's `eb25b56` (the 4 `firebase.account` calls and the
+     withdrawal-then-`overturned` test) and `f8be371` (the joint P2/P3 tests and the audit
+     handle test), the same patches;
+   - `77fabf6`: A's two notes on the joint tests.
+
+   Nothing outside `apps/api/tests` changed since the merge, and the production code is the
+   same as at G's scratch `f8be371`, the one A ran in the forward tree. Left: A's check of
+   `41bd8aa..77fabf6`, then the user's go.
 4. **Cross-package tests:**
    - an administrator's withdrawal through P2's route, then `overturned`, end to end: G's
      `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, lands with P3;
-   - one permanent test that runs P2 and P3 together through their routes: G's `f8be371`, a
-     port of A's joint probes. A checked the port (7229104440): every assertion kept, the
-     replay ones stricter. A would keep the old timing margins (a 2 s pause, 0.6 and 0.4 s
-     gaps), since on a slow runner the race can stop being exercised without anything saying
-     so. Lands with P3;
+   - one permanent test that runs P2 and P3 together through their routes: G's `f15646b`
+     (`f8be371` on the scratch branch), a port of A's joint probes. A checked the port
+     (7229104440): every assertion kept, the replay ones stricter. `77fabf6` puts back the old
+     timing margins (a 2 s pause, 0.6 and 0.4 s gaps) and fails if the requests didn't
+     overlap, so a race that isn't exercised shows up as a failure. Lands with P3;
    - every principal that can write an audit row in an open database has a handle,
      `citizen-fixture` included, so `/admin/audit` never answers `503` for the whole page: G's
-     `test_audit_handle_coverage_for_citizen_fixture_principals` in `f8be371`. It doesn't check
-     that pages don't repeat or skip events. A checked that by hand (15 events), and the
-     assertion is cheap to add.
+     `test_audit_handle_coverage_for_citizen_fixture_principals` in `f15646b`. `77fabf6` adds
+     A's suggestion: the event IDs across the pages are distinct and as many as the rows in
+     `audit_events`.
 5. **Contract.** Amendments 11 to 14 are accepted
    ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 is policy accepted:
    Anas's product approval (#98, 7228477657) and A's independent security acceptance at
    `41bd8aa` (#103, 7229104440). It's integrated when P3 merges.
 6. **Frontend (#100).** At `93ccffc`, amendment 16 done, one gap left: a `404` on a correction
-   flag or dispute ([API](citizen-platform-api.md#frontend-compatibility)). Then a run against
-   the integration branch.
+   flag or dispute ([API](citizen-platform-api.md#frontend-compatibility)). `4ad7cf4` is F's fix
+   for it, not reviewed yet. Then a run against the integration branch.
 7. **Integration PR to main.** After the full suite on the integration branch, the migration
    checks on a disposable database and A's review. Migration numbering with Abdel as above.
 

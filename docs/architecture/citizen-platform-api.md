@@ -1,13 +1,12 @@
 # Citizen platform API contract
 
-For the web app and the backend packages, updated 27 November 2026. Built in #105 (P1, merged
-into `feat/citizen-platform` at `cda2e16`), #104 (P2) and #103 (P3), nothing on main. The reasons
-behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
-[citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is
-P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
+For the web app and the backend packages, updated 27 November 2026. Built in #105 (P1) and #104
+(P2), both merged into `feat/citizen-platform` (at `d226ae6`), and #103 (P3), nothing on main.
+The reasons behind each rule are in [citizen-platform.md](citizen-platform.md), the backend
+split in [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything
+here is P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
 [amendments](citizen-platform.md#amendments-since-235f08a). Amendment 16 settled the two open
-questions.
-Build against the commit pinned on #98, not the branch head.
+questions. Build against the commit pinned on #98, not the branch head.
 
 ## Conventions
 
@@ -437,10 +436,10 @@ Who can flag or dispute what. Anything else is `404 Resource not found`:
 
 **Amendment 16, policy accepted.** Product approval by Anas (#98, 7228477657), and A's
 independent security acceptance of the production change at `41bd8aa` (#103, 7229104440). That
-accepts the policy, not the merge. CI on `41bd8aa` is red on P1's fixture calls (G's `eb25b56`
-fixes them, not on #103 yet), A asked for two tests before merge, for the quota order and the
-replay below, and the merge needs Anas's go. It lands on `feat/citizen-platform` with the rest
-of P3.
+accepts the policy, not the merge. #103 is at `77fabf6` now, with A's two tests for the quota
+order and the replay below (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138
+passed, 2 xfailed). The merge waits for A's check of those commits and Anas's go, and lands on
+`feat/citizen-platform` with the rest of P3.
 
 A withdrawal is a correction event with `action: "withdraw"`, written when the author or an
 administrator withdraws a correction. It's final: overturning a dispute on it would have nothing
@@ -627,7 +626,7 @@ through unchanged.
 | 422 | `Only machine suggestions can be rejected` | Hide reject on observed relationships |
 | 422 | `URL is outside the collection's source profile` | Show it |
 | 422 | `Moderation request does not match target` | Show it (admin) |
-| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16 (on #103 at `41bd8aa`, not integrated). Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
+| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16 (on #103, not integrated yet). Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
 | 422 | `Follow limit reached`, validation details | Show it |
 | 429 | `Admission limit reached`, with `Retry-After` | Show the time, `limits` in `GET /me` |
 | 503 | `Workspace temporarily unavailable` | Today's meaning. The handler also shows it for the API's `503 Stored account failed validation` |

@@ -6,9 +6,9 @@ P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundatio
 `c394dad` folded in the amendments agreed or proposed since then on #98, #103, #104 and #105
 ([list below](#amendments-since-235f08a)). This version records the two acceptances of #105,
 A's technical acceptance and H's independent security acceptance, its merge, and what a marking
-does to requests that arrive while it waits. P1 is merged into `feat/citizen-platform` at
-`cda2e16`. P2 and P3 are still in their PRs, nothing is on main, and nothing is configured or
-deployed.
+does to requests that arrive while it waits, amendment 16 and P2's merge. P1 and P2 are merged
+into `feat/citizen-platform`, which is at `d226ae6`. P3 is still in its PR, nothing is on main,
+and nothing is configured or deployed.
 
 Three files, pinned together on #98:
 
@@ -34,13 +34,14 @@ The Status column is about the rule, not where its code is. Three levels are kep
 
 Where the code is:
 
-- P1 is integrated: `feat/citizen-platform` is at `cda2e16`, the tree of `e97fd9f`, which only
-  adds tests to `22ae1d8`.
-- P2 #104 is at `78361e0`, with A's incremental acceptance (#104, 7228929578) and CI 4/4. Not
-  merged yet.
-- P3 #103 is at `41bd8aa`, `d69e658` plus amendment 16. CI is red there until G's fixture
-  commit lands.
-- Frontend #100 is at `93ccffc`, see the [table](citizen-platform-api.md#frontend-compatibility).
+- P1 and P2 are integrated: `feat/citizen-platform` is at `d226ae6`. That's #104 squashed at
+  `78361e0`, the head A accepted incrementally (#104, 7228929578) with CI 4/4, on top of P1's
+  `cda2e16`. Its tree is the same as `78361e0`'s. `cda2e16` is the tree of `e97fd9f`, which
+  only adds tests to `22ae1d8`.
+- P3 #103 is at `77fabf6`: amendment 16, A's two tests, `d226ae6` merged in and G's test
+  commits. CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Not merged.
+- Frontend #100: the [table](citizen-platform-api.md#frontend-compatibility) describes `93ccffc`.
+  F pushed `4ad7cf4` after it, for the `404` gap, not reviewed yet.
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -59,7 +60,7 @@ Where the code is:
 | 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
 | 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
-| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** CI on `41bd8aa` is red on P1's fixture calls, A asked for two tests before merge |
+| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** on #103 at `77fabf6` with A's two tests (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for A's check of the new commits and Anas's go |
 
 The two questions that were open are decided as product rules. Anas approved both on #98
 (7228477657), and they're amendment 16:
