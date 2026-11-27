@@ -312,24 +312,38 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
                 investigation, permissions = None, set()
             reader = investigation is not None
             invited = False
-            if mode == "read_write":
-                case = (
-                    investigation
-                    or conn.execute(
-                        "SELECT id, collection_id FROM investigations WHERE id = %s",
-                        (investigation_id,),
-                    ).fetchone()
-                )
-                invited = public_requests.invited(conn, principal["id"], case, request_id)
-            if not reader and not invited:
-                raise not_found
+            open_mode = settings.hosted_participation == "open"
+            if open_mode:
+                if not reader:
+                    raise not_found
+            else:
+                if mode == "read_write":
+                    case = (
+                        investigation
+                        or conn.execute(
+                            "SELECT id, collection_id FROM investigations WHERE id = %s",
+                            (investigation_id,),
+                        ).fetchone()
+                    )
+                    invited = public_requests.invited(conn, principal["id"], case, request_id)
+                if not reader and not invited:
+                    raise not_found
+            locked = False
+            if open_mode:
+                from civiscope_api.citizen import policy
+
+                locked = policy.content_state(conn, "investigation", investigation_id).locked
             gap = public_requests.gap_now(conn, investigation_id, request_id)
         actions: list[public_requests.Action] = ["read"] if reader else []
         if gap == "open" and mode == "read_write":
-            if reader and "invitation:manage" in permissions:
-                actions.append("invite")
-            if invited:
-                actions.append("contribute")
+            if open_mode:
+                if not locked:
+                    actions.append("contribute")
+            else:
+                if reader and "invitation:manage" in permissions:
+                    actions.append("invite")
+                if invited:
+                    actions.append("contribute")
         return public_requests.PublicRequest(
             ref=ref,
             investigation_id=investigation_id,

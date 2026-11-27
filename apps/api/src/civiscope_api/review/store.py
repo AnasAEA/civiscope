@@ -3,7 +3,7 @@
 import hmac
 import re
 from collections.abc import Callable
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
 import psycopg
@@ -11,10 +11,51 @@ from pydantic import ValidationError
 
 from civiscope_api.checkpoint_store import ID_SCHEME, AppliedAttributions, connection
 from civiscope_api.contracts import MachineInvestigationVersion
+from civiscope_api.contracts.common import ContractModel, Identifier, UtcDatetime
 from civiscope_api.hosted import admission, audit
 from civiscope_api.receipts import token_digest
-from civiscope_api.review.contracts import CorrectionAccepted, CorrectionEvent, CorrectionRequest
+from civiscope_api.review.contracts import (
+    Action,
+    CorrectionAccepted,
+    CorrectionEvent,
+    CorrectionRequest,
+    Reason,
+    Revision,
+)
 from civiscope_api.settings import Settings
+
+
+class AuthorHandle(ContractModel):
+    handle: str
+
+
+class CitizenCorrectionEvent(ContractModel):
+    """Open-platform correction view: public handle instead of author_id, plus authority and
+    disputed state. Citizen corrections are never authoritative findings."""
+
+    correction_id: UUID
+    investigation_id: UUID
+    action: Action
+    target_version_record_id: UUID
+    relationship_id: Identifier
+    prior_correction_id: UUID | None
+    reason: Reason
+    author: AuthorHandle
+    authority: Literal["citizen", "admin_upheld"]
+    disputed: bool
+    created_at: UtcDatetime
+    accepted_revision: Revision
+    active: bool
+    successor_id: UUID | None
+
+
+class CitizenCorrectionAccepted(ContractModel):
+    correction: CitizenCorrectionEvent
+    update_pending: Literal[True] = True
+
+
+def _open_mode(settings: Settings) -> bool:
+    return settings.hosted_api_enabled and settings.hosted_participation == "open"
 
 
 class CorrectionIntegration(Protocol):
@@ -159,14 +200,84 @@ def authorize_principal_scope(
     return investigation, principal, permissions
 
 
-def _event(conn, investigation_id: UUID, correction_id: UUID) -> CorrectionEvent:
+def _event_row(conn, investigation_id: UUID, correction_id: UUID) -> dict:
     row = conn.execute(
         EVENT_SELECT + " WHERE c.investigation_id = %s AND c.id = %s",
         (investigation_id, correction_id),
     ).fetchone()
     if row is None:
         raise ReviewError(404, "Resource not found")
-    return CorrectionEvent.model_validate(row)
+    return row
+
+
+def _event(conn, investigation_id: UUID, correction_id: UUID) -> CorrectionEvent:
+    return CorrectionEvent.model_validate(_event_row(conn, investigation_id, correction_id))
+
+
+def _citizen_events(
+    conn, rows: list[dict], *, include_hidden: bool = False
+) -> list[CitizenCorrectionEvent]:
+    """Project correction rows to open-platform DTOs with handles, authority and disputed state."""
+    from civiscope_api.citizen import handles, policy
+
+    if not rows:
+        return []
+    if include_hidden:
+        visible = rows
+    else:
+        hidden = policy.hidden_ids(conn, "correction", [row["correction_id"] for row in rows])
+        visible = [row for row in rows if row["correction_id"] not in hidden]
+    if not visible:
+        return []
+    ids = [row["correction_id"] for row in visible]
+    flags = {
+        row["correction_id"]: (bool(row["disputed"]), bool(row["upheld"]))
+        for row in conn.execute(
+            """SELECT m.target_id AS correction_id,
+                      bool_or(r.request_id IS NULL) AS disputed,
+                      bool_or(r.outcome = 'upheld') AS upheld
+               FROM moderation_requests m
+               LEFT JOIN moderation_resolutions r ON r.request_id = m.id
+               WHERE m.kind = 'dispute' AND m.target_kind = 'correction'
+                 AND m.target_id = ANY(%s)
+               GROUP BY m.target_id""",
+            (ids,),
+        ).fetchall()
+    }
+    handle_map = handles.handles(conn, [row["author_id"] for row in visible])
+    events = []
+    for row in visible:
+        disputed, upheld = flags.get(row["correction_id"], (False, False))
+        events.append(
+            CitizenCorrectionEvent(
+                correction_id=row["correction_id"],
+                investigation_id=row["investigation_id"],
+                action=row["action"],
+                target_version_record_id=row["target_version_record_id"],
+                relationship_id=row["relationship_id"],
+                prior_correction_id=row["prior_correction_id"],
+                reason=row["reason"],
+                author=AuthorHandle(handle=handle_map[row["author_id"]]),
+                authority="admin_upheld" if upheld else "citizen",
+                disputed=disputed,
+                created_at=row["created_at"],
+                accepted_revision=row["accepted_revision"],
+                active=row["active"],
+                successor_id=row["successor_id"],
+            )
+        )
+    return events
+
+
+def _citizen_event(
+    conn, investigation_id: UUID, correction_id: UUID, *, include_hidden: bool = False
+) -> CitizenCorrectionEvent:
+    from civiscope_api.citizen import policy
+
+    row = _event_row(conn, investigation_id, correction_id)
+    if not include_hidden and policy.content_state(conn, "correction", correction_id).hidden:
+        raise ReviewError(404, "Resource not found")
+    return _citizen_events(conn, [row], include_hidden=True)[0]
 
 
 def validated_version(row: dict, investigation_id: UUID) -> MachineInvestigationVersion:
@@ -183,7 +294,9 @@ def validated_version(row: dict, investigation_id: UUID) -> MachineInvestigation
     return version
 
 
-def _check_input_authority(conn, integration, investigation, principal_id, relationship) -> None:
+def _check_input_authority(
+    conn, integration, investigation, principal_id, relationship, *, open_mode: bool = False
+) -> None:
     applied_job_id = investigation["applied_job_id"]
     if applied_job_id is None:
         raise ReviewError(409, "Contribution attribution is not processed")
@@ -208,10 +321,18 @@ def _check_input_authority(conn, integration, investigation, principal_id, relat
         authors.update(supplied)
     if principal_id in authors:
         raise ReviewError(403, "Self-review is not permitted")
-    known = conn.execute(
-        "SELECT id FROM principals WHERE id = ANY(%s) AND kind = 'human' AND identity_verified",
-        (list(authors),),
-    ).fetchall()
+    if open_mode:
+        # Closed or suspended authors keep their contributions; requiring active/verified would
+        # freeze relationships involving them.
+        known = conn.execute(
+            "SELECT id FROM principals WHERE id = ANY(%s) AND kind = 'human'",
+            (list(authors),),
+        ).fetchall()
+    else:
+        known = conn.execute(
+            "SELECT id FROM principals WHERE id = ANY(%s) AND kind = 'human' AND identity_verified",
+            (list(authors),),
+        ).fetchall()
     if {row["id"] for row in known} != authors:
         raise ReviewError(403, "Affected input attribution is unknown")
 
@@ -222,14 +343,30 @@ def submit_correction(
     token: Credential,
     investigation_id: UUID,
     request: CorrectionRequest,
-) -> CorrectionAccepted:
+) -> CorrectionAccepted | CitizenCorrectionAccepted:
+    open_mode = _open_mode(settings)
     with connection(settings) as conn:
         if is_hosted(token):
             # Before any row lock of this transaction, see hosted/admission.py.
             admission.lock(conn)
-        investigation, principal, permissions = authorize_scope(
-            conn, token, investigation_id, permission="correction:write"
-        )
+        locked_admin_withdraw = False
+        try:
+            investigation, principal, permissions = authorize_scope(
+                conn, token, investigation_id, permission="correction:write"
+            )
+        except ReviewError as error:
+            if open_mode and error.status == 409 and request.action == "withdraw":
+                try:
+                    investigation, principal, permissions = authorize_scope(
+                        conn, token, investigation_id, permission="admin:moderation"
+                    )
+                except ReviewError as admin_error:
+                    if admin_error.status == 403:
+                        raise error from None
+                    raise
+                locked_admin_withdraw = True
+            else:
+                raise
         replay = conn.execute(
             """SELECT id, payload_fingerprint FROM corrections WHERE investigation_id = %s
                AND author_id = %s AND idempotency_key = %s""",
@@ -238,14 +375,75 @@ def submit_correction(
         if replay:
             if replay["payload_fingerprint"] != request.fingerprint():
                 raise ReviewError(409, "Idempotency key payload conflict")
+            if open_mode:
+                return CitizenCorrectionAccepted(
+                    correction=_citizen_event(
+                        conn, investigation_id, replay["id"], include_hidden=True
+                    )
+                )
             return CorrectionAccepted(correction=_event(conn, investigation_id, replay["id"]))
         if integration is None:
             raise ReviewError(503, "Investigation persistence integration is not configured")
-        if is_hosted(token):
+
+        prior = None
+        admin_withdraw = False
+        if request.action != "reject":
+            prior = _event(conn, investigation_id, request.prior_correction_id)
+            if open_mode:
+                from civiscope_api.citizen import policy
+
+                prior_hidden = policy.content_state(conn, "correction", prior.correction_id).hidden
+                if request.action == "supersede":
+                    if prior_hidden:
+                        raise ReviewError(404, "Resource not found")
+                    if principal["id"] != prior.author_id:
+                        raise ReviewError(403, "Correction author or moderator required")
+                else:
+                    if (
+                        principal["id"] == prior.author_id
+                        and not locked_admin_withdraw
+                        and not prior_hidden
+                    ):
+                        admin_withdraw = False
+                        if "admin:moderation" in permissions:
+                            try:
+                                policy.require_recent_sign_in(
+                                    token.identity, policy.ADMIN_WRITE_SIGN_IN_SECONDS
+                                )
+                                admin_withdraw = True
+                            except ReviewError:
+                                admin_withdraw = False
+                    else:
+                        try:
+                            policy.require_admin(conn, token, "admin:moderation", write=True)
+                        except ReviewError as err:
+                            if err.detail == "Administrator access required":
+                                if prior_hidden:
+                                    raise ReviewError(404, "Resource not found") from None
+                                raise ReviewError(
+                                    403, "Correction author or moderator required"
+                                ) from None
+                            raise
+                        admin_withdraw = True
+            else:
+                if principal["id"] != prior.author_id and "invitation:manage" not in permissions:
+                    raise ReviewError(403, "Correction author or scoped manager required")
+
+        if open_mode:
+            if not admin_withdraw:
+                from civiscope_api.citizen import controls
+
+                controls.require_enabled(conn, settings, "corrections")
+                try:
+                    admission.admit_open_correction(conn, settings, principal, investigation_id)
+                except admission.AdmissionRefused:
+                    raise ReviewError(429, admission.REFUSED_DETAIL) from None
+        elif is_hosted(token):
             try:
                 admission.admit_correction(conn, settings, principal["id"], investigation_id)
             except admission.AdmissionRefused:
                 raise ReviewError(429, admission.REFUSED_DETAIL) from None
+
         target = conn.execute(
             """SELECT * FROM machine_versions
                WHERE investigation_id = %s AND version_record_id = %s""",
@@ -286,7 +484,7 @@ def submit_correction(
             if request.relationship_id in active_rejected_relationship_ids(conn, investigation_id):
                 raise ReviewError(409, "Relationship already rejected")
         else:
-            prior = _event(conn, investigation_id, request.prior_correction_id)
+            assert prior is not None
             if not prior.active:
                 raise ReviewError(409, "Correction already has a successor")
             if (
@@ -294,9 +492,9 @@ def submit_correction(
                 or prior.target_version_record_id != request.target_version_record_id
             ):
                 raise ReviewError(422, "Correction scope differs from prior event")
-            if principal["id"] != prior.author_id and "invitation:manage" not in permissions:
-                raise ReviewError(403, "Correction author or scoped manager required")
-        _check_input_authority(conn, integration, investigation, principal["id"], relationship)
+        _check_input_authority(
+            conn, integration, investigation, principal["id"], relationship, open_mode=open_mode
+        )
         revision = integration.request_reassembly(conn, investigation_id, investigation["revision"])
         stored_revision = conn.execute(
             "SELECT revision FROM investigations WHERE id = %s", (investigation_id,)
@@ -332,26 +530,35 @@ def submit_correction(
                 object_id=correction_id,
                 detail={"action": request.action, "accepted_revision": revision},
             )
+        if open_mode:
+            return CitizenCorrectionAccepted(
+                correction=_citizen_event(
+                    conn, investigation_id, correction_id, include_hidden=True
+                )
+            )
         return CorrectionAccepted(correction=_event(conn, investigation_id, correction_id))
 
 
 def read_corrections(
     settings: Settings, token: Credential, investigation_id: UUID, *, state="active"
-) -> list[CorrectionEvent]:
+) -> list[CorrectionEvent] | list[CitizenCorrectionEvent]:
     with connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)
         rows = conn.execute(
             EVENT_SELECT + " WHERE c.investigation_id = %s ORDER BY c.accepted_revision, c.id",
             (investigation_id,),
         ).fetchall()
-        return [
-            CorrectionEvent.model_validate(row) for row in rows if state == "all" or row["active"]
-        ]
+        filtered = [row for row in rows if state == "all" or row["active"]]
+        if _open_mode(settings):
+            return _citizen_events(conn, filtered)
+        return [CorrectionEvent.model_validate(row) for row in filtered]
 
 
 def read_correction(
     settings: Settings, token: Credential, investigation_id: UUID, correction_id: UUID
-) -> CorrectionEvent:
+) -> CorrectionEvent | CitizenCorrectionEvent:
     with connection(settings) as conn:
         authorize_scope(conn, token, investigation_id)
+        if _open_mode(settings):
+            return _citizen_event(conn, investigation_id, correction_id)
         return _event(conn, investigation_id, correction_id)

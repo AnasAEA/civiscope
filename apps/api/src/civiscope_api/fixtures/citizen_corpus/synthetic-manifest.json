@@ -1,0 +1,866 @@
+{
+  "synthetic": true,
+  "corpus_id": "citizen-platform-corpus",
+  "version": "2026-11-26",
+  "description": "Synthetic multi-family citizen platform corpus from training families only (ville_a excluded).",
+  "reuse": "Authored synthetic training fixture for open citizen participation. Never published.",
+  "family_id": "citizen-training-bundle",
+  "split": "train",
+  "allowed_origins": [
+    {
+      "scheme": "http",
+      "host": "alerte-citoyenne.example",
+      "port": null,
+      "path_prefixes": [
+        "/rumeur_vibrations.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "alpes-foundation.example",
+      "port": null,
+      "path_prefixes": [
+        "/dementi_officiel.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "altcoin-watch.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_different_coin.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "archives.crypto-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/date_contradictoire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "archives.eco-lanceur.example",
+      "port": null,
+      "path_prefixes": [
+        "/date_contradictoire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "archives.educ-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/date_contradictoire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "archives.mystere-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/date_contradictoire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "archives.rail-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/date_contradictoire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "chem-industrie.example",
+      "port": null,
+      "path_prefixes": [
+        "/dementi_officiel.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "crypto-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/alpes_token_scam.html",
+        "/feed.xml"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "dark-node.example",
+      "port": null,
+      "path_prefixes": [
+        "/rumeur_hack.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "eco-lanceur.example",
+      "port": null,
+      "path_prefixes": [
+        "/scandale_boue_bleue.html",
+        "/feed.xml"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "educ-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/scandale_ia.html",
+        "/feed.xml"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "european-transit.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_paraphrase.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "finance-feed.example",
+      "port": null,
+      "path_prefixes": [
+        "/copie_exacte.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "flux-transports.example",
+      "port": null,
+      "path_prefixes": [
+        "/copie_exacte.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "global-crypto.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_paraphrase.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "global-eco.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_paraphrase.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "global-edtech.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_ai_scandal.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "global-mysteries.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_birds_falling.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "green-watch.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_different_spill.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "info-region.example",
+      "port": null,
+      "path_prefixes": [
+        "/copie_exacte.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "infra-reseau.example",
+      "port": null,
+      "path_prefixes": [
+        "/dementi_officiel.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "japan-rail-news.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_different_train.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "ministere-education.example",
+      "port": null,
+      "path_prefixes": [
+        "/communique_ia.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "mystere-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/pluie_oiseaux_val_de_mont.html",
+        "/feed.xml"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "news-agr.example",
+      "port": null,
+      "path_prefixes": [
+        "/copie_exacte.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "parents-furieux.example",
+      "port": null,
+      "path_prefixes": [
+        "/algorithme_secret.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "prefecture-val-de-mont.example",
+      "port": null,
+      "path_prefixes": [
+        "/communique_veterinaire.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "premium.crypto-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/source_cassee.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "premium.eco-lanceur.example",
+      "port": null,
+      "path_prefixes": [
+        "/source_cassee.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "premium.educ-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/code_source.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "premium.mystere-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/rapport_labo.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "premium.rail-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/source_cassee.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "rail-investigation.example",
+      "port": null,
+      "path_prefixes": [
+        "/scandale_tgv_sismique.html",
+        "/feed.xml"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "terre-en-colere.example",
+      "port": null,
+      "path_prefixes": [
+        "/rumeur_radioactive.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "uk-school-news.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_different_ai.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "veille-tech.example",
+      "port": null,
+      "path_prefixes": [
+        "/copie_exacte.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "verite-cachee.example",
+      "port": null,
+      "path_prefixes": [
+        "/rumeur_haarp.html"
+      ]
+    },
+    {
+      "scheme": "http",
+      "host": "wales-wildlife.example",
+      "port": null,
+      "path_prefixes": [
+        "/english_different_birds.html"
+      ]
+    }
+  ],
+  "robots_txt": "User-agent: *\nAllow: /\n",
+  "seed_urls": [
+    "http://eco-lanceur.example/scandale_boue_bleue.html",
+    "http://crypto-investigation.example/alpes_token_scam.html",
+    "http://educ-investigation.example/scandale_ia.html",
+    "http://rail-investigation.example/scandale_tgv_sismique.html",
+    "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
+  ],
+  "feed_urls": [
+    "http://eco-lanceur.example/feed.xml",
+    "http://crypto-investigation.example/feed.xml",
+    "http://educ-investigation.example/feed.xml",
+    "http://rail-investigation.example/feed.xml",
+    "http://mystere-investigation.example/feed.xml"
+  ],
+  "documents": [
+    {
+      "id": "boue-bleue-toxique-doc-01-original",
+      "url": "http://eco-lanceur.example/scandale_boue_bleue.html",
+      "file": "boue-bleue-toxique-original.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-12-02T08:00:00Z",
+      "sha256": "sha256:37b3473c3f8f19bbbb3b63bd415b2819f89990cc9d1ce44b91720f631b0d4da5",
+      "expected_links": [
+        "http://terre-en-colere.example/rumeur_radioactive.html",
+        "http://chem-industrie.example/dementi_officiel.html",
+        "http://green-watch.example/english_different_spill.html"
+      ]
+    },
+    {
+      "id": "boue-bleue-toxique-doc-02-dementi",
+      "url": "http://chem-industrie.example/dementi_officiel.html",
+      "file": "boue-bleue-toxique-dementi-officiel.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-02T12:30:00Z",
+      "sha256": "sha256:c632817ecba543b569aa90d4414b3878507aa6d728919d06c0e503f9c4f32381",
+      "expected_links": [
+        "http://eco-lanceur.example/scandale_boue_bleue.html"
+      ]
+    },
+    {
+      "id": "boue-bleue-toxique-doc-03-rumeur",
+      "url": "http://terre-en-colere.example/rumeur_radioactive.html",
+      "file": "boue-bleue-toxique-rumeur-radioactive.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-02T10:15:00Z",
+      "sha256": "sha256:f2f907278cb2b26ef54540e128cb95db2396837f266f315fc606b243ffd2de52",
+      "expected_links": [
+        "http://eco-lanceur.example/scandale_boue_bleue.html"
+      ]
+    },
+    {
+      "id": "boue-bleue-toxique-doc-04-copie",
+      "url": "http://info-region.example/copie_exacte.html",
+      "file": "boue-bleue-toxique-copie-exacte.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-02T09:30:00Z",
+      "sha256": "sha256:5eb5e9fe4dc62618465ce366f840a3d414ac6d74dd892d2710bed3abbaf6d90b",
+      "expected_links": []
+    },
+    {
+      "id": "boue-bleue-toxique-doc-05-date",
+      "url": "http://archives.eco-lanceur.example/date_contradictoire.html",
+      "file": "boue-bleue-toxique-date-contradictoire.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2024-12-02T08:00:00Z",
+      "sha256": "sha256:04053beb7ff471077419204e12498986d42272cb50bf50cd7986ba54c0e798eb",
+      "expected_links": []
+    },
+    {
+      "id": "boue-bleue-toxique-doc-06-cassee",
+      "url": "http://premium.eco-lanceur.example/source_cassee.html",
+      "file": "boue-bleue-toxique-source-cassee.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-02T16:00:00Z",
+      "sha256": "sha256:12268aa1ac8dafe643a2f393af9d603be975b1ea571414e262bf32559f7a2b3a",
+      "expected_links": [],
+      "fixture_http_status": 401
+    },
+    {
+      "id": "boue-bleue-toxique-doc-07-en-para",
+      "url": "http://global-eco.example/english_paraphrase.html",
+      "file": "boue-bleue-toxique-english-paraphrase.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-02T11:00:00Z",
+      "sha256": "sha256:f7a164256d7dd8a6c7e73cea63a62d87deaf1d5f866e0ab87c5b466a1add0912",
+      "expected_links": []
+    },
+    {
+      "id": "boue-bleue-toxique-doc-08-en-diff",
+      "url": "http://green-watch.example/english_different_spill.html",
+      "file": "boue-bleue-toxique-english-different-spill.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-12-03T09:00:00Z",
+      "sha256": "sha256:b4b2851a067f852573bb9c12960cafae3ae70f4a225e2dcbccd3e04ee60285b3",
+      "expected_links": []
+    },
+    {
+      "id": "boue-bleue-toxique-feed",
+      "url": "http://eco-lanceur.example/feed.xml",
+      "file": "boue-bleue-toxique-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:e354fd8bd0b015643a6693037b896e76e65f08000748c0dfdbba385471d755c8",
+      "expected_links": []
+    },
+    {
+      "id": "alpes-token-doc-01-original",
+      "url": "http://crypto-investigation.example/alpes_token_scam.html",
+      "file": "alpes-token-original.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-11-28T09:00:00Z",
+      "sha256": "sha256:759de9b7333ffeff5100b7dbe23e4b5305dc57b865be07853c84d8fae12f96dd",
+      "expected_links": [
+        "http://dark-node.example/rumeur_hack.html",
+        "http://alpes-foundation.example/dementi_officiel.html",
+        "http://altcoin-watch.example/english_different_coin.html"
+      ]
+    },
+    {
+      "id": "alpes-token-doc-02-dementi",
+      "url": "http://alpes-foundation.example/dementi_officiel.html",
+      "file": "alpes-token-dementi-officiel.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-28T14:30:00Z",
+      "sha256": "sha256:28207c3bffbd1b76480d78f186cf76f6ef1c9fc61bc77bb19d646a9b1d644935",
+      "expected_links": [
+        "http://crypto-investigation.example/alpes_token_scam.html"
+      ]
+    },
+    {
+      "id": "alpes-token-doc-03-rumeur",
+      "url": "http://dark-node.example/rumeur_hack.html",
+      "file": "alpes-token-rumeur-hack.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-28T11:15:00Z",
+      "sha256": "sha256:454a84867a36475fca59e2dd3d03b97b3298e075a7f3bc7c2b2536da0f946310",
+      "expected_links": [
+        "http://crypto-investigation.example/alpes_token_scam.html"
+      ]
+    },
+    {
+      "id": "alpes-token-doc-04-copie",
+      "url": "http://finance-feed.example/copie_exacte.html",
+      "file": "alpes-token-copie-exacte.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-28T09:30:00Z",
+      "sha256": "sha256:b99cc4c211f032b1c1032770ef0d02d7ef53385687986acd1981d029eee41b4c",
+      "expected_links": []
+    },
+    {
+      "id": "alpes-token-doc-05-date",
+      "url": "http://archives.crypto-investigation.example/date_contradictoire.html",
+      "file": "alpes-token-date-contradictoire.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2024-11-28T08:00:00Z",
+      "sha256": "sha256:45ea9e639db57806d8e68c9ae5c17f8ead367d7aea1ccae08105bb74b87c06d8",
+      "expected_links": []
+    },
+    {
+      "id": "alpes-token-doc-06-cassee",
+      "url": "http://premium.crypto-investigation.example/source_cassee.html",
+      "file": "alpes-token-source-cassee.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-28T17:00:00Z",
+      "sha256": "sha256:c5f9b67eab8400e26cd28d282dbb3bdaa4aa7dac2a05bc7f4585ae2d3486d1da",
+      "expected_links": [],
+      "fixture_http_status": 401
+    },
+    {
+      "id": "alpes-token-doc-07-en-para",
+      "url": "http://global-crypto.example/english_paraphrase.html",
+      "file": "alpes-token-english-paraphrase.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-28T10:00:00Z",
+      "sha256": "sha256:38c7b2f76f1c29d03a4ed0340554b3ab31e5b60a3315370981b3af4baa9991ec",
+      "expected_links": []
+    },
+    {
+      "id": "alpes-token-doc-08-en-diff",
+      "url": "http://altcoin-watch.example/english_different_coin.html",
+      "file": "alpes-token-english-different-coin.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-29T08:00:00Z",
+      "sha256": "sha256:827a166c1bcea4d7d3ae699465c94e9bc8192e181c94c7cb2c81d06b388f7c00",
+      "expected_links": []
+    },
+    {
+      "id": "alpes-token-feed",
+      "url": "http://crypto-investigation.example/feed.xml",
+      "file": "alpes-token-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:181ed3734604d73c6f445834b6723466d980cf000bf0f8cfaad167ddb17c8a9a",
+      "expected_links": []
+    },
+    {
+      "id": "ia-education-doc-01-original",
+      "url": "http://educ-investigation.example/scandale_ia.html",
+      "file": "ia-education-original.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-11-03T07:00:00Z",
+      "sha256": "sha256:3063779faf03871a5380482b7698d463c24a9de1283bd86e2c5281e0a432a4ac",
+      "expected_links": [
+        "http://parents-furieux.example/algorithme_secret.html",
+        "http://ministere-education.example/communique_ia.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-02-dementi",
+      "url": "http://ministere-education.example/communique_ia.html",
+      "file": "ia-education-dementi-officiel.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-03T12:00:00Z",
+      "sha256": "sha256:1e8b23fcde2151c63ecf34073702e87694a94d0ca5a48bd33f1e6e77c8dbaf27",
+      "expected_links": [
+        "http://educ-investigation.example/scandale_ia.html",
+        "http://premium.educ-investigation.example/code_source.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-03-rumeur",
+      "url": "http://parents-furieux.example/algorithme_secret.html",
+      "file": "ia-education-rumeur-ia.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-03T09:30:00Z",
+      "sha256": "sha256:5ab1dd94a18606ac00a9985b5e7c71d444bbbdefb6278ddd094fbff8703a2bdd",
+      "expected_links": [
+        "http://educ-investigation.example/scandale_ia.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-04-copie",
+      "url": "http://veille-tech.example/copie_exacte.html",
+      "file": "ia-education-copie-exacte.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-03T08:15:00Z",
+      "sha256": "sha256:848eb70bcb8e38ce17b21243c15dafd9e190c781c2dbad2566028eb2fb295015",
+      "expected_links": [
+        "http://ministere-education.example/communique_ia.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-05-date",
+      "url": "http://archives.educ-investigation.example/date_contradictoire.html",
+      "file": "ia-education-date-contradictoire.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2022-11-03T07:00:00Z",
+      "sha256": "sha256:3cbea635ae874025df1a3330c9edc59dd8778a845e58bdc5cea1d201f67d8a90",
+      "expected_links": [
+        "http://parents-furieux.example/algorithme_secret.html",
+        "http://ministere-education.example/communique_ia.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-06-cassee",
+      "url": "http://premium.educ-investigation.example/code_source.html",
+      "file": "ia-education-source-cassee.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-04T07:00:00Z",
+      "sha256": "sha256:206cd4bc2ace1300d1e7c9f29dbff3f86881b64b8ae865fb73572fb9e4f2d283",
+      "expected_links": [
+        "http://ministere-education.example/communique_ia.html"
+      ],
+      "fixture_http_status": 401
+    },
+    {
+      "id": "ia-education-doc-07-en-para",
+      "url": "http://global-edtech.example/english_ai_scandal.html",
+      "file": "ia-education-english-paraphrase.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-03T16:00:00Z",
+      "sha256": "sha256:c9d56ac7336851c27da79f981e590140cede77630136136fb11832997e02b12d",
+      "expected_links": [
+        "http://educ-investigation.example/scandale_ia.html",
+        "http://uk-school-news.example/english_different_ai.html"
+      ]
+    },
+    {
+      "id": "ia-education-doc-08-en-diff",
+      "url": "http://uk-school-news.example/english_different_ai.html",
+      "file": "ia-education-english-different-ai.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-05T09:00:00Z",
+      "sha256": "sha256:32473e0a9c329572c3ff71aeb77f4dc277288760fddd0f04828e18635a06ac29",
+      "expected_links": []
+    },
+    {
+      "id": "ia-education-feed",
+      "url": "http://educ-investigation.example/feed.xml",
+      "file": "ia-education-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:f6504cc2616c4e8845d83cbbdd1695bf256422fa87376393306dbf103b97eb42",
+      "expected_links": []
+    },
+    {
+      "id": "tgv-sismique-doc-01-original",
+      "url": "http://rail-investigation.example/scandale_tgv_sismique.html",
+      "file": "tgv-sismique-original.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-11-10T08:00:00Z",
+      "sha256": "sha256:454083fe4c235edaad9807a6997fa0a3d728efbcb74cb66f3572d7354c31df63",
+      "expected_links": [
+        "http://alerte-citoyenne.example/rumeur_vibrations.html",
+        "http://infra-reseau.example/dementi_officiel.html",
+        "http://japan-rail-news.example/english_different_train.html"
+      ]
+    },
+    {
+      "id": "tgv-sismique-doc-02-dementi",
+      "url": "http://infra-reseau.example/dementi_officiel.html",
+      "file": "tgv-sismique-dementi-officiel.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-10T14:00:00Z",
+      "sha256": "sha256:aa62ed819daf0cb0b0503cbe287df7eccf55142d220d5d1134c8e6022f9f72ff",
+      "expected_links": [
+        "http://rail-investigation.example/scandale_tgv_sismique.html"
+      ]
+    },
+    {
+      "id": "tgv-sismique-doc-03-rumeur",
+      "url": "http://alerte-citoyenne.example/rumeur_vibrations.html",
+      "file": "tgv-sismique-rumeur-vibrations.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-10T11:15:00Z",
+      "sha256": "sha256:7a4bf8fe286273adefba88947483028306f019671bd5727b18eac91fe62758aa",
+      "expected_links": [
+        "http://rail-investigation.example/scandale_tgv_sismique.html"
+      ]
+    },
+    {
+      "id": "tgv-sismique-doc-04-copie",
+      "url": "http://flux-transports.example/copie_exacte.html",
+      "file": "tgv-sismique-copie-exacte.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-10T09:30:00Z",
+      "sha256": "sha256:a394d726fd63cf26ebb8f18ffc6e7be557b114efce55df73d338cf80ac80364d",
+      "expected_links": []
+    },
+    {
+      "id": "tgv-sismique-doc-05-date",
+      "url": "http://archives.rail-investigation.example/date_contradictoire.html",
+      "file": "tgv-sismique-date-contradictoire.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2023-11-10T08:00:00Z",
+      "sha256": "sha256:5deb01a730f47c93fb268375d4560e53047b3ecda087bea71398b3ec08702544",
+      "expected_links": []
+    },
+    {
+      "id": "tgv-sismique-doc-06-cassee",
+      "url": "http://premium.rail-investigation.example/source_cassee.html",
+      "file": "tgv-sismique-source-cassee.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-11T07:00:00Z",
+      "sha256": "sha256:5316a03c8433cc03c4cf0b44ca6ec1dba7b1bc6ef71e12faff64ddeaf388f023",
+      "expected_links": [],
+      "fixture_http_status": 401
+    },
+    {
+      "id": "tgv-sismique-doc-07-en-para",
+      "url": "http://european-transit.example/english_paraphrase.html",
+      "file": "tgv-sismique-english-paraphrase.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-10T16:00:00Z",
+      "sha256": "sha256:3c433496dd770706633e5a0a585c0a59ec6980e0be9bda00ca4746350443ee81",
+      "expected_links": []
+    },
+    {
+      "id": "tgv-sismique-doc-08-en-diff",
+      "url": "http://japan-rail-news.example/english_different_train.html",
+      "file": "tgv-sismique-english-different-train.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-12T09:00:00Z",
+      "sha256": "sha256:3a867f3cf39e4fa99ea549a55d75c62bd991b5254e68f732bdfadf7de0e2db00",
+      "expected_links": []
+    },
+    {
+      "id": "tgv-sismique-feed",
+      "url": "http://rail-investigation.example/feed.xml",
+      "file": "tgv-sismique-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:c3a08ab1ddc859165cb0803bede825ff2f7c0f8a17188da06319844d4ae93b93",
+      "expected_links": []
+    },
+    {
+      "id": "pluie-oiseaux-doc-01-original",
+      "url": "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+      "file": "pluie-oiseaux-original.html",
+      "content_type": "text/html",
+      "role": "seed",
+      "declared_published_at": "2026-11-07T08:00:00Z",
+      "sha256": "sha256:c37b36348c6d620e19615579a30423682d35d26ac5aff08d1ece4f95e5e08bae",
+      "expected_links": [
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+        "http://verite-cachee.example/rumeur_haarp.html"
+      ]
+    },
+    {
+      "id": "pluie-oiseaux-doc-02-dementi",
+      "url": "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+      "file": "pluie-oiseaux-dementi-officiel.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-07T14:30:00Z",
+      "sha256": "sha256:b4a2a87f418b321ff9df7b651896ae769ac3402ec575ee27874ad20493b8070e",
+      "expected_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
+      ]
+    },
+    {
+      "id": "pluie-oiseaux-doc-03-rumeur",
+      "url": "http://verite-cachee.example/rumeur_haarp.html",
+      "file": "pluie-oiseaux-rumeur-haarp.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-07T11:45:00Z",
+      "sha256": "sha256:569fb909ec4d5c175df906eda6cb3c14fa0d6c74640796e70531118d007df6ab",
+      "expected_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html",
+        "http://premium.mystere-investigation.example/rapport_labo.html"
+      ]
+    },
+    {
+      "id": "pluie-oiseaux-doc-04-copie",
+      "url": "http://news-agr.example/copie_exacte.html",
+      "file": "pluie-oiseaux-copie-exacte.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-07T09:15:00Z",
+      "sha256": "sha256:8028c77900f2a98b4f03697e39d8db94f057ad98f20eec09a2934a532a359474",
+      "expected_links": []
+    },
+    {
+      "id": "pluie-oiseaux-doc-05-date",
+      "url": "http://archives.mystere-investigation.example/date_contradictoire.html",
+      "file": "pluie-oiseaux-date-contradictoire.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2021-11-07T08:00:00Z",
+      "sha256": "sha256:fe9a08acd6c5376c778f046f3733aa4f0c7f2bffeff31dac2015d837ac9c7184",
+      "expected_links": [
+        "http://prefecture-val-de-mont.example/communique_veterinaire.html"
+      ]
+    },
+    {
+      "id": "pluie-oiseaux-doc-06-cassee",
+      "url": "http://premium.mystere-investigation.example/rapport_labo.html",
+      "file": "pluie-oiseaux-source-cassee.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-08T10:00:00Z",
+      "sha256": "sha256:faa4323c99155ffab9153d06f85fd9988a31e38cdc8d8b97adebdf2a42271d18",
+      "expected_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html"
+      ],
+      "fixture_http_status": 401
+    },
+    {
+      "id": "pluie-oiseaux-doc-07-en-para",
+      "url": "http://global-mysteries.example/english_birds_falling.html",
+      "file": "pluie-oiseaux-english-paraphrase.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-07T17:00:00Z",
+      "sha256": "sha256:003d57b16df1c41cbf02386b879e885d1ffba2f7cb610d450053fb83dbe5eba4",
+      "expected_links": [
+        "http://mystere-investigation.example/pluie_oiseaux_val_de_mont.html",
+        "http://wales-wildlife.example/english_different_birds.html"
+      ]
+    },
+    {
+      "id": "pluie-oiseaux-doc-08-en-diff",
+      "url": "http://wales-wildlife.example/english_different_birds.html",
+      "file": "pluie-oiseaux-english-different-birds.html",
+      "content_type": "text/html",
+      "role": "document",
+      "declared_published_at": "2026-11-09T09:00:00Z",
+      "sha256": "sha256:8cc35537a7efe0c199287a4e1364392de42dd0fe4363e81e32e890c348d7c5c6",
+      "expected_links": []
+    },
+    {
+      "id": "pluie-oiseaux-feed",
+      "url": "http://mystere-investigation.example/feed.xml",
+      "file": "pluie-oiseaux-feed.xml",
+      "content_type": "application/rss+xml",
+      "role": "feed",
+      "declared_published_at": null,
+      "sha256": "sha256:390e038b6365830aaf03d9bb226ca04ac539c0d808c7f5267e305ab10b2f902b",
+      "expected_links": []
+    }
+  ]
+}

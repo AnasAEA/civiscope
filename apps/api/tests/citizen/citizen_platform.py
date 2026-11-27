@@ -11,11 +11,10 @@ Nothing here needs Firebase: the policy and the database are driven with a ``Sub
 ``HostedIdentity.authenticate`` returns). The app tests that do need it ask for ``firebase``.
 
 Live source profiles never run next to open participation (hosted/config.py), so the open
-settings collect with ``CITIZEN_FIXTURE``, a stand-in for package 2's citizen fixture profile.
-The ``citizen_fixture_profile`` fixture lists it for every test of this directory.
+settings collect with ``CITIZEN_FIXTURE``, the synthetic citizen fixture profile from
+``hosted/sources.py``.
 """
 
-import dataclasses
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -32,15 +31,13 @@ from test_hosted_config import AUDIENCE, PROJECT, WORKLOAD_SUBJECT
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.citizen.policy import CitizenCaller
-from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE
 
 ISSUER = f"https://securetoken.google.com/{PROJECT}"
 OTHER_ISSUER = "https://securetoken.google.com/civiscope-other"
 TERMS = "2026-11-draft"
 GRANTS_SQL = Path(__file__).resolve().parents[4] / "deploy/hosted-api/hosted-runtime-grants.sql"
 GROUPS = ("civiscope_runtime", "civiscope_operator", "civiscope_read_only")
-# A fixture profile that isn't the rehearsal one, until package 2 adds the real citizen fixture.
-CITIZEN_FIXTURE = dataclasses.replace(REHEARSAL_FIXTURE, name="citizen-test-fixture")
 OPEN = {
     "checkpoint_enabled": False,
     "development_identity_enabled": False,
@@ -203,11 +200,6 @@ def open_platform(demo):  # noqa: F811
 def invited_platform(demo):  # noqa: F811
     with platform_database(demo, open_marker=False) as platform:
         yield platform
-
-
-@pytest.fixture(autouse=True)
-def citizen_fixture_profile(monkeypatch):
-    monkeypatch.setitem(PROFILES, CITIZEN_FIXTURE.name, CITIZEN_FIXTURE)
 
 
 @dataclass
