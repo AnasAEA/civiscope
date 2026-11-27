@@ -18,6 +18,7 @@ from citizen_platform import (
     caller,
     make_admin,
     retire_issuer,
+    suspend,
 )
 from fastapi.testclient import TestClient
 from psycopg import sql
@@ -355,3 +356,45 @@ def test_the_runtime_still_cannot_write_accounts(open_platform):
             """INSERT INTO principals (id, kind, enabled, identity_verified, enrollment)
                VALUES (gen_random_uuid(), 'human', true, false, 'self_service')"""
         )
+
+
+def test_a_replay_is_checked_like_any_request(open_platform, firebase):
+    """D's finding on #105: a replay answered 200 with the account to a session that every
+    other route refuses. It still skips the pause, the terms and the hourly rate."""
+    api = client(open_platform)
+    for subject in ("alice", "bob", "carol"):
+        assert api.post("/me/registration", headers=as_user(subject), json=body()).status_code == (
+            201
+        )
+    # Signed out everywhere, then the old session refreshed: a new iat, the old auth_time.
+    assert api.post("/me/sessions/revoke", headers=as_user("alice")).status_code == 204
+    firebase.account("alice", issued_at=int(time.time()) + 1)
+    response = api.post("/me/registration", headers=as_user("alice"), json=body())
+    assert (response.status_code, response.json()) == (401, {"detail": "Valid sign-in required"})
+    assert api.get("/me", headers=as_user("alice")).status_code == 401
+
+    # Disabled by the operator in the database (the Firebase account is still fine).
+    bob = registered(open_platform, "bob")["id"]
+    with connection(open_platform.operator_settings) as conn:
+        operator.set_enabled(conn, bob, False)
+    response = api.post("/me/registration", headers=as_user("bob"), json=body())
+    assert (response.status_code, response.json()) == (
+        403,
+        {"detail": "Participant access required"},
+    )
+
+    admin = make_admin(open_platform, "admin", "admin:accounts")
+    suspend(open_platform, admin, registered(open_platform, "carol")["id"])
+    response = api.post("/me/registration", headers=as_user("carol"), json=body())
+    assert (response.status_code, response.json()) == (403, {"detail": "Account suspended"})
+
+    # An authorized replay still gets its account back while registration is paused, with old
+    # terms and over the hourly rate.
+    firebase.account("alice", auth_time=int(time.time()) + 2)
+    pause_registration(open_platform, False)
+    full = client(open_platform, hosted_registrations_per_hour=1)
+    response = full.post(
+        "/me/registration", headers=as_user("alice"), json=body(terms_version="2025-01-old")
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["handle"] == registered(open_platform, "alice")["handle"]

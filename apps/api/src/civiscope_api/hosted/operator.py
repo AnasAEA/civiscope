@@ -21,6 +21,8 @@ from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import audit
 from civiscope_api.hosted.environment import (
     DatabaseEnvironmentError,
+    hold_markers,
+    lock_markers,
     marked_environment,
     marked_platform,
 )
@@ -42,6 +44,7 @@ PROJECT = r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
 HANDLE_TRIES = 5
 # Commands that only make sense on an open platform database.
 OPEN_COMMANDS = ("mark-open", "add-issuer", "retire-issuer", "grant-admin", "revoke-admin")
+MARKING_COMMANDS = ("mark-hosted", "mark-open")
 # A change waits for the write in progress on the same row, and never longer than this: a stuck
 # request must not hang the operator's unbind or disable.
 LOCK_TIMEOUT = "5s"
@@ -70,7 +73,12 @@ def check_database(conn, settings, command: str) -> None:
 
     Like hosted/environment.py's check, except for the issuer: the operator is the one who
     lists and retires issuers, so it must still work while the API's own issuer is missing or
-    retired. mark-hosted checks for itself."""
+    retired. The markers are read under the transition lock (environment.py): exclusive for the
+    two marking commands, shared for the others. mark-hosted checks the rest for itself."""
+    if command in MARKING_COMMANDS:
+        lock_markers(conn)
+    else:
+        hold_markers(conn)
     if command == "mark-hosted":
         return
     if marked_environment(conn) != "hosted":
@@ -90,7 +98,9 @@ def check_database(conn, settings, command: str) -> None:
 
 def mark_hosted(conn) -> None:
     """Mark a freshly migrated database as hosted, once. A database that ever ran the local demo
-    keeps its development credentials, so it is refused."""
+    keeps its development credentials, so it is refused. Under the exclusive transition lock, so
+    a local tool's write in progress is either seen here or refused after."""
+    lock_markers(conn)
     if marked_environment(conn) is not None:
         raise OperatorError("this database is already marked")
     leftovers = conn.execute(
@@ -109,6 +119,10 @@ def bind(conn, issuer: str, subject: str, label: str | None, verified: bool) -> 
     account stays retired and the same account cannot be bound again. In an open database the
     account also gets its handle, like a registered citizen (handles.py needs one for
     everybody), and the issuer must be listed and current (the 0011 trigger checks it)."""
+    # Shared transition lock before reading the marker that decides the handle: a mark-open in
+    # progress finishes first, or waits for this bind and then refuses the database as used.
+    hold_markers(conn)
+    open_database = marked_platform(conn) == "open"
     principal_id = uuid4()
     conn.execute(
         """INSERT INTO principals (id, kind, credential_digest, enabled, identity_verified)
@@ -126,7 +140,7 @@ def bind(conn, issuer: str, subject: str, label: str | None, verified: bool) -> 
         raise OperatorError(error.diag.message_primary) from None
     if row is None:
         raise OperatorError("this account already has a binding (unbound accounts stay retired)")
-    if marked_platform(conn) == "open":
+    if open_database:
         give_handle(conn, principal_id)
     audit.record(conn, "identity.bound", object_id=principal_id, detail={"verified": verified})
     return principal_id
@@ -153,7 +167,10 @@ def give_handle(conn, principal_id: UUID) -> str:
 
 def mark_open(conn) -> None:
     """Mark a hosted database as the open citizen platform, once, while it is still empty. An
-    invited rehearsal never becomes open: the two modes never share a database."""
+    invited rehearsal never becomes open: the two modes never share a database. Under the
+    exclusive transition lock: an invited bind in progress is seen as a used database, and a bind
+    that waited for this sees the open marker (environment.py)."""
+    lock_markers(conn)
     if marked_platform(conn) is not None:
         raise OperatorError("this database is already marked open")
     used = conn.execute(
@@ -428,8 +445,9 @@ def main(argv=None) -> int:
     try:
         # Every command but mark-hosted needs a database already marked hosted.
         with connection(settings, environment_check=False) as conn:
-            check_database(conn, settings, args.command)
+            # Before the check: it waits for the transition lock too.
             conn.execute("SELECT set_config('lock_timeout', %s, false)", (LOCK_TIMEOUT,))
+            check_database(conn, settings, args.command)
             if args.command == "mark-hosted":
                 mark_hosted(conn)
             elif args.command == "mark-open":
@@ -471,8 +489,8 @@ def main(argv=None) -> int:
         return 2
     except psycopg.errors.LockNotAvailable:
         print(
-            f"refused: a request still holds this row after {LOCK_TIMEOUT}; nothing was changed, "
-            "run the command again",
+            f"refused: a request still holds what this command needs after {LOCK_TIMEOUT}; "
+            "nothing was changed, run the command again",
             file=sys.stderr,
         )
         return 3

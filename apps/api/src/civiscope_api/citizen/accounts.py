@@ -6,9 +6,16 @@
     POST /me/close           204, sign-in in the last 5 minutes
 
 The token checks (provider, verified e-mail, the Firebase account record) already ran in the
-gate, before this module opens a connection. The account changes go through the 0011
-functions, which lock the account themselves: so ``revoke`` and ``close`` load the caller with
-``lock=False`` (policy.py, LOCK ORDER).
+gate, before this module opens a connection. A registration replay is an ordinary signed-in
+request: the caller is loaded and checked like everywhere else, only the pause, the terms and
+the hourly rate are skipped.
+
+``revoke`` and ``close`` load the caller without a lock, then lock the account FOR UPDATE in the
+lock order (identity, then principal) and load the caller AGAIN under those locks, before the
+0011 function changes anything. A session cut, a suspension or a closure that committed while
+the request waited for the lock is then seen, and the old session can't change the account.
+Never ``load(lock=True)`` first: FOR SHARE followed by FOR UPDATE is an upgrade, and two such
+requests of one person deadlock (policy.py, LOCK ORDER).
 """
 
 import time
@@ -117,10 +124,15 @@ def suspension(conn, principal_id: UUID) -> dict | None:
 
 
 def register(conn, settings, caller: CitizenCaller, body: Registration) -> dict:
-    """Admission lock first, like every write. A replay (identity already there) skips the
-    pause, the terms and the hourly rate: the person already has an account, and a retry of a
-    registration that went through must get the same answer. ``register_citizen`` itself
-    decides, under its own lock, when two first registrations of one UID race."""
+    """Admission lock first, like every write. A new identity goes through the pause, the terms,
+    the hourly rate and ``register_citizen``, which decides under its own lock when two first
+    registrations of one UID race.
+
+    An identity that is already there is a replay: the person gets their account back only if
+    they could use it right now, so the caller is loaded like on any other route (session
+    cut-off and age, retired issuer or identity, disabled, closed, suspended), share-locked in
+    the lock order. The pause, the terms and the hourly rate don't apply to it: a retry of a
+    registration that went through must get the same answer."""
     identity = caller.identity
     admission.lock(conn)
     known = conn.execute(
@@ -135,11 +147,21 @@ def register(conn, settings, caller: CitizenCaller, body: Registration) -> dict:
             limits.admit_registration(conn, settings)
         except admission.AdmissionRefused:
             raise ReviewError(429, admission.REFUSED_DETAIL) from None
-    return call(
-        conn,
-        "SELECT * FROM register_citizen(%s, %s, %s, %s)",
-        (identity.issuer, identity.subject, body.terms_version, body.locale),
-    )
+        row = call(
+            conn,
+            "SELECT * FROM register_citizen(%s, %s, %s, %s)",
+            (identity.issuer, identity.subject, body.terms_version, body.locale),
+        )
+        if row["created"]:
+            return row
+        # Someone else (the operator's bind) created the identity after our check: a replay
+        # after all, so it is checked as one.
+    principal = caller.load(conn, True)
+    return {
+        "registered_principal_id": principal["id"],
+        "registered_handle": handles(conn, [principal["id"]])[principal["id"]],
+        "created": False,
+    }
 
 
 def account(conn, settings, caller: CitizenCaller) -> Account:
@@ -176,19 +198,40 @@ def account(conn, settings, caller: CitizenCaller) -> Account:
     )
 
 
+def lock_own_account(
+    conn, caller: CitizenCaller, principal_id: UUID, *, allow_suspended: bool = False
+) -> dict:
+    """The caller's identities in (issuer, subject) order, then the principal, FOR UPDATE, then
+    the caller loaded again under those locks (module docstring). The 0011 function takes the
+    same locks again, which it already holds."""
+    conn.execute(
+        """SELECT 1 FROM principal_identities WHERE principal_id = %s
+           ORDER BY issuer, subject FOR UPDATE""",
+        (principal_id,),
+    )
+    conn.execute("SELECT 1 FROM principals WHERE id = %s FOR UPDATE", (principal_id,))
+    return caller.load(conn, False, allow_suspended=allow_suspended)
+
+
 def revoke(conn, caller: CitizenCaller) -> None:
-    """Suspended accounts too: a stolen session must stop."""
-    caller.load(conn, False, allow_suspended=True)
+    """Suspended accounts too: a stolen session must stop. A session that was cut while this
+    request waited is refused, and can't move the cut-off again."""
+    principal = caller.load(conn, False, allow_suspended=True)
+    lock_own_account(conn, caller, principal["id"], allow_suspended=True)
     identity = caller.identity
     call(conn, "SELECT revoke_own_sessions(%s, %s)", (identity.issuer, identity.subject))
 
 
 def close(conn, caller: CitizenCaller) -> None:
     """The cheap refusals first, so nobody reauthenticates only to hear that the operator has to
-    do it. The function checks everything again under its locks."""
+    do it. Then the account locked and the caller checked again, and the function checks the
+    account again under the same locks."""
     principal = caller.load(conn, False)
     if principal["enrollment"] != "self_service" or policy.holds_admin_grant(conn, principal["id"]):
         raise ReviewError(403, "Account closure needs the operator")
+    policy.require_recent_sign_in(caller.identity, policy.CLOSE_SIGN_IN_SECONDS)
+    lock_own_account(conn, caller, principal["id"])
+    # Again: the wait for the lock may have taken the sign-in past the window.
     policy.require_recent_sign_in(caller.identity, policy.CLOSE_SIGN_IN_SECONDS)
     identity = caller.identity
     call(conn, "SELECT close_citizen_account(%s, %s)", (identity.issuer, identity.subject))

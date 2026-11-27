@@ -2,17 +2,24 @@
 them: the operator's own login with the deployment's grants, the API's identity project.
 Provisioning day in order: mark-open, add-issuer, bind the first administrator, grant-admin."""
 
+import time
+from types import SimpleNamespace
+from uuid import uuid4
+
 import pytest
 from citizen_platform import ISSUER, OTHER_ISSUER, register, run_operator
 from fastapi.testclient import TestClient
 from psycopg import sql
 from test_hosted_api_integration import as_user
 from test_hosted_config import PROJECT
+from test_lock_order import Change, session, wait_until_blocked
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.hosted import operator
 from civiscope_api.hosted.environment import DatabaseEnvironmentError
 from civiscope_api.main import create_app
+from civiscope_api.receipts import token_digest
+from civiscope_api.review.bootstrap import provision
 
 pytestmark = pytest.mark.integration
 
@@ -207,3 +214,178 @@ def test_bind_retries_a_handle_collision(open_platform):
         bound = operator.bind(conn, ISSUER, "first-admin", None, True)
     assert query(open_platform, "SELECT 1 FROM principal_handles WHERE principal_id = %s", bound)
     assert query(open_platform, "SELECT last_value FROM bind_collisions")[0]["last_value"] == 3
+
+
+# Marking and enrolling never overlap (D's finding on #105). Each test keeps one transaction
+# open, starts the other, waits until PostgreSQL shows it blocked, then commits the first.
+
+
+def invited(settings):
+    return settings.model_copy(
+        update={"hosted_participation": "invited", "hosted_registration_enabled": False}
+    )
+
+
+def invited_bind(platform):
+    """What the operator's bind command does on a rehearsal database."""
+
+    def work(conn):
+        operator.check_database(conn, invited(platform.operator_settings), "bind")
+        return operator.bind(conn, ISSUER, "reviewer", None, True)
+
+    return work
+
+
+def marking_open(platform, *, list_issuer: bool = False):
+    """What the mark-open command does (and add-issuer, in the same transaction)."""
+
+    def work(conn):
+        operator.check_database(conn, platform.operator_settings, "mark-open")
+        operator.mark_open(conn)
+        if list_issuer:
+            operator.add_issuer(conn, PROJECT, "citizen")
+
+    return work
+
+
+def stepped(platform, settings, first, second, *, blocked=None) -> Change:
+    """``first`` runs and keeps its transaction open, ``second`` must wait for it, then
+    ``first`` commits and ``second`` finishes. ``blocked`` finds the waiting backend when
+    ``second`` opens its own connection."""
+    holder, waiter = session(settings), session(settings)
+    try:
+        first(holder)
+        change = Change(waiter, second)
+        change.start()
+        (blocked or (lambda: wait_until_blocked(platform.owner, waiter.info.backend_pid)))()
+        holder.commit()
+        change.finish()
+    finally:
+        holder.close()
+        waiter.close()
+    return change
+
+
+def counts(platform) -> dict:
+    return query(
+        platform,
+        """SELECT (SELECT count(*) FROM platform_mode) AS marked,
+                  (SELECT count(*) FROM principals) AS principals,
+                  (SELECT count(*) FROM principal_handles) AS handles""",
+    )[0]
+
+
+def test_mark_open_waits_for_an_invited_bind(fresh_platform):
+    change = stepped(
+        fresh_platform,
+        fresh_platform.operator_settings,
+        invited_bind(fresh_platform),
+        marking_open(fresh_platform),
+    )
+    assert isinstance(change.error, operator.OperatorError)
+    assert "fresh database" in str(change.error)
+    assert counts(fresh_platform) == {"marked": 0, "principals": 1, "handles": 0}
+
+
+def test_an_invited_bind_waits_for_mark_open(fresh_platform):
+    change = stepped(
+        fresh_platform,
+        fresh_platform.operator_settings,
+        marking_open(fresh_platform),
+        invited_bind(fresh_platform),
+    )
+    assert isinstance(change.error, DatabaseEnvironmentError)
+    assert "marked open" in str(change.error)
+    assert counts(fresh_platform) == {"marked": 1, "principals": 0, "handles": 0}
+
+
+def test_a_direct_bind_waits_for_mark_open_and_gets_a_handle(fresh_platform):
+    """Not only through the command line: bind() takes the lock itself (the reverse order is the
+    next test)."""
+    change = stepped(
+        fresh_platform,
+        fresh_platform.operator_settings,
+        marking_open(fresh_platform, list_issuer=True),
+        lambda conn: operator.bind(conn, ISSUER, "first-admin", None, True),
+    )
+    # The bind waited, saw the open marker and gave the account its handle.
+    assert change.error is None, change.error
+    assert counts(fresh_platform) == {"marked": 1, "principals": 1, "handles": 1}
+
+
+def test_a_direct_mark_open_sees_a_bind_in_progress(fresh_platform):
+    change = stepped(
+        fresh_platform,
+        fresh_platform.operator_settings,
+        lambda conn: operator.bind(conn, ISSUER, "reviewer", None, True),
+        operator.mark_open,
+    )
+    assert isinstance(change.error, operator.OperatorError)
+    assert counts(fresh_platform)["marked"] == 0
+
+
+def local_platform(database):
+    """A fresh local database, before mark-hosted: the local tools may use it."""
+    return SimpleNamespace(owner=database)
+
+
+def development_principal(conn) -> None:
+    """What the development bootstrap writes first (review/bootstrap.py)."""
+    conn.execute(
+        """INSERT INTO principals (id, kind, credential_digest, identity_verified)
+           VALUES (%s, 'human', %s, true)""",
+        (uuid4(), token_digest("prn_" + uuid4().hex)),
+    )
+
+
+def test_mark_hosted_waits_for_a_local_tool(database):
+    """The local tool's checked connection holds the lock for the transaction that writes."""
+    platform = local_platform(database)
+    waiter = session(database)
+    try:
+        with connection(database) as conn:
+            development_principal(conn)
+            change = Change(waiter, operator.mark_hosted)
+            change.start()
+            wait_until_blocked(database, waiter.info.backend_pid)
+        change.finish()
+    finally:
+        waiter.close()
+    assert isinstance(change.error, operator.OperatorError)
+    assert "development credentials" in str(change.error)
+    assert query(platform, "SELECT * FROM database_environment") == []
+
+
+def advisory_waiter(settings):
+    """For a second transaction that opens its own connection: wait until some backend waits on
+    an advisory lock."""
+
+    def wait():
+        deadline = time.monotonic() + 10
+        with connection(settings, environment_check=False) as conn:
+            while time.monotonic() < deadline:
+                row = conn.execute(
+                    """SELECT count(*) AS n FROM pg_stat_activity
+                       WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'"""
+                ).fetchone()
+                if row["n"]:
+                    return
+                time.sleep(0.02)
+        raise AssertionError("nothing waited on the transition lock")
+
+    return wait
+
+
+def test_the_development_bootstrap_waits_for_mark_hosted(database, tmp_path):
+    platform = local_platform(database)
+    local = database.model_copy(update={"development_identity_enabled": True})
+    change = stepped(
+        platform,
+        database,
+        operator.mark_hosted,
+        lambda _conn: provision(local, tmp_path / "bundle.json"),
+        blocked=advisory_waiter(database),
+    )
+    assert isinstance(change.error, DatabaseEnvironmentError)
+    assert "marked hosted" in str(change.error)
+    assert query(platform, "SELECT count(*) AS n FROM principals")[0]["n"] == 0

@@ -21,9 +21,10 @@ from test_hosted_api_integration import as_user
 from test_lock_order import Change, session, wait_until_blocked
 
 from civiscope_api.checkpoint_store import connection
-from civiscope_api.citizen import accounts
+from civiscope_api.citizen import accounts, policy
 from civiscope_api.hosted import operator
 from civiscope_api.main import create_app
+from civiscope_api.review.store import ReviewError
 
 pytestmark = pytest.mark.integration
 
@@ -261,9 +262,11 @@ def in_progress(platform, subject: str):
 @pytest.mark.parametrize("change", [accounts.revoke, accounts.close])
 def test_a_self_service_change_takes_no_lock_before_its_function(open_platform, firebase, change):
     """Another request of the same person holds its rows FOR SHARE. The change starts and waits
-    in its function. That request then changes the account itself (FOR UPDATE on its own rows).
-    It can, because the change holds nothing: had it loaded its caller with lock=True, both
-    would hold FOR SHARE and wait for each other, a deadlock PostgreSQL ends by failing one."""
+    for the account lock. That request then changes the account itself (FOR UPDATE on its own
+    rows). It can, because the change holds nothing: had it loaded its caller with lock=True,
+    both would hold FOR SHARE and wait for each other, a deadlock PostgreSQL ends by failing
+    one. That request cut the sessions, so the change, checked again under the lock, is
+    refused."""
     sign_up(client(open_platform), "alice")
     other = in_progress(open_platform, "alice")
     change_conn = session(open_platform.settings)
@@ -279,4 +282,112 @@ def test_a_self_service_change_takes_no_lock_before_its_function(open_platform, 
     finally:
         other.close()
         change_conn.close()
-    assert running.error is None, running.error
+    assert isinstance(running.error, ReviewError), running.error
+    assert (running.error.status, running.error.detail) == (401, "Valid sign-in required")
+    assert account_state(open_platform, "alice")["closed_at"] is None
+
+
+def account_state(platform, subject: str) -> dict:
+    with connection(platform.owner, environment_check=False) as conn:
+        return conn.execute(
+            """SELECT p.closed_at, i.revoked_at, i.tokens_valid_after,
+                      (SELECT count(*) FROM audit_events a WHERE a.object_id = p.id
+                       AND a.action IN ('sessions.revoked', 'sessions.cut')) AS cuts
+               FROM principal_identities i JOIN principals p ON p.id = i.principal_id
+               WHERE i.issuer = %s AND i.subject = %s""",
+            (ISSUER, subject),
+        ).fetchone()
+
+
+def self_cut(platform, conn, target_id) -> None:
+    """The person signs out everywhere from another session (signed in just now)."""
+    accounts.revoke(conn, caller(platform.settings, "alice"))
+
+
+def admin_cut(platform, conn, target_id) -> None:
+    """What package 3's route will do: the administrator's own rows, then the function."""
+    admin = policy.require_admin(
+        conn, caller(platform.settings, "admin"), "admin:accounts", write=True
+    )
+    conn.execute("SELECT admin_cut_sessions(%s, %s)", (admin["id"], target_id))
+
+
+@pytest.mark.parametrize("cut", [self_cut, admin_cut])
+@pytest.mark.parametrize("change", [accounts.revoke, accounts.close])
+def test_a_change_queued_behind_a_session_cut_uses_no_cut_session(
+    open_platform, firebase, cut, change
+):
+    """D's finding on #105: the change passed its first check, then waited for the cut to
+    release the account. Once the cut commits, the session it uses is older than the cut-off,
+    so the check under the lock refuses it: nothing closed, the cut-off not moved again, one
+    audit row for the cut only."""
+    make_admin(open_platform, "admin", "admin:accounts")
+    alice = sign_up(client(open_platform), "alice")
+    # The old session: signed in before the cut, still recent enough to close.
+    old_session = caller(open_platform.settings, "alice", auth_time=int(time.time()) - 30)
+    cutter, queued = session(open_platform.settings), session(open_platform.settings)
+    try:
+        cut(open_platform, cutter, alice)
+        running = Change(queued, lambda conn: change(conn, old_session))
+        running.start()
+        wait_until_blocked(open_platform.owner, queued.info.backend_pid)
+        cutter.commit()
+        after_cut = account_state(open_platform, "alice")
+        running.finish()
+    finally:
+        cutter.close()
+        queued.close()
+    assert isinstance(running.error, ReviewError), running.error
+    assert (running.error.status, running.error.detail) == (401, "Valid sign-in required")
+    state = account_state(open_platform, "alice")
+    assert state["closed_at"] is None and state["revoked_at"] is None
+    assert state["tokens_valid_after"] == after_cut["tokens_valid_after"]
+    assert state["cuts"] == 1
+
+
+@pytest.mark.parametrize("change", [accounts.revoke, accounts.close])
+def test_a_change_queued_behind_a_suspension_or_closure(open_platform, firebase, change):
+    """The same recheck stops a change queued behind a suspension (close refused, revoke still
+    allowed: a stolen session must stop) or behind a closure (both refused)."""
+    admin = make_admin(open_platform, "admin", "admin:accounts")
+    alice = sign_up(client(open_platform), "alice")
+    suspending, queued = session(open_platform.settings), session(open_platform.settings)
+    try:
+        policy.require_admin(
+            suspending, caller(open_platform.settings, "admin"), "admin:accounts", write=True
+        )
+        policy.lock_account(suspending, alice)
+        suspending.execute(
+            """INSERT INTO account_restrictions
+                   (id, principal_id, kind, reason_code, note, actor_id)
+               VALUES (gen_random_uuid(), %s, 'suspended', 'abuse', 'test', %s)""",
+            (alice, admin),
+        )
+        running = Change(queued, lambda conn: change(conn, caller(open_platform.settings, "alice")))
+        running.start()
+        wait_until_blocked(open_platform.owner, queued.info.backend_pid)
+        suspending.commit()
+        running.finish()
+    finally:
+        suspending.close()
+        queued.close()
+    if change is accounts.close:
+        assert (running.error.status, running.error.detail) == (403, "Account suspended")
+        assert account_state(open_platform, "alice")["closed_at"] is None
+    else:
+        assert running.error is None, running.error
+
+    sign_up(client(open_platform), "bob")
+    closing, queued = session(open_platform.settings), session(open_platform.settings)
+    try:
+        accounts.close(closing, caller(open_platform.settings, "bob"))
+        running = Change(queued, lambda conn: change(conn, caller(open_platform.settings, "bob")))
+        running.start()
+        wait_until_blocked(open_platform.owner, queued.info.backend_pid)
+        closing.commit()
+        running.finish()
+    finally:
+        closing.close()
+        queued.close()
+    assert (running.error.status, running.error.detail) == (403, "Account closed")
+    assert account_state(open_platform, "bob")["cuts"] == 0

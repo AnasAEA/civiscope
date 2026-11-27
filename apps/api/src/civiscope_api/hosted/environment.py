@@ -10,6 +10,16 @@ The open citizen platform adds a second marker, ``platform_mode`` (``open``, mig
 open API refuses a database without it, an invited API refuses a database with it, so the open
 platform and the rehearsal never share a database. An open API also needs its Firebase project
 listed as a current issuer.
+
+Marking and enrolling never overlap. The operator's mark-hosted and mark-open take
+``TRANSITION_LOCK`` exclusively, then check that the database is still fresh, then write the
+marker. Everything that could enroll someone or start using the database takes it shared, then
+reads the markers: every connection checked here (API, worker, local demo and bootstrap) and
+every other operator command. So a marking waits for the writes in progress and then sees them,
+and a write that waited for a marking sees the new marker and is refused. It is a transaction
+lock: it goes with the commit or rollback of the transaction that took it, which for a checked
+connection is its first one, the one that does the work. First in the lock order, before the
+admission lock and any row.
 """
 
 import psycopg
@@ -17,10 +27,22 @@ import psycopg
 from civiscope_api.hosted import modes
 
 MISMATCH_DETAIL = "Database environment mismatch"
+# pg_advisory_xact_lock key. Any constant works as long as only these functions use it.
+TRANSITION_LOCK = 4_102_041_200
 
 
 class DatabaseEnvironmentError(RuntimeError):
     pass
+
+
+def hold_markers(conn) -> None:
+    """Shared: the markers can't change until this transaction ends."""
+    conn.execute("SELECT pg_advisory_xact_lock_shared(%s)", (TRANSITION_LOCK,))
+
+
+def lock_markers(conn) -> None:
+    """Exclusive, for mark-hosted and mark-open: waits for every transaction holding them."""
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (TRANSITION_LOCK,))
 
 
 def marked_environment(conn) -> str | None:
@@ -61,6 +83,7 @@ def check_platform(conn, settings) -> None:
 
 
 def check(conn, settings) -> None:
+    hold_markers(conn)
     marked = marked_environment(conn)
     if settings.hosted_api_enabled and marked != "hosted":
         raise DatabaseEnvironmentError("hosted mode needs a database marked hosted")
