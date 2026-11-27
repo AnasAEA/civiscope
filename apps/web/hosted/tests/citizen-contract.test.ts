@@ -5,6 +5,7 @@ import {
   activityDisputableAction,
   adminAuditRowSchema,
   CitizenApiError,
+  correctionModerationOptions,
   createCitizenApiClient,
   DEFAULT_CITIZEN_LOCALE,
   investigationLockDisputableAction,
@@ -722,4 +723,106 @@ test("c394dad contract alignment: comment retract 403, target mismatch 422, and 
   assert.equal(current.items[0].request_id, UUID1);
   assert.equal(current.items[0].state, "overturned");
   assert.equal(current.items[0].resolution_note, "Action reversed after review");
+});
+
+test("amendment 16 (9c83e3c): withdrawal corrections disallow disputes, allow flags, and preserve replay handling", async () => {
+  // 1. 422 passthrough and client error mapping
+  assert.deepEqual(resolveCitizenProxyError(422, "Withdrawal corrections cannot be disputed"), {
+    status: 422,
+    detail: "Withdrawal corrections cannot be disputed",
+    retryAfter: undefined,
+  });
+  assert.match(
+    mapCitizenApiError(new CitizenApiError(422, "Withdrawal corrections cannot be disputed")),
+    /cannot be disputed/i,
+  );
+
+  // 2. UI eligibility rules: withdraw cannot be disputed but can be flagged; reject/supersede allow both
+  assert.deepEqual(correctionModerationOptions({ action: "withdraw" }), {
+    canDispute: false,
+    canFlag: true,
+  });
+  assert.deepEqual(correctionModerationOptions({ action: "reject" }), {
+    canDispute: true,
+    canFlag: true,
+  });
+  assert.deepEqual(correctionModerationOptions({ action: "supersede" }), {
+    canDispute: true,
+    canFlag: true,
+  });
+
+  // 3. Client behavior: flag on withdrawal succeeds (201, state: "open"), dispute returns 422,
+  //    replay stays state: "open" while GET /me/moderation-requests returns current state.
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url === "/api/workspace/moderation-requests" && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { kind?: string };
+      if (body.kind === "dispute") {
+        return Response.json({ detail: "Withdrawal corrections cannot be disputed" }, { status: 422 });
+      }
+      return Response.json({ request_id: UUID1, state: "open" }, { status: 201 });
+    }
+    if (url === "/api/workspace/me/moderation-requests" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            request_id: UUID1,
+            kind: "flag",
+            target: { kind: "correction", id: UUID2 },
+            investigation_id: UUID2,
+            reason_code: "abuse",
+            note: "Abusive withdrawal note",
+            state: "dismissed",
+            resolution_note: "Reviewed by moderator",
+            resolved_at: NOW,
+            created_at: NOW,
+          },
+        ],
+        next_before: null,
+      });
+    }
+    return Response.json({ detail: "Resource not found" }, { status: 404 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+
+  const flagRes = await client.createModerationRequest({
+    kind: "flag",
+    target: { kind: "correction", id: UUID2 },
+    reason_code: "abuse",
+    note: "Abusive withdrawal note",
+    idempotency_key: "mod_flag_withdraw_01",
+  });
+  assert.equal(flagRes.request_id, UUID1);
+  assert.equal(flagRes.state, "open");
+
+  await assert.rejects(
+    () =>
+      client.createModerationRequest({
+        kind: "dispute",
+        target: { kind: "correction", id: UUID2 },
+        reason_code: "wrong_correction",
+        idempotency_key: "mod_dispute_withdraw_01",
+      }),
+    (err: unknown) => {
+      assert.ok(err instanceof CitizenApiError);
+      assert.equal(err.status, 422);
+      assert.equal(err.detail, "Withdrawal corrections cannot be disputed");
+      return true;
+    },
+  );
+
+  // Replay of the flag still returns state: "open", while GET /me/moderation-requests holds "dismissed".
+  const replayRes = await client.createModerationRequest({
+    kind: "flag",
+    target: { kind: "correction", id: UUID2 },
+    reason_code: "abuse",
+    note: "Abusive withdrawal note",
+    idempotency_key: "mod_flag_withdraw_01",
+  });
+  assert.equal(replayRes.state, "open");
+
+  const mine = await client.listMyModerationRequests();
+  assert.equal(mine.items[0].state, "dismissed");
 });

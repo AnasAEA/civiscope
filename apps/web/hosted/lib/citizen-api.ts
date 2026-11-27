@@ -475,6 +475,8 @@ export function mapCitizenApiError(error: unknown): string {
       return "You have reached the maximum of 200 followed investigations.";
     case "Moderation request does not match target":
       return "The selected moderation request does not match this target.";
+    case "Withdrawal corrections cannot be disputed":
+      return "Withdrawal corrections are final and cannot be disputed. You can still flag abusive or misleading text.";
     case "Workspace temporarily unavailable":
       return "Backend citizen API is currently unavailable.";
     default:
@@ -859,6 +861,20 @@ const DISPUTABLE_ACTIVITY_KINDS = new Set<ActivityItem["kind"]>([
   "correction",
   "comment",
 ]);
+
+/**
+ * Eligible moderation request kinds for a visible correction event (amendment 16).
+ * Withdrawal events (`action === "withdraw"`) are final and cannot be disputed,
+ * while remaining eligible for flags.
+ */
+export function correctionModerationOptions(
+  correction: Pick<CitizenCorrection, "action">,
+): { canDispute: boolean; canFlag: boolean } {
+  return {
+    canDispute: correction.action !== "withdraw",
+    canFlag: true,
+  };
+}
 
 /**
  * Derive an eligible moderation action from an owner-only GET /me/activity item.

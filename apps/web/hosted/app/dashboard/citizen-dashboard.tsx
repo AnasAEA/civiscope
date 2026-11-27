@@ -11,6 +11,7 @@ import { formatUtc } from "@/lib/investigation";
 import {
   activityDisputableAction,
   CitizenApiError,
+  correctionModerationOptions,
   createCitizenApiClient,
   createIdempotencyKey,
   investigationLockDisputableAction,
@@ -139,6 +140,17 @@ export function CitizenDashboard({
   const [disputeBusy, setDisputeBusy] = useState(false);
   const [disputeNotice, setDisputeNotice] = useState("");
   const [disputeError, setDisputeError] = useState("");
+
+  // Correction moderation request state (disputes disallowed on withdraw, flags allowed)
+  const [activeCorrectionReq, setActiveCorrectionReq] = useState<{
+    correctionId: string;
+    kind: "flag" | "dispute";
+  } | null>(null);
+  const [corrReqReason, setCorrReqReason] = useState<ModerationReasonCode>("wrong_correction");
+  const [corrReqNote, setCorrReqNote] = useState("");
+  const [corrReqKey, setCorrReqKey] = useState("");
+  const [corrReqBusy, setCorrReqBusy] = useState(false);
+  const [corrReqError, setCorrReqError] = useState("");
 
   // Account & sessions state
   const [sessionBusy, setSessionBusy] = useState(false);
@@ -445,6 +457,50 @@ export function CitizenDashboard({
   function closeModerationDispute() {
     setActiveDispute(null);
     setDisputeError("");
+  }
+
+  function openCorrectionModerationRequest(correction: CitizenCorrection, kind: "flag" | "dispute") {
+    const options = correctionModerationOptions(correction);
+    if (kind === "dispute" && !options.canDispute) return;
+    setActiveCorrectionReq({ correctionId: correction.correction_id, kind });
+    setCorrReqReason(kind === "dispute" ? "wrong_correction" : "other");
+    setCorrReqNote("");
+    setCorrReqKey(createIdempotencyKey("mod"));
+    setCorrReqError("");
+    setDisputeNotice("");
+  }
+
+  function closeCorrectionModerationRequest() {
+    setActiveCorrectionReq(null);
+    setCorrReqError("");
+  }
+
+  async function handleSubmitCorrectionModerationRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !activeCorrectionReq) return;
+    setCorrReqError("");
+    setDisputeNotice("");
+    setCorrReqBusy(true);
+    try {
+      const trimmedNote = corrReqNote.trim();
+      const res = await api.createModerationRequest({
+        kind: activeCorrectionReq.kind,
+        target: { kind: "correction", id: activeCorrectionReq.correctionId },
+        reason_code: corrReqReason,
+        note: trimmedNote ? trimmedNote : undefined,
+        idempotency_key: corrReqKey || createIdempotencyKey("mod"),
+      });
+      const label = activeCorrectionReq.kind === "dispute" ? "Dispute" : "Flag";
+      setActiveCorrectionReq(null);
+      setCorrReqNote("");
+      setDisputeNotice(`${label} submitted (${res.request_id.slice(0, 8)}). Track status in Your moderation requests.`);
+      await loadAccount();
+      await loadLists();
+    } catch (err) {
+      setCorrReqError(mapCitizenApiError(err));
+    } finally {
+      setCorrReqBusy(false);
+    }
   }
 
   async function handleSubmitModerationDispute(event: FormEvent<HTMLFormElement>) {
@@ -1191,11 +1247,14 @@ export function CitizenDashboard({
                       item.authority === "admin_upheld"
                         ? { label: "Kept after review", tone: "info" }
                         : { label: "Citizen correction", tone: "inferred" };
+                    const modOptions = correctionModerationOptions(item);
+                    const isCorrFormOpen = activeCorrectionReq?.correctionId === item.correction_id;
                     return (
                       <li key={item.correction_id} className="hosted-panel citizen-card">
                         <div className="citizen-card-head">
                           <div className="citizen-hero-badges">
                             <StatusBadge {...authorityBadge} />
+                            <StatusBadge label={item.action} tone="neutral" />
                             {item.disputed ? <StatusBadge label="Disputed" tone="warn" /> : null}
                             <StatusBadge label={item.active ? "Active" : "Inactive"} tone={item.active ? "ok" : "neutral"} />
                           </div>
@@ -1209,6 +1268,89 @@ export function CitizenDashboard({
                           <strong>Reason:</strong> {item.reason}
                         </p>
                         <p className="hosted-subnote">Submitted by @{item.author.handle}</p>
+                        <div className="workspace-toolbar">
+                          {modOptions.canDispute ? (
+                            <button
+                              type="button"
+                              className="button-secondary"
+                              disabled={!canWrite || corrReqBusy}
+                              onClick={() => openCorrectionModerationRequest(item, "dispute")}
+                            >
+                              Dispute correction
+                            </button>
+                          ) : null}
+                          {modOptions.canFlag ? (
+                            <button
+                              type="button"
+                              className="button-secondary"
+                              disabled={!canWrite || corrReqBusy}
+                              onClick={() => openCorrectionModerationRequest(item, "flag")}
+                            >
+                              Flag correction
+                            </button>
+                          ) : null}
+                        </div>
+                        {isCorrFormOpen && activeCorrectionReq ? (
+                          <form className="auth-form" onSubmit={handleSubmitCorrectionModerationRequest}>
+                            <div className="field-group">
+                              <label className="field-label" htmlFor={`corr-mod-reason-${item.correction_id}`}>
+                                {activeCorrectionReq.kind === "dispute" ? "Dispute reason" : "Flag reason"}
+                              </label>
+                              <select
+                                id={`corr-mod-reason-${item.correction_id}`}
+                                className="text-input"
+                                value={corrReqReason}
+                                disabled={corrReqBusy}
+                                onChange={(event) => {
+                                  setCorrReqReason(event.target.value as ModerationReasonCode);
+                                  setCorrReqKey(createIdempotencyKey("mod"));
+                                }}
+                              >
+                                <option value="wrong_correction">Wrong correction</option>
+                                <option value="misleading">Misleading</option>
+                                <option value="spam">Spam</option>
+                                <option value="abuse">Abuse</option>
+                                <option value="personal_data">Personal data</option>
+                                <option value="other">Other</option>
+                              </select>
+                            </div>
+                            <div className="field-group">
+                              <label className="field-label" htmlFor={`corr-mod-note-${item.correction_id}`}>
+                                Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                              </label>
+                              <textarea
+                                id={`corr-mod-note-${item.correction_id}`}
+                                className="text-input"
+                                rows={3}
+                                maxLength={1000}
+                                value={corrReqNote}
+                                disabled={corrReqBusy}
+                                onChange={(event) => {
+                                  setCorrReqNote(event.target.value);
+                                  setCorrReqKey(createIdempotencyKey("mod"));
+                                }}
+                              />
+                            </div>
+                            {corrReqError ? <p role="alert" className="form-alert">{corrReqError}</p> : null}
+                            <div className="workspace-toolbar">
+                              <button type="submit" className="button-primary" disabled={corrReqBusy}>
+                                {corrReqBusy
+                                  ? "Submitting..."
+                                  : activeCorrectionReq.kind === "dispute"
+                                    ? "Submit dispute"
+                                    : "Submit flag"}
+                              </button>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={corrReqBusy}
+                                onClick={closeCorrectionModerationRequest}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : null}
                       </li>
                     );
                   })}

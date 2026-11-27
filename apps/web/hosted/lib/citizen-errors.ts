@@ -1,5 +1,5 @@
 /**
- * Exact error details from the pinned P0 API contract (c394dad).
+ * Exact error details from the pinned P0 API contract (9c83e3c, incl. pending amendment 16).
  *
  * The same-origin proxy passes these through unchanged in citizen mode;
  * any unlisted detail falls back to the generic status message.
@@ -48,6 +48,7 @@ export const CITIZEN_PASSTHROUGH_ERRORS: Readonly<Record<number, ReadonlySet<str
     "URL is outside the collection's source profile",
     "Follow limit reached",
     "Moderation request does not match target",
+    "Withdrawal corrections cannot be disputed",
   ]),
   429: new Set([
     "Admission limit reached",
