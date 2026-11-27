@@ -1,18 +1,108 @@
 """Non-truncating passage chunking and exact shared-text detection with verified spans."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from civiscope_api.contracts import (
+    ArtifactPassageStructure,
     ArtifactVersion,
     EvidenceSpan,
+    ExtractedPassageMeta,
     MethodRef,
     ObservedRelationship,
     RelationshipType,
+    resolve_passage_structure,
 )
 
 MAX_SPAN_CHARS = 2000
 SHARED_TEXT_METHOD = MethodRef(name="exact-passage-match", version="1.0")
+PassageFilterMode = Literal["none", "conservative_dom"]
+PASSAGE_FILTER_MODES: tuple[str, ...] = ("none", "conservative_dom")
+
+_SYNTHETIC_BANNERS = frozenset({"contenu synthétique", "contenu synthetique", "synthetic content"})
+_ARCHIVE_PREFIXES = (
+    "mode archive web",
+    "⚠️ mode archive web",
+    ">>> archive restaurée",
+    "archive restaurée",
+    "document archivé",
+    "archivé le ",
+    "cached version:",
+)
+_GENERAL_PAYWALL_EXACT = frozenset(
+    {
+        "accès réservé",
+        "article réservé",
+        "article réservé aux abonnés",
+        "abonnement requis",
+        "navigation",
+        "dans cette édition",
+        "à lire aussi",
+        "ressources et documents",
+        "ressources et réactions",
+    }
+)
+_GENERAL_PAYWALL_PREFIXES = (
+    "connectez-vous pour ",
+    "abonnez-vous pour ",
+    "veuillez insérer votre carte",
+    "authentification ",
+    "accès défense requis",
+    "accès chercheur requis",
+)
+_MONTHS = (
+    "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|"
+    "décembre|decembre|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|"
+    "april|june|july|august|september|october|november|december"
+)
+_DATE_LINE_RE = re.compile(
+    r"^(?:"
+    r"publi[ée]\s+le\b|published(?:\s+on)?\s*:?|"
+    r"date\s+(?:du\s+rapport|d['’]édition(?:\s+du\s+rapport)?)?\s*:|"
+    r"observation\s+du\b|diffus[ée]\s+le\b|post[ée]\s+(?:le|par)\b|fait\s+le\b|"
+    r"article\s+publi[ée]\s+le\b|d[ée]p[êe]che\s+du\b|commit\s+from\s*:|"
+    r"article\s+syndiqu[ée]\s*\||flux\s+syndiqu[ée]\s*-|source\s*:\s*|"
+    r"[ée]dition\s+du\b|mise\s+[àa]\s+jour\b|alerte\s+publi[ée]e\s+le\b|"
+    r"le\s+\d{1,2}\s+(?:" + _MONTHS + r")\b|"
+    r"\d{1,2}\s+(?:" + _MONTHS + r")\s+\d{4}\b|"
+    r"(?:" + _MONTHS + r")\s+\d{1,2},\s+\d{4}\b|"
+    r"[a-z0-9\s\-']+-\s+\d{1,2}\s+(?:" + _MONTHS + r")\s+\d{4}"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def keep_passage_conservative_dom(text: str, meta: ExtractedPassageMeta) -> bool:
+    """Return True when a passage should be indexed under ``conservative_dom`` filtering."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    low = stripped.casefold()
+    n = len(stripped)
+    is_primary_headline = meta.block_tag in {"h1", "h2"}
+
+    if meta.in_chrome_container:
+        return False
+    if meta.in_header and not is_primary_headline:
+        return False
+    if meta.link_density >= 0.85 and not is_primary_headline:
+        ends_like_sentence = stripped.endswith((".", "!", "?")) and len(stripped.split()) >= 8
+        if meta.block_tag == "li" or meta.css_chrome_match or (n < 120 and not ends_like_sentence):
+            return False
+    if not is_primary_headline and meta.css_chrome_match:
+        return False
+
+    if low in _SYNTHETIC_BANNERS:
+        return False
+    if low.startswith(_ARCHIVE_PREFIXES):
+        return False
+    if low in _GENERAL_PAYWALL_EXACT or low.startswith(_GENERAL_PAYWALL_PREFIXES):
+        return False
+    if n < 120 and _DATE_LINE_RE.match(stripped):
+        return False
+    return not (n < 90 and stripped.endswith(":") and not is_primary_headline)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,17 +190,35 @@ def chunk_artifacts(
     *,
     chunk_size: int = 1200,
     chunk_overlap: int = 200,
+    passage_filter: PassageFilterMode = "none",
+    passage_structure: Sequence[ArtifactPassageStructure] | None = None,
 ) -> tuple[IndexedChunk, ...]:
     """Split artifact passages into non-truncating chunks with verified character offsets."""
     if not 64 <= chunk_size <= MAX_SPAN_CHARS:
         raise ValueError(f"chunk_size must lie in [64, {MAX_SPAN_CHARS}]")
     if not 0 <= chunk_overlap < chunk_size:
         raise ValueError("chunk_overlap must be non-negative and less than chunk_size")
+    if passage_filter not in PASSAGE_FILTER_MODES:
+        raise ValueError(
+            f"unknown passage_filter {passage_filter!r}; expected one of {PASSAGE_FILTER_MODES}"
+        )
 
     chunks: list[IndexedChunk] = []
     for artifact in artifacts:
-        for passage in artifact.passages:
+        meta_list = (
+            resolve_passage_structure(artifact, passage_structure)
+            if passage_filter == "conservative_dom"
+            else None
+        )
+        for p_idx, passage in enumerate(artifact.passages):
             raw = artifact.passage_text(passage)
+            # Explicit keep-all fallback when structural metadata is missing or inconsistent.
+            if (
+                passage_filter == "conservative_dom"
+                and meta_list is not None
+                and not keep_passage_conservative_dom(raw, meta_list[p_idx])
+            ):
+                continue
             ranges = _split_passage_ranges(raw, chunk_size, chunk_overlap)
             if not ranges:
                 continue

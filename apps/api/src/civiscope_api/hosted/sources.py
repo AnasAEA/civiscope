@@ -28,7 +28,9 @@ from civiscope_api.acquisition.planner import GapQueryPlanner, PlannedSource, Pl
 from civiscope_api.acquisition.sources import FeedSource
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.checkpoint_corpus import (
+    CORPUS_DIR,
     INTERNAL_FAMILY,
+    MANIFEST_NAME,
     FixtureFamily,
     contributable,
     corpus_server,
@@ -188,21 +190,46 @@ REHEARSAL_FIXTURE = HostedProfile(
     fixture=INTERNAL_FAMILY,
 )
 
+CITIZEN_CORPUS_DIR = CORPUS_DIR.parent / "citizen_corpus"
+CITIZEN_FIXTURE_FAMILY = FixtureFamily(CITIZEN_CORPUS_DIR, CITIZEN_CORPUS_DIR / MANIFEST_NAME)
+_CITIZEN_CORPUS = load_corpus(CITIZEN_FIXTURE_FAMILY)
+CITIZEN_FIXTURE_POLICY = _CITIZEN_CORPUS.policy.model_copy(
+    update={
+        "policy_id": "hosted-citizen-fixture",
+        "reuse_purpose": (
+            "Synthetic multi-family citizen platform corpus (training families only, ville_a "
+            "excluded). Fixture evidence only: never live collection and never published."
+        ),
+    }
+)
+
+CITIZEN_FIXTURE = HostedProfile(
+    name="citizen-fixture",
+    policy=CITIZEN_FIXTURE_POLICY,
+    page_prefixes=(),
+    max_depth=checkpoint_corpus.MAX_DEPTH,
+    budget=checkpoint_corpus.BUDGET,
+    source=lambda _planner: FeedSource(CITIZEN_FIXTURE_POLICY),
+    approval=None,
+    fixture=CITIZEN_FIXTURE_FAMILY,
+)
+
 PROFILES: dict[str, HostedProfile] = {
-    profile.name: profile for profile in (GOVUK_NEWS, REHEARSAL_FIXTURE)
+    profile.name: profile for profile in (GOVUK_NEWS, REHEARSAL_FIXTURE, CITIZEN_FIXTURE)
 }
 
 
 def fixture_collection_on(settings) -> bool:
     """Both switches, in a hosted read-write rehearsal. hosted/config.py refuses to start on any
     other combination; this is checked again wherever a fixture run could start."""
+    fixture_names = {name for name, profile in PROFILES.items() if profile.fixture is not None}
     return (
         settings.hosted_api_enabled
         and settings.checkpoint_environment == "hosted"
         and settings.hosted_access_mode == "read_write"
         and settings.hosted_release_stage == "rehearsal"
         and settings.hosted_fixture_collection is True
-        and REHEARSAL_FIXTURE.name in settings.hosted_source_profiles
+        and any(name in fixture_names for name in settings.hosted_source_profiles)
     )
 
 

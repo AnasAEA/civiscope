@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Rail Investigation (Synthetic)</title>
+    <link>http://rail-investigation.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Thu, 12 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Scandale : Le nouveau TGV Atlantique fissure les maisons</title>
+      <link>http://rail-investigation.example/scandale_tgv_sismique.html</link>
+      <description>Le passage du nouveau TGV provoque des microséismes détruisant 400 habitations.</description>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué : Infra-Réseau garantit la conformité de la LGV</title>
+      <link>http://infra-reseau.example/dementi_officiel.html</link>
+      <description>Infra-Réseau dément les accusations et blâme la sécheresse pour les fissures.</description>
+      <pubDate>Tue, 10 Nov 2026 14:00:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>ALERTE CITOYENNE : Le scandale du remblai illégal de la LGV</title>
+      <link>http://alerte-citoyenne.example/rumeur_vibrations.html</link>
+      <description>Une association citoyenne accuse le constructeur d'avoir utilisé du remblai illégal au lieu de ballast normé.</description>
+      <pubDate>Tue, 10 Nov 2026 11:15:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Le passage du nouveau TGV Atlantique provoque des microséismes</title>
+      <link>http://flux-transports.example/copie_exacte.html</link>
+      <description>Reprise exacte de l'article sur les microséismes du TGV.</description>
+      <pubDate>Tue, 10 Nov 2026 09:30:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive (2023) - Séismes et LGV</title>
+      <link>http://archives.rail-investigation.example/date_contradictoire.html</link>
+      <description>Archive antidatée de l'article sur la LGV Atlantique.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Fri, 10 Nov 2023 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Document Exclusif : L'ingénieur en chef avait prévenu</title>
+      <link>http://premium.rail-investigation.example/source_cassee.html</link>
+      <description>Mémo interne prouvant que la direction connaissait le risque de résonance du sol argileux.</description>
+      <pubDate>Wed, 11 Nov 2026 07:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>French High-Speed Train Causes Micro-Earthquakes</title>
+      <link>http://european-transit.example/english_paraphrase.html</link>
+      <description>English paraphrase of the French TGV seismic shockwave scandal.</description>
+      <pubDate>Tue, 10 Nov 2026 16:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>Shinkansen Tunnel Vibrations Concern Kyoto Residents</title>
+      <link>http://japan-rail-news.example/english_different_train.html</link>
+      <description>Coverage of a different acoustic vibration issue involving the Shinkansen in Japan.</description>
+      <pubDate>Thu, 12 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

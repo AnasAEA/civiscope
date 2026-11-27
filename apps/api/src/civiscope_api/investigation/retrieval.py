@@ -17,15 +17,17 @@ from functools import cache
 from typing import Literal, get_args
 
 from civiscope_api.contracts import (
+    ArtifactPassageStructure,
     ArtifactVersion,
     DiscoveryMethod,
     InferredRelationship,
     MethodRef,
 )
 from civiscope_api.investigation.orchestration import RetrievalProvider
-from civiscope_api.settings import RetrievalMode
+from civiscope_api.settings import PassageFilterMode, RetrievalMode
 
 RETRIEVAL_MODES: tuple[str, ...] = get_args(RetrievalMode)
+PASSAGE_FILTER_MODES: tuple[str, ...] = get_args(PassageFilterMode)
 
 NO_RETRIEVAL_LIMITATION = (
     "No retrieval method is installed. Only hyperlinks and identical passages observed during "
@@ -79,13 +81,14 @@ class SeedAnchoredBM25:
 
     k1: float = 1.2
     b: float = 0.75
+    passage_filter: PassageFilterMode = "none"
     # Set by ``with_anchor`` for a union; otherwise the run's only seed page.
     anchor_version_id: str | None = None
 
     def _ranker(self):
         from civiscope_api.retrieval import BM25Baseline
 
-        return BM25Baseline(k1=self.k1, b=self.b)
+        return BM25Baseline(k1=self.k1, b=self.b, passage_filter=self.passage_filter)
 
     @property
     def method(self) -> MethodRef:
@@ -95,17 +98,33 @@ class SeedAnchoredBM25:
     def limitations(self) -> tuple[str, ...]:
         return (*self._ranker().limitations, BM25_SCORE_LIMITATION)
 
-    def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
+    def related(
+        self,
+        artifacts: Sequence[ArtifactVersion],
+        *,
+        passage_structure: Sequence[ArtifactPassageStructure] = (),
+    ) -> Sequence[InferredRelationship]:
         anchor = self.anchor_version_id or _seed_version_id(artifacts)
-        return self._ranker().related(artifacts, seed_version_id=anchor)
+        return self._ranker().related(
+            artifacts, seed_version_id=anchor, passage_structure=passage_structure
+        )
 
 
 @cache
-def _loaded_neural(mode: str):
+def _loaded_neural(
+    mode: str,
+    passage_filter: PassageFilterMode = "none",
+    device: str | None = "cpu",
+):
     """Build once per process, from the local cache only: never download during a job."""
     from civiscope_api.retrieval import build_retriever
 
-    return build_retriever(mode, local_files_only=True)
+    return build_retriever(
+        mode,
+        local_files_only=True,
+        passage_filter=passage_filter,
+        device=device,
+    )
 
 
 @dataclass(frozen=True)
@@ -113,6 +132,8 @@ class NeuralRetrieval:
     """``e5`` or ``verified``. The model loads in the analysis process, on prepare or first use."""
 
     mode: Literal["e5", "verified"]
+    passage_filter: PassageFilterMode = "none"
+    device: str | None = "cpu"
     anchor_version_id: str | None = None  # as for SeedAnchoredBM25
 
     @property
@@ -120,31 +141,54 @@ class NeuralRetrieval:
         """The configured method, computed without loading a model."""
         from civiscope_api.retrieval import MultilingualEncoderRetriever, VerifiedSemanticRetriever
 
-        encoder = MultilingualEncoderRetriever(allow_lexical_fallback=False)
+        encoder = MultilingualEncoderRetriever(
+            passage_filter=self.passage_filter,
+            allow_lexical_fallback=False,
+        )
         if self.mode == "e5":
             return encoder.encoder_method
         return VerifiedSemanticRetriever(encoder=encoder).verified_method
 
     @property
     def limitations(self) -> tuple[str, ...]:
-        return tuple(_loaded_neural(self.mode).limitations)
+        return tuple(_loaded_neural(self.mode, self.passage_filter, self.device).limitations)
 
     def prepare(self) -> None:
-        _loaded_neural(self.mode)
+        retriever = _loaded_neural(self.mode, self.passage_filter, self.device)
+        encoder = retriever if self.mode == "e5" else getattr(retriever, "encoder", None)
+        backend = getattr(encoder, "backend", None)
+        if backend is not None:
+            # Warm up CPU kernels outside any job lease so first inference stays bounded.
+            backend(["query: warmup", "passage: warmup"])
 
-    def related(self, artifacts: Sequence[ArtifactVersion]) -> Sequence[InferredRelationship]:
-        retriever = _loaded_neural(self.mode)
+    def related(
+        self,
+        artifacts: Sequence[ArtifactVersion],
+        *,
+        passage_structure: Sequence[ArtifactPassageStructure] = (),
+    ) -> Sequence[InferredRelationship]:
+        retriever = _loaded_neural(self.mode, self.passage_filter, self.device)
         anchor = self.anchor_version_id or _seed_version_id(artifacts)
-        return retriever.related(artifacts, seed_version_id=anchor)
+        return retriever.related(
+            artifacts, seed_version_id=anchor, passage_structure=passage_structure
+        )
 
 
-def provider_for_mode(mode: RetrievalMode) -> RetrievalProvider:
+def provider_for_mode(
+    mode: RetrievalMode,
+    *,
+    passage_filter: PassageFilterMode = "none",
+) -> RetrievalProvider:
+    if passage_filter not in PASSAGE_FILTER_MODES:
+        raise ValueError(
+            f"unknown passage filter {passage_filter!r}; expected one of {PASSAGE_FILTER_MODES}"
+        )
     if mode == "disabled":
         return NoRetrieval()
     if mode == "bm25":
-        return SeedAnchoredBM25()
+        return SeedAnchoredBM25(passage_filter=passage_filter)
     if mode in ("e5", "verified"):
-        return NeuralRetrieval(mode)
+        return NeuralRetrieval(mode, passage_filter=passage_filter)
     raise ValueError(f"unknown retrieval mode {mode!r}; expected one of {RETRIEVAL_MODES}")
 
 

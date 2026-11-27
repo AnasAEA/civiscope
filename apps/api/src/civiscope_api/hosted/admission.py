@@ -91,3 +91,50 @@ def admit_correction(conn, settings, principal_id: UUID, investigation_id: UUID)
         not waiting and _pending_jobs(conn, "reassemble") >= settings.hosted_max_pending_jobs
     ):
         raise AdmissionRefused
+
+
+def admit_open_investigation(conn, settings, principal: dict) -> None:
+    """Open-platform admission for creating a new investigation: citizen quota, hourly rate,
+    active reports cap, and service-wide pending contribution job cap."""
+    from civiscope_api.citizen import limits
+
+    limits.admit(conn, settings, principal, "investigations")
+    if (
+        _active_reports(conn, principal["id"]) >= settings.hosted_active_reports_per_principal
+        or _pending_jobs(conn, "contribution") >= settings.hosted_max_pending_jobs
+    ):
+        raise AdmissionRefused
+
+
+def admit_open_contribution(conn, settings, principal: dict, investigation_id: UUID) -> None:
+    """Open-platform admission for a contribution or a report joining an existing investigation."""
+    from civiscope_api.citizen import limits
+
+    limits.admit(conn, settings, principal, "contributions")
+    if (
+        _pending_jobs(conn, "contribution", investigation_id)
+        >= settings.hosted_max_pending_jobs_per_investigation
+        or _pending_jobs(conn, "contribution") >= settings.hosted_max_pending_jobs
+    ):
+        raise AdmissionRefused
+
+
+def admit_open_correction(conn, settings, principal: dict, investigation_id: UUID) -> None:
+    """Open-platform admission for a citizen correction: citizen quota and reassembly backlog."""
+    from civiscope_api.citizen import limits
+
+    limits.admit(conn, settings, principal, "corrections")
+    waiting = conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM investigation_jobs WHERE investigation_id = %s
+           AND kind = 'reassemble' AND status IN ('queued', 'running')) AS waiting""",
+        (investigation_id,),
+    ).fetchone()["waiting"]
+    if not waiting and _pending_jobs(conn, "reassemble") >= settings.hosted_max_pending_jobs:
+        raise AdmissionRefused
+
+
+def admit_open_comment(conn, settings, principal: dict) -> None:
+    """Open-platform admission for a citizen comment: per-account and hourly service limits."""
+    from civiscope_api.citizen import limits
+
+    limits.admit(conn, settings, principal, "comments")

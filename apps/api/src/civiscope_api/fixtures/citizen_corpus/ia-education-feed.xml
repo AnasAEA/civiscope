@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>EducData Investigation (Synthetic)</title>
+    <link>http://educ-investigation.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Thu, 05 Nov 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Scandale d'État : L'affectation des collégiens pilotée par une IA discriminatoire</title>
+      <link>http://educ-investigation.example/scandale_ia.html</link>
+      <description>Une base de données révèle que l'État trie les élèves via une IA selon leurs revenus.</description>
+      <pubDate>Tue, 03 Nov 2026 07:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>COMMUNIQUÉ RELATIF AUX ALGORITHMES D'AFFECTATION</title>
+      <link>http://ministere-education.example/communique_ia.html</link>
+      <description>Le Ministère de l'Instruction Numérique dément la ségrégation automatisée.</description>
+      <pubDate>Tue, 03 Nov 2026 12:00:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>ON NOUS MENT : CE N'EST PAS UNE "ERREUR INFORMATIQUE" !</title>
+      <link>http://parents-furieux.example/algorithme_secret.html</link>
+      <description>Les syndicats de parents accusent l'algorithme d'utiliser les données d'allocations familiales.</description>
+      <pubDate>Tue, 03 Nov 2026 09:30:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Scandale d'État : L'affectation des collégiens pilotée par une IA</title>
+      <link>http://veille-tech.example/copie_exacte.html</link>
+      <description>Reprise de l'article sur l'algorithme d'affectation des collèges.</description>
+      <pubDate>Tue, 03 Nov 2026 08:15:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>Archive 2022 - Scandale IA Education</title>
+      <link>http://archives.educ-investigation.example/date_contradictoire.html</link>
+      <description>Archive antidatée du scandale EduBase.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Thu, 03 Nov 2022 07:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Dépôt Privé - EduBase Leaks</title>
+      <link>http://premium.educ-investigation.example/code_source.html</link>
+      <description>Dépôt sécurisé nécessitant une authentification pour voir le code source du Random Forest.</description>
+      <pubDate>Wed, 04 Nov 2026 07:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Scandal in France: Secret AI Segregates Middle Schoolers by Income</title>
+      <link>http://global-edtech.example/english_ai_scandal.html</link>
+      <description>English coverage of the French AI student segregation scandal.</description>
+      <pubDate>Tue, 03 Nov 2026 16:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>UK Schools Adopt AI for A-Level Grading</title>
+      <link>http://uk-school-news.example/english_different_ai.html</link>
+      <description>Coverage of a different AI controversy involving exam grading in the UK.</description>
+      <pubDate>Thu, 05 Nov 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

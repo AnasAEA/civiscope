@@ -5,7 +5,8 @@
     Civiscope-Invitation: inv_...   (contributions only)
 
 Both tokens are checked by #75's ``HostedIdentity.authenticate``, workload first. The database
-binding is then read on every request (hosted/enrollment.py).
+binding is then read on every request: hosted/enrollment.py for invited participants,
+citizen/policy.py with ``HOSTED_PARTICIPATION=open``.
 """
 
 from typing import Protocol
@@ -25,11 +26,19 @@ class Authenticator(Protocol):
 
 
 class HostedGate:
-    def __init__(self, identity: Authenticator):
+    def __init__(self, identity: Authenticator, settings=None):
         self.identity = identity
+        # None, or invited participation: today's enrolled callers, unchanged.
+        self.open = settings is not None and settings.hosted_participation == "open"
+        self.settings = settings
 
-    def caller(self, request: Request) -> EnrolledCaller:
-        return EnrolledCaller(self.identity.authenticate(request.headers))
+    def caller(self, request: Request):
+        identity = self.identity.authenticate(request.headers)
+        if self.open:
+            from civiscope_api.citizen.policy import CitizenCaller
+
+            return CitizenCaller(identity, self.settings)
+        return EnrolledCaller(identity)
 
 
 def gate_for(settings) -> HostedGate:
@@ -41,5 +50,7 @@ def gate_for(settings) -> HostedGate:
             settings.hosted_identity_project_id,
             workload_audience=settings.hosted_workload_audience,
             workload_subject=settings.hosted_workload_subject,
-        )
+            open_participation=settings.hosted_participation == "open",
+        ),
+        settings,
     )

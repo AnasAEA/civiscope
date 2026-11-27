@@ -1,0 +1,1281 @@
+{
+  "generated_at": "2026-11-26T14:48:10.615658+00:00",
+  "environment": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.12",
+    "cpu_count": 10,
+    "execution_device": "cpu",
+    "note": "Measured on local Apple Silicon CPU (explicit device='cpu', no MPS). NOT equivalent to hosted Google Cloud Linux amd64 vCPU latency."
+  },
+  "worker_constraints": {
+    "analysis_timeout_seconds": 10.0,
+    "prepare_timeout_seconds": 180.0,
+    "lease_seconds": 30,
+    "live_lease_seconds": 40
+  },
+  "extraction_and_sidecar": {
+    "documents": 72,
+    "total_passages": 454,
+    "kept_passages_conservative_dom": 259,
+    "extract_ms_p50": 0.239,
+    "extract_ms_max": 2.803,
+    "extract_ms_total": 21.95,
+    "sample_8doc_json_bytes_without_sidecar": 16894,
+    "sample_8doc_json_bytes_with_sidecar": 23408,
+    "sample_8doc_sidecar_delta_bytes": 6514
+  },
+  "holdout_verified_untouched": "ville_a",
+  "arms": {
+    "bm25_none": {
+      "provider": "SeedAnchoredBM25(k1=1.2, b=0.75, passage_filter='none', anchor_version_id=None)",
+      "method_versions": [
+        "bm25s-lucene@1.0-k1.2-b0.75-c1200-o200-tall"
+      ],
+      "prepare_seconds": 0.715,
+      "rss_mb": {
+        "after_prepare": 116.53,
+        "after_8doc": 118.11,
+        "after_72doc": 125.5,
+        "peak_observed": 125.5
+      },
+      "latency_8doc": {
+        "n": 9,
+        "first_call_ms": 9.23,
+        "warmed_p50_ms": 4.13,
+        "warmed_max_ms": 4.41,
+        "all_p50_ms": 4.14,
+        "all_max_ms": 9.23,
+        "ipc_json_serialize_p50_ms": 0.102,
+        "ipc_json_deserialize_p50_ms": 0.332,
+        "raw_ms": [
+          9.23,
+          4.03,
+          4.14,
+          4.33,
+          3.82,
+          3.54,
+          4.37,
+          4.41,
+          4.12
+        ]
+      },
+      "latency_72doc": {
+        "n": 9,
+        "p50_ms": 28.77,
+        "p95_ms": 47.33,
+        "max_ms": 57.6,
+        "raw_ms": [
+          31.93,
+          28.77,
+          28.66,
+          29.21,
+          28.04,
+          27.97,
+          57.6,
+          28.86,
+          28.72
+        ]
+      },
+      "latency_budgets": {
+        "16_docs": {
+          "n": 5,
+          "p50_ms": 7.3,
+          "p95_ms": 8.07,
+          "max_ms": 8.26,
+          "raw_ms": [
+            8.26,
+            7.33,
+            7.06,
+            7.19,
+            7.3
+          ]
+        },
+        "32_docs": {
+          "n": 5,
+          "p50_ms": 13.23,
+          "p95_ms": 13.52,
+          "max_ms": 13.57,
+          "raw_ms": [
+            13.04,
+            13.3,
+            12.95,
+            13.23,
+            13.57
+          ]
+        }
+      },
+      "in_family_summary": {
+        "ndcg_at_5": 0.2616,
+        "recall_at_5": 0.5,
+        "recall_at_10": 1.0,
+        "cross_lang_at_5": "0/9",
+        "denial_at_5": "9/9",
+        "denial_at_10": "9/9",
+        "denial_in_pool": "9/9"
+      },
+      "all_corpus_summary": {
+        "ndcg_at_5": 0.0681,
+        "recall_at_5": 0.0556,
+        "recall_at_10": 0.1111,
+        "cross_lang_at_5": "0/9",
+        "denial_at_5": "7/9",
+        "denial_at_10": "7/9",
+        "denial_in_pool": "9/9"
+      },
+      "in_family_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.2641,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 9.23
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.03
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.14
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.33
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.2641,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.82
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.54
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.2641,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.37
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.41
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 4.12
+        }
+      },
+      "all_corpus_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 31.93
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 28.77
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 28.66
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 29.21
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 28.04
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 27.97
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 57.6
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 28.86
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 28.72
+        }
+      }
+    },
+    "bm25_conservative_dom": {
+      "provider": "SeedAnchoredBM25(k1=1.2, b=0.75, passage_filter='conservative_dom', anchor_version_id=None)",
+      "method_versions": [
+        "bm25s-lucene@1.0-k1.2-b0.75-c1200-o200-tall-fconservative_dom"
+      ],
+      "prepare_seconds": 0.679,
+      "rss_mb": {
+        "after_prepare": 115.88,
+        "after_8doc": 117.77,
+        "after_72doc": 125.33,
+        "peak_observed": 125.33
+      },
+      "latency_8doc": {
+        "n": 9,
+        "first_call_ms": 6.11,
+        "warmed_p50_ms": 3.64,
+        "warmed_max_ms": 3.81,
+        "all_p50_ms": 3.67,
+        "all_max_ms": 6.11,
+        "ipc_json_serialize_p50_ms": 0.098,
+        "ipc_json_deserialize_p50_ms": 0.326,
+        "raw_ms": [
+          6.11,
+          3.76,
+          3.21,
+          3.81,
+          3.09,
+          2.99,
+          3.76,
+          3.62,
+          3.67
+        ]
+      },
+      "latency_72doc": {
+        "n": 9,
+        "p50_ms": 24.71,
+        "p95_ms": 26.65,
+        "max_ms": 27.57,
+        "raw_ms": [
+          27.57,
+          24.71,
+          24.04,
+          24.72,
+          24.29,
+          23.65,
+          25.25,
+          24.58,
+          24.76
+        ]
+      },
+      "latency_budgets": {
+        "16_docs": {
+          "n": 5,
+          "p50_ms": 6.2,
+          "p95_ms": 7.14,
+          "max_ms": 7.35,
+          "raw_ms": [
+            7.35,
+            6.18,
+            6.2,
+            6.32,
+            6.12
+          ]
+        },
+        "32_docs": {
+          "n": 5,
+          "p50_ms": 11.66,
+          "p95_ms": 12.06,
+          "max_ms": 12.08,
+          "raw_ms": [
+            11.32,
+            11.66,
+            11.28,
+            12.08,
+            11.98
+          ]
+        }
+      },
+      "in_family_summary": {
+        "ndcg_at_5": 0.2663,
+        "recall_at_5": 0.5,
+        "recall_at_10": 1.0,
+        "cross_lang_at_5": "0/9",
+        "denial_at_5": "9/9",
+        "denial_at_10": "9/9",
+        "denial_in_pool": "9/9"
+      },
+      "all_corpus_summary": {
+        "ndcg_at_5": 0.0681,
+        "recall_at_5": 0.0556,
+        "recall_at_10": 0.1667,
+        "cross_lang_at_5": "0/9",
+        "denial_at_5": "6/9",
+        "denial_at_10": "8/9",
+        "denial_in_pool": "9/9"
+      },
+      "in_family_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 6.11
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.76
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.21
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.81
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.2641,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 6,
+          "elapsed_ms": 3.09
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 6,
+          "elapsed_ms": 2.99
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.2641,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.76
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.62
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 3.67
+        }
+      },
+      "all_corpus_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 27.57
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 24.71
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 61,
+          "elapsed_ms": 24.04
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 24.72
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 63,
+          "elapsed_ms": 24.29
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 60,
+          "elapsed_ms": 23.65
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 25.25
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 24.58
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 58,
+          "elapsed_ms": 24.76
+        }
+      }
+    },
+    "e5_none": {
+      "provider": "NeuralRetrieval(mode='e5', passage_filter='none', device='cpu', anchor_version_id=None)",
+      "method_versions": [
+        "multilingual-e5-small@rev-614241f622f5-c1000-o150-m0-tall"
+      ],
+      "prepare_seconds": 6.831,
+      "rss_mb": {
+        "after_prepare": 927.83,
+        "after_8doc": 940.52,
+        "after_72doc": 420.69,
+        "peak_observed": 940.52
+      },
+      "latency_8doc": {
+        "n": 9,
+        "first_call_ms": 252.0,
+        "warmed_p50_ms": 327.4,
+        "warmed_max_ms": 432.86,
+        "all_p50_ms": 327.25,
+        "all_max_ms": 432.86,
+        "ipc_json_serialize_p50_ms": 0.13,
+        "ipc_json_deserialize_p50_ms": 0.377,
+        "raw_ms": [
+          252.0,
+          299.74,
+          204.66,
+          227.27,
+          419.6,
+          327.54,
+          341.82,
+          432.86,
+          327.25
+        ]
+      },
+      "latency_72doc": {
+        "n": 9,
+        "p50_ms": 1851.5,
+        "p95_ms": 3080.52,
+        "max_ms": 3110.32,
+        "raw_ms": [
+          1576.02,
+          1605.81,
+          3035.81,
+          1851.5,
+          1793.25,
+          3110.32,
+          1844.76,
+          2293.52,
+          2385.18
+        ]
+      },
+      "latency_budgets": {
+        "16_docs": {
+          "n": 5,
+          "p50_ms": 476.86,
+          "p95_ms": 508.67,
+          "max_ms": 515.42,
+          "raw_ms": [
+            515.42,
+            476.86,
+            481.68,
+            428.27,
+            417.51
+          ]
+        },
+        "32_docs": {
+          "n": 5,
+          "p50_ms": 783.38,
+          "p95_ms": 1033.61,
+          "max_ms": 1090.1,
+          "raw_ms": [
+            783.38,
+            807.67,
+            758.34,
+            667.91,
+            1090.1
+          ]
+        }
+      },
+      "in_family_summary": {
+        "ndcg_at_5": 0.503,
+        "recall_at_5": 0.7222,
+        "recall_at_10": 1.0,
+        "cross_lang_at_5": "5/9",
+        "denial_at_5": "8/9",
+        "denial_at_10": "9/9",
+        "denial_in_pool": "9/9"
+      },
+      "all_corpus_summary": {
+        "ndcg_at_5": 0.2133,
+        "recall_at_5": 0.2222,
+        "recall_at_10": 0.3889,
+        "cross_lang_at_5": "1/9",
+        "denial_at_5": "5/9",
+        "denial_at_10": "6/9",
+        "denial_in_pool": "9/9"
+      },
+      "in_family_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.3869,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 252.0
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.5013,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 299.74
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.8503,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 204.66
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.9197,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 227.27
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 419.6
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 327.54
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.2372,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 341.82
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 432.86
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.8503,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 327.25
+        }
+      },
+      "all_corpus_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1576.02
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1605.81
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 3035.81
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.3869,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1851.5
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1793.25
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 3110.32
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1844.76
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 2293.52
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 2385.18
+        }
+      }
+    },
+    "e5_conservative_dom": {
+      "provider": "NeuralRetrieval(mode='e5', passage_filter='conservative_dom', device='cpu', anchor_version_id=None)",
+      "method_versions": [
+        "multilingual-e5-small@rev-614241f622f5-c1000-o150-m0-tall-fconservative_dom"
+      ],
+      "prepare_seconds": 9.026,
+      "rss_mb": {
+        "after_prepare": 832.08,
+        "after_8doc": 1014.56,
+        "after_72doc": 601.11,
+        "peak_observed": 1014.56
+      },
+      "latency_8doc": {
+        "n": 9,
+        "first_call_ms": 171.61,
+        "warmed_p50_ms": 202.79,
+        "warmed_max_ms": 275.13,
+        "all_p50_ms": 198.88,
+        "all_max_ms": 275.13,
+        "ipc_json_serialize_p50_ms": 0.13,
+        "ipc_json_deserialize_p50_ms": 0.724,
+        "raw_ms": [
+          171.61,
+          275.13,
+          162.75,
+          214.13,
+          146.57,
+          198.88,
+          206.69,
+          221.59,
+          156.41
+        ]
+      },
+      "latency_72doc": {
+        "n": 9,
+        "p50_ms": 967.98,
+        "p95_ms": 1227.24,
+        "max_ms": 1290.1,
+        "raw_ms": [
+          1290.1,
+          1087.32,
+          967.98,
+          1010.53,
+          948.53,
+          1132.95,
+          952.26,
+          920.51,
+          889.57
+        ]
+      },
+      "latency_budgets": {
+        "16_docs": {
+          "n": 5,
+          "p50_ms": 240.22,
+          "p95_ms": 248.59,
+          "max_ms": 249.53,
+          "raw_ms": [
+            223.19,
+            249.53,
+            232.96,
+            244.84,
+            240.22
+          ]
+        },
+        "32_docs": {
+          "n": 5,
+          "p50_ms": 404.64,
+          "p95_ms": 434.51,
+          "max_ms": 441.7,
+          "raw_ms": [
+            390.02,
+            402.48,
+            404.64,
+            441.7,
+            405.75
+          ]
+        }
+      },
+      "in_family_summary": {
+        "ndcg_at_5": 0.6984,
+        "recall_at_5": 0.9444,
+        "recall_at_10": 1.0,
+        "cross_lang_at_5": "9/9",
+        "denial_at_5": "7/9",
+        "denial_at_10": "9/9",
+        "denial_in_pool": "9/9"
+      },
+      "all_corpus_summary": {
+        "ndcg_at_5": 0.5373,
+        "recall_at_5": 0.6111,
+        "recall_at_10": 0.9444,
+        "cross_lang_at_5": "7/9",
+        "denial_at_5": "6/9",
+        "denial_at_10": "7/9",
+        "denial_in_pool": "9/9"
+      },
+      "in_family_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.9197,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 171.61
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.8503,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 275.13
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.9197,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 162.75
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.8503,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 214.13
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.5013,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 146.57
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.5438,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 198.88
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.5438,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 206.69
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.5438,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 221.59
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 7,
+          "elapsed_ms": 156.41
+        }
+      },
+      "all_corpus_per_family": {
+        "alpes_token": {
+          "ndcg_at_5": 0.9197,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1290.1
+        },
+        "badge_rh": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1087.32
+        },
+        "boue_bleue_toxique": {
+          "ndcg_at_5": 0.9197,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 967.98
+        },
+        "ia_education": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 0.5,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1010.53
+        },
+        "maxiburger_insectes": {
+          "ndcg_at_5": 0.0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 948.53
+        },
+        "montre_pulsex": {
+          "ndcg_at_5": 0.5438,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 1132.95
+        },
+        "pluie_oiseaux": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 0,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 952.26
+        },
+        "satellite_pathogene": {
+          "ndcg_at_5": 0.3066,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 0,
+          "denial_at_10": 0,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 920.51
+        },
+        "tgv_sismique": {
+          "ndcg_at_5": 0.6131,
+          "recall_at_5": 0.5,
+          "recall_at_10": 1.0,
+          "cross_lang_at_5": 1,
+          "denial_at_5": 1,
+          "denial_at_10": 1,
+          "denial_in_pool": 1,
+          "returned_count": 71,
+          "elapsed_ms": 889.57
+        }
+      }
+    }
+  },
+  "paired_comparisons_ndcg_at_5": {
+    "in_family_e5_dom_vs_bm25_none": {
+      "mean_diff": 0.4368,
+      "ci_95": [
+        0.3376,
+        0.5437
+      ],
+      "exact_sign_flip_p": 0.003906,
+      "wins_ties_losses": [
+        9,
+        0,
+        0
+      ]
+    },
+    "in_family_e5_dom_vs_e5_none": {
+      "mean_diff": 0.1955,
+      "ci_95": [
+        0.048,
+        0.3322
+      ],
+      "exact_sign_flip_p": 0.050781,
+      "wins_ties_losses": [
+        7,
+        0,
+        2
+      ]
+    },
+    "all_corpus_e5_dom_vs_e5_none": {
+      "mean_diff": 0.324,
+      "ci_95": [
+        0.1865,
+        0.4679
+      ],
+      "exact_sign_flip_p": 0.015625,
+      "wins_ties_losses": [
+        7,
+        2,
+        0
+      ]
+    },
+    "all_corpus_e5_dom_vs_bm25_none": {
+      "mean_diff": 0.4692,
+      "ci_95": [
+        0.3066,
+        0.6395
+      ],
+      "exact_sign_flip_p": 0.007812,
+      "wins_ties_losses": [
+        8,
+        1,
+        0
+      ]
+    }
+  }
+}
