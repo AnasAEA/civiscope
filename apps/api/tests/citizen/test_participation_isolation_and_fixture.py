@@ -157,12 +157,13 @@ def test_hidden_investigation_404_everywhere_including_historical_and_public_ref
     assert any(a["kind"] == "comment" and a["title"] is None for a in bob_activity)
 
     # Also test owner's receipt stays readable when their open-created investigation is hidden!
+    manifest = load_corpus(CITIZEN_FIXTURE_FAMILY)
     created = client.post(
         "/investigations",
         headers=_headers("bob"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": "https://www.gov.uk/government/news/hidden-receipt-case",
+            "collection_id": CITIZEN_FIXTURE.name,
+            "submitted_url": manifest.seed_urls[0],
             "title": "Hidden receipt verification",
             "idempotency_key": "hidden_receipt_001",
         },
@@ -184,12 +185,13 @@ def test_follows_and_activity_isolation_between_two_citizens(open_platform, fire
     client = TestClient(create_app(open_platform.settings))
 
     # Alice creates an investigation and follows it.
+    manifest = load_corpus(CITIZEN_FIXTURE_FAMILY)
     created = client.post(
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": "https://www.gov.uk/government/news/isolation-case-1",
+            "collection_id": CITIZEN_FIXTURE.name,
+            "submitted_url": manifest.seed_urls[1],
             "title": "Isolation verification case",
             "note": "SECRET-ALICE-NOTE-1234",
             "idempotency_key": "iso_create_001",

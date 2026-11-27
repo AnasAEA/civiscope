@@ -12,8 +12,19 @@ from citizen_platform import make_admin, platform_database, register
 from fastapi.testclient import TestClient
 from test_citizen_update_loop_integration import work
 
+from civiscope_api.checkpoint_corpus import load_corpus
 from civiscope_api.checkpoint_store import connection
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE, CITIZEN_FIXTURE_FAMILY
 from civiscope_api.main import create_app
+
+COLLECTION = CITIZEN_FIXTURE.name
+_MANIFEST = load_corpus(CITIZEN_FIXTURE_FAMILY)
+_SEEDS = _MANIFEST.seed_urls
+_PAGES = tuple(
+    doc.url
+    for doc in _MANIFEST.documents
+    if doc.content_type == "text/html" and doc.role not in ("seed", "out-of-policy-control")
+)
 
 
 @pytest.fixture
@@ -91,8 +102,8 @@ def test_activity_moderation_action_id_isolation_inherited_hides_and_restore(
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": "https://www.gov.uk/government/news/discovery-case-1",
+            "collection_id": COLLECTION,
+            "submitted_url": _SEEDS[0],
             "title": "Action discovery isolation test",
             "idempotency_key": "disc_create_001",
         },
@@ -104,7 +115,7 @@ def test_activity_moderation_action_id_isolation_inherited_hides_and_restore(
         f"/investigations/{case_id}/contributions",
         headers=_headers("bob"),
         json={
-            "submitted_url": "https://www.gov.uk/government/news/discovery-doc-1",
+            "submitted_url": _PAGES[0],
             "idempotency_key": "disc_contrib_001",
         },
     )
@@ -277,8 +288,8 @@ def test_lock_action_id_on_investigation_read_superseded_cross_dimension_and_unl
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": "https://www.gov.uk/government/news/lock-discovery-1",
+            "collection_id": COLLECTION,
+            "submitted_url": _SEEDS[1],
             "title": "Lock action discovery test",
             "idempotency_key": "disc_lock_001",
         },

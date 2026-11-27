@@ -217,7 +217,7 @@ def test_citizen_corrections_authority_disputed_self_review_and_closed_author(
     assert bob_locked.status_code == 409
     assert bob_locked.json() == {"detail": "Investigation is locked"}
 
-    firebase.sign_in("mod", at=int(time.time()) - 7200)
+    firebase.account("mod", auth_time=int(time.time()) - 7200)
     stale_admin = client.post(
         f"/investigations/{inv_id}/corrections",
         headers=_headers("mod"),
@@ -226,7 +226,7 @@ def test_citizen_corrections_authority_disputed_self_review_and_closed_author(
     assert stale_admin.status_code == 403
     assert stale_admin.json() == {"detail": "Recent sign-in required"}
 
-    firebase.sign_in("mod", at=int(time.time()) - 5)
+    firebase.account("mod", auth_time=int(time.time()) - 5)
     fresh_admin = client.post(
         f"/investigations/{inv_id}/corrections",
         headers=_headers("mod"),

@@ -9,8 +9,19 @@ from citizen_platform import make_admin, platform_database, register, suspend
 from fastapi.testclient import TestClient
 from test_citizen_update_loop_integration import work
 
+from civiscope_api.checkpoint_corpus import load_corpus
 from civiscope_api.checkpoint_store import connection
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE, CITIZEN_FIXTURE_FAMILY
 from civiscope_api.main import create_app
+
+COLLECTION = CITIZEN_FIXTURE.name
+_MANIFEST = load_corpus(CITIZEN_FIXTURE_FAMILY)
+_SEEDS = _MANIFEST.seed_urls
+_PAGES = tuple(
+    doc.url
+    for doc in _MANIFEST.documents
+    if doc.content_type == "text/html" and doc.role not in ("seed", "out-of-policy-control")
+)
 
 
 @pytest.fixture
@@ -35,7 +46,7 @@ def test_create_or_join_race_produces_single_investigation(open_platform, fireba
         update={"hosted_max_pending_jobs": 20, "hosted_max_pending_jobs_per_investigation": 10}
     )
     app = create_app(settings)
-    shared_url = "https://www.gov.uk/government/news/concurrent-create-or-join"
+    shared_url = _SEEDS[0]
 
     def submit(name: str):
         c = TestClient(app)
@@ -43,7 +54,7 @@ def test_create_or_join_race_produces_single_investigation(open_platform, fireba
             "/investigations",
             headers=_headers(name),
             json={
-                "collection_id": "govuk-news",
+                "collection_id": COLLECTION,
                 "submitted_url": shared_url,
                 "title": f"Concurrent title from {name}",
                 "idempotency_key": f"race_join_{name}_001",
@@ -173,8 +184,8 @@ def test_third_citizen_isolation_read_only_and_suspended(published_open, firebas
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": "https://www.gov.uk/government/news/third-citizen-case",
+            "collection_id": COLLECTION,
+            "submitted_url": _SEEDS[1],
             "title": "Third citizen isolation check",
             "note": secret_a,
             "idempotency_key": "third_create_001",
@@ -188,7 +199,7 @@ def test_third_citizen_isolation_read_only_and_suspended(published_open, firebas
         f"/investigations/{case_id}/contributions",
         headers=_headers("bob"),
         json={
-            "submitted_url": "https://www.gov.uk/government/news/third-citizen-doc",
+            "submitted_url": _PAGES[0],
             "note": secret_b,
             "idempotency_key": "third_contrib_001",
         },

@@ -7,9 +7,22 @@ import pytest
 from citizen_platform import register
 from fastapi.testclient import TestClient
 
+from civiscope_api.checkpoint_corpus import load_corpus
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.citizen import limits
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE, CITIZEN_FIXTURE_FAMILY
 from civiscope_api.main import create_app
+
+COLLECTION = CITIZEN_FIXTURE.name
+_MANIFEST = load_corpus(CITIZEN_FIXTURE_FAMILY)
+_SEEDS = _MANIFEST.seed_urls
+_PAGES = tuple(
+    doc.url
+    for doc in _MANIFEST.documents
+    if doc.content_type == "text/html"
+    and doc.role != "seed"
+    and doc.role != "out-of-policy-control"
+)
 
 
 def _headers(subject: str) -> dict:
@@ -26,8 +39,12 @@ def _pause(settings, admin_id: UUID, key: str, enabled: bool = False) -> None:
         )
 
 
-def _seed_url(n: int = 1) -> str:
-    return f"https://www.gov.uk/government/news/citizen-case-{n}"
+def _seed_url(n: int = 0) -> str:
+    return _SEEDS[n]
+
+
+def _page_url(n: int = 0) -> str:
+    return _PAGES[n]
 
 
 @pytest.mark.integration
@@ -38,9 +55,9 @@ def test_create_browse_join_and_idempotency(open_platform, firebase):
 
     # Create a new investigation with leading/trailing whitespace in title and a private note.
     secret_note = "PRIVATE-NOTE-ALICE-ONLY-9941"
-    url = _seed_url(1)
+    url = _seed_url(0)
     payload = {
-        "collection_id": "govuk-news",
+        "collection_id": COLLECTION,
         "submitted_url": url,
         "title": "   River blue sludge investigation   ",
         "note": secret_note,
@@ -101,7 +118,7 @@ def test_create_browse_join_and_idempotency(open_platform, firebase):
         "/investigations",
         headers=_headers("bob"),
         json={
-            "collection_id": "govuk-news",
+            "collection_id": COLLECTION,
             "submitted_url": url,
             "title": "Bob title should be ignored",
             "note": "PRIVATE-NOTE-BOB-ONLY-8821",
@@ -118,8 +135,8 @@ def test_create_browse_join_and_idempotency(open_platform, firebase):
         "/investigations",
         headers=_headers("bob"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": _seed_url(2),
+            "collection_id": COLLECTION,
+            "submitted_url": _seed_url(1),
             "title": "Different case reusing join key",
             "idempotency_key": "join_inv_key_001",
         },
@@ -148,7 +165,7 @@ def test_create_browse_join_and_idempotency(open_platform, firebase):
         "/investigations",
         headers=_headers("bob"),
         json={
-            "collection_id": "govuk-news",
+            "collection_id": COLLECTION,
             "submitted_url": "https://example.org/not-in-profile",
             "title": "Out of profile attempt",
             "idempotency_key": "bad_url_key_001",
@@ -179,13 +196,13 @@ def test_open_contributions_without_invitation_and_no_invitation_routes(open_pla
         == 404
     )
 
-    # Create an open investigation in govuk-news and contribute without any invitation header.
+    # Create an open investigation in citizen-fixture and contribute without any invitation header.
     created = client.post(
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": _seed_url(10),
+            "collection_id": COLLECTION,
+            "submitted_url": _seed_url(2),
             "title": "Public procurement review",
             "idempotency_key": "contrib_inv_001",
         },
@@ -194,7 +211,7 @@ def test_open_contributions_without_invitation_and_no_invitation_routes(open_pla
     case_id = created.json()["investigation_id"]
 
     contrib_payload = {
-        "submitted_url": "https://www.gov.uk/government/news/supporting-doc-1",
+        "submitted_url": _page_url(0),
         "note": "BOB-PRIVATE-CONTRIB-NOTE",
         "idempotency_key": "contrib_key_001",
     }
@@ -225,7 +242,7 @@ def test_open_contributions_without_invitation_and_no_invitation_routes(open_pla
             headers=_headers("bob"),
             json={
                 **contrib_payload,
-                "submitted_url": "https://www.gov.uk/government/news/other-doc-2",
+                "submitted_url": _page_url(1),
             },
         ).status_code
         == 409
@@ -236,7 +253,7 @@ def test_open_contributions_without_invitation_and_no_invitation_routes(open_pla
         f"/investigations/{case_id}/contributions",
         headers=_headers("bob"),
         json={
-            "submitted_url": "https://www.gov.uk/government/news/supporting-doc-2",
+            "submitted_url": _page_url(2),
             "evidence_request_id": "erq_" + "0" * 32,
             "idempotency_key": "contrib_key_002",
         },
@@ -282,8 +299,8 @@ def test_pauses_locks_and_quota_race(open_platform, firebase):
         "/investigations",
         headers=_headers("alice"),
         json={
-            "collection_id": "govuk-news",
-            "submitted_url": _seed_url(20),
+            "collection_id": COLLECTION,
+            "submitted_url": _seed_url(0),
             "title": "Blocked while paused",
             "idempotency_key": "paused_inv_001",
         },
@@ -300,8 +317,8 @@ def test_pauses_locks_and_quota_race(open_platform, firebase):
             "/investigations",
             headers=_headers("alice"),
             json={
-                "collection_id": "govuk-news",
-                "submitted_url": _seed_url(30 + idx),
+                "collection_id": COLLECTION,
+                "submitted_url": _seed_url(idx),
                 "title": f"Concurrent case number {idx}",
                 "idempotency_key": f"race_inv_key_{idx:03d}",
             },
@@ -321,7 +338,7 @@ def test_pauses_locks_and_quota_race(open_platform, firebase):
         f"/investigations/{case_id}/contributions",
         headers=_headers("bob"),
         json={
-            "submitted_url": "https://www.gov.uk/government/news/paused-doc",
+            "submitted_url": _page_url(3),
             "idempotency_key": "paused_contrib_001",
         },
     )
@@ -336,7 +353,7 @@ def test_pauses_locks_and_quota_race(open_platform, firebase):
         f"/investigations/{case_id}/contributions",
         headers=_headers("bob"),
         json={
-            "submitted_url": "https://www.gov.uk/government/news/locked-doc",
+            "submitted_url": _page_url(4),
             "idempotency_key": "locked_contrib_001",
         },
     )
