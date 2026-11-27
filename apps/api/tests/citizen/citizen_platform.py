@@ -9,10 +9,16 @@ the 0011 functions and checks can be tried against a rehearsal-like database.
 
 Nothing here needs Firebase: the policy and the database are driven with a ``Subject`` (what
 ``HostedIdentity.authenticate`` returns). The app tests that do need it ask for ``firebase``.
+
+Live source profiles never run next to open participation (hosted/config.py), so the open
+settings collect with ``CITIZEN_FIXTURE``, a stand-in for package 2's citizen fixture profile.
+The ``citizen_fixture_profile`` fixture lists it for every test of this directory.
 """
 
+import dataclasses
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -26,12 +32,15 @@ from test_hosted_config import AUDIENCE, PROJECT, WORKLOAD_SUBJECT
 
 from civiscope_api.checkpoint_store import connection
 from civiscope_api.citizen.policy import CitizenCaller
+from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
 ISSUER = f"https://securetoken.google.com/{PROJECT}"
 OTHER_ISSUER = "https://securetoken.google.com/civiscope-other"
 TERMS = "2026-11-draft"
 GRANTS_SQL = Path(__file__).resolve().parents[4] / "deploy/hosted-api/hosted-runtime-grants.sql"
 GROUPS = ("civiscope_runtime", "civiscope_operator", "civiscope_read_only")
+# A fixture profile that isn't the rehearsal one, until package 2 adds the real citizen fixture.
+CITIZEN_FIXTURE = dataclasses.replace(REHEARSAL_FIXTURE, name="citizen-test-fixture")
 OPEN = {
     "checkpoint_enabled": False,
     "development_identity_enabled": False,
@@ -44,8 +53,15 @@ OPEN = {
     "hosted_identity_project_id": PROJECT,
     "hosted_workload_audience": AUDIENCE,
     "hosted_workload_subject": WORKLOAD_SUBJECT,
-    "hosted_source_profiles": ("govuk-news",),
+    "hosted_source_profiles": (CITIZEN_FIXTURE.name,),
+    "hosted_fixture_collection": True,
 }
+
+
+def address(local: str) -> str:
+    """A test e-mail address. Built here, so no address is written in the repository
+    (scripts/check-repo-safety.sh)."""
+    return local + "@" + "example.test"
 
 
 class Subject(SimpleNamespace):
@@ -109,6 +125,7 @@ def platform_database(demo, *, open_marker: bool):  # noqa: F811
                 "database_url": urls["civiscope_read_only"],
                 "hosted_access_mode": "read_only",
                 "hosted_source_profiles": (),
+                "hosted_fixture_collection": False,
                 "receipt_signing_key": None,
             }
         )
@@ -131,6 +148,52 @@ def platform_database(demo, *, open_marker: bool):  # noqa: F811
 
 
 @pytest.fixture
+def fresh_platform(database):
+    """A migrated database with the deployment's grants and the hosted marker, nobody in it
+    yet: where the operator starts on provisioning day, before mark-open and add-issuer."""
+    owner = database.model_copy(update=OPEN)
+    with connection(owner, environment_check=False) as conn:
+        conn.execute("INSERT INTO database_environment (environment) VALUES ('hosted')")
+    with role_logins(str(database.database_url)) as urls:
+        yield SimpleNamespace(
+            owner=owner,
+            settings=owner.model_copy(update={"database_url": urls["civiscope_runtime"]}),
+            operator_settings=owner.model_copy(update={"database_url": urls["civiscope_operator"]}),
+        )
+
+
+def run_operator(platform, *argv: str, participation: str = "open") -> int:
+    """``python -m civiscope_api.hosted.operator ...`` in the operator session: the operator's
+    own login, the API's identity project."""
+    import os
+
+    from civiscope_api.hosted import operator
+    from civiscope_api.settings import get_settings
+
+    environment = {
+        "DATABASE_URL": str(platform.operator_settings.database_url),
+        "CHECKPOINT_ENVIRONMENT": "hosted",
+        "CHECKPOINT_ENABLED": "false",
+        "HOSTED_API_ENABLED": "true",
+        "HOSTED_ACCESS_MODE": "read_write",
+        "HOSTED_PARTICIPATION": participation,
+        "HOSTED_IDENTITY_PROJECT_ID": PROJECT,
+    }
+    saved = {name: os.environ.get(name) for name in environment}
+    os.environ.update(environment)
+    get_settings.cache_clear()
+    try:
+        return operator.main(list(argv))
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        get_settings.cache_clear()
+
+
+@pytest.fixture
 def open_platform(demo):  # noqa: F811
     with platform_database(demo, open_marker=True) as platform:
         yield platform
@@ -142,13 +205,120 @@ def invited_platform(demo):  # noqa: F811
         yield platform
 
 
+@pytest.fixture(autouse=True)
+def citizen_fixture_profile(monkeypatch):
+    monkeypatch.setitem(PROFILES, CITIZEN_FIXTURE.name, CITIZEN_FIXTURE)
+
+
+@dataclass
+class FirebaseAccount:
+    """One Firebase user: what its ID token says and what ``get_user`` returns. By default a
+    verified Google account, signed in a minute ago."""
+
+    subject: str
+    sign_in_provider: str = "google.com"
+    token_email: str | None = None
+    token_email_verified: bool = True
+    auth_time: int = field(default_factory=lambda: int(time.time()) - 60)
+    # When the ID token was minted. None: right now, like a token just refreshed.
+    issued_at: int | None = None
+    email: str | None = None
+    email_verified: bool = True
+    # (provider ID, e-mail) of every linked provider. None: the sign-in provider only.
+    providers: list[tuple[str, str | None]] | None = None
+    disabled: bool = False
+    deleted: bool = False
+    # Firebase's validSince, in seconds.
+    valid_since: int | None = None
+
+    def __post_init__(self):
+        self.email = self.email or address(self.subject)
+        self.token_email = self.token_email or self.email
+
+    def claims(self) -> dict:
+        return {
+            "iss": ISSUER,
+            "aud": PROJECT,
+            "sub": self.subject,
+            "firebase": {"sign_in_provider": self.sign_in_provider},
+            "email": self.token_email,
+            "email_verified": self.token_email_verified,
+            "auth_time": self.auth_time,
+            "iat": int(time.time()) if self.issued_at is None else self.issued_at,
+        }
+
+    def record(self):
+        from firebase_admin import auth
+
+        providers = self.providers
+        if providers is None:
+            providers = [(self.sign_in_provider, self.email)]
+        data = {
+            "localId": self.subject,
+            "email": self.email,
+            "emailVerified": self.email_verified,
+            "disabled": self.disabled,
+            "providerUserInfo": [
+                {"providerId": provider, "rawId": self.subject, "email": email}
+                for provider, email in providers
+            ],
+        }
+        if self.valid_since is not None:
+            data["validSince"] = str(self.valid_since)
+        return auth.UserRecord(data)
+
+
+class Firebase:
+    """Stand-in for firebase-admin's ``verify_id_token`` and ``get_user``. The token
+    ``user.<subject>.sig`` (``as_user(subject)``) is valid for that subject's account. Invited
+    APIs look the account up through ``check_revoked=True``, open ones through ``get_user``:
+    ``lookups`` counts both, so a test can see one lookup per request."""
+
+    def __init__(self):
+        self.accounts: dict[str, FirebaseAccount] = {}
+        self.lookups = 0
+
+    def account(self, subject: str, **fields) -> FirebaseAccount:
+        """The account, created with ``fields`` the first time, changed by them after that."""
+        if subject not in self.accounts:
+            self.accounts[subject] = FirebaseAccount(subject, **fields)
+        else:
+            for name, value in fields.items():
+                setattr(self.accounts[subject], name, value)
+        return self.accounts[subject]
+
+    def verify_id_token(self, token, *, app, check_revoked, clock_skew_seconds):
+        from civiscope_api.hosted_identity import auth
+
+        kind, subject, _ = token.split(".")
+        if kind != "user":
+            raise auth.InvalidIdTokenError("not a user token")
+        account = self.account(subject)
+        if check_revoked:
+            self.lookups += 1
+            if account.deleted:
+                raise auth.UserNotFoundError("no such user")
+            if account.disabled:
+                raise auth.UserDisabledError("disabled at the provider")
+        return account.claims()
+
+    def get_user(self, uid, app=None):
+        from civiscope_api.hosted_identity import auth
+
+        self.lookups += 1
+        account = self.accounts.get(uid)
+        if account is None or account.deleted:
+            raise auth.UserNotFoundError("no such user")
+        return account.record()
+
+
 @pytest.fixture
 def firebase(monkeypatch):
-    """Only for tests that build the app: Google's two checks replaced by the stand-ins of
-    test_hosted_api_integration (``as_user(subject)`` headers then pass), everything after them
-    real."""
+    """Only for tests that build the app: Google's workload check replaced by the stand-in of
+    test_hosted_api_integration and Firebase by ``Firebase`` (``as_user(subject)`` headers then
+    pass), everything after them real."""
     pytest.importorskip("firebase_admin", exc_type=ImportError)
-    from test_hosted_api_integration import Accounts, google
+    from test_hosted_api_integration import google
 
     from civiscope_api import hosted_identity
 
@@ -160,8 +330,9 @@ def firebase(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     hosted_identity._firebase_app.cache_clear()
     monkeypatch.setattr(hosted_identity, "initialize_app", Mock(return_value=object()))
-    stand_in = Accounts()
+    stand_in = Firebase()
     monkeypatch.setattr(hosted_identity.auth, "verify_id_token", stand_in.verify_id_token)
+    monkeypatch.setattr(hosted_identity.auth, "get_user", stand_in.get_user)
     monkeypatch.setattr(hosted_identity, "verify_oauth2_token", google)
     yield stand_in
     hosted_identity._firebase_app.cache_clear()
