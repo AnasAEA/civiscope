@@ -1,4 +1,11 @@
-"""Firebase sign-in for explicitly enrolled Civiscope principals."""
+"""Firebase sign-in for hosted Civiscope principals.
+
+Invited participation (the rehearsal): Google sign-in only, and ``verify_id_token`` with
+``check_revoked=True`` does the account lookup. Open participation (the citizen platform,
+citizen-platform.md "What we check on every request"): password or Google sign-in, one
+``get_user`` per request and our own checks on that record, all before any database
+connection.
+"""
 
 import json
 import os
@@ -25,6 +32,8 @@ TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 CLOCK_SKEW_SECONDS = 30
 PROVIDER_TIMEOUT_SECONDS = 5
 METADATA_OVERRIDES = ("GCE_METADATA_HOST", "GCE_METADATA_IP", "GCE_METADATA_ROOT")
+# Open participation only. Invited participation keeps Google sign-in only.
+OPEN_PROVIDERS = frozenset({"password", "google.com"})
 FIREBASE_TOKEN_FILE = Path("/run/civiscope-credentials/firebase.json")
 _firebase_app_lock = Lock()
 
@@ -83,7 +92,7 @@ def _bearer(header: str) -> str:
 
 
 class FirebaseIdentity:
-    def __init__(self, project_id: str):
+    def __init__(self, project_id: str, *, open_participation: bool = False):
         if not project_id or project_id != project_id.strip():
             raise ValueError("A Firebase project ID is required")
         if "FIREBASE_AUTH_EMULATOR_HOST" in os.environ:
@@ -94,10 +103,13 @@ class FirebaseIdentity:
             raise ValueError("Hosted identity cannot override the platform metadata endpoint")
         self._project_id = project_id
         self._issuer = f"https://securetoken.google.com/{project_id}"
+        self._open = open_participation
         with _firebase_app_lock:
             self._app = _firebase_app(project_id)
 
     def verify(self, token: str) -> HostedSubject:
+        if self._open:
+            return self._verify_citizen(token)
         if "FIREBASE_AUTH_EMULATOR_HOST" in os.environ:
             raise ReviewError(503, "Hosted identity is unavailable")
         if not _signed_token(token):
@@ -130,11 +142,84 @@ class FirebaseIdentity:
             raise ReviewError(401, "Valid sign-in required")
         return HostedSubject(self._issuer, subject, auth_time)
 
+    def _verify_citizen(self, token: str) -> HostedSubject:
+        """Open participation: the token, then the account record, in the contract's order."""
+        if "FIREBASE_AUTH_EMULATOR_HOST" in os.environ:
+            raise ReviewError(503, "Hosted identity is unavailable")
+        if not _signed_token(token):
+            raise ReviewError(401, "Valid sign-in required")
+        try:
+            # No check_revoked: it would look the account up a second time. The one get_user
+            # below applies firebase-admin's own rules (disabled, valid-since) and ours.
+            claims = auth.verify_id_token(
+                token, app=self._app, check_revoked=False, clock_skew_seconds=CLOCK_SKEW_SECONDS
+            )
+        except auth.InvalidIdTokenError:
+            raise ReviewError(401, "Valid sign-in required") from None
+        except (exceptions.FirebaseError, GoogleAuthError):
+            raise ReviewError(503, "Hosted identity is unavailable") from None
+        firebase = claims.get("firebase")
+        subject = claims.get("sub")
+        auth_time = claims.get("auth_time")
+        issued_at = claims.get("iat")
+        if (
+            claims.get("iss") != self._issuer
+            or claims.get("aud") != self._project_id
+            or not isinstance(subject, str)
+            or not 0 < len(subject) <= 128
+            or not isinstance(firebase, dict)
+            or firebase.get("sign_in_provider") not in OPEN_PROVIDERS
+            or "tenant" in firebase
+            or type(auth_time) is not int
+            or not 0 < auth_time <= time.time() + CLOCK_SKEW_SECONDS
+            or type(issued_at) is not int
+        ):
+            raise ReviewError(401, "Valid sign-in required")
+        if claims.get("email_verified") is not True:
+            raise ReviewError(403, "Email verification required")
+        try:
+            user = auth.get_user(subject, app=self._app)
+        except auth.UserNotFoundError:
+            raise ReviewError(403, "Participant access required") from None
+        except (exceptions.FirebaseError, GoogleAuthError, ValueError):
+            raise ReviewError(503, "Hosted identity is unavailable") from None
+        if user.uid != subject or user.disabled:
+            raise ReviewError(403, "Participant access required")
+        # firebase-admin's check_revoked rule: a token issued before valid-since is revoked.
+        if issued_at * 1000 < user.tokens_valid_after_timestamp:
+            raise ReviewError(401, "Valid sign-in required")
+        if not linked_methods_agree(claims.get("email"), user):
+            raise ReviewError(403, "Sign-in methods need review")
+        return HostedSubject(self._issuer, subject, auth_time)
+
+
+def linked_methods_agree(token_email, user) -> bool:
+    """Check 5 of the contract, on every request: only password and Google are linked, and the
+    token, the record and every linked provider name the same verified address. Compared
+    lowercased: Google can send the address with capitals, and that must not lock anyone out.
+    A provider linked later, by anyone, fails here."""
+    providers = user.provider_data
+    if not providers or not user.email_verified:
+        return False
+    emails = [token_email, user.email, *(provider.email for provider in providers)]
+    if not all(isinstance(email, str) and email.strip() for email in emails):
+        return False
+    if len({email.lower() for email in emails}) != 1:
+        return False
+    return all(provider.provider_id in OPEN_PROVIDERS for provider in providers)
+
 
 class HostedIdentity:
     """Authenticate the reader before checking the participant on a hosted request."""
 
-    def __init__(self, project_id: str, *, workload_audience: str, workload_subject: str):
+    def __init__(
+        self,
+        project_id: str,
+        *,
+        workload_audience: str,
+        workload_subject: str,
+        open_participation: bool = False,
+    ):
         if not workload_audience or workload_audience != workload_audience.strip():
             raise ValueError("A fixed workload audience is required")
         if not re.fullmatch(r"[0-9]{1,32}", workload_subject):
@@ -142,7 +227,7 @@ class HostedIdentity:
         self._audience = workload_audience
         self._subject = workload_subject
         self._request = partial(Request(), timeout=PROVIDER_TIMEOUT_SECONDS, allow_redirects=False)
-        self._firebase = FirebaseIdentity(project_id)
+        self._firebase = FirebaseIdentity(project_id, open_participation=open_participation)
 
     def authenticate(self, headers: Mapping[str, str]) -> HostedSubject:
         token = _bearer(headers.get(WORKLOAD_HEADER, ""))
