@@ -12,6 +12,7 @@ import {
   CitizenApiError,
   createCitizenApiClient,
   mapCitizenApiError,
+  resolveCitizenLocale,
   type ActivityPage,
   type CitizenComment,
   type CitizenCorrection,
@@ -651,7 +652,7 @@ export function CitizenDashboard({
                   label={me.status === "suspended" ? "Suspended" : `Trust: ${me.trust}`}
                   tone={me.status === "suspended" ? "danger" : "info"}
                 />
-                <StatusBadge label={`Locale: ${me.locale}`} tone="neutral" />
+                <StatusBadge label={`Locale: ${resolveCitizenLocale(me.locale)}`} tone="neutral" />
                 {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
               </>
             ) : (
@@ -1267,7 +1268,10 @@ export function CitizenDashboard({
                   </div>
                   <div>
                     <dt>Preferred language</dt>
-                    <dd>{me ? me.locale : "Pending backend"} (set at registration; editing is P1)</dd>
+                    <dd>
+                      {me ? resolveCitizenLocale(me.locale) : "Pending backend"} (
+                      {me && me.locale === null ? "default" : "set at registration"}; editing is P1)
+                    </dd>
                   </div>
                   <div>
                     <dt>Account type</dt>

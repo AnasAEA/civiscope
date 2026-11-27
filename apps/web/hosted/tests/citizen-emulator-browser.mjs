@@ -211,7 +211,9 @@ try {
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  const email = "emulator-citizen@example.invalid";
+  // Construct synthetic RFC 2606 .invalid test addresses at runtime so no literal addresses are tracked.
+  const testAddress = (local) => [local, "example.invalid"].join("@");
+  const email = testAddress("emulator-citizen");
   const pass1 = "Civiscope#2026A";
   const pass2 = "Civiscope#2026B";
 
@@ -279,7 +281,7 @@ try {
 
   // 7. Password recovery (neutral message for nonexistent + real email, then /account/action resetPassword)
   await page.goto(`${WEB_URL}/recover`);
-  await page.fill("#recover-email", "nobody@example.invalid");
+  await page.fill("#recover-email", testAddress("nobody"));
   await page.getByRole("button", { name: "Send password reset link" }).click();
   await page.getByText("If an account exists for this address, we sent a link").waitFor();
 

@@ -10,6 +10,11 @@ const work = z.enum(["real", "synthetic"]);
 
 export const citizenLocaleSchema = z.enum(["fr", "en"]);
 export type CitizenLocale = z.infer<typeof citizenLocaleSchema>;
+export const DEFAULT_CITIZEN_LOCALE: CitizenLocale = "en";
+
+export function resolveCitizenLocale(locale: CitizenLocale | null): CitizenLocale {
+  return locale ?? DEFAULT_CITIZEN_LOCALE;
+}
 
 export const adminPermissionSchema = z.enum([
   "admin:accounts",
@@ -45,7 +50,7 @@ export const restrictionSummarySchema = z.object({
 export const citizenMeSchema = z.object({
   principal_id: uuid,
   handle: z.string(),
-  locale: citizenLocaleSchema,
+  locale: citizenLocaleSchema.nullable(),
   account_type: z.enum(["citizen", "administrator"]),
   admin_permissions: z.array(adminPermissionSchema),
   status: z.enum(["active", "suspended"]),

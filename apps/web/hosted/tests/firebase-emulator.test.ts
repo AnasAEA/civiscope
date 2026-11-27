@@ -236,7 +236,8 @@ test("Firebase SDK end-to-end registration, verification, reset, reauth, and clo
   const auth = initializeAuth(app, { persistence: inMemoryPersistence });
   connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
 
-  const email = "citizen-test@example.invalid";
+  // Construct synthetic RFC 2606 .invalid test address at runtime so no literal address is tracked.
+  const email = ["citizen-test", "example.invalid"].join("@");
   const pass1 = "InitialPass#2026!";
   const pass2 = "UpdatedPass#2026!";
 

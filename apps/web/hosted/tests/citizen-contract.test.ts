@@ -5,7 +5,9 @@ import {
   adminAuditRowSchema,
   CitizenApiError,
   createCitizenApiClient,
+  DEFAULT_CITIZEN_LOCALE,
   mapCitizenApiError,
+  resolveCitizenLocale,
   withRecentSignInRetry,
 } from "../lib/citizen-api.ts";
 import {
@@ -421,4 +423,35 @@ test("admin and moderation schemas match canonical P3 backend response models", 
       return true;
     },
   );
+});
+
+test("GET /me accepts null locale for operator-enrolled accounts and resolves default language", async () => {
+  const mockFetch: typeof fetch = async () =>
+    Response.json({
+      principal_id: UUID1,
+      handle: "citizen-admin001",
+      locale: null,
+      account_type: "administrator",
+      admin_permissions: ["admin:accounts", "admin:moderation"],
+      status: "active",
+      restriction: null,
+      trust: "standard",
+      access_mode: "read_write",
+      stage: "rehearsal",
+      controls: { registration: true, investigations: true, contributions: true, corrections: true, comments: true },
+      limits: {
+        investigations: { used: 0, limit: 10, resets_at: null },
+        contributions: { used: 0, limit: 20, resets_at: null },
+        corrections: { used: 0, limit: 20, resets_at: null },
+        comments: { used: 0, limit: 50, resets_at: null },
+        moderation_requests: { used: 0, limit: 20, resets_at: null },
+      },
+      collections: [{ collection_id: "citizen-synthetic", work: "synthetic" }],
+    });
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+  const me = await client.getMe();
+  assert.equal(me.locale, null);
+  assert.equal(resolveCitizenLocale(me.locale), DEFAULT_CITIZEN_LOCALE);
+  assert.equal(resolveCitizenLocale("fr"), "fr");
 });
