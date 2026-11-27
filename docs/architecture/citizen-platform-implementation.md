@@ -11,10 +11,10 @@ Where it stands on 27 November:
 | Package | PR | Head | Review |
 |---|---|---|---|
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
-| P1 identity | #105 | `22ae1d8` | D's three findings fixed, independent review in progress |
-| P2 participation | #104 | `1dbbd66` | Accepted, merge waits for P1 |
-| P3 moderation | #103 | `d69e658` | Accepted, merge waits for P1 and P2 |
-| Frontend | #100 | `73ab494` | Aligned with the admin shapes, two items left ([API](citizen-platform-api.md#frontend-compatibility)) |
+| P1 identity | #105 | `e97fd9f` | Accepted at `22ae1d8` (A, and H for security), then A's three probes added as tests |
+| P2 participation | #104 | `1dbbd66` | Accepted, merge waits for P1. Fixture changes ready (E, local) |
+| P3 moderation | #103 | `d69e658` | Accepted, merge waits for P1 and P2. Fixture changes ready (G, local) |
+| Frontend | #100 | `4cb3916` | Aligned with `c394dad` ([API](citizen-platform-api.md#frontend-compatibility)) |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -403,7 +403,7 @@ def require_enabled(conn, settings, key: str) -> None
     # administrators
 KEYS = ("registration", "investigations", "contributions", "corrections", "comments")
 
-# hosted/environment.py (pending with #105)
+# hosted/environment.py
 TRANSITION_LOCK: int                 # pg_advisory_xact_lock key, used by these two only
 def hold_markers(conn) -> None       # shared: environment.check, operator commands, bind
 def lock_markers(conn) -> None       # exclusive: mark-hosted and mark-open only
@@ -454,7 +454,11 @@ Done when, as the runtime, read-only and operator logins with the real grants fi
 - D's findings on #105: a replay after a cut (refreshed `iat`, old `auth_time`), disabled and
   suspended accounts; revoke and close queued behind a cut, a suspension and a closure on real
   locks; `mark-open` against an invited `bind` and `mark-hosted` against local writes, both
-  orders.
+  orders;
+- A's probes on #105: a close that waited past the 5 minutes, a first registration that loses
+  to the operator's `bind` (also with the account disabled), `mark-open` giving up after the
+  5-second `lock_timeout`. Without them, removing any of these three guards left every P1 test
+  passing (A's mutations M2, M4 and M6).
 
 ## Package 2: open participation and citizen activity
 
@@ -551,39 +555,56 @@ The order stays P1, P2, P3 into `feat/citizen-platform`, each after merging the 
 branch in and running the full suite there. Every merge needs its accepted review, green CI and
 the user's go. Nothing here deploys anything.
 
-A merged the three heads in a scratch clone (`ff4bb1e`: P1 `22ae1d8`, P2 `1dbbd66`, P3
+A merged the three accepted heads in a scratch clone (`ff4bb1e`: P1 `22ae1d8`, P2 `1dbbd66`, P3
 `d69e658`). It merges clean as text, and the joint tests pass once they collect with
-`citizen-fixture`. 14 of P2's and P3's own tests fail there, all on test fixtures. So:
+`citizen-fixture`. 14 of P2's and P3's own tests fail there, all on test fixtures. E and G fixed
+them on local scratch branches, in tests only:
 
-1. **P1 (#105).** Waits for the independent review of `22ae1d8` and green CI on that head.
-   After the merge, P1 posts the new integration SHA on #98.
-2. **P2 (#104).** Merge the integration branch in, then fix the fixtures:
-   - P1's stand-in profile `citizen-test-fixture` (`CITIZEN_FIXTURE` in
-     `tests/citizen/citizen_platform.py`) gives way to P2's real `citizen-fixture`. P1 owns
-     that file and makes the change in this merge;
-   - the 9 P2 tests that collect with `govuk-news` move to `citizen-fixture`, because an open
-     API refuses live profiles now (P2);
-   - `firebase.sign_in(subject, at=...)` came from the invited suite's stand-in, and P1's
-     stand-in replaced it with `firebase.account(subject, auth_time=..., ...)`. Proposed: P1
-     adds a `sign_in(subject, at=None)` helper that sets a fresh `auth_time` and `iat`, so the
-     1 P2 test and the 4 P3 tests that call it keep working. It lands with this merge, not on
-     #105 during its review;
-   - the full suite on the merged tree (`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, the
-     integration database on 55114).
-3. **P3 (#103).** Merge the integration branch in, then the full suite.
-4. **Cross-package tests still missing** (A's gates on #103 and #104):
-   - an administrator withdraws a correction through P2's route, then resolves its dispute
-     `overturned`, end to end;
-   - one permanent test that runs P2 and P3 together: A's joint test (kept locally in
-     `output/acceptance-a-2026-11-27/joint-104-103/`), or P2's discovery test calling the admin
-     route instead of writing `moderation_actions` with SQL;
+- E, `scratch/p2-p1-compat` at `c492968` (P2 with P1 `22ae1d8` merged in). P2's tests collect
+  with `citizen-fixture` and its corpus seeds instead of `govuk-news`. `citizen_platform.py`
+  drops P1's stand-in `citizen-test-fixture` and imports `CITIZEN_FIXTURE` from
+  `hosted/sources.py`. P2's one `firebase.sign_in` call becomes `firebase.account`.
+- G, `scratch/p3-integration-compat` at `eb25b56` (P1, P2 and P3 merged). The 4 P3 tests that
+  called `firebase.sign_in` call `firebase.account`, and there's a new end-to-end test of an
+  administrator's withdrawal, then `overturned`.
+
+The old `firebase.sign_in(subject, at=...)` helper doesn't come back. P1's Firebase stand-in has
+one way to change a sign-in, `firebase.account(subject, auth_time=..., issued_at=...)`, so each
+test says which timestamp it means. A fresh sign-in after a session cut is an `auth_time` after
+the cut-off, `int(time.time()) + 1` in G's test.
+
+G's `eb25b56`, E's `c492968` and P1's `e97fd9f` merge clean as text. On that local merge,
+`tests/citizen` gives 205 passed (disposable PostgreSQL on 55114). The full suite on that merge
+didn't finish: the local Docker stopped during the run, so it's no result either way. It's a
+check of the fixture changes, not the integration branch: each package still merges in order,
+with its own full suite and CI.
+
+1. **P1 (#105).** Accepted at `22ae1d8` (A, 7222536000; H, security, 7223164249). `e97fd9f`
+   only adds A's three probes as tests, which both reviews said doesn't reopen them. Merge after green CI on that head and the user's go. P1 then posts the integration
+   SHA on #98.
+2. **P2 (#104).** Merge the integration branch in, then put E's `c492968` changes on the P2
+   branch, the test files only. `citizen_platform.py` and `tests/citizen/conftest.py` are P1's
+   files, and P1 agrees to E's change. One cleanup in the same commit, not blocking: drop the
+   `citizen_fixture_profile` fixture that now does nothing (and its import in `conftest.py`),
+   and fix the module docstring that still calls `CITIZEN_FIXTURE` a stand-in. Then the full
+   suite on the merged tree (`CIVISCOPE_REQUIRE_FULL_SUITE=1`, hosted extra, the integration
+   database on 55114).
+3. **P3 (#103).** Merge the integration branch in (P1 and P2 by then), then G's `eb25b56`
+   changes on the P3 branch, then the full suite.
+4. **Cross-package tests:**
+   - an administrator's withdrawal through P2's route, then `overturned`, end to end: G's
+     `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, lands with P3;
+   - one permanent test that runs P2 and P3 together through their routes: still missing.
+     A's joint test (kept locally in `output/acceptance-a-2026-11-27/joint-104-103/`), or P2's
+     discovery test calling the admin route instead of writing `moderation_actions` with SQL;
    - every principal that can write an audit row in an open database has a handle,
      `citizen-fixture` included, so `/admin/audit` never answers `503` for the whole page.
-5. **Contract.** The pin on #98 moves to the commit with this section. Amendments 11 to 13
-   ([list](citizen-platform.md#amendments-since-235f08a)) become accepted with #105's review, or
-   come back through #98 with changes. The two open questions get a decision on #98.
-6. **Frontend (#100).** The two missing error details and the hide-or-lock label
-   ([API](citizen-platform-api.md#frontend-compatibility)), then a run against the integration
+     Still to check on the integration branch.
+5. **Contract.** Amendments 11 to 14 are accepted
+   ([list](citizen-platform.md#amendments-since-235f08a)). The two open questions get a
+   decision on #98.
+6. **Frontend (#100).** Aligned with `c394dad` at `4cb3916`
+   ([API](citizen-platform-api.md#frontend-compatibility)). Then a run against the integration
    branch.
 7. **Integration PR to main.** After the full suite on the integration branch, the migration
    checks on a disposable database and A's review. Migration numbering with Abdel as above.

@@ -2,10 +2,11 @@
 
 Implementation contract, updated 27 November 2026. The proposal at `f490bc4` got a conditional
 accept (#97, review comment 7195530056). `521d74b` applied the five required corrections and the
-P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundation (#101). This
-version folds in the amendments agreed or proposed since then on #98, #103, #104 and #105
-([list below](#amendments-since-235f08a)). The packages are built in draft PRs, none merged.
-Nothing is configured or deployed.
+P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundation (#101).
+`c394dad` folded in the amendments agreed or proposed since then on #98, #103, #104 and #105
+([list below](#amendments-since-235f08a)). This version records the two independent
+acceptances of #105 (A and H) and what a marking does to requests that arrive while it waits.
+The packages are built in draft PRs, none merged. Nothing is configured or deployed.
 
 Three files, pinned together on #98:
 
@@ -16,9 +17,9 @@ Three files, pinned together on #98:
 
 ## Amendments since 235f08a
 
-"Accepted" means an independent review accepted the code that does it. "Pending" means it's
-built and waiting for that review. Code heads: P1 #105 `22ae1d8`, P2 #104 `1dbbd66`, P3 #103
-`d69e658`, frontend #100 `73ab494`.
+"Accepted" means an independent review accepted the code that does it. Nothing is pending any
+more. Code heads: P1 #105 `e97fd9f` (accepted at `22ae1d8`, the commit after it only adds
+tests), P2 #104 `1dbbd66`, P3 #103 `d69e658`, frontend #100 `4cb3916`.
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -32,10 +33,11 @@ built and waiting for that review. Code heads: P1 #105 `22ae1d8`, P2 #104 `1dbbd
 | 8 | Who can flag or dispute a moderation action, and the uniform 404 | #98 (7213030014), #103 | Accepted (joint review) |
 | 9 | Lock order for moderation requests and actions (`content_states`) | #98 (7213030014), #103 | Accepted (joint review) |
 | 10 | Replay rules per route, and the moderation replay answering the state when filed | #103 and #104 reviews | Written down as built. Returning the current state is open |
-| 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Pending: independent review of #105 |
-| 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Pending, same review |
-| 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Pending, same review |
-| 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | P2 part accepted, P1 part pending |
+| 11 | A registration replay checks the caller like any request | #105 (D, finding 1) | Accepted on #105 (A, 7222536000; H, security, 7223164249) |
+| 12 | Revoke and close lock the own account, then check the caller again | #105 (D, finding 2), #98 (7212925372) | Accepted (same two reviews) |
+| 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted (same two reviews) |
+| 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
+| 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A, finding 3; H) | Written down. Expected behaviour, no code change |
 
 Still open, not decided:
 
@@ -171,7 +173,7 @@ Google sign-in starts at step 4. The account pages are ours, Firebase sends the 
 - A replay by an already registered identity gets `200` with the existing
   `{principal_id, handle}`. `locale` is ignored and `terms_version` is only checked for new
   registrations.
-- A replay is still a signed-in request (**pending**, #105). After the admission lock the
+- A replay is still a signed-in request. After the admission lock the
   caller is loaded `FOR SHARE` and checked like on any route: session age and cut-off, retired
   issuer or identity, disabled, closed, suspended. Only the pause, the terms and the hourly
   rate are skipped. Before this, a session cut by "sign out everywhere" could still get the
@@ -497,7 +499,7 @@ of cycles:
   the other's);
 - a route that calls `revoke_own_sessions` or `close_citizen_account` loads its caller with
   `lock=False`, then locks its own account `FOR UPDATE` in this order and loads the caller again
-  under those locks, before the function (`accounts.lock_own_account`, **pending** #105). Two
+  under those locks, before the function (`accounts.lock_own_account`). Two
   requests of one person that both held their rows `FOR SHARE` first would both wait to
   upgrade. And a session cut, suspension or closure that committed while the request waited
   must stop it: before this, a close queued behind a cut still closed the account with the old
@@ -547,7 +549,7 @@ the local tools and the operator read them before anything else (`hosted/environ
 Reading a marker and then writing must not race with writing the marker. D showed it on #105:
 an invited `bind` and a `mark-open` both committed, which left an open database with an
 invited identity and no handle (finding 3). So there is one transaction advisory lock,
-`environment.TRANSITION_LOCK` (**pending**, #105):
+`environment.TRANSITION_LOCK`:
 
 - `mark-hosted` and `mark-open` take it exclusively, then check that the database is still
   fresh, then write the marker;
@@ -565,6 +567,16 @@ database), and a write that waited for a marking sees the new marker: an invited
 refuses the open database, an open `bind` gives the handle. #105 tests both orders, through
 the command line and through the functions, plus `mark-hosted` against a local write and
 against the development bootstrap.
+
+The other side of this: PostgreSQL grants lock requests in the order they arrive. While a
+marking waits for its exclusive lock, every new checked connection queues behind it, even
+though it only asks for a shared one. A measured it on #105: an API connection waited 4.98
+seconds, the operator's whole timeout, then went on. So running `mark-hosted` or `mark-open`
+on a database that is already serving requests can hold every new request (API, worker, local
+tools) for up to 5 seconds, and the marking changes nothing in the end: it either gives up or
+finds that the database isn't fresh. Run both only on the new, empty database, before the API
+or the worker starts on it. `/health` doesn't check the markers, so it stays up and doesn't
+show the wait.
 
 One rule for package code: a checked connection holds the lock for its first transaction only.
 Don't commit and keep writing on the same connection expecting the markers to stay put. Nothing
@@ -706,5 +718,7 @@ on the integration project, and a VM stop deadline after the event.
   third-party list.
 - The list of read fields that carry principal IDs or notes is package 2's first commit
   (`CONTENT_FIELD_INVENTORY`, reviewed on #104).
-- The full backend suite has run on P2 and P3 together (1050 passed, 2 xfailed), not yet on
-  all three packages on the integration branch.
+- The full backend suite has run on P1 alone (1091 passed, 2 xfailed at `e97fd9f`) and on P2 and
+  P3 together (1050 passed, 2 xfailed, A). On a local merge of all three with E's and G's fixture
+  changes only `tests/citizen` has run (205 passed). The full suite on all three is still to
+  run, at the P2 and P3 merges.

@@ -4,9 +4,9 @@ For the web app and the backend packages, updated 27 November 2026. Built in the
 #105 (P1), #104 (P2) and #103 (P3) on `feat/citizen-platform`, none merged yet. The reasons
 behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
 [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is
-P0 unless marked **P1**. Rules marked **pending** are built but not accepted yet, the list is
-under [amendments](citizen-platform.md#amendments-since-235f08a). Build against the commit
-pinned on #98, not the branch head.
+P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
+[amendments](citizen-platform.md#amendments-since-235f08a), with the two questions still open.
+Build against the commit pinned on #98, not the branch head.
 
 ## Conventions
 
@@ -34,7 +34,7 @@ and the state of its target where the table says so.
 
 | Route | Replay of | Checked again | Skipped | Answer |
 |---|---|---|---|---|
-| `POST /me/registration` | The signed-in identity (no key) | Every caller check, after the admission lock: session age and cut-off, retired issuer or identity, disabled, closed, suspended (**pending**, #105) | Registration pause and switch, terms, hourly rate | `200 {principal_id, handle}`, `locale` ignored |
+| `POST /me/registration` | The signed-in identity (no key) | Every caller check, after the admission lock: session age and cut-off, retired issuer or identity, disabled, closed, suspended | Registration pause and switch, terms, hourly rate | `200 {principal_id, handle}`, `locale` ignored |
 | `POST /investigations` | Caller and key | Caller | Pauses, quota, lock | `202` with the first `receipt_id`, `investigation_id` and `created`. A join whose investigation was hidden since gets `409 Idempotency key payload conflict` |
 | `POST /investigations/{id}/contributions` | Caller, investigation and key | Caller. Investigation visible (`404`) and not locked (`409`) | Pause, quota, source profile, evidence request state | `202`, the first answer |
 | `POST /investigations/{id}/corrections` | Caller, investigation and key | Caller. Investigation visible and not locked (an administrator's withdrawal passes the lock) | Pause, quota, stale checks | The first correction, in its current shape |
@@ -125,7 +125,7 @@ Four changes to today's handler, in the citizen build:
 
 - On `200` the existing account comes back as it is: `locale` is ignored, `terms_version` isn't
   checked, and the pause and the hourly rate don't apply. The caller is still checked like on
-  any route (**pending**, #105): a session older than a cut gets `401 Valid sign-in required`
+  any route: a session older than a cut gets `401 Valid sign-in required`
   (also with a refreshed token that keeps the old `auth_time`), a disabled or retired account
   `403 Participant access required`, a suspended one `403 Account suspended`, a closed one
   `403 Account closed`.
@@ -191,7 +191,7 @@ address for a new account, contact us" (the operator deletes the Firebase user).
 `POST /me/close` errors: `403 Recent sign-in required`, `403 Account suspended`,
 `403 Account closure needs the operator` (operator-enrolled or administrator accounts).
 
-Both routes check the caller again once they hold the account (**pending**, #105). A revoke or a
+Both routes check the caller again once they hold the account. A revoke or a
 close that waited behind a session cut gets `401 Valid sign-in required`, behind a closure
 `403 Account closed`, and a close behind a suspension `403 Account suspended`. Nothing changes
 then. A revoke behind a suspension still goes through: a stolen session must stop. Close also
@@ -595,16 +595,16 @@ through unchanged.
 
 ## Frontend compatibility
 
-What the web app has to do for the rules above, and where #100 stands at `73ab494`:
+What the web app has to do for the rules above, and where #100 stands at `4cb3916`:
 
-| Rule | Web app | #100 at `73ab494` |
+| Rule | Web app | #100 at `4cb3916` |
 |---|---|---|
 | `GET /me` `locale: null` for operator-bound accounts | Use the default language | Done (`8789896`) |
 | [Admin shapes](#admin-shapes) | Parse them as they are | Done (`8789896`) |
-| Error details | Pass every detail of [Errors](#errors) through | Missing `Only the comment author can retract a comment` and `Moderation request does not match target` (they fall back to the generic message) |
+| Error details | Pass every detail of [Errors](#errors) through | Done, the last two added in `4cb3916` |
 | Discovery IDs | Offer a dispute only for a non-null `moderation_action_id` or `lock_action_id`. A `404` on submit means "can't be disputed any more" | Done |
-| Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Uses `state === "locked"`, which never happens: a lock is labelled as a hide |
-| State of a moderation request | From `GET /me/moderation-requests`, never the replay answer | The `POST` answer is parsed as `state: "open"`, fine today |
+| Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Done in `4cb3916` (it used `state === "locked"` before, which labelled a lock as a hide) |
+| State of a moderation request | From `GET /me/moderation-requests`, never the replay answer | Done in `4cb3916`: the list has its own schema, the `POST` answer is still parsed as `state: "open"` |
 | Disputes on withdrawal events | Don't offer them until the open question is decided | Not offered: #100 only files disputes on moderation actions so far |
 | `target_summary.hidden` and `.locked` | Always sent | Default to `false` when missing. A required field would fail loudly instead (A's note, not blocking) |
 | Session cut while an action waits | `401` means sign in again, like any other `401` | Nothing new |
