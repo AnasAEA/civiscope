@@ -8,8 +8,9 @@ P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundatio
 A's technical acceptance and H's independent security acceptance, its merge, and what a marking
 does to requests that arrive while it waits, amendment 16, and the merges of P2 and P3. The
 whole backend is merged into `feat/citizen-platform`, which is at `f772358`. The frontend (#100)
-is a draft PR into that branch. Nothing is on main, and nothing is configured or deployed. What
-is still open before the PR to main is [listed below](#open-before-final-integration).
+is a draft PR into that branch. Nothing is on main, and nothing is configured or deployed. Anas's
+decisions for final integration, and what's left before the PR to main, are
+[listed below](#before-final-integration).
 
 Three files, pinned together on #98:
 
@@ -107,26 +108,33 @@ contract. It's integrated at `f772358` with the rest of P3, and not released.
 | 3 | Citizen corrections | Apply right away, non-authoritative, disputable, withdrawable by the author or an administrator |
 | 4 | Sender domain | Optional for 2 December, required for P1. Google sign-in is the recommended path at the venue (no mail needed) |
 | 5 | Admin grants | Operator only, explicit, one permission at a time |
-| 6 | Environment | Separate citizen Firebase and Google Cloud project. A second infrastructure operator is named before provisioning. **Open:** Abdel offered to be that operator (#98, 7230172270) |
-| 7 | Abdel's portal | Out of the P0 critical path. The portal adds no migration, so the chain stays `0010_public_request_refs`, then `0011_citizen_platform` (Abdel, #98, 7230172270). **Proposed, open:** fold the portal into the hosted reader and this platform, with no portal tables |
+| 6 | Environment | Separate citizen Firebase and Google Cloud project. Abdel Kader is the second infrastructure operator (#98, 7236255515). That names him and nothing else: it authorizes no IAM change, provisioning, spending or deployment |
+| 7 | Citizen portal | Superseded by the hosted reader (#71) and this platform (#98, 7236255515). No portal tables and no portal migration: the chain stays `0010_public_request_refs`, then `0011_citizen_platform`. Abdel's portal contract (`af9d5ca`) is superseded by #97 |
+| 8 | Final integration checks | On the final integration candidate, Abdel owns the migration, downgrade, grants and database verification, and H owns the independent acceptance of the complete integration (#98, 7236255515) |
+| 9 | Reader extras | The "needs evidence" filter on `/cases` and the per-case activity timeline wait until after the hackathon (#98, 7236255515) |
 
-### Open before final integration
+### Before final integration
 
-These need Anas. The contract doesn't change for them until he decides:
+Anas decided the last four open points on #98 (7236255515), decisions 6 to 9 above. What's left
+before the PR to main, in order:
 
-1. **Decision 7, the portal.** Abdel proposes folding it into the hosted reader (#71) and this
-   platform: no portal migration, no `portal_cases` or `portal_versions`, and his portal
-   contract (`af9d5ca`, docs only) marked superseded by #97. The reader pages he lists are on
-   main. The signed-in listing he'd use is `GET /investigations?open_requests=true`, and the
-   anonymous view stays the curated catalog (decision 2).
-2. **Decision 6, the second infrastructure operator.** Abdel offered. Naming him is separate
-   from authorizing anything: no provisioning or deployment is authorized today.
-3. **Who runs the migration checks and who reviews the PR to main.** Abdel offered to run the
-   checks on a disposable database (`0001` to `0011` upgrade, the downgrade chain, the grants
-   file, the full suite) and post them on #98. The plan names A for the review, and A is on CI
-   work now.
-4. **Two optional reader extras** from Abdel: a "needs evidence" filter on `/cases` and a
-   per-case activity timeline. Not needed for the demo, not in this contract.
+1. **#100 merged into `feat/citizen-platform`**, with Anas's go. The branch head after that
+   merge is the final integration candidate. A check run before something else lands counts for
+   the old SHA only.
+2. **CI and the full suite** on the candidate.
+3. **Abdel's database verification** on the candidate (decision 8), on a disposable PostgreSQL
+   17, results on #98:
+   - a fresh `0001` to `0011` and an upgrade from `0010` give the same schema;
+   - the downgrade guard and the chain down to `0010`;
+   - the grants file against the
+     [Grants table](citizen-platform-implementation.md#grants);
+   - the full backend suite.
+4. **H's independent acceptance of the complete integration** on the candidate (decision 8):
+   all of `main..<candidate>`, backend, migration, grants and frontend. It can run alongside
+   step 3.
+5. **Anas's go** for the PR to main.
+
+None of this authorizes provisioning or deployment.
 
 ## What changes from the pilot model
 
@@ -703,7 +711,8 @@ Operational points from the review, all part of acceptance:
   one NAT address. We check Google sign-in against that during acceptance and keep the rehearsal
   stack as fallback.
 - **Restore time.** Measured on real case data, not only the probe row (#84).
-- **Second operator.** Named before provisioning, so recovery doesn't depend on one person.
+- **Second operator.** Abdel Kader (decision 6), so recovery doesn't depend on one person.
+  Naming him authorizes no IAM change, provisioning, spending or deployment.
 
 Storage and recovery: data disk separate from the boot disk; daily verified backup with the
 existing `backup.sh` (generation precondition, checksum, restore into a throwaway container,
@@ -765,6 +774,8 @@ on the integration project, and a VM stop deadline after the event.
 - Chosen display names, a curated "reviewed" stamp, search, investigation merge.
 - E-mail notifications, provider linking in settings, issuer migration.
 - Live source profiles, egress, retention and erasure, redaction, data export, Cloud SQL.
+- In the reader, a "needs evidence" filter on `/cases` and a per-case activity timeline, after
+  the hackathon (decision 9).
 
 ## Not verified yet
 

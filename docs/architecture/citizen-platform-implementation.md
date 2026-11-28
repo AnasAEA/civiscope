@@ -54,10 +54,11 @@ main (4685b81 or later)
    real dependencies: P2 reads P1's caller, P3's correction-dispute resolution reads what P2
    writes.
 4. **Integration PR to main (target 30 November)** after the full suite, the migration checks
-   on a disposable database and a review ([what's left](#integration)). Frontend integration
-   against the branch happens before this merge.
+   on a disposable database and an independent acceptance ([what's left](#integration)).
+   Frontend integration against the branch happens before this merge.
 
-Migration numbering is settled on #98 (7230172270): Abdel's portal adds no migration, so
+Migration numbering is settled on #98 (7230172270): the portal is superseded and adds no
+migration (decision 7, 7236255515), so
 `0011_citizen_platform` follows `0010_public_request_refs` and nothing is renamed. Only P1
 touches it.
 
@@ -640,14 +641,13 @@ own full suite and CI.
    `docs/evaluation/results/citizen-admin-prototype/` (26 November) still describe a gate,
    `HOSTED_CITIZEN_PROTOTYPE_ENABLED`, that the code no longer reads. Merging #100 needs the
    user's go.
-7. **Integration PR to main.** Not opened. Before it:
-   - #100 merged into `feat/citizen-platform` (the user's go), then CI and the full suite on
-     the branch head;
-   - the migration checks on a disposable database: `0001` to `0011` upgrade, the downgrade
-     chain, the grants file, the full suite;
-   - a review of the whole PR;
-   - the [open decisions](citizen-platform.md#open-before-final-integration), including who
-     runs those checks and who reviews.
+7. **Integration PR to main.** Not opened. The order and the owners are under
+   [Before final integration](citizen-platform.md#before-final-integration):
+   - #100 merged into `feat/citizen-platform` (the user's go). That head is the candidate;
+   - CI and the full suite on the candidate;
+   - Abdel's migration, downgrade, grants and database checks on a disposable database;
+   - H's independent acceptance of the complete integration;
+   - the user's go for the PR to main.
 
    Migration numbering is settled: ours stays `0011`.
 
