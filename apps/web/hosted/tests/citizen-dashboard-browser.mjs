@@ -128,15 +128,22 @@ function startApiStub() {
     rejectDisputed: false,
     rejectHidden: false,
     withdrawHidden: false,
+    extraInvestigation: false,
+    extraActivity: false,
     myRequests: [],
     correctionReads: 0,
     investigationReads: 0,
+    investigationsListReads: 0,
+    activityReads: 0,
+    myRequestsReads: 0,
+    holdNextCorrectionsRead: false,
+    releaseCorrectionsRead: null,
   };
 
   const server = createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
-    req.on("end", () => {
+    req.on("end", async () => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const bodyRaw = Buffer.concat(chunks).toString("utf8");
       const body = bodyRaw ? JSON.parse(bodyRaw) : null;
@@ -176,30 +183,45 @@ function startApiStub() {
       }
 
       if (req.method === "GET" && url.pathname === "/investigations") {
+        state.investigationsListReads += 1;
+        const items = [
+          {
+            investigation_id: UUID_INV,
+            title: "Municipal contracts review",
+            collection_id: "citizen-fixture",
+            work: "synthetic",
+            created_at: NOW,
+            created_by: { handle: "citizen-author01" },
+            current_version: {
+              version_record_id: UUID_VER,
+              sequence: 1,
+              created_at: NOW,
+            },
+            open_requests: 0,
+            locked: state.locked,
+            following: false,
+          },
+        ];
+        if (state.extraInvestigation) {
+          items.push({
+            investigation_id: "92a3b4c5-1111-4222-8333-44445555dddd",
+            title: "Newly added dossier",
+            collection_id: "citizen-fixture",
+            work: "synthetic",
+            created_at: NOW,
+            created_by: { handle: "citizen-author01" },
+            current_version: {
+              version_record_id: UUID_VER,
+              sequence: 1,
+              created_at: NOW,
+            },
+            open_requests: 0,
+            locked: false,
+            following: false,
+          });
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(
-          JSON.stringify({
-            items: [
-              {
-                investigation_id: UUID_INV,
-                title: "Municipal contracts review",
-                collection_id: "citizen-fixture",
-                work: "synthetic",
-                created_at: NOW,
-                created_by: { handle: "citizen-author01" },
-                current_version: {
-                  version_record_id: UUID_VER,
-                  sequence: 1,
-                  created_at: NOW,
-                },
-                open_requests: 0,
-                locked: state.locked,
-                following: false,
-              },
-            ],
-            next_before: null,
-          }),
-        );
+        res.end(JSON.stringify({ items, next_before: null }));
         return;
       }
 
@@ -230,6 +252,13 @@ function startApiStub() {
 
       if (req.method === "GET" && url.pathname === `/investigations/${UUID_INV}/corrections`) {
         state.correctionReads += 1;
+        if (state.holdNextCorrectionsRead) {
+          state.holdNextCorrectionsRead = false;
+          await new Promise((resolve) => {
+            state.releaseCorrectionsRead = resolve;
+          });
+          state.releaseCorrectionsRead = null;
+        }
         const items = [];
         if (!state.rejectHidden) {
           items.push({
@@ -278,13 +307,35 @@ function startApiStub() {
         return;
       }
 
-      if (req.method === "GET" && ["/me/follows", "/me/activity"].includes(url.pathname)) {
+      if (req.method === "GET" && url.pathname === "/me/follows") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ items: [], next_before: null }));
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/me/activity") {
+        state.activityReads += 1;
+        const items = state.extraActivity
+          ? [
+              {
+                kind: "investigation",
+                id: UUID_INV,
+                investigation_id: UUID_INV,
+                title: "Updated activity item",
+                created_at: NOW,
+                receipt_id: null,
+                state: "completed",
+                moderation_action_id: null,
+              },
+            ]
+          : [];
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ items, next_before: null }));
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/me/moderation-requests") {
+        state.myRequestsReads += 1;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ items: state.myRequests, next_before: null }));
         return;
@@ -434,15 +485,31 @@ try {
   await rejectCard.getByText("Disputed", { exact: true }).waitFor();
   assert(apiStub.state.correctionReads > readsBeforeSuccess, "Expected investigation corrections refresh after success");
 
-  // Mutations 1 & 2: stale 404 closes form, shows neutral notice, and refreshes investigation so hidden card disappears
+  // Mutations 1 & 2: stale 404 closes form independently BEFORE refresh removes the card,
+  // shows neutral notice, and refreshes investigation so hidden card disappears once refresh returns.
   await withdrawCard.getByRole("button", { name: "Flag correction" }).click();
   await withdrawCard.getByRole("button", { name: "Submit flag" }).waitFor();
-  // Hide the withdrawal correction before the citizen submits
+  // Hide the withdrawal correction before the citizen submits, and hold the subsequent
+  // corrections refresh so we can assert form closure while withdrawCard is still mounted.
   apiStub.state.withdrawHidden = true;
+  apiStub.state.holdNextCorrectionsRead = true;
   const readsBeforeStale = apiStub.state.correctionReads;
   await withdrawCard.getByRole("button", { name: "Submit flag" }).click();
   await page.getByText("This correction is no longer available to flag. Refreshing the investigation.").waitFor();
-  assert.equal(await page.getByRole("button", { name: "Submit flag" }).count(), 0, "Stale 404 must close the form");
+  // Wait for the held corrections refresh to arrive while withdrawCard is still mounted.
+  const holdDeadline = Date.now() + 5_000;
+  while (!apiStub.state.releaseCorrectionsRead && Date.now() < holdDeadline) {
+    await delay(25);
+  }
+  assert.equal(await withdrawCard.count(), 1, "Card should still be mounted while corrections refresh is held");
+  assert.equal(
+    await withdrawCard.locator("form").count(),
+    0,
+    "Stale 404 must close the form independently of card removal",
+  );
+  // Release the held refresh and verify the hidden card drops out of the DOM.
+  assert(apiStub.state.releaseCorrectionsRead, "Expected investigation corrections refresh to be in flight");
+  apiStub.state.releaseCorrectionsRead();
   await page.waitForFunction(() => !document.body.innerText.includes("rel_contract_02"));
   assert(apiStub.state.correctionReads > readsBeforeStale, "Expected investigation corrections refresh after stale 404");
 
@@ -458,8 +525,38 @@ try {
   await invStatus.getByText("Open", { exact: true }).waitFor();
   assert(apiStub.state.investigationReads > invReadsBeforeStale, "Expected investigation detail refresh after stale lock 404");
 
+  // Mutation 4: switching to Activity & follows and Explore refreshes lists without a full page reload
+  apiStub.state.extraActivity = true;
+  apiStub.state.myRequests = [
+    {
+      request_id: UUID_REQ_1,
+      kind: "dispute",
+      target: { kind: "correction", id: UUID_CORR_REJECT },
+      investigation_id: UUID_INV,
+      reason_code: "wrong_correction",
+      note: null,
+      state: "dismissed",
+      resolution_note: "Reviewed after tab switch",
+      resolved_at: NOW,
+      created_at: NOW,
+    },
+  ];
+  const actReadsBefore = apiStub.state.activityReads;
+  const reqReadsBefore = apiStub.state.myRequestsReads;
+  await page.getByRole("tab", { name: /Activity & follows/ }).click();
+  await page.getByText("Updated activity item").waitFor();
+  await page.getByText(/Reviewed after tab switch/).waitFor();
+  assert(apiStub.state.activityReads > actReadsBefore, "Expected GET /me/activity refresh on Activity tab switch");
+  assert(apiStub.state.myRequestsReads > reqReadsBefore, "Expected GET /me/moderation-requests refresh on Activity tab switch");
+
+  apiStub.state.extraInvestigation = true;
+  const invListReadsBefore = apiStub.state.investigationsListReads;
+  await page.getByRole("tab", { name: /Explore/ }).click();
+  await page.getByText("Newly added dossier").waitFor();
+  assert(apiStub.state.investigationsListReads > invListReadsBefore, "Expected GET /investigations refresh on Explore tab switch");
+
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
-  console.log("PASS: CitizenDashboard browser regression tests (success refresh, stale 404 closure + refresh, readable labels)");
+  console.log("PASS: CitizenDashboard browser regression tests (success refresh, independent stale 404 closure + refresh, tab refresh, readable labels)");
 } finally {
   if (browser) await browser.close();
   if (webProc) webProc.kill("SIGTERM");
