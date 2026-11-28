@@ -6,9 +6,10 @@ P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundatio
 `c394dad` folded in the amendments agreed or proposed since then on #98, #103, #104 and #105
 ([list below](#amendments-since-235f08a)). This version records the two acceptances of #105,
 A's technical acceptance and H's independent security acceptance, its merge, and what a marking
-does to requests that arrive while it waits, amendment 16 and P2's merge. P1 and P2 are merged
-into `feat/citizen-platform`, which is at `d226ae6`. P3 is still in its PR, nothing is on main,
-and nothing is configured or deployed.
+does to requests that arrive while it waits, amendment 16, and the merges of P2 and P3. The
+whole backend is merged into `feat/citizen-platform`, which is at `f772358`. The frontend (#100)
+is a draft PR into that branch. Nothing is on main, and nothing is configured or deployed. What
+is still open before the PR to main is [listed below](#open-before-final-integration).
 
 Three files, pinned together on #98:
 
@@ -34,14 +35,18 @@ The Status column is about the rule, not where its code is. Three levels are kep
 
 Where the code is:
 
-- P1 and P2 are integrated: `feat/citizen-platform` is at `d226ae6`. That's #104 squashed at
-  `78361e0`, the head A accepted incrementally (#104, 7228929578) with CI 4/4, on top of P1's
-  `cda2e16`. Its tree is the same as `78361e0`'s. `cda2e16` is the tree of `e97fd9f`, which
-  only adds tests to `22ae1d8`.
-- P3 #103 is at `77fabf6`: amendment 16, A's two tests, `d226ae6` merged in and G's test
-  commits. CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Not merged.
-- Frontend #100 is at `4ad7cf4`, compatible with this contract, see the
-  [table](citizen-platform-api.md#frontend-compatibility).
+- The backend is integrated: `feat/citizen-platform` is at `f772358`, with P1, P2 and P3
+  squash-merged in that order. Each merge has exactly the tree of the head that was accepted:
+  - P1 `cda2e16`, the tree of `e97fd9f`, which only adds tests to `22ae1d8` (A's technical
+    acceptance, H's independent security acceptance);
+  - P2 `d226ae6`, the tree of `78361e0` (A's incremental acceptance, #104, 7228929578);
+  - P3 `f772358`, the tree of `77fabf6` (H's incremental acceptance, #103, 7229690551).
+- CI 4/4 on `77fabf6` (run 46075568883): 1138 passed, 2 xfailed. No CI runs on a push to the
+  integration branch. After the merge, G ran the full backend suite on `f772358` itself: 1138
+  passed, 2 xfailed, 0 skipped. That's G's report, not posted on #98 yet.
+- Frontend #100 is a draft PR into `feat/citizen-platform` at `99b9885`, with `f772358` merged
+  in, see the [table](citizen-platform-api.md#frontend-compatibility). Not merged.
+- Nothing is released.
 
 | # | Amendment | Source | Status |
 |---|---|---|---|
@@ -60,7 +65,7 @@ Where the code is:
 | 13 | Transition lock between marking a database and enrolling | #105 (D, finding 3), #98 (7212925372) | Accepted on #105: technical (A), independent security (H) |
 | 14 | Open API refuses live profiles and `rehearsal-fixture` by name. P2's profile is `citizen-fixture`, its corpus in `fixtures/citizen_corpus/` | #104, #105 | Accepted on both |
 | 15 | Requests that arrive while a marking waits queue behind it, up to the operator's 5 seconds ([below](#environment-markers-and-the-transition-lock)) | #105 (A's finding 3, H's runbook note) | Written down. Expected behaviour, no code change |
-| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Not integrated:** on #103 at `77fabf6` with A's two tests (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for H's incremental check of the new commits (H took it over from A) and Anas's go |
+| 16 | A dispute on a correction withdrawal event is refused when filed (`422 Withdrawal corrections cannot be disputed`), a flag on it is still accepted, a hidden one stays `404`. The replay answer of a moderation request stays `"open"` for good, and `GET /me/moderation-requests` is the current state ([API](citizen-platform-api.md#withdrawal-events)) | G, `1c70bc2`, on #103 as `41bd8aa`; #98 (7228427286) | **Policy accepted:** product approval (Anas, #98, 7228477657) and independent security acceptance (A, #103, 7229104440) at `41bd8aa`. **Integrated** at `f772358` with P3, after H's incremental acceptance of `41bd8aa..77fabf6` (#103, 7229690551). Not released |
 
 The two questions that were open are decided as product rules. Anas approved both on #98
 (7228477657), and they're amendment 16:
@@ -71,7 +76,7 @@ The two questions that were open are decided as product rules. Anas approved bot
   never the current state ([API](citizen-platform-api.md#replays)).
 
 A accepted the production change on #103 at `41bd8aa` (7229104440), so amendment 16 is the
-contract. It isn't integrated yet: it lands on `feat/citizen-platform` with the rest of P3.
+contract. It's integrated at `f772358` with the rest of P3, and not released.
 
 ## Short version
 
@@ -102,8 +107,26 @@ contract. It isn't integrated yet: it lands on `feat/citizen-platform` with the 
 | 3 | Citizen corrections | Apply right away, non-authoritative, disputable, withdrawable by the author or an administrator |
 | 4 | Sender domain | Optional for 2 December, required for P1. Google sign-in is the recommended path at the venue (no mail needed) |
 | 5 | Admin grants | Operator only, explicit, one permission at a time |
-| 6 | Environment | Separate citizen Firebase and Google Cloud project. A second infrastructure operator is named before provisioning (still open) |
-| 7 | Abdel's portal | Out of the P0 critical path. Migration numbering as agreed on #98 |
+| 6 | Environment | Separate citizen Firebase and Google Cloud project. A second infrastructure operator is named before provisioning. **Open:** Abdel offered to be that operator (#98, 7230172270) |
+| 7 | Abdel's portal | Out of the P0 critical path. The portal adds no migration, so the chain stays `0010_public_request_refs`, then `0011_citizen_platform` (Abdel, #98, 7230172270). **Proposed, open:** fold the portal into the hosted reader and this platform, with no portal tables |
+
+### Open before final integration
+
+These need Anas. The contract doesn't change for them until he decides:
+
+1. **Decision 7, the portal.** Abdel proposes folding it into the hosted reader (#71) and this
+   platform: no portal migration, no `portal_cases` or `portal_versions`, and his portal
+   contract (`af9d5ca`, docs only) marked superseded by #97. The reader pages he lists are on
+   main. The signed-in listing he'd use is `GET /investigations?open_requests=true`, and the
+   anonymous view stays the curated catalog (decision 2).
+2. **Decision 6, the second infrastructure operator.** Abdel offered. Naming him is separate
+   from authorizing anything: no provisioning or deployment is authorized today.
+3. **Who runs the migration checks and who reviews the PR to main.** Abdel offered to run the
+   checks on a disposable database (`0001` to `0011` upgrade, the downgrade chain, the grants
+   file, the full suite) and post them on #98. The plan names A for the review, and A is on CI
+   work now.
+4. **Two optional reader extras** from Abdel: a "needs evidence" filter on `/cases` and a
+   per-case activity timeline. Not needed for the demo, not in this contract.
 
 ## What changes from the pilot model
 

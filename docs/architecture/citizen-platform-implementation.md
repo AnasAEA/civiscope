@@ -13,8 +13,8 @@ Where it stands on 27 November:
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
 | P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
-| P3 moderation | #103 | `77fabf6` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Integration branch merged in, test commits on top, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed). Waits for H's incremental check of the new commits (taken over from A) |
-| Frontend | #100 | `4ad7cf4` | Amendment 16 done, the `404` on a correction flag or dispute handled. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)) |
+| P3 moderation | #103 | merged into `feat/citizen-platform` at `f772358` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Incremental acceptance (H) at `77fabf6`, the head that was merged, CI 4/4. G's run on `f772358` after the merge: 1138 passed, 2 xfailed, 0 skipped |
+| Frontend | #100 | `99b9885`, draft into `feat/citizen-platform` | `f772358` merged in, CI 4/4. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)). Not merged |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -54,12 +54,12 @@ main (4685b81 or later)
    real dependencies: P2 reads P1's caller, P3's correction-dispute resolution reads what P2
    writes.
 4. **Integration PR to main (target 30 November)** after the full suite, the migration checks
-   on a disposable database and A's review. Frontend integration against the branch happens
-   before this merge.
+   on a disposable database and a review ([what's left](#integration)). Frontend integration
+   against the branch happens before this merge.
 
-Migration numbering with Abdel follows #98: whoever opens a PR with a migration on main first
-takes 0011. If his portal lands first, P1 sets `down_revision` to his revision when merging main
-into the integration branch, and renames ours `0012_citizen_platform`. Only P1 touches it.
+Migration numbering is settled on #98 (7230172270): Abdel's portal adds no migration, so
+`0011_citizen_platform` follows `0010_public_request_refs` and nothing is renamed. Only P1
+touches it.
 
 ## Foundation (P1, step F)
 
@@ -505,13 +505,13 @@ correctable; correction `disputed` and `authority` from rows inserted directly i
 - `POST /moderation-requests` on a `moderation_action` target follows the
   [authorization table](citizen-platform-api.md#flags-and-disputes), for flags and disputes
   alike, and agrees with P2's discovery fields.
-- Amendment 16, policy accepted (Anas's product approval, A's security acceptance at
-  `41bd8aa`): a `dispute` on a correction that is a withdrawal event answers
+- Amendment 16, policy accepted (Anas's product approval, A's security acceptance at `41bd8aa`):
+  a `dispute` on a correction that is a withdrawal event answers
   `422 Withdrawal corrections cannot be disputed`, after the `404` checks and before the quota.
-  Flags unchanged, the resolve route unchanged, the replay answer stays `"open"`. On #103 as
-  `41bd8aa` (G's `1c70bc2`), not merged. A's two tests are in `a1dc8f8`: a refused dispute
-  counts no quota, also at quota (`422`, not `429`), and a replay of an older dispute on a
-  withdrawal still answers `201` `open`.
+  Flags unchanged, the resolve route unchanged, the replay answer stays `"open"`. Merged with P3
+  at `f772358` (G's `1c70bc2`, `41bd8aa` on #103). A's two tests are in `a1dc8f8`: a refused
+  dispute counts no quota, also at quota (`422`, not `429`), and a replay of an older dispute on
+  a withdrawal still answers `201` `open`.
 - Tests: `tests/citizen/test_moderation_*.py`, `test_admin_*.py`.
 
 Done when: each admin permission alone, every admin route refused without it; recent sign-in
@@ -598,7 +598,9 @@ own full suite and CI.
    push to `feat/citizen-platform` itself. A's three surviving mutations were already there
    at `1dbbd66` and don't block. One is worth a test: create-or-join with the seed of a hidden
    case must not hand out its ID.
-3. **P3 (#103).** At `77fabf6`, CI 4/4 (run 46075568883, 1138 passed, 2 xfailed):
+3. **P3 (#103), done.** Squash-merged at `77fabf6`: `feat/citizen-platform` is at `f772358`,
+   the same tree, single parent `d226ae6`. CI 4/4 on `77fabf6` (run 46075568883, 1138 passed,
+   2 xfailed). What's in it:
    - `41bd8aa`: `d69e658` plus amendment 16 (G's `1c70bc2`);
    - `a1dc8f8`: A's two amendment 16 tests;
    - `6be27b6`: `feat/citizen-platform` at `d226ae6` merged in. It's the plain merge, nothing
@@ -609,16 +611,18 @@ own full suite and CI.
    - `77fabf6`: A's two notes on the joint tests.
 
    Nothing outside `apps/api/tests` changed since the merge, and the production code is the
-   same as at G's scratch `f8be371`, the one A ran in the forward tree. Left: an incremental
-   check of `41bd8aa..77fabf6`, by H, who took it over from A, then the user's go.
+   same as at G's scratch `f8be371`, the one A ran in the forward tree. H's incremental
+   acceptance covered `41bd8aa..77fabf6` (7229690551). After the merge, G ran the full suite on
+   `f772358`: 1138 passed, 2 xfailed, 0 skipped.
 4. **Cross-package tests:**
    - an administrator's withdrawal through P2's route, then `overturned`, end to end: G's
-     `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, lands with P3;
+     `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, landed with P3;
    - one permanent test that runs P2 and P3 together through their routes: G's `f15646b`
      (`f8be371` on the scratch branch), a port of A's joint probes. A checked the port
      (7229104440): every assertion kept, the replay ones stricter. `77fabf6` puts back the old
      timing margins (a 2 s pause, 0.6 and 0.4 s gaps) and fails if the requests didn't
-     overlap, so a race that isn't exercised shows up as a failure. Lands with P3;
+     overlap, so a race that isn't exercised shows up as a failure. Landed with P3, and H checked
+     the overlap in `pg_stat_activity` (7229690551);
    - every principal that can write an audit row in an open database has a handle,
      `citizen-fixture` included, so `/admin/audit` never answers `503` for the whole page: G's
      `test_audit_handle_coverage_for_citizen_fixture_principals` in `f15646b`. `77fabf6` adds
@@ -627,13 +631,25 @@ own full suite and CI.
 5. **Contract.** Amendments 11 to 14 are accepted
    ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 is policy accepted:
    Anas's product approval (#98, 7228477657) and A's independent security acceptance at
-   `41bd8aa` (#103, 7229104440). It's integrated when P3 merges.
-6. **Frontend (#100).** At `4ad7cf4`: amendment 16 done, and a `404` on a correction flag or
-   dispute handled ([API](citizen-platform-api.md#frontend-compatibility)). No test covers the
-   dashboard steps after a submit yet (closing the form, reloading the investigation). Then a
-   run against the integration branch.
-7. **Integration PR to main.** After the full suite on the integration branch, the migration
-   checks on a disposable database and A's review. Migration numbering with Abdel as above.
+   `41bd8aa` (#103, 7229104440). Integrated with P3 at `f772358`.
+6. **Frontend (#100).** At `99b9885`, a draft PR into `feat/citizen-platform` with `f772358`
+   merged in, CI 4/4 (run 46082301939). Compatible with the contract
+   ([API](citizen-platform-api.md#frontend-compatibility)). What its tests cover, in CI and
+   locally, is [written down](citizen-platform-api.md#what-the-frontend-tests-cover). Before
+   it merges: the prototype README and screenshots under
+   `docs/evaluation/results/citizen-admin-prototype/` (26 November) still describe a gate,
+   `HOSTED_CITIZEN_PROTOTYPE_ENABLED`, that the code no longer reads. Merging #100 needs the
+   user's go.
+7. **Integration PR to main.** Not opened. Before it:
+   - #100 merged into `feat/citizen-platform` (the user's go), then CI and the full suite on
+     the branch head;
+   - the migration checks on a disposable database: `0001` to `0011` upgrade, the downgrade
+     chain, the grants file, the full suite;
+   - a review of the whole PR;
+   - the [open decisions](citizen-platform.md#open-before-final-integration), including who
+     runs those checks and who reviews.
+
+   Migration numbering is settled: ours stays `0011`.
 
 ## After the backend
 

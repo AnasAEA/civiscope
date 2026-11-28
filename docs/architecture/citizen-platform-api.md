@@ -1,10 +1,10 @@
 # Citizen platform API contract
 
-For the web app and the backend packages, updated 27 November 2026. Built in #105 (P1) and #104
-(P2), both merged into `feat/citizen-platform` (at `d226ae6`), and #103 (P3), nothing on main.
-The reasons behind each rule are in [citizen-platform.md](citizen-platform.md), the backend
-split in [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything
-here is P0 unless marked **P1**. The changes since `235f08a` and their status are listed under
+For the web app and the backend packages, updated 28 November 2026. Built in #105 (P1), #104
+(P2) and #103 (P3), all merged into `feat/citizen-platform` at `f772358`, nothing on main. The
+reasons behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
+[citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is P0
+unless marked **P1**. The changes since `235f08a` and their status are listed under
 [amendments](citizen-platform.md#amendments-since-235f08a). Amendment 16 settled the two open
 questions. Build against the commit pinned on #98, not the branch head.
 
@@ -54,7 +54,8 @@ with the first `request_id` after the action it disputes was restored, unlocked 
 Amendment 16 makes it the rule for good: the replay answer is the original submission response
 and never changes to the current state, so `"open"` in #100's schema stays right. It's policy
 accepted: Anas's product approval (#98, 7228477657) and A's independent security acceptance at
-`41bd8aa` (#103, 7229104440). Changing it later would come back through #98.
+`41bd8aa` (#103, 7229104440). It's integrated at `f772358`. Changing it later would come back
+through #98.
 
 ## Not found
 
@@ -331,7 +332,27 @@ collection's source profile`, `403 Paused by administrators`, `429 Admission lim
 
 ### Corrections
 
-`POST /investigations/{id}/corrections` keeps today's body and answer. In open mode:
+`POST /investigations/{id}/corrections` keeps today's body and answer (`202`). The body,
+written out because the web app has to send all of it:
+
+```json
+{"action": "reject | withdraw | supersede",
+ "target_version_record_id": "...", "relationship_id": "...",
+ "prior_correction_id": null,
+ "reason": "1 to 2,000 characters",
+ "expected_machine_version_id": "...", "expected_revision": 4,
+ "idempotency_key": "..."}
+```
+
+- `prior_correction_id` is `null` for `reject`, and required for `withdraw` and `supersede`.
+- `expected_machine_version_id` and `expected_revision` say which state the caller read: the
+  `machine_version_id` of the investigation's current version (in
+  `GET /investigations/{id}/versions/{version_record_id}`) and the investigation's `revision`
+  (in `GET /investigations/{id}`). If either moved on, `409 Stale investigation version`: read
+  again, then submit again with a new key.
+- A `reject` targets the current version, otherwise `409 Stale correction target`.
+
+In open mode:
 
 - `reject` only on a `machine_inferred` relationship: `422 Only machine suggestions can be
   rejected`.
@@ -434,12 +455,11 @@ Who can flag or dispute what. Anything else is `404 Resource not found`:
 
 #### Withdrawal events
 
-**Amendment 16, policy accepted.** Product approval by Anas (#98, 7228477657), and A's
-independent security acceptance of the production change at `41bd8aa` (#103, 7229104440). That
-accepts the policy, not the merge. #103 is at `77fabf6` now, with A's two tests for the quota
-order and the replay below (`a1dc8f8`) and P1's fixture fix, CI 4/4 (run 46075568883, 1138
-passed, 2 xfailed). The merge waits for H's check of those commits and Anas's go, and lands on
-`feat/citizen-platform` with the rest of P3.
+**Amendment 16, policy accepted and integrated.** Product approval by Anas (#98, 7228477657)
+and A's independent security acceptance of the production change at `41bd8aa` (#103,
+7229104440). Then H's incremental acceptance of `41bd8aa..77fabf6` (#103, 7229690551), which
+adds A's two tests for the quota order and the replay below (`a1dc8f8`). Merged with P3 at
+`f772358`. Not released.
 
 A withdrawal is a correction event with `action: "withdraw"`, written when the author or an
 administrator withdraws a correction. It's final: overturning a dispute on it would have nothing
@@ -626,18 +646,20 @@ through unchanged.
 | 422 | `Only machine suggestions can be rejected` | Hide reject on observed relationships |
 | 422 | `URL is outside the collection's source profile` | Show it |
 | 422 | `Moderation request does not match target` | Show it (admin) |
-| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16 (on #103, not integrated yet). Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
+| 422 | `Withdrawal corrections cannot be disputed` | Amendment 16 (integrated at `f772358`). Don't offer a dispute on a withdrawal. If it comes back anyway, show it and offer a flag |
 | 422 | `Follow limit reached`, validation details | Show it |
 | 429 | `Admission limit reached`, with `Retry-After` | Show the time, `limits` in `GET /me` |
 | 503 | `Workspace temporarily unavailable` | Today's meaning. The handler also shows it for the API's `503 Stored account failed validation` |
 
 ## Frontend compatibility
 
-What the web app has to do for the rules above, and where #100 stands at `4ad7cf4` (CI 4/4, run
-46076687918). `93ccffc` adds the amendment 16 changes on top of `4cb3916` and removes nothing,
-and `4ad7cf4` handles a `404` on the new correction form.
+What the web app has to do for the rules above, and where #100 stands at `99b9885`, a draft PR
+into `feat/citizen-platform` with `f772358` merged in (CI 4/4, run 46082301939). `93ccffc` adds
+the amendment 16 changes on top of `4cb3916`, `4ad7cf4` handles a `404` on the new correction
+form, and `99b9885` adds a browser test, a list refresh on two tabs and the correction
+preconditions in the typed client.
 
-| Rule | Web app | #100 at `4ad7cf4` |
+| Rule | Web app | #100 at `99b9885` |
 |---|---|---|
 | `GET /me` `locale: null` for operator-bound accounts | Use the default language | Done (`8789896`) |
 | [Admin shapes](#admin-shapes) | Parse them as they are | Done (`8789896`) |
@@ -646,9 +668,36 @@ and `4ad7cf4` handles a `404` on the new correction form.
 | Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Done in `4cb3916` (it used `state === "locked"` before, which labelled a lock as a hide) |
 | State of a moderation request | From `GET /me/moderation-requests`, never the replay answer. The `POST` answer stays `"open"` for good (amendment 16) | Done in `4cb3916`: the list has its own schema, and the `POST` answer is parsed as `state: "open"`. `93ccffc` adds a client test: a replay answers `open` while the list says `dismissed` |
 | Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`, new there: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`). `4ad7cf4` labels the action (Rejection, Withdrawal, Replacement) |
-| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Done in `4ad7cf4`: `submitCorrectionModerationRequest` turns a `404` into "no longer available to dispute" (or "to flag"), with nothing about why. The form closes and the investigation reloads, also after a successful submit, so `Disputed` shows. The helper is tested. The dashboard wiring isn't (see the review on #100) |
+| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Done in `4ad7cf4`: `submitCorrectionModerationRequest` turns a `404` into "no longer available to dispute" (or "to flag"), with nothing about why. The form closes and the investigation reloads, also after a successful submit, so `Disputed` shows. The helper is tested in CI. The two reloads are tested in the local browser test, not in CI. Closing the form on a `404` isn't really tested (see [tests](#what-the-frontend-tests-cover)) |
+| Correction preconditions | Send `expected_machine_version_id` and `expected_revision` ([Corrections](#corrections)). `409 Stale investigation version` means read again | The hosted workspace's form for machine suggestions sends both (code from main, unchanged). `99b9885` makes both required in the typed `submitCorrection`. Nothing in #100 calls it yet, and no test sends a correction through it |
+| Current state after a change elsewhere | `GET /me/moderation-requests` and `GET /me/activity` are the current state | `99b9885` reloads both when switching to Activity & follows or Explore. Not tested |
 | `target_summary.hidden` and `.locked` | Always sent | Default to `false` when missing. A required field would fail loudly instead (A's note, not blocking) |
 | Session cut while an action waits | `401` means sign in again, like any other `401` | Nothing new |
+
+### What the frontend tests cover
+
+Three kinds of evidence, kept apart:
+
+- **CI, on every PR** (`.github/workflows/ci.yml`):
+  - `pnpm test` (23) and `pnpm test:hosted` (30). `citizen-contract.test.ts` checks the client
+    against this contract: schemas, the error passthrough, the moderation helpers;
+  - lint, types, both builds, the isolated-build check, and `make smoke`.
+
+  No browser test runs in CI.
+- **Permanent browser tests, local only.** They run Chromium against `next start hosted`, after
+  `pnpm build:hosted`, with stubbed sign-in and API answers, not the real API:
+  - `pnpm test:hosted:citizen-browser` (`citizen-dashboard-browser.mjs`, new in `99b9885`). It
+    catches a missing investigation reload after a `404` or after a successful submit. It
+    doesn't catch the form staying open after a `404`: the reload removes the card and the form
+    with it, so the "form closed" check passes either way. It doesn't check the tab refresh;
+  - `pnpm test:hosted:browser` and `hosted/tests/citizen-emulator-browser.mjs` (the Firebase Auth
+    emulator, with a stubbed API), from before.
+- **Live acceptance, once.** F ran the citizen and administrator flows in Chromium against the
+  real API at `f772358`, a disposable PostgreSQL 17 with `0011`, and the Firebase Auth emulator
+  (#100, 7230472865): registration, the admin refusal, corrections, the withdrawal `422`, flags,
+  the moderation queue, the replay answer against `GET`, both stale `404`s, and a hide dispute
+  found through `GET /me/activity`. The harness isn't in the repository, so it can't be run
+  again as it is. It's evidence for `99b9885`, not a regression test.
 
 ## P1 routes, not in the first build
 
