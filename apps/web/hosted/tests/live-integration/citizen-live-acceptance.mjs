@@ -344,8 +344,99 @@ try {
     hasText: "Checking withdrawal flag workflow",
   });
   await flagItem.waitFor();
-  await flagItem.getByRole("button", { name: "Dismiss" }).click();
+  await flagItem.getByRole("button", { name: "Resolve request" }).click();
+  const flagResolveForm = flagItem.getByRole("form", { name: "Resolve moderation request" });
+  await flagResolveForm.locator("select").selectOption("dismissed");
+  await flagResolveForm.locator("textarea").fill("Dismissed during live acceptance check");
+  await flagResolveForm.getByRole("checkbox").check();
+  await flagResolveForm.getByRole("button", { name: "Confirm resolution" }).click();
   await adminPage.getByText(/resolved as dismissed/i).waitFor();
+
+  // Exercise P0 admin UI controls live:
+  // 1) Active-correction dispute resolution journey (409 -> withdraw active correction -> overturn)
+  const corrDisputeItem = adminPage.locator("li.citizen-card", {
+    hasText: "Machine link conflates two separate events",
+  });
+  await corrDisputeItem.waitFor();
+  await corrDisputeItem.getByRole("button", { name: "Resolve request" }).click();
+  const disputeResolveForm = corrDisputeItem.getByRole("form", { name: "Resolve moderation request" });
+  await disputeResolveForm.locator("select").selectOption("overturned");
+  await disputeResolveForm.locator("textarea").fill("Attempting overturn before withdrawal");
+  await disputeResolveForm.getByRole("checkbox").check();
+  await disputeResolveForm.getByRole("button", { name: "Confirm resolution" }).click();
+  await adminPage.getByText("Withdraw the active correction first before resolving this dispute as overturned.").waitFor();
+  const disputeWorkflow = corrDisputeItem.locator("[aria-label='Correction dispute workflow']");
+  await disputeWorkflow.locator("textarea").fill("Withdrawing disputed correction in live acceptance");
+  await disputeWorkflow.getByRole("checkbox").check();
+  await disputeWorkflow.getByRole("button", { name: "Withdraw active correction" }).click();
+  await adminPage.getByText(/Withdrew active correction/).waitFor();
+  await disputeWorkflow.getByRole("button", { name: "Resolve as overturned" }).click();
+  await disputeResolveForm.locator("textarea").fill("Overturned after withdrawing active correction");
+  await disputeResolveForm.getByRole("checkbox").check();
+  await disputeResolveForm.getByRole("button", { name: "Confirm resolution" }).click();
+  await adminPage.getByText(/resolved as overturned/i).waitFor();
+
+  // 2) Account inspect, suspend with reason/note/confirm, active restriction view, and lift suspension
+  await adminPage.getByRole("tab", { name: "Accounts" }).click();
+  const citizenRow = adminPage.locator("tr", { hasText: "self_service" }).first();
+  await citizenRow.waitFor();
+  await citizenRow.getByRole("button", { name: "Inspect" }).click();
+  const accountDetail = adminPage.getByRole("region", { name: "Account details" });
+  await accountDetail.getByText("No active restrictions on this account.").waitFor();
+  await citizenRow.getByRole("button", { name: "Suspend" }).click();
+  const suspendForm = adminPage.getByRole("form", { name: "Suspend account" });
+  await suspendForm.locator("#suspend-reason-code").selectOption("abuse");
+  await suspendForm.locator("#suspend-note").fill("Temporary suspension for live acceptance");
+  await suspendForm.getByRole("checkbox").check();
+  await suspendForm.getByRole("button", { name: "Confirm suspension" }).click();
+  await adminPage.getByText(/Suspended @citizen-/).waitFor();
+  await accountDetail.getByText("Active restrictions (1)").waitFor();
+  await accountDetail.getByRole("button", { name: "Lift suspension" }).click();
+  const liftForm = adminPage.getByRole("form", { name: "Lift suspension" });
+  await liftForm.locator("#lift-note").fill("Lifted after live acceptance check");
+  await liftForm.getByRole("checkbox").check();
+  await liftForm.getByRole("button", { name: "Confirm lift" }).click();
+  await adminPage.getByText(/Lifted suspension for @citizen-/).waitFor();
+  await accountDetail.getByText("Active restrictions (0)").waitFor();
+
+  // 3) Lock and unlock investigation, hide and restore correction via UI
+  await adminPage.getByRole("tab", { name: "Investigations" }).click();
+  await adminPage.getByText("Integrated synthetic dossier").first().waitFor();
+  await adminPage.getByRole("button", { name: "Lock investigation" }).first().click();
+  let uiModForm = adminPage.getByRole("form", { name: "Moderation action" });
+  await uiModForm.locator("#mod-action-reason").selectOption("other");
+  await uiModForm.locator("#mod-action-note").fill("Locked via P0 admin UI");
+  await uiModForm.getByRole("checkbox").check();
+  await uiModForm.getByRole("button", { name: "Confirm lock" }).click();
+  await adminPage.getByText(/Lock recorded for investigation/).waitFor();
+
+  await adminPage.getByRole("button", { name: "Unlock investigation" }).first().click();
+  uiModForm = adminPage.getByRole("form", { name: "Moderation action", exact: true });
+  await uiModForm.locator("#mod-action-note").fill("Unlocked via P0 admin UI");
+  await uiModForm.getByRole("checkbox").check();
+  await uiModForm.getByRole("button", { name: "Confirm unlock" }).click();
+  await adminPage.getByText(/Unlock recorded for investigation/).waitFor();
+
+  await adminPage.getByRole("button", { name: "Inspect content" }).first().click();
+  const inspectedInv = adminPage.getByRole("region", { name: "Inspected investigation" });
+  await inspectedInv.getByRole("button", { name: "Hide correction" }).first().click();
+  uiModForm = adminPage.getByRole("form", { name: "Moderation action", exact: true });
+  await uiModForm.locator("#mod-action-reason").selectOption("personal_data");
+  await uiModForm.locator("#mod-action-note").fill("Hidden via P0 admin UI");
+  await uiModForm.getByRole("checkbox").check();
+  await uiModForm.getByRole("button", { name: "Confirm hide" }).click();
+  await adminPage.getByText(/Hide recorded for correction/).waitFor();
+
+  await adminPage.getByRole("tab", { name: "Moderation actions" }).click();
+  const hiddenActionRow = adminPage.locator("li.citizen-activity-item", {
+    hasText: "Hidden via P0 admin UI",
+  });
+  await hiddenActionRow.getByRole("button", { name: "Restore correction" }).click();
+  uiModForm = adminPage.getByRole("form", { name: "Moderation action", exact: true });
+  await uiModForm.locator("#mod-action-note").fill("Restored via P0 admin UI");
+  await uiModForm.getByRole("checkbox").check();
+  await uiModForm.getByRole("button", { name: "Confirm restore" }).click();
+  await adminPage.getByText(/Restore recorded for correction/).waitFor();
 
   const replayRes = await apiJson("/moderation-requests", {
     method: "POST",
