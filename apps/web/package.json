@@ -16,7 +16,9 @@
     "test": "node --experimental-strip-types --test \"lib/*.test.ts\"",
     "test:citizen-demo": "node tests/citizen-demo.mjs",
     "test:hosted": "node --experimental-strip-types --test hosted/tests/*.test.ts",
-    "test:hosted:browser": "node hosted/tests/browser.mjs"
+    "test:hosted:browser": "node hosted/tests/browser.mjs",
+    "test:hosted:citizen-browser": "node hosted/tests/citizen-dashboard-browser.mjs",
+    "test:hosted:admin-browser": "node hosted/tests/admin-dashboard-browser.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",
