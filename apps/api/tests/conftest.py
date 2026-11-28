@@ -11,9 +11,13 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from psycopg import sql
+from schema_catalog import BASE_SCHEMA, schema_objects
 
 from civiscope_api import checkpoint_store
 from civiscope_api.settings import Settings, get_settings
+
+# CI splits the suite over isolated jobs and checks what each one ran, see shard_report.py.
+pytest_plugins = ["shard_report"]
 
 DATABASE_URL = os.environ.get("CIVISCOPE_TEST_DATABASE_URL")
 
@@ -42,7 +46,9 @@ def database(monkeypatch):
             checkpoint_environment="test",
             receipt_signing_key="synthetic-integration-key-not-a-secret",
         )
+        migrated = schema_objects(url)
         yield settings
+        made_by_test = schema_objects(url) - migrated
         # A downgrade removes only the checkpoint's product tables, and can be reapplied. Each
         # destructive revision only accepts its own name as the override.
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", "0011_citizen_platform")
@@ -58,7 +64,11 @@ def database(monkeypatch):
                 "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
             ).fetchall()
             assert [row["tablename"] for row in tables] == ["alembic_version"]
-        command.upgrade(config, "head")
+            assert conn.execute("SELECT count(*) AS n FROM alembic_version").fetchone()["n"] == 0
+        # Not only tables: nothing a migration or a downgrade made is left either. Upgrading
+        # again from here is the same for every test, so test_migration_cycle.py does it once.
+        left = schema_objects(url) - BASE_SCHEMA - made_by_test
+        assert not left, f"downgrade to base left {sorted(left)}"
     finally:
         get_settings.cache_clear()
         with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
