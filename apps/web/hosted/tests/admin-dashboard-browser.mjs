@@ -153,8 +153,11 @@ function startApiStub() {
       comments: true,
     },
     requireReauthOnNextControlWrite: true,
+    failRetryWithReauthCount: 0,
+    staleNextLift: false,
     actions: [],
     actionSeq: 1,
+    moderationActionPosts: 0,
   };
 
   const server = createServer((req, res) => {
@@ -249,11 +252,13 @@ function startApiStub() {
 
       if (req.method === "POST" && url.pathname === `/admin/accounts/${UUID_CITIZEN}/restrictions`) {
         assert.equal(body.kind, "suspended");
-        assert.equal(body.reason_code, "abuse");
-        assert.equal(body.note, "Repeated abusive edits");
         state.citizenSuspended = true;
+        const restrictionId =
+          state.restrictions.length === 0
+            ? UUID_RESTRICTION
+            : "80000000-1111-4222-8333-444455550018";
         state.restrictions.unshift({
-          restriction_id: UUID_RESTRICTION,
+          restriction_id: restrictionId,
           kind: "suspended",
           reason_code: body.reason_code,
           note: body.note,
@@ -264,15 +269,28 @@ function startApiStub() {
           lifted_by: null,
         });
         res.writeHead(201, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ restriction_id: UUID_RESTRICTION }));
+        res.end(JSON.stringify({ restriction_id: restrictionId }));
         return;
       }
 
-      if (req.method === "POST" && url.pathname === `/admin/restrictions/${UUID_RESTRICTION}/lift`) {
+      if (req.method === "POST" && url.pathname.startsWith("/admin/restrictions/") && url.pathname.endsWith("/lift")) {
+        const targetId = url.pathname.split("/")[3];
+        if (state.staleNextLift) {
+          state.staleNextLift = false;
+          state.citizenSuspended = false;
+          state.restrictions = state.restrictions.map((r) =>
+            r.restriction_id === targetId
+              ? { ...r, lifted_at: NOW, lifted_by: { handle: "citizen-admin002" } }
+              : r,
+          );
+          res.writeHead(409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ detail: "Restriction is already lifted" }));
+          return;
+        }
         assert.equal(body.note, "Appeal reviewed and accepted");
         state.citizenSuspended = false;
         state.restrictions = state.restrictions.map((r) =>
-          r.restriction_id === UUID_RESTRICTION
+          r.restriction_id === targetId
             ? { ...r, lifted_at: NOW, lifted_by: { handle: "citizen-admin001" } }
             : r,
         );
@@ -453,6 +471,7 @@ function startApiStub() {
       }
 
       if (req.method === "POST" && url.pathname === "/admin/moderation-actions") {
+        state.moderationActionPosts += 1;
         const id = `90000000-1111-4222-8333-44445555000${state.actionSeq++}`;
         if (body.target.kind === "investigation" && body.action === "lock") state.invLocked = true;
         if (body.target.kind === "investigation" && body.action === "unlock") state.invLocked = false;
@@ -517,6 +536,12 @@ function startApiStub() {
       }
 
       if (req.method === "PUT" && url.pathname.startsWith("/admin/controls/")) {
+        if (state.failRetryWithReauthCount > 0) {
+          state.failRetryWithReauthCount -= 1;
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ detail: "Recent sign-in required" }));
+          return;
+        }
         if (state.requireReauthOnNextControlWrite) {
           state.requireReauthOnNextControlWrite = false;
           res.writeHead(403, { "Content-Type": "application/json" });
@@ -656,13 +681,37 @@ try {
   await detailPanel.getByText("Active restrictions (0)").waitFor();
   await detailPanel.getByText("Restriction history (1)").waitFor();
 
-  // 3. Lock and unlock investigation + hide comment + restore comment
+  // 2b. Stale restriction 409 Restriction is already lifted closes lift form and refreshes account detail
+  await citizenRow.getByRole("button", { name: "Suspend" }).click();
+  const suspendForm2 = page.getByRole("form", { name: "Suspend account" });
+  await suspendForm2.locator("#suspend-reason-code").selectOption("spam");
+  await suspendForm2.locator("#suspend-note").fill("Second suspension for stale lift check");
+  await suspendForm2.getByRole("checkbox").check();
+  await suspendForm2.getByRole("button", { name: "Confirm suspension" }).click();
+  await detailPanel.getByText("Active restrictions (1)").waitFor();
+
+  await detailPanel.getByRole("button", { name: "Lift suspension" }).click();
+  const staleLiftForm = detailPanel.getByRole("form", { name: "Lift suspension" });
+  await staleLiftForm.locator("#lift-note").fill("Attempting lift after another admin already lifted");
+  await staleLiftForm.getByRole("checkbox").check();
+  apiStub.state.staleNextLift = true;
+  await staleLiftForm.getByRole("button", { name: "Confirm lift" }).click();
+  await page.getByText("This account restriction has already been lifted.").waitFor();
+  assert.equal(await detailPanel.getByRole("form", { name: "Lift suspension" }).count(), 0);
+  await detailPanel.getByText("Active restrictions (0)").waitFor();
+  await detailPanel.getByText("Restriction history (2)").waitFor();
+
+  // 3. Lock and unlock investigation + confirmation guard + hide comment + restore comment
   await page.getByRole("tab", { name: "Investigations" }).click();
   await page.getByText("Water utility audit").waitFor();
   await page.getByRole("button", { name: "Lock investigation" }).click();
-  let modForm = page.getByRole("form", { name: "Moderation action" });
+  let modForm = page.getByRole("form", { name: "Moderation action", exact: true });
   await modForm.locator("#mod-action-reason").selectOption("other");
   await modForm.locator("#mod-action-note").fill("Locking during review");
+  const postsBeforeUnconfirmed = apiStub.state.moderationActionPosts;
+  await modForm.getByRole("button", { name: "Confirm lock" }).click();
+  await page.getByText("Confirm this moderation action before submitting.").waitFor();
+  assert.equal(apiStub.state.moderationActionPosts, postsBeforeUnconfirmed);
   await modForm.getByRole("checkbox").check();
   await modForm.getByRole("button", { name: "Confirm lock" }).click();
   await page.getByText(/Lock recorded for investigation/).waitFor();
@@ -745,6 +794,22 @@ try {
   await page.getByText('Control "comments" set to paused.').waitFor();
   assert.equal(authStub.getReauthCount(), beforeReauth + 1);
   assert.equal(apiStub.state.controls.comments, false);
+
+  // 5b. Reauth retries at most once: a second 403 Recent sign-in required on the retry stops without looping
+  apiStub.state.failRetryWithReauthCount = 2;
+  await commentsRow.getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Confirm resume" }).click();
+  await reauthPanel.waitFor();
+  await reauthPanel.locator("#admin-reauth-password").fill("Civiscope#2026Admin");
+  await reauthPanel.getByRole("button", { name: "Reauthenticate and retry" }).click();
+  const retryDeadline = Date.now() + 10_000;
+  while (apiStub.state.failRetryWithReauthCount > 0 && Date.now() < retryDeadline) {
+    await delay(50);
+  }
+  assert.equal(apiStub.state.failRetryWithReauthCount, 0);
+  await page.getByText("Please confirm your sign-in again to complete this action.").waitFor();
+  await delay(150);
+  assert.equal(await page.getByRole("alert", { name: "Recent sign-in required" }).count(), 0);
 
   assert.deepEqual(pageErrors, [], `Unexpected browser page errors: ${pageErrors.join("; ")}`);
   console.log("PASS: Admin P0 controls browser regression suite");
