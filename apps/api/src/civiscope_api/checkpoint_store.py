@@ -943,7 +943,7 @@ def finish(
                 _requeue(conn, job)
                 return False
             manifest = claimed["assembly_manifest"]
-            if sorted(a.version_id for a in result.artifacts) != list(manifest["artifacts"]):
+            if sorted(a.version_id for a in result.artifacts) != _manifest_artifact_ids(manifest):
                 raise ValueError("the run was not built from the job's manifest")
             _validate_evidence(conn, result, investigation)
             parent = _load_version(conn, {**job, **claimed})
@@ -1102,6 +1102,12 @@ def _stale(state: dict, claimed: dict) -> bool:
         claimed["parent_version_record_id"],
         claimed["snapshot_applied_job_id"],
     )
+
+
+def _manifest_artifact_ids(manifest: dict) -> list[str]:
+    """The manifest's artifact version IDs, sorted. The manifest is read back from JSONB, which
+    does not keep key order (keys come back shortest first), so never use the order as stored."""
+    return sorted(manifest["artifacts"])
 
 
 def _same_contributions(conn: psycopg.Connection, job: dict, claimed: dict) -> bool:

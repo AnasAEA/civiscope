@@ -30,6 +30,7 @@ from investigation_steps import (
     reassemble,
     settle,
 )
+from psycopg.types.json import Jsonb
 from retrieval_doubles import FirstPassages, NeverReturns
 from test_checkpoint import SEED_URL, submission
 from test_checkpoint_integration import drain, receipt_of
@@ -273,6 +274,16 @@ def test_a_version_not_built_from_the_manifest_is_refused(database):
     version = assemble_investigation(fewer, reassembly.unanchored_analysis(fewer, NO_RETRIEVAL))
     with pytest.raises(ValueError, match="manifest"):
         checkpoint_store.finish(database, job, union, version)
+
+
+def test_the_manifest_check_does_not_depend_on_jsonb_key_order(database):
+    # IDs are opaque: nothing promises they all have the same length. JSONB returns object keys
+    # shortest first, so a longer ID that sorts first comes back last.
+    manifest = {"artifacts": {"av_aaa": {}, "av_zz": {}}}
+    with checkpoint_store.connection(database) as conn:
+        stored = conn.execute("SELECT %s::jsonb AS m", (Jsonb(manifest),)).fetchone()["m"]
+    assert list(stored["artifacts"]) == ["av_zz", "av_aaa"]
+    assert checkpoint_store._manifest_artifact_ids(stored) == ["av_aaa", "av_zz"]
 
 
 def test_publication_is_all_or_nothing(database, monkeypatch):
