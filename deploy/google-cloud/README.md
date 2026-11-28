@@ -2,7 +2,7 @@
 
 This runbook covers the reader build and its own staging and publication path. For the
 private workspace candidate, see [Paris integration staging](integration/README.md). The
-[open citizen deployment draft](https://github.com/AnasAEA/civiscope/pull/110) covers a separate project.
+[citizen deployment runbook](../../docs/architecture/citizen-deployment.md) covers a separate project.
 
 ## Local rehearsal
 

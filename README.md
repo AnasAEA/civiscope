@@ -11,7 +11,7 @@ reviewers can correct relationships. We built it for Challenge 4 of
 |---|---|
 | Local demo | Submit a fictional story, follow its private receipt, and open the resulting dossier. The separate [citizen update demo](docs/project/citizen-update-demo.md) walks through an invited contribution, version comparison and reviewer correction. |
 | Hosted reader and restricted workspace | The reader serves approved catalog snapshots. Its default build leaves the workspace off. The gated workspace uses Firebase sign-in and a private API for scoped reports, invitations, receipts and review. See the [hosted workspace guide](apps/web/hosted/WORKSPACE.md). |
-| Open citizen accounts and administration | The account flows, citizen dashboard and admin console are under integration and acceptance. The [architecture status](docs/architecture/README.md#citizen-platform-candidate) records the draft work and release gates. |
+| Open citizen accounts and administration | The account flows, citizen dashboard and admin console are built but not deployed. The [architecture status](docs/architecture/README.md#citizen-platform-candidate) lists the release and hosted acceptance gates. |
 
 Report volume does not establish truth. Similarity and timing do not prove coordination.
 The dossier distinguishes observed evidence, machine suggestions and human review. See the

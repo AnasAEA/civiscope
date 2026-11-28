@@ -28,20 +28,20 @@ and [hosted backend contract](hosted-backend-contract.md).
 
 ## Citizen platform candidate
 
-The proposed public entry point is a Cloud Run HTTPS website. Firebase handles browser sign-in,
-and the private API authorizes citizen and administrator operations. IAP is for operator access to
-the VM. The candidate starts with registration and writes closed and keeps collection on its
-packaged fixture corpus during acceptance.
+The public entry point is a Cloud Run HTTPS website. Firebase handles browser sign-in, and the
+private API authorizes citizen and administrator operations. IAP is for operator access to the VM.
+The deployment starts with registration and writes closed and keeps collection on its packaged
+fixture corpus during acceptance.
 
 Open registration, citizen investigation and account actions, and the administrator moderation
-console are on the integration branches. The deployment and recovery draft still calls for
-acceptance of the combined tree, live Firebase sign-in and email, private network and TLS checks,
-and a hosted restore drill. See [the contract and coordination issue][coordination],
-[the frontend candidate][dashboard] and [the deployment draft][citizen-deploy].
+console are in this tree. The [design](citizen-platform.md), [API contract](citizen-platform-api.md)
+and [implementation record](citizen-platform-implementation.md) describe them, and the
+[release steps](citizen-platform.md#before-final-integration) list what is left before main. The
+[deployment and recovery runbook](citizen-deployment.md) still calls for independent acceptance of
+the combined tree, live Firebase sign-in and email, private network and TLS checks, and a hosted
+restore drill. Nothing is provisioned or deployed. Coordination happens on [#98][coordination].
 
 [coordination]: https://github.com/AnasAEA/civiscope/issues/98
-[dashboard]: https://github.com/AnasAEA/civiscope/pull/100
-[citizen-deploy]: https://github.com/AnasAEA/civiscope/pull/110
 
 ## Deployment and recovery
 
@@ -51,7 +51,7 @@ and a hosted restore drill. See [the contract and coordination issue][coordinati
   access, backup verification in an isolated PostgreSQL instance and shutdown.
 - [Private reader candidate](../../deploy/google-cloud/integration/PRIVATE-CANDIDATE.md) records
   the pinned catalog and trust bundle, sign-in checks and reader rollback.
-- [Citizen deployment draft][citizen-deploy] covers the new project's read-only start, activation
+- [Citizen deployment runbook](citizen-deployment.md) covers the new project's read-only start, activation
   gates, backups, snapshot recovery and write fencing. Use it with the acceptance record for the
   exact candidate.
 - [Local demo recovery](../project/demo-runbook.md) covers restoring the demo and using the
@@ -64,15 +64,10 @@ with separate PostgreSQL services, and frontend tests, lint, type checks and bui
 The required backend check verifies that each selected test ran through setup, call and teardown.
 The end-to-end smoke job runs in parallel. The hosted build has an isolation check.
 
-The [citizen browser and synthetic CSP/origin steps][browser-gates] landed on the dashboard
-branch. That branch also runs the admin browser regression. The sharded workflow roll-in is tracked
-in [#114][platform-ci] and [#115][dashboard-ci]. These browser checks use stubbed sign-in and API
-responses. The local live harness and hosted acceptance cover different dependencies. The citizen
-and admin browser steps are pending integration into `main`.
-
-[browser-gates]: https://github.com/AnasAEA/civiscope/pull/111
-[platform-ci]: https://github.com/AnasAEA/civiscope/pull/114
-[dashboard-ci]: https://github.com/AnasAEA/civiscope/pull/115
+The frontend job also runs the citizen and admin browser regressions in Playwright Chromium, then
+builds the synthetic hosted profile and checks its CSP and origin policy. These browser checks use
+stubbed sign-in and API responses. The local live harness and hosted acceptance cover different
+dependencies.
 
 ## Compatibility verification - November 6, 2026
 

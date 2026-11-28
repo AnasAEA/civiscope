@@ -11,7 +11,7 @@ initial plan. Use the linked runbooks for a demo or an operational rehearsal.
 | Local demo, recovery and offline fallback | [Demo runbook](project/demo-runbook.md) |
 | Hosted reader, private staging and recovery | [Hosted operations](architecture/README.md#deployment-and-recovery) |
 | CI and browser coverage | [Build and test gates](architecture/README.md#ci-and-browser-checks) |
-| Open citizen platform: accounts, participation, moderation, admin and hosting (contract, not implemented) | [Citizen platform](architecture/citizen-platform.md), [API contract](architecture/citizen-platform-api.md), [Implementation plan](architecture/citizen-platform-implementation.md) |
+| Open citizen platform: accounts, participation, moderation, admin and hosting | [Citizen platform](architecture/citizen-platform.md), [API contract](architecture/citizen-platform-api.md), [implementation record](architecture/citizen-platform-implementation.md), [deployment and recovery](architecture/citizen-deployment.md) |
 | Investigation and authorization contracts | [Investigation workflow](architecture/investigation-workflow.md), [integration contracts](architecture/integration-contracts.md), [M2 authorization](architecture/m2-authorization-contract.md) |
 | Collector and update loop | [Bounded acquisition](architecture/acquisition.md), [investigation reassembly](architecture/investigation-reassembly.md), [evidence requests](architecture/evidence-request-contract.md) |
 | Version persistence review from 19 November | [Issue #38 status](architecture/issue-38-status.md) |

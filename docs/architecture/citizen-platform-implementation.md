@@ -6,7 +6,7 @@ How the backend of [citizen-platform.md](citizen-platform.md) and
 the Firebase emulator and is not part of these packages. Provisioning and deployment are
 separate and need their own authorization.
 
-Where it stands on 27 November:
+Where it stands on 28 November:
 
 | Package | PR | Head | Review |
 |---|---|---|---|
@@ -14,7 +14,8 @@ Where it stands on 27 November:
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
 | P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
 | P3 moderation | #103 | merged into `feat/citizen-platform` at `f772358` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Incremental acceptance (H) at `77fabf6`, the head that was merged, CI 4/4. G's run on `f772358` after the merge (#98, 7236252898): 1138 passed, 2 xfailed, 0 skipped |
-| Frontend | #100 | `86aa79d`, draft into `feat/citizen-platform` | `f772358` merged in, CI 4/4. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)). Not merged |
+| Frontend | #100 | merged into `feat/citizen-platform` at `1ff1c45` | Same tree as `358a3c6`, accepted by I (review 6098342155), CI green (run 46152042771). Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)) |
+| Deployment runbook | #110 | merged into `feat/citizen-platform` at `19b290a` | [Citizen deployment](citizen-deployment.md). Nothing provisioned |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -634,26 +635,19 @@ own full suite and CI.
    ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 is policy accepted:
    Anas's product approval (#98, 7228477657) and A's independent security acceptance at
    `41bd8aa` (#103, 7229104440). Integrated with P3 at `f772358`.
-6. **Frontend (#100).** At `86aa79d`, a draft PR into `feat/citizen-platform` with `f772358`
-   merged in, CI 4/4 (run 46124054090). Compatible with the contract
-   ([API](citizen-platform-api.md#frontend-compatibility)). What its tests cover, in CI and
-   locally, is [written down](citizen-platform-api.md#what-the-frontend-tests-cover).
-   `86aa79d` changes only tests and docs: the browser test catches the cases it missed, the live
-   acceptance harness is committed, and the prototype README describes the current gate.
-   Merging #100 needs the user's go.
-7. **Integration PR to main.** Not opened. The order and the owners are under
-   [Before final integration](citizen-platform.md#before-final-integration):
-   - #100 merged into `feat/citizen-platform` (the user's go). That head is the candidate;
-   - CI and the full suite on the candidate;
-   - Abdel's migration, downgrade, grants and database checks on a disposable database;
-   - H's independent acceptance of the complete integration;
-   - the user's go for the PR to main.
+6. **Frontend (#100), done.** Squash-merged into `feat/citizen-platform` at `1ff1c45`, the
+   same tree as `358a3c6`, which I accepted (6098342155) with CI green (46152042771). Compatible
+   with the contract ([API](citizen-platform-api.md#frontend-compatibility)). What its tests
+   cover, in CI and locally, is
+   [written down](citizen-platform-api.md#what-the-frontend-tests-cover).
+7. **Integration PR to main.** Not opened. What's left, in order and with the owners, is under
+   [Before final integration](citizen-platform.md#before-final-integration).
 
    Migration numbering is settled: ours stays `0011`.
 
 ## After the backend
 
-Not part of these packages, and each needs the user's authorization: frontend integration
-against the integration branch, provisioning of the citizen project, live acceptance (RC-1,
+Not part of these packages, and each needs the user's authorization: provisioning of the
+citizen project, live acceptance (RC-1,
 real Firebase linking cases, two-account isolation, quota race, memory under load, mail
 delivery, restore on real case data), then go or no-go with the rehearsal as fallback.

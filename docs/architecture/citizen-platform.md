@@ -7,9 +7,9 @@ P0 scope cuts from that review, `235f08a` aligned it with the reviewed foundatio
 ([list below](#amendments-since-235f08a)). This version records the two acceptances of #105,
 A's technical acceptance and H's independent security acceptance, its merge, and what a marking
 does to requests that arrive while it waits, amendment 16, and the merges of P2 and P3. The
-whole backend is merged into `feat/citizen-platform`, which is at `f772358`. The frontend (#100)
-is a draft PR into that branch. Nothing is on main, and nothing is configured or deployed. Anas's
-decisions for final integration, and what's left before the PR to main, are
+backend, the frontend (#100) and the deployment runbook (#110) are integrated, and nothing is
+configured or deployed. The current status is in [architecture and release status](README.md).
+Anas's decisions for final integration, and what's left before the PR to main, are
 [listed below](#before-final-integration).
 
 Three files, pinned together on #98:
@@ -120,9 +120,10 @@ contract. It's integrated at `f772358` with the rest of P3, and not released.
 Anas decided the last four open points on #98 (7236255515), decisions 6 to 9 above. What's left
 before the PR to main, in order:
 
-1. **#100 merged into `feat/citizen-platform`**, with Anas's go. The branch head after that
-   merge is the final integration candidate. A check run before something else lands counts for
-   the old SHA only.
+1. **#100 merged into `feat/citizen-platform`**, done with Anas's go (`1ff1c45`, the tree of
+   I's accepted `358a3c6`), then #110 (`19b290a`). The release candidate adds #109, this
+   contract and the repository guide updates on top. Its head is the candidate for the steps
+   below. A check run before something else lands counts for the old SHA only.
 2. **CI and the full suite** on the candidate.
 3. **Abdel's database verification** on the candidate (decision 8), on a disposable PostgreSQL
    17, results on #98:
@@ -790,7 +791,8 @@ on the integration project, and a VM stop deadline after the event.
 - The full backend suite has run on P1 alone (1091 passed, 2 xfailed at `e97fd9f`), on P2 and P3
   together (1050 passed, 2 xfailed, A), on a local merge of all three with E's and G's fixture
   changes (1131 passed, 2 xfailed), and on the integration branch at `f772358` (G, #98,
-  7236252898: 1138 passed, 2 xfailed, 0 skipped). Not yet on the final candidate with #100.
+  7236252898: 1138 passed, 2 xfailed, 0 skipped). Not yet on the release candidate (steps 2
+  and 3 under [Before final integration](#before-final-integration)).
 - The Firebase token signature and the workload token against Google's real keys. Every test
   stubs firebase-admin and Google's token check, the live browser harness too. They need the
   live citizen project.
