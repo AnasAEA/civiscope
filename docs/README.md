@@ -41,3 +41,10 @@ pending in ADR 0002 and the backlog. No planned product capability is implemente
 Code, technical documents and issues live on GitHub. Source PDFs, approved slides, meeting records
 and logistics documents live in the team's Google Drive folder. Restricted originals stay in each
 person's local `private/` folder and never enter this repository.
+
+## Claim evidence research (17 November 2026)
+
+- [Research audit III](research/evidence-ledger-research-audit.md)
+- [V0 contract proposal](architecture/evidence-ledger-v0.md)
+- [Experiment registration proposal](evaluation/evidence-ledger-experiment-protocol.md)
+- [Primary source register](research/evidence-ledger-sources.md)
