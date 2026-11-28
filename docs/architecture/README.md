@@ -66,8 +66,9 @@ The end-to-end smoke job runs in parallel. The hosted build has an isolation che
 
 The frontend job also runs the citizen and admin browser regressions in Playwright Chromium, then
 builds the synthetic hosted profile and checks its CSP and origin policy. These browser checks use
-stubbed sign-in and API responses. The local live harness and hosted acceptance cover different
-dependencies.
+stubbed sign-in and API responses. The Firebase Auth emulator browser test, the live harness
+against the real API and the citizen demo test run locally only, and hosted acceptance covers the
+live dependencies. See [what the frontend tests cover](citizen-platform-api.md#what-the-frontend-tests-cover).
 
 ## Compatibility verification - November 6, 2026
 

@@ -1,22 +1,37 @@
 # Citizen platform deployment runbook
 
-The citizen platform runs in its own Firebase and Google Cloud project in Paris. Cloud Run serves the website over public HTTPS. Firebase authenticates browser users, and the application authorizes citizen and administrative operations. The API uses a private listener, and the worker and PostgreSQL run on the same private VM. The worker processes the packaged citizen fixture corpus. The first deployment starts with registration and writes closed. [Architecture and scope][contract]
+The citizen platform runs in its own Firebase and Google Cloud project in Paris. Cloud Run serves the website over public HTTPS. Firebase authenticates browser users, and the application authorizes citizen and administrative operations. The API uses a private listener, and the worker and PostgreSQL run on the same private VM. The worker processes the packaged citizen fixture corpus. The first deployment starts with registration and writes closed. [Architecture and scope](citizen-platform.md)
 
 ## Release inputs
 
-Remote refs checked on 28 November 2026. The tested checkpoint below is the baseline for review. Build both deployment images from the accepted combined tree.
+The citizen service is integrated on `feat/citizen-platform` and not deployed. Nothing is provisioned. This runbook is part of the release tree, so it can't name its own commit. The deployment record names the release SHA and tree at gate C.
 
-| Input | Current pin and gate |
+### Current release inputs
+
+| Input | Source and gate |
 | --- | --- |
-| [#97][proposal] and [#98][coordination] | Contract pin `a593a98f229bc8a0db45419f8e488fe53fa2fb8d` and the P3 integration record. The backend includes amendment 16's withdrawal and replay rules. |
-| [Integrated backend #101, #105, #104 and #103][backend] | `f772358698788ea0650146c651ecc23855cf23a8` on `feat/citizen-platform`. Alembic has one head, `0011_citizen_platform`, after `0010_public_request_refs`. Abdel Kader confirmed the portal contributes no migration. |
-| [Integrated frontend #100][frontend] | `99b98858612bef94dde0d23dae0cbd22eb57a77c`, tree `5f8edb5bc6c65914250c26dff47abb7e458e23eb`, contains the pinned backend ancestor. The paths `apps/api`, `deploy` and `.github` match `f772358`. CI run `46082301939` completed 4/4. [CI][frontend-ci] |
-| [Browser acceptance][browser] | Reported Playwright Chromium against `next start hosted`, the real API, disposable PostgreSQL 17 and the official Firebase Auth Emulator. It exercised account flows, correction/withdrawal, stale targets, dispute discovery, admin and replay. This evidence belongs to local application validation. |
-| Independent system review | H rejected `99b9885` for remaining production UI and navigation gaps. F's test/documentation follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` passed CI `46124054090` and C's contract check. Record the final integrated SHA, tree and independent acceptance before approving deployment. E reviews this runbook, its configuration and local evidence. [System verdict][system-review] · [Follow-up contract review][frontend-followup] |
+| Contract and coordination | The three citizen platform pages in this tree ([design](citizen-platform.md), [API](citizen-platform-api.md), [implementation](citizen-platform-implementation.md)) and [#98][coordination]. The backend includes amendment 16's withdrawal and replay rules. |
+| Backend | [#101, #105, #104 and #103][backend], integrated at `f772358698788ea0650146c651ecc23855cf23a8`. Alembic has one head, `0011_citizen_platform`, after `0010_public_request_refs`. Abdel Kader confirmed the portal contributes no migration. |
+| Frontend | #100, squash-merged at `1ff1c45`, the tree `dd8d2ccf46582cb81b81cdd2b3b379c70471f0b7` of `358a3c6`. I accepted that head ([review][frontend-acceptance]) with CI run `46152042771` green. |
+| Manifest fix | [#109][manifest-fix], accepted by G together with the two tests that go through `finish()`. |
+| This runbook | #110, integrated at `19b290a`. |
+| Release SHA | The candidate head that goes to main. Before any cloud build: green CI on that SHA, Abdel's database verification, H's acceptance of the complete integration, and `local-preflight.sh` again on that exact SHA. |
+
+### Historical preflight baseline, 28 November
+
+The local preflight below and E's acceptance of this runbook (#110, 7237415345) ran on this source, before the final #100 and #109 were integrated. These pins record what was tested. They are not release inputs, and nothing is built from them.
+
+| Input | Pin at the time |
+| --- | --- |
+| Combined application source | [`99b98858612bef94dde0d23dae0cbd22eb57a77c`][frontend], tree `5f8edb5bc6c65914250c26dff47abb7e458e23eb`, with the backend `f772358` as ancestor. The paths `apps/api`, `deploy` and `.github` matched `f772358`. CI run `46082301939` completed 4/4. [CI][frontend-ci] |
+| Browser acceptance | Reported Playwright Chromium against `next start hosted`, the real API, disposable PostgreSQL 17 and the official Firebase Auth Emulator. It exercised account flows, correction/withdrawal, stale targets, dispute discovery, admin and replay. Local application validation, not a CI gate. [Report][browser] |
+| Independent system review then | H rejected `99b9885` for remaining production UI and navigation gaps. F's follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` passed CI `46124054090` and C's contract check. [System verdict][system-review] · [Follow-up contract review][frontend-followup]. The final frontend acceptance is I's at `358a3c6`, above. |
+
+Since `99b9885` the release inputs changed: the API source by #109 only (`checkpoint_store.py`), the web app in 10 non-test files (#100's remediation after H's review), and `reader.Dockerfile`, which now copies the IBM Plex OFL notice into the runtime image at `/srv/licenses/IBM-Plex-OFL.txt`.
 
 [Abdel Kader][abdel] is designated as the second infrastructure operator. Anas owns cloud authorization and both operators confirm their Google principals and recovery availability privately. Abdel owns the disposable final-candidate migration, downgrade guard, grants and database verification. The handoff is to agree who runs the first IAP and restore drill, and who takes over when the lead is unavailable. The IAM bindings and activities that incur spend still need approval. [Operator decision and database handoff][operator-decision]
 
-#109 fixes a JSONB key-order assumption in reassembly. It is separate from these pins. This candidate generates artifact IDs of fixed length and processes only the packaged fixture corpus. Include a create, contribution and reassembly with multiple artifact versions in preflight, and repeat it hosted. Record the #109 disposition in the independent review. A change to the ID format or source fixtures requires repeating that check against the new release tree. [Manifest fix][manifest-fix]
+#109 makes the reassembly manifest check independent of JSONB key order, and it is in the release candidate. The historical preflight ran without it, and its six-artifact reassembly passed because every artifact version ID has the same length. The preflight's create, two contributions and reassembly run again on the release SHA and once more hosted in D. A change to the ID format or source fixtures needs that check again. [Manifest fix][manifest-fix]
 
 ## Approval checklist
 
@@ -36,22 +51,22 @@ The deployment record starts with every box open. Record approver, UTC timestamp
 | Read-only infrastructure smoke, after A–C | Verify anonymous HTTPS access, canonical Host and CSP, actual VM-to-Google connectivity, Cloud Run-to-VM private TLS, real service identity and fail-closed paths, no public VM/DB route, read-only app configuration, backup/snapshot configuration and alerts. Prove direct Firebase signup denial and both existing-user sign-in methods. Keep registration, workspace writes and the worker off. |
 | Hosted acceptance, after D | Use the dedicated Firebase project, real password and Google sessions, delivered email, token refresh and revocation, actual test citizens/moderator, and real VM worker, backup and recovery drills. Record results before claiming the candidate is accepted. |
 
-### Local preflight evidence, 28 November
+### Historical local preflight evidence, 28 November (`99b9885`)
 
 - Built the archived `99b9885` API and synthetic standalone web images for `linux/amd64` locally. The web image passed the exact-host check, nonce and no-store checks, account route headers, unauthenticated workspace rejection, the write-off check and demo-route exclusion.
 - With disposable PostgreSQL 17.11, the migration login completed empty → `0011` and `0010` → `0011`. Downgrade and re-upgrade succeeded on the empty migration test database. The operator login initialized the hosted/open markers and issuer. Confirm the populated-open downgrade refusal from the migration suite on any changed release.
 - With local identity substitution and the real API on a shared PostgreSQL socket, two local test citizens created and joined one investigation. Replays returned the same receipts and the other citizen's receipt stayed private. The network-disabled worker used the separate `citizen_worker` login, processed two contribution jobs and reassembled a version referencing six distinct artifacts. The packaged citizen corpus had five seeds.
 - Restored the populated PG17 archive as the migration owner into a separate cluster, reapplied the grants and role memberships as peer admin, and compared `0011`, environment markers, two receipts, six artifacts and one published investigation. The read-only API started against the restore and denied admin reads and writes. Private TLS verified the correct SAN and CA and refused the wrong hostname and an untrusted CA.
 
-These checks used local containers and local-only credentials. They leave COS boot, IAM, private Google paths, real Firebase/email, live worker sizing and Cloud Storage recovery to the approved candidate stages. The release record needs the registry digests from the authorized build.
+These checks used local containers and local-only credentials. None of them ran on the release candidate. They leave COS boot, IAM, private Google paths, real Firebase/email, live worker sizing and Cloud Storage recovery to the approved candidate stages. The release record needs the registry digests from the authorized build.
 
-Run `bash deploy/google-cloud/citizen/local-preflight.sh <full-source-sha>` to rebuild and repeat the local checks. The [preflight evidence](../evaluation/results/citizen-deployment-preflight.md) records tested digests, the restoration results, and the revalidation steps for F's accepted final checkpoint.
+Run `bash deploy/google-cloud/citizen/local-preflight.sh <full-source-sha>` to rebuild and repeat the local checks. The [preflight evidence](../evaluation/results/citizen-deployment-preflight.md) records the tested digests and restoration results of that run, and the steps to repeat it on the release SHA.
 
 ### Handoff for review
 
 - Abdel verifies the final integrated migration with disposable PostgreSQL 17 and attaches the results to #98. Check the same `0011` schema from fresh and `0010` upgrade, the guarded downgrade, the grant and ownership transfer path, then the full backend suite with `CIVISCOPE_REQUIRE_FULL_SUITE=1` and `--extra hosted`.
 - E checks the declared resource inventory, stop and containment controls, key and role boundaries, reproducible local evidence and whether the hosted checks prove their stated gates. Review can start at the recorded baseline. Validate the eventual source/digest delta before a final sign-off on the candidate.
-- After F's final checkpoint is accepted, verify the exact #100 head and CI and compare the integration tree after merge. Re-run the local script for the accepted combined source, record its image IDs and note any changes to the Docker build inputs. Cloud digest approval follows the separately authorized build and the independent reviews. [Integration decisions][operator-decision]
+- #100 is integrated at `1ff1c45`, the tree of the accepted `358a3c6`. Re-run the local script on the release SHA, record its image IDs and the build input changes since `99b9885` listed above. Cloud digest approval follows the separately authorized build and the independent reviews. [Integration decisions][operator-decision]
 
 ## Configure the project
 
@@ -758,13 +773,12 @@ Estimate as of 28 November 2026. Paris on-demand Linux, 30 GiB balanced PD, one 
 
 The single zonal VM can interrupt API, worker and database together. The 8 GiB shape leaves room for the 768 MiB API, 2 GiB worker, 1 GiB DB and 768 MiB backup verifier alongside the host. Cloud Run max 2 × concurrency 8 bounds web concurrency below the 19 ordinary PostgreSQL slots, leaving room for the worker and separate operator/peer reserves. Use one worker and the fixed queue limits. Check cold-start and Direct VPC behavior at min 0 before considering reserved capacity. The estimate uses Private Google Access and Direct VPC egress without a NAT, public VM address or external load balancer. Storage continues to bill after the VM stops. [Compute prices][compute-prices] · [Cloud Run prices][run-prices] · [Storage prices][storage-prices] · [Registry prices][registry-prices] · [Firebase prices][firebase-prices]
 
-[contract]: https://github.com/AnasAEA/civiscope/blob/a593a98f229bc8a0db45419f8e488fe53fa2fb8d/docs/architecture/citizen-platform.md
-[proposal]: https://github.com/AnasAEA/civiscope/pull/97
 [coordination]: https://github.com/AnasAEA/civiscope/issues/98
 [abdel]: https://github.com/AnasAEA/civiscope/issues/98#issuecomment-7230172270
 [operator-decision]: https://github.com/AnasAEA/civiscope/issues/98#issuecomment-7236255515
 [backend]: https://github.com/AnasAEA/civiscope/issues/98#issuecomment-7229875871
 [frontend]: https://github.com/AnasAEA/civiscope/commit/99b98858612bef94dde0d23dae0cbd22eb57a77c
+[frontend-acceptance]: https://github.com/AnasAEA/civiscope/pull/100#pullrequestreview-6098342155
 [frontend-ci]: https://github.com/AnasAEA/civiscope/actions/runs/46082301939
 [frontend-followup]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236621764
 [system-review]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236590725

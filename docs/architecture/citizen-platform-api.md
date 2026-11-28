@@ -1,7 +1,8 @@
 # Citizen platform API contract
 
 For the web app and the backend packages, updated 28 November 2026. Built in #105 (P1), #104
-(P2) and #103 (P3), all merged into `feat/citizen-platform` at `f772358`, nothing on main. The
+(P2) and #103 (P3), merged into `feat/citizen-platform` at `f772358`, and used by the frontend
+(#100), integrated at `1ff1c45`. Nothing is on main or deployed. The
 reasons behind each rule are in [citizen-platform.md](citizen-platform.md), the backend split in
 [citizen-platform-implementation.md](citizen-platform-implementation.md). Everything here is P0
 unless marked **P1**. The changes since `235f08a` and their status are listed under
@@ -100,7 +101,10 @@ Four changes to today's handler, in the citizen build:
 ## What the browser does with Firebase directly
 
 - Sign-up, sign-in (password or `signInWithPopup` with Google), `sendEmailVerification`,
-  `sendPasswordResetEmail`, sign-out.
+  `sendPasswordResetEmail`, sign-out. Firebase client sign-up is closed outside the staffed
+  registration window, so a new account or a first Google sign-in fails with
+  `ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation`) and the web app shows its generic
+  error. Existing accounts sign in normally ([Registration](citizen-platform.md#registration)).
 - Persistence, set before sign-in: `browserSessionPersistence` by default,
   `browserLocalPersistence` when "Keep me signed in on this device" is ticked. Never
   `inMemoryPersistence`.
@@ -653,14 +657,12 @@ through unchanged.
 
 ## Frontend compatibility
 
-What the web app has to do for the rules above, and where #100 stands at `86aa79d`, a draft PR
-into `feat/citizen-platform` with `f772358` merged in (CI 4/4, run 46124054090). `93ccffc` adds
-the amendment 16 changes on top of `4cb3916`, `4ad7cf4` handles a `404` on the new correction
-form, and `99b9885` adds a browser test, a list refresh on two tabs and the correction
-preconditions in the typed client. `86aa79d` changes no app code: it tightens that test,
-commits the live acceptance harness and updates the prototype README.
+What the web app has to do for the rules above, and what the integrated frontend does. #100 is
+squash-merged into `feat/citizen-platform` at `1ff1c45`, the tree of `358a3c6` that I accepted
+(6098342155, CI green in 46152042771). The commits in the last column are where each change came
+in on the #100 branch.
 
-| Rule | Web app | #100 at `86aa79d` |
+| Rule | Web app | Integrated frontend (`1ff1c45`) |
 |---|---|---|
 | `GET /me` `locale: null` for operator-bound accounts | Use the default language | Done (`8789896`) |
 | [Admin shapes](#admin-shapes) | Parse them as they are | Done (`8789896`) |
@@ -668,45 +670,55 @@ commits the live acceptance harness and updates the prototype README.
 | Discovery IDs | Offer a dispute on a moderation action only for a non-null `moderation_action_id` or `lock_action_id`. A `404` on submit means "can't be disputed any more" | Done |
 | Hide or lock on an `investigation` activity item | `title: null` means the hide, otherwise the lock | Done in `4cb3916` (it used `state === "locked"` before, which labelled a lock as a hide) |
 | State of a moderation request | From `GET /me/moderation-requests`, never the replay answer. The `POST` answer stays `"open"` for good (amendment 16) | Done in `4cb3916`: the list has its own schema, and the `POST` answer is parsed as `state: "open"`. `93ccffc` adds a client test: a replay answers `open` while the list says `dismissed` |
-| Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`, new there: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`). `4ad7cf4` labels the action (Rejection, Withdrawal, Replacement) |
-| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Done in `4ad7cf4`: `submitCorrectionModerationRequest` turns a `404` into "no longer available to dispute" (or "to flag"), with nothing about why. The form closes and the investigation reloads, also after a successful submit, so `Disputed` shows. The helper is tested in CI. Closing the form and the two reloads are tested in the local browser test, not in CI ([tests](#what-the-frontend-tests-cover)) |
-| Correction preconditions | Send `expected_machine_version_id` and `expected_revision` ([Corrections](#corrections)). `409 Stale investigation version` means read again | The hosted workspace's form for machine suggestions sends both (code from main, unchanged). `99b9885` makes both required in the typed `submitCorrection`. Nothing in #100 calls it yet. The live harness sends both fields straight to the API, not through it |
-| Current state after a change elsewhere | `GET /me/moderation-requests` and `GET /me/activity` are the current state | `99b9885` reloads them, and `GET /investigations`, when switching to Activity & follows or Explore. Tested in the local browser test, not in CI |
+| Flags and disputes on corrections | Flag any visible correction. Dispute any but a withdrawal event (`action: "withdraw"`) | Done in `93ccffc`: each correction card has a flag button, and a dispute button unless it's a withdrawal (`correctionModerationOptions`). `4ad7cf4` labels the action (Rejection, Withdrawal, Replacement) |
+| `404` on a correction flag or dispute | On a dispute, "can't be disputed any more" ([Errors](#errors)). Reloading the corrections is better, not required | Done in `4ad7cf4`: `submitCorrectionModerationRequest` turns a `404` into "no longer available to dispute" (or "to flag"), with nothing about why. The form closes and the investigation reloads, also after a successful submit, so `Disputed` shows. CI covers both: the client test for the helper, the citizen browser test for the form and the reloads |
+| Correction preconditions | Send `expected_machine_version_id` and `expected_revision` ([Corrections](#corrections)). `409 Stale investigation version` means read again | Done. The typed `submitCorrection` requires both. The citizen dashboard and the dossier view send the current version's `machine_version_id` and the investigation's `revision`. An administrator's withdrawal reads the investigation and its current version first and sends both. The hosted workspace's form for machine suggestions sends both too (code from main) |
+| Current state after a change elsewhere | `GET /me/moderation-requests` and `GET /me/activity` are the current state | `99b9885` reloads them, and `GET /investigations`, when switching to Activity & follows or Explore. The citizen browser test in CI covers the tab switch |
 | `target_summary.hidden` and `.locked` | Always sent | Default to `false` when missing. A required field would fail loudly instead (A's note, not blocking) |
 | Session cut while an action waits | `401` means sign in again, like any other `401` | Nothing new |
 
 ### What the frontend tests cover
 
-Three kinds of evidence, kept apart:
+Two kinds of tests, kept apart: permanent gates that CI runs on every PR, and local-only checks
+that need the Firebase Auth emulator, the real API or a running demo stack. A local-only result
+says what was seen on that run, nothing more.
 
-- **CI, on every PR** (`.github/workflows/ci.yml`):
-  - `pnpm test` (23) and `pnpm test:hosted` (30). `citizen-contract.test.ts` checks the client
+- **CI gates** (`.github/workflows/ci.yml`, job "Frontend lint, types and build"):
+  - `pnpm test` (23) and `pnpm test:hosted` (38). `citizen-contract.test.ts` checks the client
     against this contract: schemas, the error passthrough, the moderation helpers;
-  - lint, types, both builds, the isolated-build check, and `make smoke`.
-
-  No browser test runs in CI.
-- **Permanent browser tests, local only.** They run Chromium against `next start hosted`, after
-  `pnpm build:hosted`, with stubbed sign-in and API answers, not the real API:
-  - `pnpm test:hosted:citizen-browser` (`citizen-dashboard-browser.mjs`, new in `99b9885`,
-    tightened in `86aa79d`). It fails on each of four dashboard bugs put in by hand: no
-    investigation reload after a `404`, none after a successful submit, the form left open
-    after a `404`, and no list reload on a tab switch. For the form, it holds the reload back
-    and checks while the card is still there, so removing the card can't hide it;
-  - `pnpm test:hosted:browser` and `hosted/tests/citizen-emulator-browser.mjs` (the Firebase Auth
-    emulator, with a stubbed API), from before.
-- **Live acceptance, local harness.** F ran the citizen and administrator flows in Chromium
-  against the real API at `f772358`, a disposable PostgreSQL 17 with `0011`, and the Firebase
-  Auth emulator (#100, 7230472865): registration, the admin refusal, corrections, the
-  withdrawal `422`, flags, the moderation queue, the replay answer against `GET`, both stale
-  `404`s, and a hide dispute found through `GET /me/activity`. The run was at `99b9885`, and
-  `86aa79d` changes no app code.
-  - Since `86aa79d` the harness is in `hosted/tests/live-integration/`, with a README, so it
-    can be run again. It needs Docker, `uv` and the Firebase tools, and CI doesn't run it.
-  - It replaces the backend's sign-in checks with an emulator bridge: the Firebase token is
-    decoded without checking its signature, and any workload token is accepted. So it tests
-    what's behind sign-in against the real API, database and grants. The rules on the claims
-    are in the backend suite, which stubs firebase-admin too. The signature checks themselves
-    need the live project ([not verified yet](citizen-platform.md#not-verified-yet)).
+  - lint, types, the main and hosted builds and the isolated-build check;
+  - `pnpm test:hosted:citizen-browser` (`citizen-dashboard-browser.mjs`): Chromium against
+    `next start hosted` with stubbed sign-in and API answers. It fails on each of four
+    dashboard bugs put in by hand: no investigation reload after a `404`, none after a
+    successful submit, the form left open after a `404`, and no list reload on a tab switch.
+    For the form, it holds the reload back and checks while the card is still there, so
+    removing the card can't hide it. It also checks the correction labels and the lock dispute
+    form after a stale `404`;
+  - `pnpm test:hosted:admin-browser` (`admin-dashboard-browser.mjs`), same setup: permission
+    gating, suspension and lifting, lock and unlock, hide and restore, the active-correction
+    dispute path (withdrawal with a fresh `revision` and `machine_version_id`, then
+    `overturned`), and the retry after `403 Recent sign-in required`;
+  - the synthetic build (`HOSTED_READER_BUILD_PROFILE=synthetic`), its isolated-build check
+    and `citizen-csp-origin.mjs`: CSP, Host, Origin, COOP, Referrer-Policy and token checks,
+    and the default reader answering `404` on every citizen route;
+  - `make smoke`, in its own job.
+- **Local only, not in CI:**
+  - `pnpm test:hosted:browser`, `citizen-emulator-browser.mjs` (the Firebase Auth emulator,
+    with a stubbed API) and `unified-browser.mjs`;
+  - the live acceptance harness in `hosted/tests/live-integration/` (README there). It needs
+    Docker, `uv` and the Firebase tools. F ran the citizen and administrator flows with it in
+    Chromium against the real API at `f772358`, a disposable PostgreSQL 17 with `0011` and the
+    Firebase Auth emulator (#100, 7230472865): registration, the admin refusal, corrections,
+    the withdrawal `422`, flags, the moderation queue, the replay answer against `GET`, both
+    stale `404`s, and a hide dispute found through `GET /me/activity`. That run was at
+    `99b9885`, before the merge;
+  - the harness replaces the backend's sign-in checks with an emulator bridge: the Firebase
+    token is decoded without checking its signature, and any workload token is accepted. So it
+    tests what's behind sign-in against the real API, database and grants. The rules on the
+    claims are in the backend suite, which stubs firebase-admin too. The signature checks
+    themselves need the live project ([not verified yet](citizen-platform.md#not-verified-yet));
+  - `pnpm test:citizen-demo`, the invited demo walkthrough
+    ([citizen update demo](../project/citizen-update-demo.md)).
 
 ## P1 routes, not in the first build
 

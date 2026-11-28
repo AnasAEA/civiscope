@@ -1,6 +1,6 @@
 # Citizen deployment preflight
 
-28 November 2026. This is the updated local evidence for the [citizen deployment runbook](../../architecture/citizen-deployment.md). The checks exercise the packaged web and API, PostgreSQL roles, migration, worker, and a populated logical restore. They use a local Docker Unix socket. The web, API, worker and PostgreSQL containers run without external networking. The image build downloads public base layers and locked dependencies.
+28 November 2026. This is the local evidence for the [citizen deployment runbook](../../architecture/citizen-deployment.md), run on `99b9885` (below) before the final #100 and #109 were integrated. It stays the record of that run. The release SHA needs its own run. The checks exercise the packaged web and API, PostgreSQL roles, migration, worker, and a populated logical restore. They use a local Docker Unix socket. The web, API, worker and PostgreSQL containers run without external networking. The image build downloads public base layers and locked dependencies.
 
 ## Source and images
 
@@ -20,7 +20,7 @@ The web and API manifests identify the locally run images. BuildKit attestation 
 
 ## Repeat the local checks
 
-From the root of this draft PR checkout, with Docker and Python 3 available:
+From the root of a checkout of the source to test, with Docker and Python 3 available:
 
 ```bash
 git fetch --no-tags origin refs/pull/100/head feat/citizen-platform
@@ -61,11 +61,11 @@ The full preflight passed again on the same application source and amd64 manifes
 
 Bash syntax checks passed for the runbook examples. ShellCheck passed for the generator and preflight script, and the repository safety check passed. The local results leave COS service activation, the actual disk swap, Cloud Run trust on the serving VM and Firebase behavior to the approved hosted stages.
 
-## Revalidate after F's final checkpoint
+## Repeat on the release SHA
 
 The follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` (tree `dc4bfb35118cc059937a9b6ca066073a2a29209e`) changes browser tests, the local integration harness and prototype documentation. CI passed. The web Dockerfile copies the web tree, so the final accepted source needs a fresh image record. Independent system acceptance rejected the `99b9885` application baseline for UI and navigation gaps. This preflight establishes infrastructure behavior against that tree. [Follow-up CI][next-ci] · [System verdict][system-review]
 
-1. Record the accepted #100 SHA, its CI run and the integration merge SHA after approval. Verify the accepted source and deployed paths. If the merge tree differs from the accepted head, inspect the delta and run the checks on the exact combined deployment source.
+1. #100 is integrated at `1ff1c45`, the tree of I's accepted `358a3c6`. Record the release SHA, its tree and its CI run. Verify the source and deployed paths. If the merge tree differs from the accepted head, inspect the delta and run the checks on the exact combined deployment source.
 2. Re-run `local-preflight.sh` with that full source SHA. Record the tree and local image IDs printed by Docker. Compare the tracked build inputs, pinned bases, runtime grants and `0011` migration. Preserve this run as evidence for `99b9885`.
 3. Attach Abdel's disposable database verification and H's independent integration verdict to the final source record. Give E the updated source and image identifiers and any build or rollout differences for independent infrastructure review.
 4. Registry digests come from the separately approved build. Record those in the deployment approval record. Real OAuth, email delivery, Firebase provider revocation, Civiscope RC-1, COS boot, Google Cloud routing and backup recovery remain part of [hosted acceptance](../../architecture/citizen-deployment.md#hosted-acceptance-and-gono-go).

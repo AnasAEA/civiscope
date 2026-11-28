@@ -15,6 +15,9 @@ FROM node:22-bookworm-slim
 WORKDIR /srv
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=8080
 COPY --from=build --chown=node:node /src/apps/web/hosted/.next/standalone/ ./
+# The IBM Plex WOFF2 files ship in hosted/.next/static/media, and the OFL says its notice
+# has to go with every copy of them.
+COPY --from=build /src/apps/web/app/fonts/OFL.txt /srv/licenses/IBM-Plex-OFL.txt
 USER node
 EXPOSE 8080
 CMD ["node", "hosted/server.js"]

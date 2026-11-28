@@ -47,8 +47,11 @@ Where the code is:
   7236252898): 1138 passed, 2 xfailed (GAP-3 and GAP-6), 0 skipped, with
   `CIVISCOPE_REQUIRE_FULL_SUITE=1` and the hosted extra on a disposable PostgreSQL 17.11. Ruff
   and the repository safety check were clean.
-- Frontend #100 is a draft PR into `feat/citizen-platform` at `86aa79d`, with `f772358` merged in,
-  in, see the [table](citizen-platform-api.md#frontend-compatibility). Not merged.
+- The frontend (#100) is integrated: squash-merged at `1ff1c45`, the tree of `358a3c6`, which I
+  accepted (6098342155) with CI green (46152042771). What it does for each rule is in the
+  [table](citizen-platform-api.md#frontend-compatibility).
+- The deployment runbook (#110) is integrated at `19b290a`. It describes a service that is
+  integrated and not deployed: nothing is provisioned ([runbook](citizen-deployment.md)).
 - Nothing is released.
 
 | # | Amendment | Source | Status |
@@ -230,6 +233,14 @@ Package 2 lists those fields as its first commit and A reviews the list.
 ```
 
 Google sign-in starts at step 4. The account pages are ours, Firebase sends the mail.
+
+Step 1 only works while Firebase client sign-up is open. The deployment keeps it closed
+(**Enable create (sign-up)** off, `disabledUserSignup: true`) except during the staffed
+registration window, so a new password account or a first Google sign-in gets
+`ADMIN_ONLY_OPERATION`, and the web app shows its generic error. Existing accounts sign in
+normally. Civiscope's own switch, `HOSTED_REGISTRATION_ENABLED` and the registration pause,
+is separate, and both have to be open for someone new to register
+([runbook](citizen-deployment.md#verify-closed-signup-in-stage-c-and-at-d-closeout)).
 
 - A replay by an already registered identity gets `200` with the existing
   `{principal_id, handle}`. `locale` is ignored and `terms_version` is only checked for new
@@ -534,6 +545,18 @@ schema-qualified names (the `audit_operator_actor` trap from 0009).
 | `close_citizen_account(issuer, subject)` | Retires the account's identity, disables and closes the principal, deletes profile and follows, audit row | Operator-enrolled, admin grant holder, suspended, identity already retired (read under the lock) |
 | `admin_cut_sessions(actor, target)` | Moves the target's cut-off | Actor not an active admin with `admin:accounts`, target holding an admin grant |
 
+In the deployment the worker doesn't run as `civiscope_runtime`.
+[`worker-grants.sql`](../../deploy/google-cloud/citizen/worker-grants.sql) takes that role away
+from the `citizen_worker` login and gives it `civiscope_worker`, which can:
+
+- read the markers, the queue, investigations, contributions, corrections, artifacts and versions;
+- insert jobs, artifacts and versions;
+- update a few job and investigation columns.
+
+It has no EXECUTE on these functions and no moderation, restriction or control writes, so the
+`actor` they trust can only come from the API's login (worker grants review on #110,
+7237403999).
+
 Rules for every new function:
 
 - `REVOKE EXECUTE ... FROM PUBLIC` in the migration, one function at a time, never
@@ -678,7 +701,8 @@ when all of these hold:
 
 Everything lives in a new Google Cloud project, which is also the citizen Firebase project:
 own IAM, billing, quotas, network, registry, buckets and secrets. Same region and patterns as
-the integration staging (#77).
+the integration staging (#77). The settings below follow the accepted
+[deployment runbook](citizen-deployment.md), which has the commands. Nothing is provisioned.
 
 ```text
 browser --HTTPS, Firebase SDK--> Firebase Authentication (citizen project)
@@ -698,18 +722,18 @@ Cloud Monitoring: uptime check, error-rate and budget alerts
 
 | Piece | Setting |
 |---|---|
-| Web | Cloud Run, 1 vCPU, 512 MiB, min 0 (min 1 in demo slots), max 3, concurrency 8, 15 s timeout |
-| API host | e2-medium (2 shared vCPU, 4 GB), 10 GiB boot, 20 GiB `pd-balanced` data disk, IAP-only SSH, metadata blocked for containers |
-| Database | PostgreSQL 17 by digest, roles from the grants file, separate logins for API, worker, operator, migrator |
+| Web | Cloud Run, 1 vCPU, 512 MiB, min 0, max 2, concurrency 8, 15 s timeout. Two instances at 8 requests stay under the 19 ordinary PostgreSQL connections, with room for the worker |
+| API host | Shielded COS e2-standard-2 (2 vCPU, 8 GiB), 10 GiB boot, 20 GiB `pd-balanced` data disk, IAP-only SSH, metadata blocked for containers |
+| Database | PostgreSQL 17 by digest, Unix socket only, 24 connections: 3 for the peer superuser, 2 reserved for the operator, 19 for the rest. Logins for migrator, operator, API (`civiscope_runtime`), read-only API and worker (`civiscope_worker`, [above](#privileges)) |
 | Identity | API service account with `firebaseauth.users.get` only. Reader service account with its own workload audience |
-| Images | Built in CI from a reviewed commit, deployed by digest |
+| Images | Built once for `linux/amd64` from `prepare-build.sh`'s archive of the release SHA, in the authorized build environment, deployed by digest |
 | Operations | Cloud Shell or an operator workstation with IAP. Nothing on a personal machine |
 
 Operational points from the review, all part of acceptance:
 
-- **Memory.** API, worker and PostgreSQL share 4 GB. Each container gets an explicit memory
-  limit, the worker runs one job at a time, and we measure peak RAM during a multi-job fixture
-  run. If it's tight, e2-standard-2 for the event days (about $5 more for 3 days).
+- **Memory.** The 8 GiB host holds the 768 MiB API, 2 GiB worker, 1 GiB PostgreSQL and 768 MiB
+  backup verifier, each with its own limit. The worker runs one job at a time, and we measure
+  peak RAM during a multi-job fixture run.
 - **Venue IP.** Firebase allows 100 sign-ups an hour per IP, and the venue Wi-Fi is probably
   one NAT address. We check Google sign-in against that during acceptance and keep the rehearsal
   stack as fallback.
@@ -727,20 +751,22 @@ Firebase settings, done at provisioning: e-mail/password and Google only; one ac
 e-mail and enumeration protection on (helpful, not relied on); authorized domains limited to
 the platform origin and the auth domain; browser API key restricted to the origin and the
 Identity Toolkit and Secure Token APIs; verification and reset templates in French and English
-pointing at `/account/action`; Blaze plan, no Identity Platform upgrade in P0. Mail comes from
+pointing at `/account/action`; client sign-up off outside the staffed registration window
+([Registration](#registration)); Blaze plan, no Identity Platform upgrade in P0 unless the
+sign-up setting needs it, which is a separate approval. Mail comes from
 the project's `firebaseapp.com` sender, which university and company mailboxes may put in spam,
 hence Google sign-in first at the venue.
 
 Rollback levers: admin pauses; `HOSTED_ACCESS_MODE=read_only` or `closed`;
-`HOSTED_REGISTRATION_ENABLED=false`; previous Cloud Run revision and image digests; restore a
+`HOSTED_REGISTRATION_ENABLED=false` and Firebase client sign-up off; previous Cloud Run revision
+and image digests; restore a
 verified backup into a new disk (never downgrade the only copy); point the demo link and QR code
 back at the rehearsal stack.
 
-Cost, estimated: e2-medium about $28 a month, disks and snapshots a few dollars, Cloud Run in
-the free tier at event traffic, Firebase Authentication free under 50,000 monthly active users.
-About $35 to $45 a month while running, $10 to $15 from provisioning to the end of the event.
-The VM price comes from a third-party list, to confirm in Google's calculator. Budget alerts as
-on the integration project, and a VM stop deadline after the event.
+Cost: the runbook's estimate of 28 November, for e2-standard-2, is about $63 to $76 a month,
+$7 to $12 for 72 hours, plus storage after the stop. The VM price comes from a third-party list,
+to confirm in Google's calculator. Budget alerts as on the integration project, and a VM stop
+deadline after the event.
 
 ## P0, P1 and later
 

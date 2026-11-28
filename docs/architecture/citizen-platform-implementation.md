@@ -302,6 +302,10 @@ follow the migration):
 | `civiscope_registrar` | Owns the four functions. SELECT, INSERT on `principals`, `principal_identities`, `principal_handles`, `citizen_profiles`; UPDATE (`enabled`, `closed_at`) on `principals`, (`revoked_at`, `tokens_valid_after`) on `principal_identities`; DELETE on `citizen_profiles`; SELECT, DELETE on `investigation_follows`; INSERT on `audit_events`; SELECT on `platform_mode`, `identity_issuers`, `admin_grants`, `account_restrictions`, `citizen_admin_grants` |
 | `PUBLIC`, `civiscope_read_only`, `civiscope_operator` | No EXECUTE on any 0011 function (trigger functions included) |
 
+The deployment adds one role outside this file: `worker-grants.sql` gives the `citizen_worker`
+login `civiscope_worker` instead of `civiscope_runtime`
+([Privileges](citizen-platform.md#privileges)).
+
 The ownership transfer grants `civiscope_registrar` to the role running the file and, for the
 `ALTER FUNCTION ... OWNER TO` only, CREATE on the schema (taken back right after). It works as
 the VM's `postgres` superuser and as a fresh non-superuser `CREATEROLE` owner that creates the

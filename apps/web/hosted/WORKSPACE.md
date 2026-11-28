@@ -18,7 +18,10 @@ Set these values at runtime on a separate, approved staging revision:
 | `HOSTED_FIREBASE_PROJECT_ID`, `HOSTED_FIREBASE_AUTH_DOMAIN`, `HOSTED_FIREBASE_WEB_API_KEY` | Public web app configuration for the reviewed Firebase project |
 
 Authorize the exact staging web origin's domain in Firebase and enable Google sign-in there.
-The workspace keeps Firebase session state in memory. Reports and invitations go through the
+The invited workspace keeps Firebase session state in memory (`inMemoryPersistence`). Citizen mode
+doesn't: it uses session persistence, or local persistence when "Keep me signed in on this device"
+is ticked ([citizen platform](../../../docs/architecture/citizen-platform.md#sessions-and-recent-sign-in)).
+Reports and invitations go through the
 same-origin handler. The handler supplies the Cloud Run metadata token, refuses cross-origin
 writes and forwards only the workspace routes. The VM still checks both credentials and every
 principal's grants and receipt ownership. See the
