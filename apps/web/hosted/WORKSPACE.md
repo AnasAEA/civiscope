@@ -11,7 +11,7 @@ Set these values at runtime on a separate, approved staging revision:
 | `HOSTED_WORKSPACE_WRITES_ENABLED` | Keep unset until approved. The frontend also requires the synthetic origin policy before it will accept writes |
 | `HOSTED_WEB_ORIGIN` | Exact HTTPS origin where participants sign in |
 | `HOSTED_PRIVATE_API_ORIGIN` | Exact HTTPS origin of the VM's private listener |
-| `NODE_EXTRA_CA_CERTS` | Path to the mounted trust bundle for the private listener |
+| `NODE_EXTRA_CA_CERTS` | Path to the private listener's CA bundle when supplied at runtime. The pinned reader embeds its reviewed trust bundle |
 | `HOSTED_PUBLIC_REQUESTS_ENABLED` | Keep unset until independent acceptance of the resolver with the real public reference migration (0010) and the approved catalog |
 | `CIVISCOPE_FICTIONAL_SHOWCASE_FILE` | Optional separate mount for the reviewed fictional showcase during local acceptance |
 | `HOSTED_WORKLOAD_AUDIENCE` | Same audience as the private API |
@@ -21,7 +21,8 @@ Authorize the exact staging web origin's domain in Firebase and enable Google si
 The workspace keeps Firebase session state in memory. Reports and invitations go through the
 same-origin handler. The handler supplies the Cloud Run metadata token, refuses cross-origin
 writes and forwards only the workspace routes. The VM still checks both credentials and every
-principal's grants and receipt ownership. See the identity runbook in #75 for network and
+principal's grants and receipt ownership. See the
+[hosted identity runbook](../../../deploy/google-cloud/hosted-auth/README.md) for network and
 enrollment setup.
 
 The workspace checks the API's `access_mode` as well as its web write flag. In read-only staging, set

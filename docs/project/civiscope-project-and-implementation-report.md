@@ -2,7 +2,10 @@
 
 **Edition 2 - reconstructed after a second research pass. Document and access date: 6 November 2026. Research reference date: 5 November 2026.**
 
-**Status:** a concrete product recommendation for team review. The accepted application defines the starting concept; the team's subsequent clarification prioritizes substantial automatic investigation and independent collection. Detailed scope, operating organization, models and release rules below remain recommendations. Only the development skeleton exists. This document authorizes no implementation and supersedes the first report's local-cell product recommendation, not a team-approved ADR.
+**Historical scope:** this report records the 6 November proposal and repository snapshot. See
+[architecture and release status](../architecture/README.md) for the current implementation.
+
+**Status at the time:** a concrete product recommendation for team review. The accepted application defines the starting concept; the team's subsequent clarification prioritizes substantial automatic investigation and independent collection. Detailed scope, operating organization, models and release rules below remain recommendations. Only the development skeleton exists. This document authorizes no implementation and supersedes the first report's local-cell product recommendation, not a team-approved ADR.
 
 **Evidence key:** Observation = inspected source or executed check. Inference = interpretation of that evidence. Recommendation = proposed choice. Hypothesis = unvalidated expectation. Bracketed identifiers refer to the [second-pass source register](../research/2026-11-civiscope-audit/sources-second-pass.md), which records titles, URLs, dates, sections and limitations. All fictional examples and proposed performance gates are explicitly identified.
 

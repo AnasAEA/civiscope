@@ -1,5 +1,8 @@
 # Issue #38 status: investigations and version history
 
+This is the 19 November review record for the 38a and 38b branches. For the current
+schema and supported recovery paths, start with [architecture and release status](README.md).
+
 Written 18 November 2026 by Abdel (backend), updated 19 November after Anas's 38a audit
 ([#38 comment](https://github.com/AnasAEA/civiscope/issues/38#issuecomment-6982282309)).
 Contract: [update-loop.md](update-loop.md) and

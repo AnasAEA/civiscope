@@ -1,102 +1,70 @@
 # Civiscope
 
-Automated, evidence-linked investigation extended by citizen observations, built for Challenge 4 of
-[Adopt AI 2026](https://hackathons-artefactadoptai.agorize.com/en/challenges/hackathon-desinformation-souverainete-democratique1)
-(Grand Palais, Paris, December 2-4, 2026).
+Civiscope collects related publications from a submitted link, builds a versioned investigation,
+and connects findings to the saved source passages. Citizens can supply missing evidence and
+reviewers can correct relationships. We built it for Challenge 4 of
+[Adopt AI Paris 2026](https://hackathons-artefactadoptai.agorize.com/en/challenges/hackathon-desinformation-souverainete-democratique1).
 
-**Working vision:** one observation starts bounded automatic collection, related-material analysis
-and an evolving investigation. Citizens supply missing traces and context; reviewers correct findings
-and endorse consequential assessments. The website is the contribution and investigation workspace;
-a background engine does the gathering and linking.
+## What is available
 
-> **Implemented on this branch: local fixture checkpoint.** Reports persist in PostgreSQL, a durable
-> worker explores a small synthetic linked corpus through the bounded collector's link and feed
-> discovery, and a private receipt returns the stored machine summary. Health/readiness and the existing stack-status page also work.
-> Retrieval, model calls, investigation UI and review workflows remain future work. The repository
-> is private and has no license until the team decides how to publish it.
+| Path | What to expect |
+|---|---|
+| Local demo | Submit a fictional story, follow its private receipt, and open the resulting dossier. The separate [citizen update demo](docs/project/citizen-update-demo.md) walks through an invited contribution, version comparison and reviewer correction. |
+| Hosted reader and restricted workspace | The reader serves approved catalog snapshots. Its default build leaves the workspace off. The gated workspace uses Firebase sign-in and a private API for scoped reports, invitations, receipts and review. See the [hosted workspace guide](apps/web/hosted/WORKSPACE.md). |
+| Open citizen accounts and administration | The account flows, citizen dashboard and admin console are under integration and acceptance. The [architecture status](docs/architecture/README.md#citizen-platform-candidate) records the draft work and release gates. |
 
-Start with the [MVP contract](docs/project/mvp.md), [current architecture and target components](docs/architecture/README.md)
-and [dependency-ordered roadmap](docs/project/roadmap.md). The
-[reconstructed report](docs/project/civiscope-project-and-implementation-report.md) explains the
-research and tradeoffs. [ADR 0002](docs/decisions/0002-automated-investigation-direction.md) records
-the planning direction; detailed contracts and team acceptance remain pending.
-
-## Ground rules
-
-See [evidence principles](docs/research/evidence-principles.md).
-
-- Report volume does not establish truth or strengthen an assessment.
-- Content similarity and timing do not prove coordination or attribution.
-- Observations, machine findings and human assessments remain visibly separate; model prose is not evidence.
-- Collection and analysis can run automatically. Human endorsement is a separate permission.
-- Evidence, methods, gaps and corrections remain inspectable. No automated censorship or unreviewed public accusations.
+Report volume does not establish truth. Similarity and timing do not prove coordination.
+The dossier distinguishes observed evidence, machine suggestions and human review. See the
+[evidence principles](docs/research/evidence-principles.md) and the [recorded evaluations](docs/evaluation/README.md).
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), Node.js 22 (includes
-corepack), and Docker with the compose plugin. Docker must be running for `make dev` and `make smoke`.
-Written for macOS, Linux and WSL. So far it has been run on macOS (Apple Silicon) and on Ubuntu in CI.
+You need repository access, Git, [uv](https://docs.astral.sh/uv/getting-started/installation/),
+Node.js 22 with Corepack, Docker with the Compose plugin, and curl. Use the versions in
+[.nvmrc](.nvmrc) and [apps/api/.python-version](apps/api/.python-version) to match the project
+defaults. Corepack uses pnpm 10.34.9 from [package.json](apps/web/package.json). Setup installs
+from [uv.lock](apps/api/uv.lock) and [pnpm-lock.yaml](apps/web/pnpm-lock.yaml).
 
 ```bash
 git clone https://github.com/AnasAEA/civiscope.git
 cd civiscope
-make setup   # checks tools, creates .env, installs from the lockfiles
-make smoke   # proves the whole stack works on your machine
-make dev     # http://127.0.0.1:3000
+make setup
+make smoke
+make dev
 ```
 
-## Commands
+Open `http://127.0.0.1:3000` and choose a fictional story. The web app and FastAPI run on the
+host. PostgreSQL 17 runs in Docker on `127.0.0.1:55432`. The local API listens on port 8000.
+`/health` checks the API process, and `/ready` checks its database connection. The
+[checkpoint guide](docs/architecture/checkpoint.md) describes the original fixture and receipt path.
 
 | Command | What it does |
 |---|---|
-| `make setup` | Checks tools, creates `.env` if missing, installs dependencies from the lockfiles |
-| `make dev` | Migrates Postgres, starts the API, fixture worker and web app. Ctrl-C stops all three processes |
-| `make test` | Runs the backend tests |
-| `make lint` | Runs Ruff, ESLint, the TypeScript check and the repository safety check |
-| `make format` | Formats the backend code and applies safe lint fixes |
-| `make build` | Builds the web app for production |
-| `make smoke` | Runs real Postgres integration tests and the report → worker → receipt path, then checks the web app |
-| `make down` | Stops Postgres. Its data is kept |
+| `make setup` | Checks tools, creates a local `.env` if needed and installs locked dependencies |
+| `make dev` | Migrates local PostgreSQL and starts the API, fixture worker and web app |
+| `make smoke` | Uses spare ports for PostgreSQL integration tests and an end-to-end smoke check |
+| `make test` | Runs the backend suite. Database tests require a test database, and hosted tests that use Firebase Admin require the `hosted` extra |
+| `make lint` | Runs Ruff, ESLint, TypeScript and the repository safety check |
+| `make build` | Builds the local web app. Use `corepack pnpm build:hosted` in `apps/web` for the separate hosted build |
+| `make corpus` | Checks synthetic manifests against their files. Use `FAMILY=name` for one family |
+| `make down` | Stops the development PostgreSQL container and keeps its data |
 
-To erase the local database as well, run `docker compose down --volumes`.
-
-## What runs today
-
-| Service | Address | Notes |
-|---|---|---|
-| Web app (Next.js) | `http://127.0.0.1:3000` | Development page showing live stack status |
-| API (FastAPI) | `http://127.0.0.1:8000` | `/health`, `/ready`, `/docs`, `POST /reports`, `GET /receipts/{id}` |
-| Fixture worker | Background process | Polls a leased Postgres queue; collects local authored material only |
-| PostgreSQL 17 | `127.0.0.1:55432` | Reports, jobs/runs, artifact versions, private receipts. Loopback only |
-
-`/health` is a liveness check: it only says the API process is running. `/ready` is the
-readiness check: it answers `503` unless the API can reach PostgreSQL. The web page shows both
-separately.
-
-With `make dev` running, demonstrate the checkpoint in another terminal:
-
-```bash
-apps/api/.venv/bin/python scripts/checkpoint-smoke.py --api-url http://127.0.0.1:8000
-```
-
-See the [checkpoint guide](docs/architecture/checkpoint.md) for the accepted synthetic report,
-private bearer token, persistence/lease decisions, tests and remaining work. Run `make setup` again
-on an existing checkout to add the private local receipt signing key and checkpoint settings.
+Run `make help` for the full command list.
 
 ## Repository layout
 
-```text
-apps/api/        FastAPI application and tests
-apps/web/        Next.js application
-data/synthetic/  Synthetic sample data only, explicitly labelled
-docs/            Project knowledge base, start at docs/README.md
-scripts/         Scripts behind the make commands
-```
+| Path | Contents |
+|---|---|
+| `apps/api/` | FastAPI, the worker, Alembic migrations, tests and evaluation scripts |
+| `apps/web/` | Local Next.js app, separate hosted app, shared UI and browser checks |
+| `data/synthetic/` | Authored corpus, manifests and held-out controls |
+| `deploy/` | Reader and private staging runbooks, build inputs and recovery scripts |
+| `docs/` | Architecture, decisions, project and evaluation records |
+| `scripts/` | Local setup, smoke tests and rehearsal harnesses |
 
-## Working on the project
+See the [documentation index](docs/README.md) and the [contribution guide](CONTRIBUTING.md).
 
-- Read the [contribution guide](CONTRIBUTING.md). It is short.
-- Technical work is tracked in GitHub Issues, grouped into [roadmap](docs/project/roadmap.md) milestones.
-- Material decisions go in [`docs/decisions/`](docs/decisions/README.md).
-- CVs, consent forms, mentor contact details and other restricted files never go in this
-  repository. See [security and privacy](docs/project/security-and-privacy.md).
+## Licensing
+
+The repository is private. The team has yet to choose a project license. IBM Plex Sans and Mono
+carry their own [SIL Open Font License and copyright notice](apps/web/app/fonts/OFL.txt).

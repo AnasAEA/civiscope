@@ -1,5 +1,9 @@
 # Civiscope reader on Google Cloud
 
+This runbook covers the reader build and its own staging and publication path. For the
+private workspace candidate, see [Paris integration staging](integration/README.md). The
+[open citizen deployment draft](https://github.com/AnasAEA/civiscope/pull/110) covers a separate project.
+
 ## Local rehearsal
 
 Use Docker, Node 22 with Corepack, uv, and Chrome. Keep the recording outside the repository. The live opt-in uses the reviewed scope of the drought rehearsal in [PR #68][pilot]. Check the source paths, [publisher terms][govuk-terms] and text before collecting or approving an export.
