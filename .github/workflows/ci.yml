@@ -82,8 +82,9 @@ jobs:
   backend:
     name: Backend lint and tests
     needs: [backend-shard]
-    # Runs when a shard fails too, so this check goes red instead of being skipped.
-    if: ${{ !cancelled() }}
+    # always(): this check has to end red whenever a shard didn't succeed, however it ended (failed,
+    # cancelled with the run, or stopped by its own timeout). A skipped job would count as passed.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -92,9 +93,10 @@ jobs:
         with:
           pattern: backend-shard-*
           path: backend-shards
-      # Every collected test ran in exactly one shard, and none failed or was skipped.
+      # Each selected test ran once in its shard, with its own setup, call and teardown reports,
+      # and ended passed or xfailed. Being selected doesn't count as having run.
       - run: scripts/check-test-shards.py backend-shards
-      - if: ${{ !cancelled() }}
+      - if: ${{ always() }}
         env:
           SHARDS: ${{ needs.backend-shard.result }}
         run: |
