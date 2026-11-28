@@ -142,7 +142,6 @@ try {
       cwd: join(REPO_ROOT, "apps/api"),
       env: {
         ...process.env,
-        DATABASE_URL: DB_URL,
         CIVISCOPE_ALLOW_DISPOSABLE_DB: "1",
         CIVISCOPE_INT_DB_URL: DB_URL,
         CIVISCOPE_INT_AUTH_URL: AUTH_URL,

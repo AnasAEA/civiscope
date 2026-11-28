@@ -10,7 +10,7 @@ import os
 import tempfile
 import urllib.request
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -18,64 +18,34 @@ import psycopg
 import uvicorn
 from alembic import command
 from alembic.config import Config
+from database_guard import disposable_database_url
+
+from civiscope_api import checkpoint_store, worker
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE
+from civiscope_api.main import create_app
+from civiscope_api.review.access import validated_version
+from civiscope_api.review.bootstrap import provision
+from civiscope_api.settings import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 API_DIR = REPO_ROOT / "apps/api"
 GRANTS_SQL = REPO_ROOT / "deploy/hosted-api/hosted-runtime-grants.sql"
 
-from civiscope_api import checkpoint_store, hosted_identity, worker  # noqa: E402
-from civiscope_api.hosted.sources import CITIZEN_FIXTURE  # noqa: E402
-from civiscope_api.main import create_app  # noqa: E402
-from civiscope_api.review.access import validated_version  # noqa: E402
-from civiscope_api.review.bootstrap import provision  # noqa: E402
-from civiscope_api.settings import Settings  # noqa: E402
-
 PROJECT_ID = os.environ.get("CIVISCOPE_INT_PROJECT_ID", "demo-civiscope")
 ISSUER = f"https://securetoken.google.com/{PROJECT_ID}"
 TERMS = os.environ.get("CIVISCOPE_INT_TERMS", "2026-12-01")
-DB_URL = os.environ["CIVISCOPE_INT_DB_URL"]
 AUTH_EMULATOR_URL = os.environ["CIVISCOPE_INT_AUTH_URL"]
 META_FILE = Path(os.environ["CIVISCOPE_INT_META_FILE"])
 ADMIN_UID = os.environ["CIVISCOPE_INT_ADMIN_UID"]
 API_PORT = int(os.environ.get("CIVISCOPE_INT_API_PORT", "18888"))
 
 
-def assert_disposable_database(db_url: str) -> None:
-    """Fail closed unless targeting a fresh, local disposable integration database."""
-    if os.environ.get("CIVISCOPE_ALLOW_DISPOSABLE_DB") != "1":
-        raise RuntimeError(
-            "Refusing to mutate database: set CIVISCOPE_ALLOW_DISPOSABLE_DB=1 explicitly for disposable integration runs."
-        )
-    parts = urlsplit(db_url)
-    host = (parts.hostname or "").lower()
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        raise RuntimeError(f"Refusing non-loopback database host {host!r} for disposable harness.")
-    db_name = parts.path.lstrip("/")
-    if not (
-        db_name.startswith(("civiscope_int", "civiscope_test"))
-        or db_name.endswith(("_int", "_test"))
-    ):
-        raise RuntimeError(
-            f"Refusing non-disposable database name {db_name!r}; expected civiscope_int* or *_test."
-        )
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        existing = conn.execute(
-            """SELECT table_name FROM information_schema.tables
-               WHERE table_schema = 'public'
-                 AND table_name IN ('database_environment', 'platform_mode', 'principals', 'alembic_version')"""
-        ).fetchall()
-        if existing:
-            names = ", ".join(sorted(row[0] for row in existing))
-            raise RuntimeError(
-                f"Refusing already-initialized database ({names}); use a fresh disposable PostgreSQL container."
-            )
-
-
-def run_migrations(db_url: str) -> None:
+def run_migrations(settings: Settings) -> None:
     cfg = Config(str(API_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(API_DIR / "migrations"))
-    cfg.set_main_option("sqlalchemy.url", db_url)
-    command.upgrade(cfg, "head")
+    # Alembic's env.py reads application Settings, independent of sqlalchemy.url.
+    with patch("civiscope_api.settings.get_settings", return_value=settings):
+        command.upgrade(cfg, "head")
 
 
 def decode_jwt_payload(token: str) -> dict:
@@ -86,7 +56,7 @@ def decode_jwt_payload(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
 
 
-def lookup_emulator_user(id_token: str) -> dict:
+def lookup_emulator_user(id_token: str) -> dict | None:
     req = urllib.request.Request(
         f"{AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:lookup?key=demo-civiscope-api-key",
         data=json.dumps({"idToken": id_token}).encode("utf-8"),
@@ -96,30 +66,29 @@ def lookup_emulator_user(id_token: str) -> dict:
     with urllib.request.urlopen(req, timeout=5) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     users = data.get("users") or []
-    if not users:
-        raise hosted_identity.auth.UserNotFoundError("no such user")
-    return users[0]
+    return users[0] if users else None
 
 
 class EmulatorBridge:
     """Bridges Firebase Auth Emulator JWTs into HostedIdentity for local integration."""
 
-    def __init__(self) -> None:
+    def __init__(self, auth) -> None:
+        self.auth = auth
         self.tokens_by_uid: dict[str, str] = {}
 
     def verify_id_token(self, token: str, *, app, check_revoked: bool, clock_skew_seconds: int):
         claims = decode_jwt_payload(token)
         uid = claims.get("sub") or claims.get("user_id")
         if not uid:
-            raise hosted_identity.auth.InvalidIdTokenError("missing sub")
+            raise self.auth.InvalidIdTokenError("missing sub")
         self.tokens_by_uid[uid] = token
         return claims
 
     def get_user(self, uid: str, app=None):
         token = self.tokens_by_uid.get(uid)
-        if not token:
-            raise hosted_identity.auth.UserNotFoundError("no such user")
-        user = lookup_emulator_user(token)
+        user = lookup_emulator_user(token) if token else None
+        if user is None:
+            raise self.auth.UserNotFoundError("no such user")
         data = {
             "localId": user["localId"],
             "email": user.get("email", ""),
@@ -129,20 +98,21 @@ class EmulatorBridge:
         }
         if user.get("validSince") is not None:
             data["validSince"] = str(user["validSince"])
-        return hosted_identity.auth.UserRecord(data)
+        return self.auth.UserRecord(data)
 
 
 def main() -> None:
-    assert_disposable_database(DB_URL)
-    run_migrations(DB_URL)
+    db_url = disposable_database_url(os.environ["CIVISCOPE_INT_DB_URL"])
+    from civiscope_api import hosted_identity
 
     local_settings = Settings(
-        database_url=DB_URL,
+        database_url=db_url,
         checkpoint_enabled=True,
         checkpoint_environment="test",
         development_identity_enabled=True,
         receipt_signing_key="a" * 64,
     )
+    run_migrations(local_settings)
     with tempfile.TemporaryDirectory() as td:
         os.chmod(td, 0o700)
         bundle_path = Path(td) / "fixture.json"
@@ -156,12 +126,12 @@ def main() -> None:
 
     inv_id = bundle["investigation_id"]
 
-    with psycopg.connect(DB_URL, autocommit=True) as conn:
+    with psycopg.connect(db_url, autocommit=True) as conn:
         conn.execute(GRANTS_SQL.read_text())
         conn.execute("INSERT INTO database_environment (environment) VALUES ('hosted')")
 
         role_urls: dict[str, str] = {}
-        parts = urlsplit(DB_URL)
+        parts = urlsplit(db_url)
         host = parts.netloc.rsplit("@", 1)[1]
         for group in ("civiscope_runtime", "civiscope_operator"):
             name, password = f"{group}_{uuid4().hex[:8]}", uuid4().hex
@@ -172,6 +142,7 @@ def main() -> None:
                     psycopg.sql.Identifier(group),
                 )
             )
+            # Replace credentials only. Keep the validated database and startup search_path.
             role_urls[group] = urlunsplit(parts._replace(netloc=f"{name}:{password}@{host}"))
 
     operator_settings = Settings(
@@ -242,7 +213,8 @@ def main() -> None:
 
     with checkpoint_store.connection(runtime_settings) as conn:
         contrib_row = conn.execute(
-            "SELECT id FROM contributions WHERE investigation_id = %s ORDER BY created_at ASC LIMIT 1",
+            "SELECT id FROM contributions WHERE investigation_id = %s "
+            "ORDER BY created_at ASC LIMIT 1",
             (inv_id,),
         ).fetchone()
         conn.execute(
@@ -272,7 +244,7 @@ def main() -> None:
         ]
         rel_ids = inferred[:2]
 
-    bridge = EmulatorBridge()
+    bridge = EmulatorBridge(hosted_identity.auth)
     hosted_identity._firebase_app.cache_clear()
     hosted_identity.initialize_app = Mock(return_value=object())
     hosted_identity.auth.verify_id_token = bridge.verify_id_token

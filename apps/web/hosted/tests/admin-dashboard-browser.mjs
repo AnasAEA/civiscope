@@ -727,6 +727,8 @@ try {
 
   await page.getByRole("button", { name: "Inspect content" }).click();
   const inspected = page.getByRole("region", { name: "Inspected investigation" });
+  const originalCorrection = inspected.getByRole("listitem").filter({ hasText: "Disputed citizen rejection" });
+  await originalCorrection.getByRole("button", { name: "Withdraw correction", exact: true }).waitFor();
   await inspected.getByText("Comment containing private phone number").waitFor();
   await inspected.getByRole("button", { name: "Hide comment" }).click();
   modForm = page.getByRole("form", { name: "Moderation action", exact: true });
@@ -779,6 +781,18 @@ try {
   await resolveForm.getByRole("button", { name: "Confirm resolution" }).click();
   await page.getByText(/resolved as overturned/i).waitFor();
   assert.equal(apiStub.state.disputeResolved, "overturned");
+
+  await page.getByRole("tab", { name: "Investigations" }).click();
+  await page.getByRole("button", { name: "Inspect content" }).click();
+  const withdrawal = inspected.getByRole("listitem").filter({ hasText: "Withdrawing after moderator review" });
+  await originalCorrection.getByText("Inactive", { exact: true }).waitFor();
+  await withdrawal.waitFor();
+  for (const [row, message] of [
+    [originalCorrection, "Inactive correction must have no withdrawal control"],
+    [withdrawal, "Withdrawal record must have no withdrawal control"],
+  ]) {
+    assert.equal(await row.getByRole("button", { name: "Withdraw correction", exact: true }).count(), 0, message);
+  }
 
   // 5. Recent-sign-in handling on write (403 -> reauthenticate -> automatic retry once)
   await page.getByRole("tab", { name: "Platform pauses" }).click();

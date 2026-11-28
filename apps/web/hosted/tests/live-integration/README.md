@@ -11,7 +11,16 @@ Local integration harness that exercises the real hosted Next.js app (`next star
 
 ## Fail-closed database guard
 
-`run_api.py` refuses to start unless `CIVISCOPE_ALLOW_DISPOSABLE_DB=1` is set (passed automatically by `citizen-live-acceptance.mjs`), the database host is loopback (`127.0.0.1` / `localhost` / `::1`), the database name matches `civiscope_int*` / `*_test`, and the `public` schema is fresh (not already migrated or marked hosted).
+Use a dedicated, empty PostgreSQL container. `run_api.py` requires `CIVISCOPE_ALLOW_DISPOSABLE_DB=1`, set automatically by `citizen-live-acceptance.mjs`. Supply one PostgreSQL URL with credentials, a loopback host and a database named `civiscope_int*`, `civiscope_test*`, `*_int` or `*_test`. `localhost` is pinned to `127.0.0.1`. Use `[::1]` for IPv6. Query parameters, fragments, multiple hosts, conflicting `DATABASE_URL` and libpq target overrides such as `PGHOSTADDR` or `PGSERVICE` are refused.
+
+The guard, Alembic, fixtures, worker and API all use the selected database with `search_path=public` set at connection startup. Before migration, the guard confirms the effective schema and refuses populated application schemas anywhere in the database. Leave role and database `search_path` settings unset or set them to `public` only.
+
+The backend pytest suite discovers the guard regressions with the standard locked dependencies. To run just those checks, start the disposable PostgreSQL container below and run this from `apps/api`. The PostgreSQL cases use `CIVISCOPE_TEST_DATABASE_URL` as an administrator connection to the local test service. They create and remove a fresh child database and login for each case and apply the live harness guard to the child.
+
+```bash
+CIVISCOPE_TEST_DATABASE_URL=postgresql://civiscope:int-placeholder@127.0.0.1:55119/civiscope_int \
+  uv run --locked pytest tests/test_live_integration_guard.py
+```
 
 ## Setup & run
 
