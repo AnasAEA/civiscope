@@ -1,11 +1,13 @@
 """Startup checks that keep hosted mode and the local demo apart, and the release gates."""
 
-from civiscope_api.hosted.sources import PROFILES
+from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
 
 def check_mode(settings) -> None:
     """Raise ValueError for any combination the contract forbids. Called by the API and worker."""
     if not settings.hosted_api_enabled:
+        if settings.hosted_participation != "invited":
+            raise ValueError("HOSTED_PARTICIPATION=open needs the hosted configuration")
         return
     mode = settings.hosted_access_mode
     writes = mode == "read_write"
@@ -33,6 +35,7 @@ def check_mode(settings) -> None:
         # Nothing collects in this mode, so a profile here means someone expects collection.
         problems.append(f"HOSTED_SOURCE_PROFILES must be empty in {mode} mode (no collection)")
     problems.extend(fixture_problems(settings))
+    problems.extend(participation_problems(settings))
     if settings.hosted_release_stage == "release":
         if not writes:
             # What a read-only release may show depends on the approvals of the data it holds,
@@ -63,6 +66,31 @@ def fixture_problems(settings) -> list[str]:
         problems.append("fixture collection runs in read_write mode only")
     if settings.hosted_release_stage != "rehearsal":
         problems.append("fixture collection only runs in the rehearsal stage")
+    return problems
+
+
+def participation_problems(settings) -> list[str]:
+    """The open citizen platform (docs/architecture/citizen-platform.md). Its database checks
+    (marked open, issuer listed) are in hosted/environment.py."""
+    if settings.hosted_participation != "open":
+        if settings.hosted_registration_enabled:
+            return ["HOSTED_REGISTRATION_ENABLED needs HOSTED_PARTICIPATION=open"]
+        return []
+    problems = []
+    if settings.hosted_registration_enabled and settings.hosted_terms_version is None:
+        problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_TERMS_VERSION")
+    named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
+    live = sorted(profile.name for profile in named if profile.fixture is None)
+    if live:
+        # Anyone can sign up, so nothing collected here may come from outside: synthetic
+        # fixtures only until live sources have their own review (citizen-platform.md, later).
+        problems.append(
+            f"open participation never runs with a live source profile ({', '.join(live)})"
+        )
+    if REHEARSAL_FIXTURE.name in settings.hosted_source_profiles:
+        # The rehearsal fixture assumes invited participants and their grants. A fixture made
+        # for citizens (package 2) goes through fixture_problems like any other.
+        problems.append(f"{REHEARSAL_FIXTURE.name} runs with invited participation only")
     return problems
 
 

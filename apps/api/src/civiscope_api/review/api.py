@@ -24,8 +24,13 @@ Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_
 
 
 def _private_path(path: str) -> bool:
-    return path in ("/reports", "/me") or path.startswith(
-        ("/investigations/", "/receipts/", "/me/")
+    return path in (
+        "/reports",
+        "/me",
+        "/investigations",
+        "/moderation-requests",
+    ) or path.startswith(
+        ("/investigations/", "/receipts/", "/me/", "/comments/", "/public-requests/", "/admin/")
     )
 
 
@@ -138,10 +143,12 @@ def install_review_api(
         prefix="/investigations/{investigation_id}", dependencies=[Depends(available)]
     )
 
+    open_mode = hosted and settings.hosted_participation == "open"
+
     @router.post("/corrections", status_code=202)
     def submit(
         investigation_id: UUID, body: CorrectionRequest, caller: Caller, response: Response
-    ) -> CorrectionAccepted:
+    ) -> CorrectionAccepted | store.CitizenCorrectionAccepted:
         accepted = store.submit_correction(settings, integration, caller, investigation_id, body)
         response.headers["Location"] = (
             f"/investigations/{investigation_id}/corrections/{accepted.correction.correction_id}"
@@ -151,29 +158,33 @@ def install_review_api(
     @router.get("/corrections")
     def list_events(
         investigation_id: UUID, caller: Caller, state: Literal["active", "all"] = "active"
-    ) -> dict[str, list[CorrectionEvent]]:
+    ) -> dict[str, list[CorrectionEvent] | list[store.CitizenCorrectionEvent]]:
         return {"items": store.read_corrections(settings, caller, investigation_id, state=state)}
 
     @router.get("/corrections/{correction_id}")
-    def read(investigation_id: UUID, correction_id: UUID, caller: Caller) -> CorrectionEvent:
+    def read(
+        investigation_id: UUID, correction_id: UUID, caller: Caller
+    ) -> CorrectionEvent | store.CitizenCorrectionEvent:
         return store.read_correction(settings, caller, investigation_id, correction_id)
 
-    @router.post("/invitations", status_code=201)
-    def issue_invitation(
-        investigation_id: UUID,
-        body: access.InvitationRequest,
-        caller: Caller,
-        response: Response,
-    ) -> access.InvitationIssued:
-        issued = access.issue_invitation(settings, caller, investigation_id, body)
-        response.headers["Location"] = (
-            f"/investigations/{investigation_id}/invitations/{issued.invitation_id}"
-        )
-        return issued
+    if not open_mode:
 
-    @router.delete("/invitations/{invitation_id}", status_code=204)
-    def revoke_invitation(investigation_id: UUID, invitation_id: UUID, caller: Caller) -> None:
-        access.revoke_invitation(settings, caller, investigation_id, invitation_id)
+        @router.post("/invitations", status_code=201)
+        def issue_invitation(
+            investigation_id: UUID,
+            body: access.InvitationRequest,
+            caller: Caller,
+            response: Response,
+        ) -> access.InvitationIssued:
+            issued = access.issue_invitation(settings, caller, investigation_id, body)
+            response.headers["Location"] = (
+                f"/investigations/{investigation_id}/invitations/{issued.invitation_id}"
+            )
+            return issued
+
+        @router.delete("/invitations/{invitation_id}", status_code=204)
+        def revoke_invitation(investigation_id: UUID, invitation_id: UUID, caller: Caller) -> None:
+            access.revoke_invitation(settings, caller, investigation_id, invitation_id)
 
     @router.post("/contributions", status_code=202)
     def submit_contribution(
@@ -183,6 +194,10 @@ def install_review_api(
         response: Response,
         invitation: Annotated[str | None, Header(alias=INVITATION_HEADER, max_length=64)] = None,
     ) -> ContributionAccepted | HostedContributionAccepted:
+        if open_mode:
+            accepted = access.submit_open_contribution(settings, caller, investigation_id, body)
+            response.headers["Location"] = f"/receipts/{accepted.receipt_id}"
+            return HostedContributionAccepted(**accepted.model_dump(exclude={"private_token"}))
         if hosted:
             # The invitation secret travels in its own header, never in the path or query.
             accepted = access.submit_contribution(
@@ -195,7 +210,9 @@ def install_review_api(
         return accepted
 
     @router.get("")
-    def investigation(investigation_id: UUID, caller: Caller) -> access.InvestigationState:
+    def investigation(
+        investigation_id: UUID, caller: Caller
+    ) -> access.InvestigationState | access.CitizenInvestigationState:
         return access.read_state(settings, caller, investigation_id)
 
     @router.get("/evidence-requests")

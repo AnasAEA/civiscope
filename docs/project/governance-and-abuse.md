@@ -1,10 +1,11 @@
 # Governance and abuse: how it works, for the pitch and the jury
 
-Short answers about who can do what in Civiscope today, and what we can't promise. Each claim points
+This describes the local invitation-based demo as audited on 22 November. Each claim points
 to a test in [`apps/api/tests/abuse/`](../../apps/api/tests/abuse/) or to the
 [abuse resistance audit](../evaluation/abuse-resistance-2026-11-22.md), which has the numbers. It
-describes the branch with the invitation limits (`0346eb4`). All identities in the demo are local
-fixture aliases created by a bootstrap script. None of them is a verified citizen.
+covers the branch with the invitation limits (`0346eb4`). All identities in the demo are local
+fixture aliases created by a bootstrap script. For hosted modes and the citizen candidate, see
+[architecture and release status](../architecture/README.md).
 
 ## How citizen contributions get in
 

@@ -18,7 +18,8 @@ consequential assessments. Machine findings become useful before human endorseme
 
 The website is the contribution and investigation workspace. A background worker performs bounded
 acquisition and analysis. The [MVP contract](mvp.md) defines the first complete journey; the
-[architecture](../architecture/README.md) separates the present skeleton from the planned engine.
+[architecture status](../architecture/README.md) describes the local demo, the gated hosted
+workspace and the open citizen candidate.
 
 ## Concrete example
 

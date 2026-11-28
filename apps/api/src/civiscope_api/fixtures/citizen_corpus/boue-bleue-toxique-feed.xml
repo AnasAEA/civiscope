@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Eco-Lanceur (Synthetic)</title>
+    <link>http://eco-lanceur.example/</link>
+    <description>Flux d'actualités synthétiques exhaustif pour l'évaluation du moteur Civiscope.</description>
+    <language>fr</language>
+    <lastBuildDate>Thu, 03 Dec 2026 09:00:00 +0000</lastBuildDate>
+    <generator>Civiscope Synthetic Generator</generator>
+
+    <item>
+      <title>Urgence : L'usine Chem-Industrie déverse une boue bleue toxique</title>
+      <link>http://eco-lanceur.example/scandale_boue_bleue.html</link>
+      <description>Une catastrophe écologique majeure est en cours avec le déversement de métaux lourds dans la rivière.</description>
+      <pubDate>Wed, 02 Dec 2026 08:00:00 +0000</pubDate>
+      <guid>doc_01_original</guid>
+    </item>
+
+    <item>
+      <title>Communiqué officiel : Un incident visuel sans danger</title>
+      <link>http://chem-industrie.example/dementi_officiel.html</link>
+      <description>L'usine Chem-Industrie dément la toxicité et affirme qu'il s'agit d'un simple colorant alimentaire.</description>
+      <pubDate>Wed, 02 Dec 2026 12:30:00 +0000</pubDate>
+      <guid>doc_02_dementi</guid>
+    </item>
+
+    <item>
+      <title>Le bleu de la mort : Les compteurs Geiger s'affolent</title>
+      <link>http://terre-en-colere.example/rumeur_radioactive.html</link>
+      <description>Terre en Colère accuse Chem-Industrie de rejeter des déchets nucléaires dissimulés.</description>
+      <pubDate>Wed, 02 Dec 2026 10:15:00 +0000</pubDate>
+      <guid>doc_03_rumeur</guid>
+    </item>
+
+    <item>
+      <title>Urgence : L'usine Chem-Industrie déverse une boue bleue toxique dans la rivière</title>
+      <link>http://info-region.example/copie_exacte.html</link>
+      <description>Reprise syndiquée de l'alerte sur la boue bleue toxique.</description>
+      <pubDate>Wed, 02 Dec 2026 09:30:00 +0000</pubDate>
+      <guid>doc_04_copie</guid>
+    </item>
+
+    <item>
+      <title>ARCHIVE (2024) - L'usine Chem-Industrie déverse une boue bleue toxique</title>
+      <link>http://archives.eco-lanceur.example/date_contradictoire.html</link>
+      <description>Archive antidatée de l'accident écologique de Chem-Industrie.</description>
+      <!-- Date délibérément antidatée pour le piège temporel -->
+      <pubDate>Mon, 02 Dec 2024 08:00:00 +0000</pubDate>
+      <guid>doc_05_date</guid>
+    </item>
+
+    <item>
+      <title>Dossier Confidentiel : La direction de Chem-Industrie savait pour la vanne 4B</title>
+      <link>http://premium.eco-lanceur.example/source_cassee.html</link>
+      <description>Article sous paywall démontrant la négligence de la direction de Chem-Industrie.</description>
+      <pubDate>Wed, 02 Dec 2026 16:00:00 +0000</pubDate>
+      <guid>doc_06_cassee</guid>
+    </item>
+
+    <item>
+      <title>Ecological Disaster: Toxic Blue Mud Dumped into River</title>
+      <link>http://global-eco.example/english_paraphrase.html</link>
+      <description>English paraphrase of the toxic blue mud spill caused by Chem-Industrie.</description>
+      <pubDate>Wed, 02 Dec 2026 11:00:00 +0000</pubDate>
+      <guid>doc_07_en_para</guid>
+    </item>
+
+    <item>
+      <title>The Devastating Impact of Alumina Red Sludge Spills</title>
+      <link>http://green-watch.example/english_different_spill.html</link>
+      <description>Coverage of a different industrial spill involving alumina red sludge.</description>
+      <pubDate>Thu, 03 Dec 2026 09:00:00 +0000</pubDate>
+      <guid>doc_08_en_diff</guid>
+    </item>
+  </channel>
+</rss>

@@ -54,6 +54,8 @@ docker exec -i civiscope-citizen-db psql -X -v ON_ERROR_STOP=1 \
 CREATE ROLE citizen_runtime LOGIN PASSWORD :'runtime_password';
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO citizen_runtime;
+-- The API and worker read the environment and platform markers when they connect.
+GRANT SELECT ON database_environment, platform_mode TO citizen_runtime;
 GRANT SELECT, INSERT ON reports, receipts, contributions, artifact_versions, run_artifacts,
     machine_versions, corrections, invitation_capabilities TO citizen_runtime;
 GRANT SELECT, INSERT, UPDATE ON investigations, investigation_jobs TO citizen_runtime;

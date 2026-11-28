@@ -428,7 +428,7 @@ def _receipt_response(
 # is attributed to. Someone else's receipt and an unknown one are the same None.
 _OWNED = """JOIN contributions n ON n.report_id = c.report_id
     AND n.contributor_principal_id = %(owner)s
-    AND n.attribution_kind IN ('hosted_identity', 'invitation')"""
+    AND n.attribution_kind IN ('hosted_identity', 'invitation', 'citizen')"""
 
 
 def owned_receipt_artifact(
@@ -943,7 +943,7 @@ def finish(
                 _requeue(conn, job)
                 return False
             manifest = claimed["assembly_manifest"]
-            if sorted(a.version_id for a in result.artifacts) != list(manifest["artifacts"]):
+            if sorted(a.version_id for a in result.artifacts) != _manifest_artifact_ids(manifest):
                 raise ValueError("the run was not built from the job's manifest")
             _validate_evidence(conn, result, investigation)
             parent = _load_version(conn, {**job, **claimed})
@@ -1104,6 +1104,12 @@ def _stale(state: dict, claimed: dict) -> bool:
     )
 
 
+def _manifest_artifact_ids(manifest: dict) -> list[str]:
+    """The manifest's artifact version IDs, sorted. The manifest is read back from JSONB, which
+    does not keep key order (keys come back shortest first), so never use the order as stored."""
+    return sorted(manifest["artifacts"])
+
+
 def _same_contributions(conn: psycopg.Connection, job: dict, claimed: dict) -> bool:
     """Every contribution of the investigation is in the manifest: unprocessed evidence is never
     marked applied, even if an input was recorded without moving the revision."""
@@ -1205,6 +1211,7 @@ def contribute(
     *,
     attribution: BootstrapAttribution | None = None,
     invitation: ContributionInvitation | None = None,
+    citizen_principal_id: UUID | None = None,
     evidence_request_id: str | None = None,
     hosted_profile: HostedProfile | None = None,
     admit=None,
@@ -1212,10 +1219,13 @@ def contribute(
     """Store one registered source, its receipt and its work in the caller's transaction.
 
     The caller holds the investigation and invitation locks when passing a verified invitation.
-    Trusted local callers retain investigation-scoped keys; invited keys are scoped to the invite.
+    Trusted local callers retain investigation-scoped keys; invited keys are scoped to the invite;
+    open-platform citizen contributions are scoped to (investigation, citizen, key).
     Hosted mode passes the investigation's source profile and ``admit``, called only for a new
     key, before anything is written.
     """
+    if invitation is not None and citizen_principal_id is not None:
+        raise ValueError("cannot pass both invitation and citizen_principal_id")
     _require_schema_isolation(conn, for_live_pilot=False, expected_pilot_schema=None)
     row = conn.execute(
         """SELECT collection_id, source_policy_id, source_policy_version FROM investigations
@@ -1265,16 +1275,37 @@ def contribute(
                 receipt_id=existing["receipt_id"],
                 private_token=receipt_token(existing["receipt_id"], signing_key),
             )
+    elif citizen_principal_id is not None:
+        existing = conn.execute(
+            """SELECT c.id, c.payload_fingerprint, c.accepted_revision, r.id AS receipt_id
+               FROM contributions c JOIN receipts r ON r.report_id = c.report_id
+               WHERE c.investigation_id = %s AND c.contributor_principal_id = %s
+                 AND c.idempotency_key = %s AND c.attribution_kind = 'citizen'""",
+            (investigation_id, citizen_principal_id, report.idempotency_key),
+        ).fetchone()
+        if existing is not None:
+            if existing["payload_fingerprint"] != fingerprint:
+                raise IdempotencyConflict
+            return ContributionAccepted(
+                contribution_id=existing["id"],
+                investigation_id=investigation_id,
+                accepted_revision=existing["accepted_revision"],
+                receipt_id=existing["receipt_id"],
+                private_token=receipt_token(existing["receipt_id"], signing_key),
+            )
     if admit is not None:
         admit()
     # Namespaced key: ':' is outside the public key alphabet, so it can't collide with the key of
     # a first report, and the same client key can be reused in another investigation.
-    if invitation is None:
-        scope = f"{investigation_id}:{report.idempotency_key}"
-        key = "contribution:" + hashlib.sha256(scope.encode()).hexdigest()
-    else:
+    if invitation is not None:
         scope = f"{investigation_id}:{invitation.id}:{report.idempotency_key}"
         key = "invited:" + hashlib.sha256(scope.encode()).hexdigest()
+    elif citizen_principal_id is not None:
+        scope = f"{investigation_id}:{citizen_principal_id}:{report.idempotency_key}"
+        key = "citizen:" + hashlib.sha256(scope.encode()).hexdigest()
+    else:
+        scope = f"{investigation_id}:{report.idempotency_key}"
+        key = "contribution:" + hashlib.sha256(scope.encode()).hexdigest()
     report_id, job_id, receipt_id = uuid4(), uuid4(), uuid4()
     inserted = conn.execute(
         """INSERT INTO reports (id, collection_id, idempotency_key, payload_fingerprint, submission)
@@ -1289,7 +1320,7 @@ def contribute(
         ),
     ).fetchone()
     if inserted is None:
-        if invitation is not None:
+        if invitation is not None or citizen_principal_id is not None:
             raise IdempotencyConflict
         receipt_id = _existing_receipt(
             conn,
@@ -1307,11 +1338,7 @@ def contribute(
         "UPDATE investigations SET revision = revision + 1 WHERE id = %s RETURNING revision",
         (investigation_id,),
     ).fetchone()["revision"]
-    if invitation is None:
-        _insert_contribution(
-            conn, contribution_id, investigation_id, report_id, attribution, evidence_request_id
-        )
-    else:
+    if invitation is not None:
         conn.execute(
             """INSERT INTO contributions (id, investigation_id, report_id, invitation_id,
                    attribution_kind, contributor_principal_id, attributed_by_principal_id,
@@ -1330,6 +1357,29 @@ def contribute(
                 revision,
                 evidence_request_id,
             ),
+        )
+    elif citizen_principal_id is not None:
+        conn.execute(
+            """INSERT INTO contributions (id, investigation_id, report_id, invitation_id,
+                   attribution_kind, contributor_principal_id, attributed_by_principal_id,
+                   attributed_at, idempotency_key, payload_fingerprint, accepted_revision,
+                   evidence_request_id)
+               VALUES (%s, %s, %s, NULL, 'citizen', %s, %s, clock_timestamp(), %s, %s, %s, %s)""",
+            (
+                contribution_id,
+                investigation_id,
+                report_id,
+                citizen_principal_id,
+                citizen_principal_id,
+                report.idempotency_key,
+                fingerprint,
+                revision,
+                evidence_request_id,
+            ),
+        )
+    else:
+        _insert_contribution(
+            conn, contribution_id, investigation_id, report_id, attribution, evidence_request_id
         )
     if hosted_profile is not None:
         request = hosted_profile.contribution_request(
@@ -1357,7 +1407,7 @@ def contribute(
     )
     _wake_reassembly(conn, investigation_id)
     private_token = receipt_token(receipt_id, signing_key)
-    if invitation is None:
+    if invitation is None and citizen_principal_id is None:
         return ReportAccepted(receipt_id=receipt_id, private_token=private_token)
     return ContributionAccepted(
         receipt_id=receipt_id,

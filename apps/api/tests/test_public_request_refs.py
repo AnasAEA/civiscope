@@ -50,6 +50,8 @@ NOT_FOUND = {"detail": "Resource not found"}
 UNKNOWN_REQUEST = "erq_" + "0" * 32
 ALEMBIC = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
 REVISION = "0010_public_request_refs"
+# Not this revision any more: 0011 sits on top of it.
+HEAD = ScriptDirectory.from_config(ALEMBIC).get_current_head()
 LOGIN_WALL = "http://premium.eco-lanceur.example/source_cassee.html"
 
 
@@ -285,7 +287,9 @@ def test_the_export_puts_refs_on_approved_requests_only(hosted, case):  # noqa: 
 
 def test_the_chain_has_one_head_on_the_hosted_revision():
     script = ScriptDirectory.from_config(ALEMBIC)
-    assert script.get_heads() == [REVISION]
+    # Still one head: the citizen platform (0011) sits directly on this revision.
+    assert script.get_heads() == ["0011_citizen_platform"]
+    assert script.get_revision("0011_citizen_platform").down_revision == REVISION
     assert script.get_revision(REVISION).down_revision == "0009_hosted_identity"
     # Nothing waits for a portal revision that doesn't exist.
     assert all("portal" not in str(revision.down_revision) for revision in script.walk_revisions())
@@ -320,7 +324,7 @@ def test_a_populated_hosted_database_upgrades_from_0009(hosted, case):  # noqa: 
     command.upgrade(ALEMBIC, "head")
     reapply_grants(hosted)
     at_head = owner_counts(hosted)
-    assert at_head["revision"] == REVISION and at_head["has_refs"]
+    assert at_head["revision"] == HEAD and at_head["has_refs"]
     for column in ("investigations", "versions", "invitations", "contributions", "audit"):
         assert at_head[column] == at_0009[column], column
 
@@ -346,7 +350,8 @@ def test_the_downgrade_refuses_while_references_exist(
         monkeypatch.setenv("CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE", override)
     with pytest.raises(RuntimeError, match=f"CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE={REVISION}"):
         command.downgrade(ALEMBIC, "0009_hosted_identity")
-    assert owner_counts(hosted)["revision"] == REVISION
+    # Refused as a whole: the database stays at head.
+    assert owner_counts(hosted)["revision"] == HEAD
     assert resolve(hosted, ref, "manager").status_code == 200
 
     # Its own name, and only that, lets it through.

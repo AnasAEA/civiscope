@@ -3,7 +3,9 @@
 Updated November 6, 2026. The working direction is an automated investigation engine extended by
 citizen evidence. Detailed acceptance and source/role contracts still need team review; these dates
 are internal targets, not organizer requirements. Start with the [MVP](mvp.md),
-[workflow contract](../architecture/investigation-workflow.md) and GitHub issues.
+[workflow contract](../architecture/investigation-workflow.md) and GitHub issues. This page
+records the planning baseline. See [architecture and release status](../architecture/README.md)
+for current implementation status.
 
 ## Milestones
 

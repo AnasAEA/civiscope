@@ -30,7 +30,9 @@ jobs:
     # never share a cluster, a schema, a role or a grant. The job below is the required check.
     name: Backend tests (shard ${{ matrix.shard }} of 3)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15, not main's 10: the citizen suite is bigger (its slowest shard took 321 s locally), and
+    # the single backend job before the split needed 25 here.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +127,16 @@ jobs:
       - run: corepack pnpm test:hosted
       - run: corepack pnpm build:hosted
       - run: node hosted/tests/assert-isolated-build.mjs hosted/.next
+      # The citizen and admin browser regressions run Chromium against the reader build
+      # above, with stubbed sign-in and API answers, so they need no build of their own.
+      - run: corepack pnpm exec playwright install --with-deps --only-shell chromium
+      - run: corepack pnpm test:hosted:citizen-browser
+      - run: corepack pnpm test:hosted:admin-browser
+      # Hosted citizen mode only starts from the synthetic (nonce CSP) build, which CI didn't
+      # build before. It reuses the reader build's cache and replaces it in hosted/.next.
+      - run: HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted
+      - run: node hosted/tests/assert-isolated-build.mjs hosted/.next
+      - run: node hosted/tests/citizen-csp-origin.mjs
 
   smoke:
     name: End-to-end smoke test
