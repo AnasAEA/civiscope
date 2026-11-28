@@ -6,11 +6,19 @@ import type { NavItem } from "@/components/ui/site-header";
 
 const WorkspaceNavigationContext = createContext(false);
 
-export function WorkspaceNavigation({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function WorkspaceNavigation({
+  enabled,
+  disabled = false,
+  children,
+}: {
+  enabled: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   const [available, setAvailable] = useState(false);
 
   useEffect(() => {
-    if (enabled) return;
+    if (enabled || disabled) return;
     // Prerendered pages don't have the runtime workspace configuration.
     const controller = new AbortController();
     async function checkAvailability() {
@@ -27,9 +35,13 @@ export function WorkspaceNavigation({ enabled, children }: { enabled: boolean; c
     }
     void checkAvailability().catch(() => {});
     return () => controller.abort();
-  }, [enabled]);
+  }, [disabled, enabled]);
 
-  return <WorkspaceNavigationContext.Provider value={enabled || available}>{children}</WorkspaceNavigationContext.Provider>;
+  return (
+    <WorkspaceNavigationContext.Provider value={!disabled && (enabled || available)}>
+      {children}
+    </WorkspaceNavigationContext.Provider>
+  );
 }
 
 export function WorkspaceFooterLink() {

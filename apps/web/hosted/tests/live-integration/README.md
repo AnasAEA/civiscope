@@ -6,8 +6,12 @@ Local integration harness that exercises the real hosted Next.js app (`next star
 
 - Docker (for disposable `postgres:17.11-alpine`)
 - `uv` (with `apps/api` dependencies synced via `uv sync --locked --extra hosted`)
-- Node.js 22+, `corepack pnpm`, Playwright Chromium, and `npx firebase-tools`
+- Node.js 22+, `corepack pnpm`, Playwright Chromium, and `npx firebase-tools@15.37.0`
 - Built hosted frontend (`cd apps/web && corepack pnpm build:hosted`)
+
+## Fail-closed database guard
+
+`run_api.py` refuses to start unless `CIVISCOPE_ALLOW_DISPOSABLE_DB=1` is set (passed automatically by `citizen-live-acceptance.mjs`), the database host is loopback (`127.0.0.1` / `localhost` / `::1`), the database name matches `civiscope_int*` / `*_test`, and the `public` schema is fresh (not already migrated or marked hosted).
 
 ## Setup & run
 

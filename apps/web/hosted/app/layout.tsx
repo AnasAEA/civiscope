@@ -40,7 +40,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
       <body className="page-shell hosted-shell">
         <a className="hosted-skip" href="#main">Skip to main content</a>
-        <WorkspaceNavigation enabled={hasWorkspace}>
+        <WorkspaceNavigation enabled={hasWorkspace} disabled={hasCitizen}>
           <SiteHeader
             linkedLogo
             navigation={<PrimaryNavigation items={navItems} />}

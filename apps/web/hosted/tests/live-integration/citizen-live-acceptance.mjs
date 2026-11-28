@@ -20,6 +20,7 @@ const DB_URL =
   process.env.CIVISCOPE_INT_DB_URL ??
   "postgresql://civiscope:int-placeholder@127.0.0.1:55119/civiscope_int";
 
+const FIREBASE_TOOLS_SPEC = "firebase-tools@15.37.0";
 const testAddress = (local) => [local, "example.invalid"].join("@");
 const CITIZEN_EMAIL = testAddress("live-citizen-a");
 const CITIZEN_PASS = "Civiscope#2026A";
@@ -125,7 +126,7 @@ let browser;
 try {
   emulatorProc = spawn(
     "npx",
-    ["--yes", "firebase-tools", "emulators:start", "--only", "auth", "--project", PROJECT_ID],
+    ["--yes", FIREBASE_TOOLS_SPEC, "emulators:start", "--only", "auth", "--project", PROJECT_ID],
     { cwd: tempDir, stdio: "pipe" },
   );
   await waitForUrl(`${AUTH_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`, 60_000);
@@ -142,6 +143,7 @@ try {
       env: {
         ...process.env,
         DATABASE_URL: DB_URL,
+        CIVISCOPE_ALLOW_DISPOSABLE_DB: "1",
         CIVISCOPE_INT_DB_URL: DB_URL,
         CIVISCOPE_INT_AUTH_URL: AUTH_URL,
         CIVISCOPE_INT_META_FILE: metaFile,

@@ -47,6 +47,8 @@ import type {
   PublicCitizenInvestigation,
 } from "../../lib/citizen-prototype";
 import { collectionLabel } from "../../lib/workspace-client";
+import { CitizenDossierView } from "./citizen-dossier-view";
+import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 
 type DashboardSection =
   | "overview"
@@ -155,6 +157,21 @@ export function CitizenDashboard({
   const [corrReqBusy, setCorrReqBusy] = useState(false);
   const [corrReqError, setCorrReqError] = useState("");
 
+  // Own correction lifecycle (withdraw / supersede)
+  const [activeCorrLifecycle, setActiveCorrLifecycle] = useState<{
+    correction: CitizenCorrection;
+    action: "withdraw" | "supersede";
+  } | null>(null);
+  const [corrLifeReason, setCorrLifeReason] = useState("");
+  const [corrLifeKey, setCorrLifeKey] = useState("");
+  const [corrLifeBusy, setCorrLifeBusy] = useState(false);
+  const [corrLifeError, setCorrLifeError] = useState("");
+
+  // Comment retraction & private receipts
+  const [retractBusyId, setRetractBusyId] = useState<string | null>(null);
+  const [openedReceiptId, setOpenedReceiptId] = useState<string | null>(null);
+  const [receiptRefreshToken, setReceiptRefreshToken] = useState(0);
+
   // Account & sessions state
   const [sessionBusy, setSessionBusy] = useState(false);
   const [sessionNotice, setSessionNotice] = useState("");
@@ -197,7 +214,7 @@ export function CitizenDashboard({
       });
       return;
     }
-    setAccountState({ kind: "loading" });
+    setAccountState((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
     try {
       const me = await api.getMe();
       setAccountState({ kind: "ready", me });
@@ -266,6 +283,7 @@ export function CitizenDashboard({
       setFollows(followPage.items);
       setActivity(actPage.items);
       setMyModerationRequests(modReqPage.items);
+      setReceiptRefreshToken((n) => n + 1);
     } catch (err) {
       setListError(mapCitizenApiError(err));
     }
@@ -515,6 +533,62 @@ export function CitizenDashboard({
       }
     } finally {
       setCorrReqBusy(false);
+    }
+  }
+
+  async function handleSubmitCorrectionLifecycle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !activeCorrLifecycle || !inspectedInvestigation?.current_version?.machine_version_id) return;
+    const reason = corrLifeReason.trim();
+    if (!reason) {
+      setCorrLifeError("Enter a reason for this update.");
+      return;
+    }
+    setCorrLifeBusy(true);
+    setCorrLifeError("");
+    setDisputeNotice("");
+    try {
+      const target = activeCorrLifecycle;
+      const res = await api.submitCorrection(target.correction.investigation_id, {
+        action: target.action,
+        target_version_record_id: target.correction.target_version_record_id,
+        relationship_id: target.correction.relationship_id,
+        prior_correction_id: target.correction.correction_id,
+        reason,
+        expected_machine_version_id: inspectedInvestigation.current_version.machine_version_id,
+        expected_revision: inspectedInvestigation.revision,
+        idempotency_key: corrLifeKey || createIdempotencyKey("cor"),
+      });
+      setActiveCorrLifecycle(null);
+      setCorrLifeReason("");
+      setDisputeNotice(
+        `Correction ${target.action === "withdraw" ? "withdrawn" : "superseded"} (${res.correction.correction_id.slice(0, 8)}).`,
+      );
+      await loadAccount();
+      await loadLists();
+      await inspectInvestigationById(target.correction.investigation_id);
+    } catch (err) {
+      setCorrLifeError(mapCitizenApiError(err));
+    } finally {
+      setCorrLifeBusy(false);
+    }
+  }
+
+  async function handleRetractComment(commentId: string) {
+    if (!api || !inspectInvId.trim()) return;
+    setInspectError("");
+    setCommentFeedback("");
+    setRetractBusyId(commentId);
+    try {
+      await api.retractComment(commentId);
+      setCommentFeedback("Comment retracted.");
+      const comm = await api.listComments(inspectInvId.trim(), { limit: 20 });
+      setComments(comm.items);
+      await loadLists();
+    } catch (err) {
+      setInspectError(mapCitizenApiError(err));
+    } finally {
+      setRetractBusyId(null);
     }
   }
 
@@ -1260,6 +1334,25 @@ export function CitizenDashboard({
                 </section>
               ) : null}
 
+              {api && inspectedInvestigation ? (
+                <CitizenDossierView
+                  key={`${inspectedInvestigation.investigation_id}:${inspectedInvestigation.current_version?.version_record_id ?? "none"}`}
+                  api={api}
+                  detail={inspectedInvestigation}
+                  canReject={Boolean(canWrite && !inspectedInvestigation.locked && me?.controls.corrections)}
+                  onCorrectionSaved={async () => {
+                    await loadAccount();
+                    await loadLists();
+                    await inspectInvestigationById(inspectedInvestigation.investigation_id);
+                  }}
+                  onContributeToRequest={(investigationId, evidenceRequestId) => {
+                    setContribInvId(investigationId);
+                    setContribReqId(evidenceRequestId);
+                    setSection("requests");
+                  }}
+                />
+              ) : null}
+
               {corrections.length ? (
                 <ul className="published-list">
                   {corrections.map((item) => {
@@ -1269,6 +1362,17 @@ export function CitizenDashboard({
                         : { label: "Citizen correction", tone: "inferred" };
                     const modOptions = correctionModerationOptions(item);
                     const isCorrFormOpen = activeCorrectionReq?.correctionId === item.correction_id;
+                    const canModifyOwnCorrection = Boolean(
+                      canWrite &&
+                        !inspectedInvestigation?.locked &&
+                        !inspectedInvestigation?.update_pending &&
+                        me?.controls.corrections &&
+                        inspectedInvestigation?.current_version?.machine_version_id &&
+                        item.active &&
+                        item.author.handle === me?.handle &&
+                        (item.action === "reject" || item.action === "supersede"),
+                    );
+                    const isLifeFormOpen = activeCorrLifecycle?.correction.correction_id === item.correction_id;
                     return (
                       <li key={item.correction_id} className="hosted-panel citizen-card">
                         <div className="citizen-card-head">
@@ -1289,6 +1393,36 @@ export function CitizenDashboard({
                         </p>
                         <p className="hosted-subnote">Submitted by @{item.author.handle}</p>
                         <div className="workspace-toolbar">
+                          {canModifyOwnCorrection ? (
+                            <>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={corrLifeBusy}
+                                onClick={() => {
+                                  setActiveCorrLifecycle({ correction: item, action: "withdraw" });
+                                  setCorrLifeReason("");
+                                  setCorrLifeKey(createIdempotencyKey("cor"));
+                                  setCorrLifeError("");
+                                }}
+                              >
+                                Withdraw correction
+                              </button>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={corrLifeBusy}
+                                onClick={() => {
+                                  setActiveCorrLifecycle({ correction: item, action: "supersede" });
+                                  setCorrLifeReason("");
+                                  setCorrLifeKey(createIdempotencyKey("cor"));
+                                  setCorrLifeError("");
+                                }}
+                              >
+                                Supersede correction
+                              </button>
+                            </>
+                          ) : null}
                           {modOptions.canDispute ? (
                             <button
                               type="button"
@@ -1371,6 +1505,50 @@ export function CitizenDashboard({
                             </div>
                           </form>
                         ) : null}
+                        {isLifeFormOpen && activeCorrLifecycle ? (
+                          <form className="auth-form" onSubmit={handleSubmitCorrectionLifecycle}>
+                            <div className="field-group">
+                              <label className="field-label" htmlFor={`corr-life-reason-${item.correction_id}`}>
+                                {activeCorrLifecycle.action === "withdraw"
+                                  ? "Withdrawal reason"
+                                  : "Updated correction reason"}
+                              </label>
+                              <textarea
+                                id={`corr-life-reason-${item.correction_id}`}
+                                className="text-input"
+                                rows={3}
+                                maxLength={1000}
+                                value={corrLifeReason}
+                                disabled={corrLifeBusy}
+                                onChange={(event) => {
+                                  setCorrLifeReason(event.target.value);
+                                  setCorrLifeKey(createIdempotencyKey("cor"));
+                                }}
+                              />
+                            </div>
+                            {corrLifeError ? <p role="alert" className="form-alert">{corrLifeError}</p> : null}
+                            <div className="workspace-toolbar">
+                              <button type="submit" className="button-primary" disabled={corrLifeBusy}>
+                                {corrLifeBusy
+                                  ? "Submitting..."
+                                  : activeCorrLifecycle.action === "withdraw"
+                                    ? "Confirm withdrawal"
+                                    : "Submit supersession"}
+                              </button>
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={corrLifeBusy}
+                                onClick={() => {
+                                  setActiveCorrLifecycle(null);
+                                  setCorrLifeError("");
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : null}
                       </li>
                     );
                   })}
@@ -1381,16 +1559,36 @@ export function CitizenDashboard({
                 <section className="hosted-panel citizen-card">
                   <h3>Comments ({comments.length})</h3>
                   <ul className="citizen-activity-list">
-                    {comments.map((comment) => (
-                      <li key={comment.comment_id} className="citizen-activity-item">
-                        <div className="citizen-activity-meta">
-                          <StatusBadge label={comment.stance} tone="neutral" />
-                          <span>@{comment.author.handle}</span>
-                          <time dateTime={comment.created_at}>{formatUtc(comment.created_at)}</time>
-                        </div>
-                        <p>{comment.state === "retracted" ? "Comment retracted by author." : comment.body}</p>
-                      </li>
-                    ))}
+                    {comments.map((comment) => {
+                      const canRetract = Boolean(
+                        comment.state === "visible" &&
+                          comment.author.handle === me?.handle &&
+                          canWrite &&
+                          !inspectedInvestigation?.locked,
+                      );
+                      return (
+                        <li key={comment.comment_id} className="citizen-activity-item">
+                          <div className="citizen-activity-meta">
+                            <StatusBadge label={comment.stance} tone="neutral" />
+                            <span>@{comment.author.handle}</span>
+                            <time dateTime={comment.created_at}>{formatUtc(comment.created_at)}</time>
+                          </div>
+                          <p>{comment.state === "retracted" ? "Comment retracted by author." : comment.body}</p>
+                          {canRetract ? (
+                            <div className="workspace-toolbar">
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                disabled={retractBusyId === comment.comment_id}
+                                onClick={() => void handleRetractComment(comment.comment_id)}
+                              >
+                                {retractBusyId === comment.comment_id ? "Retracting..." : "Retract comment"}
+                              </button>
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                   <form className="auth-form" onSubmit={handlePostComment}>
                     <div className="field-group">
@@ -1579,7 +1777,14 @@ export function CitizenDashboard({
                           <strong>{item.title ?? `Hidden ${item.kind}`}</strong>
                           {item.receipt_id ? (
                             <p className="hosted-subnote">
-                              Receipt <code>{item.receipt_id}</code>
+                              Receipt <code>{item.receipt_id}</code>{" "}
+                              <button
+                                type="button"
+                                className="button-secondary"
+                                onClick={() => setOpenedReceiptId(item.receipt_id)}
+                              >
+                                View receipt
+                              </button>
                             </p>
                           ) : null}
                           {disputable ? (
@@ -1715,6 +1920,19 @@ export function CitizenDashboard({
                   </p>
                 )}
               </div>
+
+              <CitizenReceiptsPanel
+                api={api}
+                backendAvailable={backendAvailable}
+                openedReceiptId={openedReceiptId}
+                onOpenReceipt={setOpenedReceiptId}
+                onInspectInvestigation={(investigationId) => {
+                  setInspectInvId(investigationId);
+                  setSection("reviews");
+                  void inspectInvestigationById(investigationId);
+                }}
+                refreshToken={receiptRefreshToken}
+              />
             </section>
           ) : null}
 

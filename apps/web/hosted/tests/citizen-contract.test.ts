@@ -902,3 +902,95 @@ test("correction moderation helper handles stale 404 neutrally, maps 422, and fo
   assert.equal(withdrawErr.outcome, "error");
   assert.match(withdrawErr.message, /cannot be disputed/i);
 });
+
+test("typed client parses private receipts, correction submission 202, and full investigation current_version", async () => {
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url === "/api/workspace/me/receipts?limit=20" && method === "GET") {
+      return Response.json({
+        items: [
+          {
+            receipt_id: UUID1,
+            investigation_id: UUID2,
+            kind: "report",
+            status: "succeeded",
+            work: "synthetic",
+            created_at: NOW,
+          },
+        ],
+        next_before: null,
+      });
+    }
+    if (url === `/api/workspace/investigations/${UUID2}/corrections` && method === "POST") {
+      return Response.json(
+        {
+          correction: {
+            correction_id: UUID1,
+            investigation_id: UUID2,
+            action: "reject",
+            target_version_record_id: UUID1,
+            relationship_id: "rel_123",
+            prior_correction_id: null,
+            reason: "Not the same event",
+            author: { handle: "citizen-7k2m9qxa" },
+            authority: "citizen",
+            disputed: false,
+            created_at: NOW,
+            accepted_revision: 3,
+            active: true,
+            successor_id: null,
+          },
+          update_pending: true,
+        },
+        { status: 202 },
+      );
+    }
+    if (url === `/api/workspace/investigations/${UUID2}` && method === "GET") {
+      return Response.json({
+        investigation_id: UUID2,
+        revision: 3,
+        applied_revision: 2,
+        update_pending: true,
+        current_version: {
+          version_record_id: UUID1,
+          sequence: 1,
+          created_at: NOW,
+          machine_version_id: "mv_abc123",
+          previous_version_record_id: null,
+          input_revision: 1,
+          version: { machine_version_id: "mv_abc123" },
+          relationship_refs: [],
+        },
+        active_correction_ids: [UUID1],
+        title: "Case title",
+        created_by: { handle: "citizen-7k2m9qxa" },
+        locked: false,
+        lock_action_id: null,
+        following: false,
+      });
+    }
+    return Response.json({ detail: "Resource not found" }, { status: 404 });
+  };
+
+  const client = createCitizenApiClient(async () => "header.payload.sig", mockFetch);
+
+  const receipts = await client.listMyReceipts({ limit: 20 });
+  assert.equal(receipts.items[0].receipt_id, UUID1);
+  assert.equal(receipts.items[0].status, "succeeded");
+
+  const corr = await client.submitCorrection(UUID2, {
+    action: "reject",
+    target_version_record_id: UUID1,
+    relationship_id: "rel_123",
+    reason: "Not the same event",
+    expected_machine_version_id: "mv_abc123",
+    expected_revision: 2,
+  });
+  assert.equal(corr.correction.correction_id, UUID1);
+  assert.equal(corr.update_pending, true);
+
+  const detail = await client.getInvestigation(UUID2);
+  assert.equal(detail.current_version?.machine_version_id, "mv_abc123");
+  assert.ok(detail.current_version?.version);
+});

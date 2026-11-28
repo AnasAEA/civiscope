@@ -113,6 +113,16 @@ export const citizenInvestigationDetailSchema = z.object({
     version_record_id: uuid,
     sequence: z.number().int().positive(),
     created_at: datetime,
+    investigation_id: uuid.optional(),
+    machine_version_id: z.string().optional(),
+    previous_version_record_id: uuid.nullable().optional(),
+    input_revision: z.number().int().nonnegative().optional(),
+    version: z.unknown().optional(),
+    relationship_refs: z.array(z.object({
+      relationship_id: z.string(),
+      content_fingerprint: z.string(),
+      relationship_index: z.number().int().nonnegative(),
+    })).optional(),
   }).nullable(),
   active_correction_ids: z.array(uuid),
   title: z.string().nullable().default(null),
@@ -122,6 +132,44 @@ export const citizenInvestigationDetailSchema = z.object({
   following: z.boolean().default(false),
 });
 export type CitizenInvestigationDetail = z.infer<typeof citizenInvestigationDetailSchema>;
+
+const receiptJobStatus = z.enum(["queued", "running", "succeeded", "partial", "blocked", "failed"]);
+
+export const citizenReceiptSummarySchema = z.object({
+  receipt_id: uuid,
+  investigation_id: uuid,
+  kind: z.enum(["report", "contribution"]),
+  status: receiptJobStatus,
+  work,
+  created_at: datetime,
+});
+export type CitizenReceiptSummary = z.infer<typeof citizenReceiptSummarySchema>;
+
+export const citizenReceiptsPageSchema = z.object({
+  items: z.array(citizenReceiptSummarySchema),
+  next_before: uuid.nullable(),
+});
+export type CitizenReceiptsPage = z.infer<typeof citizenReceiptsPageSchema>;
+
+export const citizenReceiptIncorporationSchema = z.object({
+  investigation_id: uuid,
+  state: z.enum(["collecting", "nothing_to_add", "pending", "included", "unknown"]),
+  addresses_request: z.boolean(),
+  reader: z.object({
+    state: z.enum([
+      "collecting",
+      "nothing_to_add",
+      "update_queued",
+      "update_running",
+      "included",
+      "update_failed",
+      "unknown",
+    ]),
+    version: z.object({ version_record_id: uuid, sequence: z.number().int().positive() }).nullable(),
+    evidence_request_id: z.string().nullable(),
+  }).nullable(),
+});
+export type CitizenReceiptIncorporation = z.infer<typeof citizenReceiptIncorporationSchema>;
 
 export const citizenInvestigationItemSchema = z.object({
   investigation_id: uuid,
@@ -179,6 +227,17 @@ export const citizenCorrectionSchema = z.object({
   successor_id: uuid.nullable(),
 });
 export type CitizenCorrection = z.infer<typeof citizenCorrectionSchema>;
+
+export const correctionSubmissionResponseSchema = z.object({
+  correction: z
+    .object({
+      correction_id: uuid,
+      accepted_revision: z.number().int().positive().optional(),
+    })
+    .passthrough(),
+  update_pending: z.boolean().optional(),
+});
+export type CorrectionSubmissionResponse = z.infer<typeof correctionSubmissionResponseSchema>;
 
 export const commentTargetSchema = z.object({
   kind: z.enum(["version", "relationship", "evidence_request", "correction"]),
@@ -600,6 +659,15 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         signal,
       });
     },
+    listMyReceipts(params: { before?: string; limit?: number } = {}, signal?: AbortSignal) {
+      return request("GET", `/me/receipts${buildQuery(params)}`, {
+        schema: citizenReceiptsPageSchema,
+        signal,
+      });
+    },
+    getReceipt(receiptId: string, signal?: AbortSignal) {
+      return request<unknown>("GET", `/receipts/${receiptId}`, { signal });
+    },
 
     // Investigations & participation
     listInvestigations(
@@ -616,6 +684,38 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         schema: citizenInvestigationDetailSchema,
         signal,
       });
+    },
+    listInvestigationVersions(
+      investigationId: string,
+      params: { after_sequence?: number; limit?: number } = {},
+      signal?: AbortSignal,
+    ) {
+      return request<unknown>("GET", `/investigations/${investigationId}/versions${buildQuery(params)}`, { signal });
+    },
+    getInvestigationVersion(investigationId: string, versionRecordId: string, signal?: AbortSignal) {
+      return request<unknown>("GET", `/investigations/${investigationId}/versions/${versionRecordId}`, { signal });
+    },
+    getVersionArtifact(
+      investigationId: string,
+      versionRecordId: string,
+      artifactId: string,
+      signal?: AbortSignal,
+    ) {
+      return request<unknown>(
+        "GET",
+        `/investigations/${investigationId}/versions/${versionRecordId}/artifacts/${encodeURIComponent(artifactId)}`,
+        { signal },
+      );
+    },
+    getInvestigationEvidenceRequests(
+      investigationId: string,
+      versionRecordId?: string,
+      signal?: AbortSignal,
+    ) {
+      const path = versionRecordId
+        ? `/investigations/${investigationId}/versions/${versionRecordId}/evidence-requests`
+        : `/investigations/${investigationId}/evidence-requests`;
+      return request<unknown>("GET", path, { signal });
     },
     createInvestigation(input: {
       collection_id: string;
@@ -675,6 +775,7 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
           ...input,
           idempotency_key: input.idempotency_key ?? createIdempotencyKey("cor"),
         },
+        schema: correctionSubmissionResponseSchema,
       });
     },
     listComments(

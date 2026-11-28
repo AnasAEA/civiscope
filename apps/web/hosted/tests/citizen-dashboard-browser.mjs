@@ -25,9 +25,117 @@ const UUID_INV = "5e6f7081-1111-4222-8333-444455559999";
 const UUID_VER = "1a2b3c4d-1111-4222-8333-444455556666";
 const UUID_CORR_REJECT = "2b3c4d5e-1111-4222-8333-444455551111";
 const UUID_CORR_WITHDRAW = "3c4d5e6f-1111-4222-8333-444455552222";
+const UUID_CORR_OWN = "4d5e6f70-1111-4222-8333-444455553333";
+const UUID_CORR_SUPERSEDE = "5e6f7081-1111-4222-8333-444455554444";
+const UUID_CORR_OWN_WITHDRAW = "6f708192-1111-4222-8333-444455555555";
 const UUID_LOCK_ACTION = "708192a3-1111-4222-8333-44445555bbbb";
 const UUID_REQ_1 = "8192a3b4-1111-4222-8333-44445555cccc";
+const UUID_COMMENT_OWN = "92a3b4c5-1111-4222-8333-44445555eeee";
+const UUID_COMMENT_OTHER = "a3b4c5d6-1111-4222-8333-44445555ffff";
+const UUID_RECEIPT_1 = "b4c5d6e7-1111-4222-8333-444455550000";
+const MACHINE_VER_ID = "mv_11111111111111111111111111111111";
+const ARTIFACT_ID = "art_11111111111111111111111111111111";
+const ARTIFACT_ID_2 = "art_22222222222222222222222222222222";
+const REL_OBSERVED_ID = "rel_obs_0000000000000000000000000001";
+const REL_INFERRED_ID = "rel_inf_0000000000000000000000000002";
+const ERQ_ID = "erq_11111111111111111111111111111111";
 const NOW = "2026-12-02T10:00:00+00:00";
+
+function makeVersionPayload() {
+  return {
+    version_record_id: UUID_VER,
+    investigation_id: UUID_INV,
+    sequence: 1,
+    machine_version_id: MACHINE_VER_ID,
+    previous_version_record_id: null,
+    input_revision: 1,
+    created_at: NOW,
+    version: {
+      generated_by: "machine",
+      machine_version_id: MACHINE_VER_ID,
+      investigation_id: UUID_INV,
+      run_id: "run_11111111111111111111111111111111",
+      created_at: NOW,
+      run_status: "succeeded",
+      stop_reason: "completed",
+      artifacts: [
+        {
+          artifact_id: "a1",
+          version_id: ARTIFACT_ID,
+          source_url: "https://sources.example.invalid/tender-notice",
+          text_digest: "a".repeat(64),
+        },
+        {
+          artifact_id: "a2",
+          version_id: ARTIFACT_ID_2,
+          source_url: "https://sources.example.invalid/tender-addendum",
+          text_digest: "d".repeat(64),
+        },
+      ],
+      chronology: [
+        {
+          version_id: ARTIFACT_ID,
+          source_url: "https://sources.example.invalid/tender-notice",
+          title: "Municipal tender notice",
+          declared_published_at: null,
+          collected_at: NOW,
+        },
+        {
+          version_id: ARTIFACT_ID_2,
+          source_url: "https://sources.example.invalid/tender-addendum",
+          title: "Municipal tender addendum",
+          declared_published_at: null,
+          collected_at: NOW,
+        },
+      ],
+      relationships: [
+        {
+          relationship_type: "explicit_hyperlink",
+          basis: "observed",
+          source_version_id: ARTIFACT_ID,
+          target_version_id: ARTIFACT_ID_2,
+          supporting_spans: [
+            {
+              artifact_version_id: ARTIFACT_ID,
+              start: 0,
+              end: 13,
+              quote: "tender notice",
+            },
+          ],
+          method: { name: "html_link", version: "1.0" },
+          limitations: [],
+        },
+        {
+          relationship_type: "same_story",
+          basis: "machine_inferred",
+          source_version_id: ARTIFACT_ID,
+          target_version_id: ARTIFACT_ID_2,
+          supporting_spans: [
+            {
+              artifact_version_id: ARTIFACT_ID,
+              start: 0,
+              end: 16,
+              quote: "municipal tender",
+            },
+          ],
+          method: { name: "bm25_similarity", version: "1.0" },
+          limitations: ["Lexical overlap alone does not confirm shared authorship."],
+          score: 0.72,
+          score_semantics: "cosine_similarity",
+        },
+      ],
+      methods: [{ name: "html_link", version: "1.0" }],
+      coverage_limitations: [],
+      analysis_limitations: [],
+      suppressed_by_correction: [],
+      changes: null,
+    },
+    relationship_refs: [
+      { relationship_id: REL_OBSERVED_ID, content_fingerprint: "b".repeat(64), relationship_index: 0 },
+      { relationship_id: REL_INFERRED_ID, content_fingerprint: "c".repeat(64), relationship_index: 1 },
+    ],
+  };
+}
 
 function makeUnsignedJwt(claims) {
   const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
@@ -125,9 +233,12 @@ function startApiStub() {
   const state = {
     locked: true,
     lockActionId: UUID_LOCK_ACTION,
+    revision: 2,
     rejectDisputed: false,
     rejectHidden: false,
     withdrawHidden: false,
+    ownCorrections: [],
+    ownCommentRetracted: false,
     extraInvestigation: false,
     extraActivity: false,
     myRequests: [],
@@ -231,14 +342,10 @@ function startApiStub() {
         res.end(
           JSON.stringify({
             investigation_id: UUID_INV,
-            revision: 2,
-            applied_revision: 2,
+            revision: state.revision,
+            applied_revision: state.revision,
             update_pending: false,
-            current_version: {
-              version_record_id: UUID_VER,
-              sequence: 1,
-              created_at: NOW,
-            },
+            current_version: makeVersionPayload(),
             active_correction_ids: state.rejectHidden ? [] : [UUID_CORR_REJECT],
             title: "Municipal contracts review",
             created_by: { handle: "citizen-author01" },
@@ -247,6 +354,131 @@ function startApiStub() {
             following: false,
           }),
         );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === `/investigations/${UUID_INV}/versions`) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ items: [makeVersionPayload()], next_after_sequence: null }));
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === `/investigations/${UUID_INV}/versions/${UUID_VER}`) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(makeVersionPayload()));
+        return;
+      }
+
+      if (
+        req.method === "GET" &&
+        url.pathname === `/investigations/${UUID_INV}/versions/${UUID_VER}/artifacts/${ARTIFACT_ID}`
+      ) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            version_id: ARTIFACT_ID,
+            source_url: "https://sources.example.invalid/tender-notice",
+            canonical_url: "https://sources.example.invalid/tender-notice",
+            collected_at: NOW,
+            title: "Municipal tender notice",
+            language: "en",
+            content_sha256: "a".repeat(64),
+            extraction_method: "html_main_text",
+            is_fixture: true,
+            text: "Stored municipal tender text for browser verification.",
+          }),
+        );
+        return;
+      }
+
+      if (
+        req.method === "GET" &&
+        (url.pathname === `/investigations/${UUID_INV}/evidence-requests` ||
+          url.pathname === `/investigations/${UUID_INV}/versions/${UUID_VER}/evidence-requests`)
+      ) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            contract: "evidence-request-1",
+            generated_by: "machine",
+            state: "available",
+            investigation_id: UUID_INV,
+            version_record_id: UUID_VER,
+            machine_version_id: MACHINE_VER_ID,
+            applied_revision: state.revision,
+            incomplete: [],
+            comparison: null,
+            requests: [
+              {
+                request_id: ERQ_ID,
+                kind: "missing_primary_source",
+                type_label: "Original document needed",
+                title: "Need primary contract PDF",
+                reason: "The tender notice refers to a contract PDF that was not retrieved.",
+                action: "Provide the primary municipal contract document.",
+                references: [
+                  {
+                    artifact_version_id: ARTIFACT_ID,
+                    label: "Municipal tender notice",
+                  },
+                ],
+                limitation_codes: [],
+                gap: {
+                  state: "open",
+                  detail: "Primary municipal contract document not yet stored.",
+                },
+                candidate: {
+                  state: "none",
+                  items: [],
+                },
+              },
+            ],
+          }),
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === `/investigations/${UUID_INV}/corrections`) {
+        assert.equal(body?.expected_machine_version_id, MACHINE_VER_ID);
+        assert.equal(body?.expected_revision, state.revision);
+        state.revision += 1;
+        let id = UUID_CORR_OWN;
+        if (body.action === "supersede") {
+          id = UUID_CORR_SUPERSEDE;
+          for (const c of state.ownCorrections) {
+            if (c.correction_id === body.prior_correction_id) {
+              c.active = false;
+              c.successor_id = id;
+            }
+          }
+        } else if (body.action === "withdraw") {
+          id = UUID_CORR_OWN_WITHDRAW;
+          for (const c of state.ownCorrections) {
+            if (c.correction_id === body.prior_correction_id) {
+              c.active = false;
+              c.successor_id = id;
+            }
+          }
+        }
+        const created = {
+          correction_id: id,
+          investigation_id: UUID_INV,
+          action: body.action,
+          target_version_record_id: body.target_version_record_id,
+          relationship_id: body.relationship_id,
+          prior_correction_id: body.prior_correction_id ?? null,
+          reason: body.reason,
+          author: { handle: "citizen-reg00001" },
+          authority: "citizen",
+          disputed: false,
+          created_at: NOW,
+          accepted_revision: state.revision,
+          active: body.action !== "withdraw",
+          successor_id: null,
+        };
+        state.ownCorrections.push(created);
+        res.writeHead(202, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ correction: created, update_pending: false }));
         return;
       }
 
@@ -296,6 +528,9 @@ function startApiStub() {
             successor_id: null,
           });
         }
+        for (const own of state.ownCorrections) {
+          items.push(own);
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ items }));
         return;
@@ -303,7 +538,97 @@ function startApiStub() {
 
       if (req.method === "GET" && url.pathname === `/investigations/${UUID_INV}/comments`) {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ items: [], next_before: null }));
+        res.end(
+          JSON.stringify({
+            items: [
+              {
+                comment_id: UUID_COMMENT_OWN,
+                author: { handle: "citizen-reg00001" },
+                target: { kind: "version", version_record_id: UUID_VER },
+                reply_to: null,
+                stance: "context",
+                body: "My own comment to retract.",
+                created_at: NOW,
+                state: state.ownCommentRetracted ? "retracted" : "visible",
+              },
+              {
+                comment_id: UUID_COMMENT_OTHER,
+                author: { handle: "citizen-author01" },
+                target: { kind: "version", version_record_id: UUID_VER },
+                reply_to: null,
+                stance: "supports",
+                body: "Another citizen comment.",
+                created_at: NOW,
+                state: "visible",
+              },
+            ],
+            next_before: null,
+          }),
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === `/comments/${UUID_COMMENT_OWN}/retract`) {
+        state.ownCommentRetracted = true;
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/me/receipts") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            items: [
+              {
+                receipt_id: UUID_RECEIPT_1,
+                investigation_id: UUID_INV,
+                kind: "report",
+                status: "succeeded",
+                work: "synthetic",
+                created_at: NOW,
+              },
+            ],
+            next_before: null,
+          }),
+        );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === `/receipts/${UUID_RECEIPT_1}`) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            receipt_id: UUID_RECEIPT_1,
+            status: "succeeded",
+            failure_reason: null,
+            machine_version: {
+              fixture: true,
+              pages: [
+                {
+                  version_id: ARTIFACT_ID,
+                  requested_url: "https://sources.example.invalid/tender-notice",
+                  source_url: "https://sources.example.invalid/tender-notice",
+                  discovered_from_url: null,
+                  discovery_method: "submitted",
+                  depth: 0,
+                  fetched_at: NOW,
+                },
+              ],
+            },
+            investigation: null,
+            incorporation: {
+              investigation_id: UUID_INV,
+              state: "included",
+              addresses_request: false,
+              reader: {
+                state: "included",
+                version: { version_record_id: UUID_VER, sequence: 1 },
+                evidence_request_id: null,
+              },
+            },
+          }),
+        );
         return;
       }
 
@@ -454,11 +779,15 @@ try {
 
   // Sign in and open dashboard
   await page.goto(`${WEB_URL}/login`);
+  // Verify dead /workspace navigation is suppressed in open citizen mode
+  await delay(200);
+  assert.equal(await page.locator('a[href="/workspace"]').count(), 0, "No /workspace links allowed in citizen mode");
   await page.fill("#login-email", authStub.email);
   await page.fill("#login-password", "Civiscope#2026A");
   await page.getByRole("button", { name: "Sign in with email" }).click();
   await page.waitForURL("**/dashboard");
   await page.getByRole("heading", { name: "@citizen-reg00001" }).waitFor();
+  assert.equal(await page.locator('a[href="/workspace"]').count(), 0, "No /workspace links allowed on /dashboard");
 
   // Navigate to Explore -> Inspect corrections & comments
   await page.getByRole("tab", { name: /Explore/ }).click();
@@ -476,13 +805,19 @@ try {
   assert.equal(await withdrawCard.getByRole("button", { name: "Dispute correction" }).count(), 0);
   assert.equal(await withdrawCard.getByRole("button", { name: "Flag correction" }).count(), 1);
 
-  // Mutation 3: successful dispute closes form and refreshes investigation so Disputed badge appears
+  // Mutations M3 & M4 (H's review): successful dispute closes form (<form> removed after busy clears)
+  // AND refreshes investigation so Disputed badge appears immediately.
   const readsBeforeSuccess = apiStub.state.correctionReads;
   await rejectCard.getByRole("button", { name: "Dispute correction" }).click();
+  await rejectCard.locator("form").waitFor();
   await rejectCard.getByRole("button", { name: "Submit dispute" }).click();
   await page.getByText(/Dispute submitted/).waitFor();
-  assert.equal(await rejectCard.getByRole("button", { name: "Submit dispute" }).count(), 0);
   await rejectCard.getByText("Disputed", { exact: true }).waitFor();
+  assert.equal(
+    await rejectCard.locator("form").count(),
+    0,
+    "Successful submit must close the correction moderation form",
+  );
   assert(apiStub.state.correctionReads > readsBeforeSuccess, "Expected investigation corrections refresh after success");
 
   // Mutations 1 & 2: stale 404 closes form independently BEFORE refresh removes the card,
@@ -525,6 +860,46 @@ try {
   await invStatus.getByText("Open", { exact: true }).waitFor();
   assert(apiStub.state.investigationReads > invReadsBeforeStale, "Expected investigation detail refresh after stale lock 404");
 
+  // Assembled dossier: relationships (observed vs machine_inferred gating), stored source, live evidence requests,
+  // and full citizen correction lifecycle (reject -> supersede -> withdraw) now that investigation is unlocked.
+  const dossier = page.getByLabel("Assembled dossier");
+  const observedCard = dossier.locator("li.citizen-card", { hasText: REL_OBSERVED_ID });
+  const inferredCard = dossier.locator("li.citizen-card", { hasText: REL_INFERRED_ID });
+  await observedCard.getByText("Observed", { exact: true }).waitFor();
+  await inferredCard.getByText("Machine suggestion", { exact: true }).waitFor();
+  assert.equal(await observedCard.getByRole("button", { name: "Reject suggestion" }).count(), 0);
+  assert.equal(await inferredCard.getByRole("button", { name: "Reject suggestion" }).count(), 1);
+
+  // Read stored source text and verify live evidence request button
+  await dossier.locator(`#citizen-stored-${ARTIFACT_ID}`).getByRole("button", { name: "Read stored text" }).click();
+  await dossier.getByText("Stored municipal tender text for browser verification.").waitFor();
+  await dossier.getByRole("button", { name: `Contribute to ${ERQ_ID}` }).waitFor();
+
+  // Reject machine_inferred suggestion -> Supersede own correction -> Withdraw own correction
+  await inferredCard.getByRole("button", { name: "Reject suggestion" }).click();
+  await inferredCard.locator("textarea").fill("Unrelated municipal contract");
+  await inferredCard.getByRole("button", { name: "Submit rejection" }).click();
+  await dossier.getByText(/Citizen correction recorded/).waitFor();
+
+  const ownRejectCard = page.locator("li.citizen-card", { hasText: "Unrelated municipal contract" });
+  await ownRejectCard.getByRole("button", { name: "Supersede correction" }).click();
+  await ownRejectCard.locator("textarea").fill("Updated rationale with contract ID");
+  await ownRejectCard.getByRole("button", { name: "Submit supersession" }).click();
+  await page.getByText(/Correction superseded/).waitFor();
+
+  const ownSuperCard = page.locator("li.citizen-card", { hasText: "Updated rationale with contract ID" });
+  await ownSuperCard.getByText("Replacement", { exact: true }).waitFor();
+  await ownSuperCard.getByRole("button", { name: "Withdraw correction" }).click();
+  await ownSuperCard.locator("textarea").fill("Withdrawing after verifying source");
+  await ownSuperCard.getByRole("button", { name: "Confirm withdrawal" }).click();
+  await page.getByText(/Correction withdrawn/).waitFor();
+
+  // Comment retraction: shown ONLY on own visible comment, not on another citizen's comment
+  assert.equal(await page.getByRole("button", { name: "Retract comment" }).count(), 1);
+  await page.getByRole("button", { name: "Retract comment" }).click();
+  await page.getByText("Comment retracted by author.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Retract comment" }).count(), 0);
+
   // Mutation 4: switching to Activity & follows and Explore refreshes lists without a full page reload
   apiStub.state.extraActivity = true;
   apiStub.state.myRequests = [
@@ -549,6 +924,12 @@ try {
   assert(apiStub.state.activityReads > actReadsBefore, "Expected GET /me/activity refresh on Activity tab switch");
   assert(apiStub.state.myRequestsReads > reqReadsBefore, "Expected GET /me/moderation-requests refresh on Activity tab switch");
 
+  // Private receipts listing + individual receipt detail view
+  await page.getByRole("button", { name: "Open report receipt" }).click();
+  const receiptDetail = page.getByLabel("Receipt detail");
+  await receiptDetail.getByText("https://sources.example.invalid/tender-notice").waitFor();
+  await receiptDetail.getByText(/Included in the investigation\. \(Version 1\)/).waitFor();
+
   apiStub.state.extraInvestigation = true;
   const invListReadsBefore = apiStub.state.investigationsListReads;
   await page.getByRole("tab", { name: /Explore/ }).click();
@@ -556,7 +937,7 @@ try {
   assert(apiStub.state.investigationsListReads > invListReadsBefore, "Expected GET /investigations refresh on Explore tab switch");
 
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
-  console.log("PASS: CitizenDashboard browser regression tests (success refresh, independent stale 404 closure + refresh, tab refresh, readable labels)");
+  console.log("PASS: CitizenDashboard browser regression tests (all P0 citizen flows, M1-M4 form closure + refresh, tab refresh, no /workspace links)");
 } finally {
   if (browser) await browser.close();
   if (webProc) webProc.kill("SIGTERM");

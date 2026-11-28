@@ -180,7 +180,7 @@ try {
 
   emulatorProc = spawn(
     "npx",
-    ["--yes", "firebase-tools", "emulators:start", "--only", "auth", "--project", PROJECT_ID],
+    ["--yes", "firebase-tools@15.37.0", "emulators:start", "--only", "auth", "--project", PROJECT_ID],
     { cwd: tempDir, stdio: "pipe" },
   );
   await waitForUrl(`${AUTH_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`, 60_000);

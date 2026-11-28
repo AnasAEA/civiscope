@@ -40,6 +40,37 @@ ADMIN_UID = os.environ["CIVISCOPE_INT_ADMIN_UID"]
 API_PORT = int(os.environ.get("CIVISCOPE_INT_API_PORT", "18888"))
 
 
+def assert_disposable_database(db_url: str) -> None:
+    """Fail closed unless targeting a fresh, local disposable integration database."""
+    if os.environ.get("CIVISCOPE_ALLOW_DISPOSABLE_DB") != "1":
+        raise RuntimeError(
+            "Refusing to mutate database: set CIVISCOPE_ALLOW_DISPOSABLE_DB=1 explicitly for disposable integration runs."
+        )
+    parts = urlsplit(db_url)
+    host = (parts.hostname or "").lower()
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise RuntimeError(f"Refusing non-loopback database host {host!r} for disposable harness.")
+    db_name = parts.path.lstrip("/")
+    if not (
+        db_name.startswith(("civiscope_int", "civiscope_test"))
+        or db_name.endswith(("_int", "_test"))
+    ):
+        raise RuntimeError(
+            f"Refusing non-disposable database name {db_name!r}; expected civiscope_int* or *_test."
+        )
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        existing = conn.execute(
+            """SELECT table_name FROM information_schema.tables
+               WHERE table_schema = 'public'
+                 AND table_name IN ('database_environment', 'platform_mode', 'principals', 'alembic_version')"""
+        ).fetchall()
+        if existing:
+            names = ", ".join(sorted(row[0] for row in existing))
+            raise RuntimeError(
+                f"Refusing already-initialized database ({names}); use a fresh disposable PostgreSQL container."
+            )
+
+
 def run_migrations(db_url: str) -> None:
     cfg = Config(str(API_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(API_DIR / "migrations"))
@@ -102,6 +133,7 @@ class EmulatorBridge:
 
 
 def main() -> None:
+    assert_disposable_database(DB_URL)
     run_migrations(DB_URL)
 
     local_settings = Settings(
