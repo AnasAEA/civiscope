@@ -47,7 +47,7 @@ Where the code is:
   7236252898): 1138 passed, 2 xfailed (GAP-3 and GAP-6), 0 skipped, with
   `CIVISCOPE_REQUIRE_FULL_SUITE=1` and the hosted extra on a disposable PostgreSQL 17.11. Ruff
   and the repository safety check were clean.
-- Frontend #100 is a draft PR into `feat/citizen-platform` at `99b9885`, with `f772358` merged
+- Frontend #100 is a draft PR into `feat/citizen-platform` at `86aa79d`, with `f772358` merged in,
   in, see the [table](citizen-platform-api.md#frontend-compatibility). Not merged.
 - Nothing is released.
 
@@ -788,5 +788,9 @@ on the integration project, and a VM stop deadline after the event.
 - The list of read fields that carry principal IDs or notes is package 2's first commit
   (`CONTENT_FIELD_INVENTORY`, reviewed on #104).
 - The full backend suite has run on P1 alone (1091 passed, 2 xfailed at `e97fd9f`), on P2 and P3
-  together (1050 passed, 2 xfailed, A) and on a local merge of all three with E's and G's fixture
-  changes (1131 passed, 2 xfailed). Not yet on the integration branch itself.
+  together (1050 passed, 2 xfailed, A), on a local merge of all three with E's and G's fixture
+  changes (1131 passed, 2 xfailed), and on the integration branch at `f772358` (G, #98,
+  7236252898: 1138 passed, 2 xfailed, 0 skipped). Not yet on the final candidate with #100.
+- The Firebase token signature and the workload token against Google's real keys. Every test
+  stubs firebase-admin and Google's token check, the live browser harness too. They need the
+  live citizen project.

@@ -14,7 +14,7 @@ Where it stands on 27 November:
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
 | P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
 | P3 moderation | #103 | merged into `feat/citizen-platform` at `f772358` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Incremental acceptance (H) at `77fabf6`, the head that was merged, CI 4/4. G's run on `f772358` after the merge (#98, 7236252898): 1138 passed, 2 xfailed, 0 skipped |
-| Frontend | #100 | `99b9885`, draft into `feat/citizen-platform` | `f772358` merged in, CI 4/4. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)). Not merged |
+| Frontend | #100 | `86aa79d`, draft into `feat/citizen-platform` | `f772358` merged in, CI 4/4. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)). Not merged |
 
 The steps to put them together are under [Integration](#integration).
 
@@ -634,14 +634,13 @@ own full suite and CI.
    ([list](citizen-platform.md#amendments-since-235f08a)). Amendment 16 is policy accepted:
    Anas's product approval (#98, 7228477657) and A's independent security acceptance at
    `41bd8aa` (#103, 7229104440). Integrated with P3 at `f772358`.
-6. **Frontend (#100).** At `99b9885`, a draft PR into `feat/citizen-platform` with `f772358`
-   merged in, CI 4/4 (run 46082301939). Compatible with the contract
+6. **Frontend (#100).** At `86aa79d`, a draft PR into `feat/citizen-platform` with `f772358`
+   merged in, CI 4/4 (run 46124054090). Compatible with the contract
    ([API](citizen-platform-api.md#frontend-compatibility)). What its tests cover, in CI and
-   locally, is [written down](citizen-platform-api.md#what-the-frontend-tests-cover). Before
-   it merges: the prototype README and screenshots under
-   `docs/evaluation/results/citizen-admin-prototype/` (26 November) still describe a gate,
-   `HOSTED_CITIZEN_PROTOTYPE_ENABLED`, that the code no longer reads. Merging #100 needs the
-   user's go.
+   locally, is [written down](citizen-platform-api.md#what-the-frontend-tests-cover).
+   `86aa79d` changes only tests and docs: the browser test catches the cases it missed, the live
+   acceptance harness is committed, and the prototype README describes the current gate.
+   Merging #100 needs the user's go.
 7. **Integration PR to main.** Not opened. The order and the owners are under
    [Before final integration](citizen-platform.md#before-final-integration):
    - #100 merged into `feat/citizen-platform` (the user's go). That head is the candidate;
