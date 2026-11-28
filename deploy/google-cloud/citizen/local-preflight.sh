@@ -19,84 +19,102 @@ if [[ "$endpoint" != unix://* ]]; then
 fi
 docker_local=(docker --context "$context")
 
-node_base=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-postgres_base=postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
 work=$(mktemp -d)
 run_id="${work##*.}"
 image="civiscope-citizen-api:preflight-${source_sha:0:7}-$run_id"
 web_image="civiscope-citizen-web:preflight-${source_sha:0:7}-$run_id"
-pg="citizen-preflight-pg-$run_id"
 web="citizen-preflight-web-$run_id"
-socket="citizen-preflight-socket-$run_id"
+api="citizen-preflight-http-api-$run_id"
 
 cleanup() {
-  "${docker_local[@]}" rm -fv "$web" "$pg" >/dev/null 2>&1 || true
-  "${docker_local[@]}" volume rm "$socket" >/dev/null 2>&1 || true
+  "${docker_local[@]}" rm -fv "$web" "$api" >/dev/null 2>&1 || true
+  for purpose in source upgrade restore; do
+    "${docker_local[@]}" rm -fv "citizen-preflight-$purpose-$run_id" >/dev/null 2>&1 || true
+    "${docker_local[@]}" volume rm "citizen-preflight-socket-$purpose-$run_id" >/dev/null 2>&1 || true
+  done
   rm -rf -- "$work"
 }
 trap cleanup EXIT
 
 printf 'Source %s, tree %s\n' "$source_sha" "$source_tree"
-git -C "$repo" archive "$source_sha" apps/api apps/web deploy/google-cloud/reader.Dockerfile \
-  deploy/google-cloud/integration/private-api.Dockerfile deploy/hosted-api/hosted-runtime-grants.sql \
-  | (umask 022; tar -x -C "$work")
 (
   cd "$repo"
+  bash deploy/google-cloud/citizen/prepare-build.sh "$source_sha" "$work/source"
   bash "$prepare_vm" civiscope-citizen-preflight "$work/vm" "$source_sha"
 )
-cd "$work"
-sed "s|^FROM node:22-bookworm-slim|FROM $node_base|" deploy/google-cloud/reader.Dockerfile \
-  > citizen-web.Dockerfile
+# shellcheck source=/dev/null
+source "$work/source/source.env"
+postgres_base=$CIVISCOPE_POSTGRES_IMAGE
+cd "$work/source"
 "${docker_local[@]}" build --platform linux/amd64 --build-arg HOSTED_READER_BUILD_PROFILE=synthetic \
   -f citizen-web.Dockerfile -t "$web_image" .
 "${docker_local[@]}" build --platform linux/amd64 \
   -f deploy/google-cloud/integration/private-api.Dockerfile -t "$image" apps/api
-"${docker_local[@]}" pull --platform linux/amd64 "$postgres_base"
+if ! "${docker_local[@]}" image inspect --platform linux/amd64 "$postgres_base" >/dev/null 2>&1; then
+  "${docker_local[@]}" pull --platform linux/amd64 "$postgres_base"
+fi
 for ref in "$web_image" "$image" "$postgres_base"; do
   printf '%s ' "$ref"
   "${docker_local[@]}" image inspect --platform linux/amd64 --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$ref"
 done
-"${docker_local[@]}" volume create "$socket" >/dev/null
-"${docker_local[@]}" run --detach --rm --pull=never --platform linux/amd64 --name "$pg" --network none --memory=1g --cpus=1.25 \
-  --mount "type=volume,source=$socket,target=/var/run/postgresql" \
-  -e POSTGRES_DB=civiscope -e POSTGRES_PASSWORD=local-only-preflight \
-  -e 'POSTGRES_INITDB_ARGS=--auth-local=peer --auth-host=scram-sha-256' \
-  "$postgres_base" -c listen_addresses= -c max_connections=24 >/dev/null
+start_postgres() {
+  local purpose=$1
+  pg="citizen-preflight-$purpose-$run_id"
+  socket="citizen-preflight-socket-$purpose-$run_id"
+  "${docker_local[@]}" volume create "$socket" >/dev/null
+  "${docker_local[@]}" run --detach --rm --pull=never --platform linux/amd64 \
+    --name "$pg" --network none --memory=1g --cpus=1.25 \
+    --mount "type=volume,source=$socket,target=/var/run/postgresql" \
+    --mount "type=bind,source=$work/vm/citizen-pg_hba.conf,target=/etc/civiscope-pg_hba.conf,readonly" \
+    -e POSTGRES_DB=civiscope -e POSTGRES_PASSWORD=local-only-preflight \
+    -e 'POSTGRES_INITDB_ARGS=--auth-local=peer --auth-host=scram-sha-256' \
+    "$postgres_base" -c listen_addresses= -c hba_file=/etc/civiscope-pg_hba.conf \
+    -c max_connections=24 -c reserved_connections=2 -c superuser_reserved_connections=3 >/dev/null
+
+  local attempt
+  # The temporary initdb postmaster may accept socket connections before initialization finishes.
+  for ((attempt = 1; attempt <= 40; attempt++)); do
+    if "${docker_local[@]}" exec "$pg" grep -qx postgres /proc/1/comm &&
+      pgsql -c 'SELECT 1' </dev/null >/dev/null 2>&1; then
+      return
+    fi
+    sleep 1
+  done
+  echo "PostgreSQL did not become ready for $purpose." >&2
+  return 1
+}
 
 pgsql() {
-  local database=$1
-  shift
-  "${docker_local[@]}" exec -i --user postgres "$pg" psql -X -qAt -v ON_ERROR_STOP=1 -d "$database" "$@"
+  "${docker_local[@]}" exec -i --user postgres "$pg" psql -X -qAt -v ON_ERROR_STOP=1 -d civiscope "$@"
 }
-for ((attempt = 1; attempt <= 40; attempt++)); do
-  if pgsql civiscope -c 'SELECT 1' </dev/null >/dev/null 2>&1; then break; fi
-  sleep 1
-done
-pgsql civiscope <<'SQL'
+
+bootstrap_roles() {
+  pgsql <<'SQL'
 CREATE ROLE citizen_migrate LOGIN PASSWORD 'local-migrate';
 CREATE ROLE citizen_operator LOGIN PASSWORD 'local-operator';
 CREATE ROLE citizen_api LOGIN PASSWORD 'local-api';
 CREATE ROLE citizen_read LOGIN PASSWORD 'local-read';
 CREATE ROLE citizen_worker LOGIN PASSWORD 'local-worker';
 ALTER DATABASE civiscope OWNER TO citizen_migrate;
-REVOKE CONNECT, TEMPORARY ON DATABASE civiscope FROM PUBLIC;
+REVOKE CONNECT, TEMPORARY ON DATABASE civiscope, postgres, template1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE civiscope TO citizen_migrate, citizen_operator, citizen_api, citizen_read, citizen_worker;
-CREATE DATABASE upgradecheck OWNER citizen_migrate;
+GRANT pg_use_reserved_connections TO citizen_operator;
 SQL
-"${docker_local[@]}" exec -i --user postgres "$pg" sh -s <<'SH'
-  pg_hba="$PGDATA/pg_hba.conf"
-  { printf "local all postgres peer\nlocal civiscope all scram-sha-256\nlocal upgradecheck citizen_migrate scram-sha-256\nlocal recovered all scram-sha-256\n"; cat "$pg_hba"; } > "$pg_hba.new"
-  mv "$pg_hba.new" "$pg_hba"
-  pg_ctl reload -D "$PGDATA" >/dev/null
-SH
-for role in operator api worker; do
+}
+
+apply_grants() {
+  pgsql < deploy/hosted-api/hosted-runtime-grants.sql
+  pgsql <<'SQL'
+GRANT civiscope_runtime TO citizen_api;
+GRANT civiscope_read_only TO citizen_read;
+GRANT civiscope_operator TO citizen_operator;
+SQL
+  pgsql < "$repo/deploy/google-cloud/citizen/worker-grants.sql"
+}
+
+for role in migrate operator api read worker; do
   printf 'DATABASE_URL=postgresql://citizen_%s:local-%s@localhost/civiscope?host=/var/run/postgresql\n' \
     "$role" "$role" > "civiscope-$role.env"
-done
-printf '%s\n' 'DATABASE_URL=postgresql://citizen_read:local-read@localhost/recovered?host=/var/run/postgresql' \
-  > recovered-read.env
-for database in civiscope upgradecheck; do
-  printf 'DATABASE_URL=postgresql://citizen_migrate:local-migrate@localhost/%s?host=/var/run/postgresql\n' "$database" > "$database-migrate.env"
 done
 cat > common.env <<'ENV'
 CHECKPOINT_ENVIRONMENT=hosted
@@ -123,19 +141,34 @@ runtime() {
     --mount "type=volume,source=$socket,target=/var/run/postgresql,readonly" \
     --env-file "$login_file" --env-file common.env "$@"
 }
+start_postgres upgrade
+bootstrap_roles
+runtime civiscope-migrate.env "$image" -m alembic upgrade 0010_public_request_refs
+runtime civiscope-migrate.env "$image" -m alembic upgrade 0011_citizen_platform
+runtime civiscope-migrate.env "$image" -m alembic downgrade 0010_public_request_refs
 runtime civiscope-migrate.env "$image" -m alembic upgrade head
-runtime upgradecheck-migrate.env "$image" -m alembic upgrade 0010_public_request_refs
-runtime upgradecheck-migrate.env "$image" -m alembic upgrade 0011_citizen_platform
-runtime upgradecheck-migrate.env "$image" -m alembic downgrade 0010_public_request_refs
-runtime upgradecheck-migrate.env "$image" -m alembic upgrade head
-test "$(pgsql civiscope -c 'SELECT version_num FROM alembic_version' </dev/null)" = 0011_citizen_platform
-test "$(pgsql upgradecheck -c 'SELECT version_num FROM alembic_version' </dev/null)" = 0011_citizen_platform
-pgsql civiscope < deploy/hosted-api/hosted-runtime-grants.sql
-pgsql civiscope <<'SQL'
-GRANT civiscope_runtime TO citizen_api, citizen_worker;
-GRANT civiscope_read_only TO citizen_read;
-GRANT civiscope_operator TO citizen_operator;
+test "$(pgsql -c 'SELECT version_num FROM alembic_version' </dev/null)" = 0011_citizen_platform
+
+start_postgres source
+bootstrap_roles
+runtime civiscope-migrate.env "$image" -m alembic upgrade head
+test "$(pgsql -c 'SELECT version_num FROM alembic_version' </dev/null)" = 0011_citizen_platform
+apply_grants
+pgsql <<'SQL'
+CREATE SCHEMA civiscope_ops;
+CREATE TABLE civiscope_ops.backup_probe (id integer PRIMARY KEY);
+INSERT INTO civiscope_ops.backup_probe VALUES (1);
 SQL
+test "$(pgsql -c "SELECT pg_has_role('citizen_operator', 'pg_use_reserved_connections', 'MEMBER'), pg_has_role('citizen_api', 'pg_use_reserved_connections', 'MEMBER'), current_setting('reserved_connections'), current_setting('superuser_reserved_connections')" </dev/null)" = 't|f|2|3'
+test "$(pgsql -c "SELECT pg_has_role('citizen_worker', 'civiscope_runtime', 'MEMBER'), has_table_privilege('citizen_worker','receipts','SELECT'), has_table_privilege('citizen_worker','moderation_actions','INSERT'), has_function_privilege('citizen_worker','register_citizen(text,text,text,text)','EXECUTE')" </dev/null)" = 'f|f|f|f'
+printf '%s\n' 'DATABASE_URL=postgresql://citizen_api:local-api@localhost/postgres?host=/var/run/postgresql' > other-database.env
+if runtime other-database.env "$image" -c \
+  'import os, psycopg; psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=2).close()' \
+  > other-database.log 2>&1; then
+  echo 'The API login could connect to the postgres database.' >&2
+  exit 1
+fi
+grep -Fq 'pg_hba.conf rejects connection' other-database.log
 runtime civiscope-operator.env "$image" -m civiscope_api.hosted.operator mark-hosted
 runtime civiscope-operator.env "$image" -m civiscope_api.hosted.operator mark-open
 runtime civiscope-operator.env "$image" -m civiscope_api.hosted.operator add-issuer \
@@ -178,37 +211,42 @@ PY
 for _ in 1 2 3 4; do
   runtime civiscope-worker.env --env-file writes.env --memory=2g --cpus=1.5 "$image" -m civiscope_api.worker --once
 done
-jobs=$(pgsql civiscope -c 'SELECT kind, status, count(*) FROM investigation_jobs GROUP BY kind, status ORDER BY kind, status' </dev/null)
+jobs=$(pgsql -c 'SELECT kind, status, count(*) FROM investigation_jobs GROUP BY kind, status ORDER BY kind, status' </dev/null)
 printf '%s\n' "$jobs"
-test "$(pgsql civiscope -c 'SELECT count(*) FROM investigations WHERE current_version_record_id IS NOT NULL' </dev/null)" = 1
-test "$(pgsql civiscope -c "SELECT count(*) FROM investigation_jobs WHERE status IN ('queued', 'running', 'failed')" </dev/null)" = 0
+test "$(pgsql -c 'SELECT count(*) FROM investigations WHERE current_version_record_id IS NOT NULL' </dev/null)" = 1
+test "$(pgsql -c "SELECT count(*) FROM investigation_jobs WHERE status IN ('queued', 'running', 'failed')" </dev/null)" = 0
 if runtime civiscope-migrate.env "$image" -m alembic downgrade 0010_public_request_refs \
   > downgrade.log 2>&1; then
   echo 'Populated open database allowed a downgrade.' >&2
   exit 1
 fi
 grep -F 'Refusing destructive downgrade of 0011_citizen_platform' downgrade.log
-pgsql civiscope -c 'CREATE DATABASE recovered OWNER citizen_migrate' </dev/null
-pgsql recovered -c 'REVOKE CONNECT, TEMPORARY ON DATABASE recovered FROM PUBLIC; GRANT CONNECT ON DATABASE recovered TO citizen_migrate, citizen_operator, citizen_api, citizen_read, citizen_worker;' </dev/null
+capture_state() {
+  pgsql <<'SQL'
+SELECT (SELECT version_num FROM alembic_version),
+  (SELECT environment FROM database_environment),
+  (SELECT mode FROM platform_mode),
+  (SELECT id FROM civiscope_ops.backup_probe),
+  (SELECT count(*) FROM receipts),
+  (SELECT count(*) FROM artifact_versions),
+  (SELECT count(*) FROM investigations WHERE current_version_record_id IS NOT NULL),
+  has_function_privilege('citizen_read', 'register_citizen(text,text,text,text)', 'EXECUTE'),
+  has_function_privilege('citizen_api', 'register_citizen(text,text,text,text)', 'EXECUTE');
+SQL
+}
+capture_state > source-state.txt
 "${docker_local[@]}" exec --user postgres "$pg" pg_dump -Fc --no-owner --no-acl -d civiscope > local-fixture.dump
-"${docker_local[@]}" exec -i --user postgres "$pg" pg_restore --exit-on-error --no-owner --no-acl --role=citizen_migrate -d recovered < local-fixture.dump
-pgsql recovered < deploy/hosted-api/hosted-runtime-grants.sql
-for database in civiscope recovered; do
-  pgsql "$database" -c '
-  SELECT (SELECT version_num FROM alembic_version),
-    (SELECT environment FROM database_environment),
-    (SELECT mode FROM platform_mode),
-    (SELECT count(*) FROM receipts),
-    (SELECT count(*) FROM artifact_versions),
-    (SELECT count(*) FROM investigations WHERE current_version_record_id IS NOT NULL),
-    has_function_privilege('"'"'citizen_read'"'"', '"'"'register_citizen(text,text,text,text)'"'"', '"'"'EXECUTE'"'"'),
-    has_function_privilege('"'"'citizen_api'"'"', '"'"'register_citizen(text,text,text,text)'"'"', '"'"'EXECUTE'"'"')
-  ' </dev/null > "$database-state.txt"
-done
-cmp civiscope-state.txt recovered-state.txt
-printf 'Fresh and upgrade/downgrade-chain migration passed. Restored state (revision, environment, platform, receipts, artifacts, published cases, read/API callable): '
-cat recovered-state.txt
-runtime recovered-read.env -e HOSTED_ACCESS_MODE=read_only "$image" - <<'PY'
+start_postgres restore
+bootstrap_roles
+test "$(pgsql -c "SELECT to_regnamespace('civiscope_ops') IS NULL" </dev/null)" = t
+"${docker_local[@]}" exec -i --user postgres "$pg" pg_restore --exit-on-error --no-owner --no-acl \
+  --role=citizen_migrate -d civiscope < local-fixture.dump
+apply_grants
+capture_state > restored-state.txt
+cmp source-state.txt restored-state.txt
+printf '%s\n' 'Fresh migration and upgrade/downgrade passed. Separate cluster restore (revision, environment, platform, probe, receipts, artifacts, published cases, read/API callable):'
+cat restored-state.txt
+runtime civiscope-read.env -e HOSTED_ACCESS_MODE=read_only "$image" - <<'PY'
 from fastapi.testclient import TestClient
 from civiscope_api.main import create_app
 with TestClient(create_app()) as client:
@@ -216,6 +254,60 @@ with TestClient(create_app()) as client:
     assert client.get("/admin/accounts").json()["detail"] == "Hosted access is read-only"
     assert client.post("/me/registration").status_code == 403
 print("Restored DB starts with actual read-only SQL login; registration and admin reads refused.")
+PY
+
+tls="$work/tls"
+mkdir -p "$tls/leaf"
+# The outer scratch directory is private. The non-root container needs access to the test leaf.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Citizen preflight CA' \
+  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -addext 'subjectKeyIdentifier=hash' -keyout "$tls/ca-key.pem" -out "$tls/ca.pem" 2>/dev/null
+openssl req -new -newkey rsa:2048 -nodes -subj '/CN=api.citizen.internal' \
+  -keyout "$tls/leaf/key.pem" -out "$tls/leaf.csr" 2>/dev/null
+printf '%s\n' 'subjectAltName=DNS:api.citizen.internal,IP:10.82.13.2' \
+  'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
+  'authorityKeyIdentifier=keyid,issuer' 'extendedKeyUsage=serverAuth' > "$tls/leaf.ext"
+openssl x509 -req -in "$tls/leaf.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca-key.pem" \
+  -set_serial 1 -days 1 -extfile "$tls/leaf.ext" -out "$tls/leaf/cert.pem" 2>/dev/null
+chmod 0755 "$tls/leaf"
+chmod 0644 "$tls/leaf/"*.pem "$tls/ca.pem"
+runtime civiscope-read.env --detach --name "$api" -e HOSTED_ACCESS_MODE=read_only \
+  --mount "type=bind,source=$tls/leaf,target=/tls/current,readonly" \
+  --mount "type=bind,source=$tls/ca.pem,target=/citizen-api-ca.pem,readonly" "$image" >/dev/null
+"${docker_local[@]}" exec -i "$api" /srv/civiscope/apps/api/.venv/bin/python - <<'PY'
+import http.client
+import json
+import socket
+import ssl
+import time
+
+
+def get_ready(context, hostname):
+    with socket.create_connection(("127.0.0.1", 8443), timeout=2) as tcp:
+        with context.wrap_socket(tcp, server_hostname=hostname) as connection:
+            connection.sendall(b"GET /ready HTTP/1.1\r\nHost: api.citizen.internal\r\nConnection: close\r\n\r\n")
+            response = http.client.HTTPResponse(connection)
+            response.begin()
+            return response.status, json.loads(response.read())
+
+
+trusted = ssl.create_default_context(cafile="/citizen-api-ca.pem")
+for attempt in range(40):
+    try:
+        status, payload = get_ready(trusted, "api.citizen.internal")
+        assert status == 200 and payload["access_mode"] == "read_only", payload
+        break
+    except ConnectionRefusedError:
+        time.sleep(0.25)
+else:
+    raise RuntimeError("Private API never became ready over TLS")
+for context, name in ((trusted, "wrong.citizen.internal"), (ssl.create_default_context(), "api.citizen.internal")):
+    try:
+        get_ready(context, name)
+    except ssl.SSLCertVerificationError:
+        continue
+    raise AssertionError(f"Private TLS unexpectedly accepted {name}")
+print("Private TLS checks passed: correct SAN and CA, wrong hostname and untrusted CA rejected.")
 PY
 
 "${docker_local[@]}" run --detach --rm --pull=never --platform linux/amd64 --network none \
@@ -231,7 +323,7 @@ PY
   -e HOSTED_FIREBASE_AUTH_DOMAIN=citizen-preflight.firebaseapp.com \
   -e HOSTED_FIREBASE_PROJECT_ID=civiscope-citizen-preflight \
   -e HOSTED_CITIZEN_TERMS_VERSION=local-preflight \
-  -e 'HOSTED_SYNTHETIC_AUTH_ORIGINS={"connect":["https://identitytoolkit.googleapis.com","https://securetoken.googleapis.com"],"script":[],"frame":"https://citizen-preflight.firebaseapp.com"}' \
+  -e 'HOSTED_SYNTHETIC_AUTH_ORIGINS={"connect":["https://identitytoolkit.googleapis.com","https://securetoken.googleapis.com","https://citizen-preflight.firebaseapp.com"],"script":["https://apis.google.com"],"frame":"https://citizen-preflight.firebaseapp.com"}' \
   "$web_image" >/dev/null
 
 "${docker_local[@]}" exec -i "$web" node - <<'JS'
@@ -271,8 +363,13 @@ function fetchLocal(path, { method = "GET", headers = {} } = {}) {
   assert.equal(second.statusCode, 200);
   assert.equal(first.headers["referrer-policy"], "no-referrer");
   assert.equal(first.headers["cache-control"], "no-store");
-  assert.match(first.headers["content-security-policy"], /'nonce-[^']+'/);
-  assert.notEqual(first.headers["content-security-policy"], second.headers["content-security-policy"]);
+  const csp = first.headers["content-security-policy"];
+  assert.match(csp, /'nonce-[^']+'/);
+  assert.notEqual(csp, second.headers["content-security-policy"]);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
+  assert.match(csp, /script-src [^;]+https:\/\/apis\.google\.com/);
+  assert.match(csp, /frame-src https:\/\/citizen-preflight\.firebaseapp\.com/);
+  assert.match(csp, /connect-src [^;]+https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/citizen-preflight\.firebaseapp\.com/);
   assert.equal((await fetchLocal("/login")).statusCode, 200);
   assert.equal((await fetchLocal("/login", { headers: { Host: "other.example.test" } })).statusCode, 404);
   assert.equal((await fetchLocal("/api/workspace/me")).statusCode, 401);

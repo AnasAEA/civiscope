@@ -42,13 +42,73 @@ bucket_check = f'[[ "$bucket" = "{project}-backups" ]]'
 edit(
     "postgres-startup-citizen.sh",
     [
+        (
+            r'^image=\$\(metadata civiscope-postgres-image\)$',
+            'mode=$(metadata civiscope-boot-mode)\n'
+            '[[ "$mode" = serve || "$mode" = restore ]]\n'
+            'image=$(metadata civiscope-postgres-image)',
+        ),
         (r'^\[\[ "\$bucket" =~ .+integration-backups\$\ \]\]$', bucket_check),
         (
             r'^\[\[ "\$registry" = europe-west9-docker\.pkg\.dev && .+\]\]$',
             rf'[[ "$image" =~ ^europe-west9-docker\.pkg\.dev/{project}/citizen/postgres@sha256:[a-f0-9]{{64}}$ ]]',
         ),
-        (r'storage\.googleapis\.com"', 'storage.googleapis.com secretmanager.googleapis.com"'),
+        (
+            r'^install -d -m 0700 "\$data/pgdata" "\$data/operations"$',
+            'operations=/var/lib/civiscope/operations\n'
+            'install -d -m 0700 "$data/pgdata" "$operations"\n'
+            'hba="$operations/pg_hba.conf"\n'
+            'metadata civiscope-pg-hba > "$hba.new"\n'
+            'test -s "$hba.new"\n'
+            'chmod 0644 "$hba.new"\n'
+            'mv -f "$hba.new" "$hba"',
+        ),
+        (r'^password="\$data/operations/postgres-password"$', 'password="$operations/postgres-password"'),
+        # The initialization password file is read at startup, but existing PGDATA keeps its roles.
+        (r'^  \[\[ ! -f "\$data/pgdata/PG_VERSION" \]\]\n', ""),
+        (
+            r'^if docker container inspect civiscope-postgres >/dev/null 2>&1 &&[\s\S]*?^fi\n',
+            "",
+        ),
+        (
+            r'^    -e POSTGRES_PASSWORD_FILE=',
+            '    --mount "type=bind,source=$hba,target=/etc/civiscope-pg_hba.conf,readonly" \\\n'
+            '    -e POSTGRES_PASSWORD_FILE=',
+        ),
+        (
+            r'^    "\$image" -c "listen_addresses=" -c max_connections=24$',
+            '    "$image" -c "listen_addresses=" -c hba_file=/etc/civiscope-pg_hba.conf \\\n'
+            '    -c max_connections=24 -c reserved_connections=2 -c superuser_reserved_connections=3',
+        ),
+        (
+            r'^docker exec -i --user postgres civiscope-postgres psql -d civiscope',
+            'if [[ "$mode" = restore ]]; then\n'
+            "  printf 'Civiscope recovery PostgreSQL is ready. Services and timers are held.\\n'\n"
+            '  exit 0\n'
+            'fi\n'
+            'docker exec -i --user postgres civiscope-postgres psql -d civiscope',
+        ),
+        (
+            r"^timeout 90 bash -c 'until docker exec --user postgres ",
+            "timeout 90 bash -c 'until docker exec civiscope-postgres grep -qx postgres /proc/1/comm && docker exec --user postgres ",
+        ),
+        (r'^backup_file="\$data/operations/backup\.sh"$', 'backup_file="$operations/backup.sh"'),
+        (r' > "\$data/operations/backup\.env"$', ' > "$operations/backup.env"'),
+        (
+            r'^EnvironmentFile=/mnt/disks/civiscope/operations/backup\.env$',
+            'EnvironmentFile=/var/lib/civiscope/operations/backup.env',
+        ),
+        (
+            r'^ExecStart=/bin/bash /mnt/disks/civiscope/operations/backup\.sh$',
+            'ExecStart=/bin/bash /var/lib/civiscope/operations/backup.sh',
+        ),
         (r'^ExecStart=.*candidate/active[^\n]*\n', ""),
+        (
+            r'^systemctl enable --now civiscope-backup.timer$',
+            'if [[ -f "$operations/backup.active" ]]; then\n'
+            '  systemctl enable --now civiscope-backup.timer\n'
+            'fi',
+        ),
         (r'\nif \[\[ -s "\$data/operations/identity/install-identity\.sh" \]\]; then[\s\S]*\Z', ""),
     ],
 )
@@ -56,9 +116,28 @@ edit(
 edit(
     "backup-citizen.sh",
     [
-        (r'^ulimit -f 131072$', "ulimit -f 262144"),
+        (r'^ulimit -f 131072\n', ""),
         (r'^database=.*\ncase "\$database" in[\s\S]*?^esac$', f'[[ $# = 0 ]]\n{bucket_check}\ndatabase=civiscope'),
         (r'^name=.*$', 'name="citizen%2F$stamp"'),
+        (
+            r'^work=\$\(mktemp -d /mnt/disks/civiscope/operations/verify\.XXXXXXXX\)$',
+            'data=/mnt/disks/civiscope\n'
+            'mountpoint -q "$data"\n'
+            'available_kib=$(df -Pk "$data" | awk \'NR == 2 {print $4}\')\n'
+            'database_bytes=$(docker exec --user postgres civiscope-postgres psql -At -d "$database" \\\n'
+            '  -c "SELECT pg_database_size(current_database())")\n'
+            '[[ "$available_kib" =~ ^[0-9]+$ && "$database_bytes" =~ ^[0-9]+$ ]]\n'
+            'if (( available_kib * 1024 < database_bytes * 4 + 536870912 )); then\n'
+            '  echo "Insufficient disk space to dump, download and verify the backup." >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'work=$(mktemp -d "$data/verify.XXXXXXXX")\n'
+            'mkdir "$work/pgdata"',
+        ),
+        (
+            r'^  for file in "\$work"/\*; do[\s\S]*?^  rmdir "\$work"$',
+            '  rm -rf -- "$work"',
+        ),
         (r'--data-binary "@\$1" --output /dev/null', '--data-binary "@$1"'),
         (
             r'^upload "\$work/archive" dump$',
@@ -68,7 +147,10 @@ generation=$(sed -nE 's/.*"generation"[[:space:]]*:[[:space:]]*"([0-9]+)".*/\1/p
         ),
         (r'\?alt=media"', '?alt=media&generation=$generation"'),
         (r'--memory=384m', "--memory=768m"),
-        (r'size=200m', "size=512m"),
+        (
+            r'^  --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=200m',
+            '  --mount "type=bind,src=$work/pgdata,dst=/var/lib/postgresql/data"',
+        ),
         (
             r'^if \[\[ "\$database" = civiscope_candidate \]\]; then[\s\S]*\Z',
             r'''query_restored() {
@@ -112,6 +194,11 @@ edit(
         address,
         ("Civiscope integration staging CA", "Civiscope citizen API CA"),
         ("-days 35", "-days 90"),
+        (
+            r"-addext 'keyUsage=critical,keyCertSign,cRLSign'",
+            "-addext 'keyUsage=critical,keyCertSign,cRLSign' -addext 'subjectKeyIdentifier=hash'",
+        ),
+        (r'^extendedKeyUsage=serverAuth$', 'extendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid,issuer'),
         ("/CN=civiscope-integration-api.internal", "/CN=api.citizen.internal"),
         ("DNS:civiscope-integration-api.internal", "DNS:api.citizen.internal"),
     ],
@@ -136,8 +223,7 @@ PY
 
 sed "s/@PROJECT@/$project/g" >> "$out/postgres-startup-citizen.sh" <<'BASH'
 
-# COS recreates /etc on boot. The data disk holds the authorized service configuration.
-operations="$data/operations"
+# COS recreates /etc on boot. The stateful boot disk holds service configuration.
 if [[ -f "$operations/api.active" || -f "$operations/worker.active" ]]; then
   api_image=$(sed -n 's/^API_IMAGE=//p' "$operations/images.env")
   expected="europe-west9-docker.pkg.dev/@PROJECT@/citizen/api@sha256:"
@@ -161,6 +247,14 @@ if [[ -f "$operations/api.active" || -f "$operations/worker.active" ]]; then
   systemctl start --no-block "${services[@]}"
 fi
 BASH
+
+cat > "$out/citizen-pg_hba.conf" <<'HBA'
+# Only postgres uses peer authentication. Application logins use SCRAM on the citizen database.
+local all postgres peer
+local civiscope citizen_migrate,citizen_operator,citizen_api,citizen_read,citizen_worker scram-sha-256
+local all all reject
+HBA
+chmod 0644 "$out/citizen-pg_hba.conf"
 
 cat > "$out/citizen-api-network.sh" <<'BASH'
 #!/bin/bash
@@ -199,9 +293,9 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
-EnvironmentFile=/mnt/disks/civiscope/operations/images.env
+EnvironmentFile=/var/lib/civiscope/operations/images.env
 ExecStartPre=/usr/bin/docker exec --user postgres civiscope-postgres pg_isready -d civiscope
-ExecStartPre=/bin/bash /mnt/disks/civiscope/operations/citizen-api-network.sh
+ExecStartPre=/bin/bash /var/lib/civiscope/operations/citizen-api-network.sh
 ExecStartPre=/usr/bin/test -s /run/civiscope-credentials/firebase.json
 ExecStart=/usr/bin/docker run --rm --pull=never --name=civiscope-citizen-api \
   --network=civiscope-citizen-api --publish=10.82.13.2:8443:8443 \
@@ -211,8 +305,8 @@ ExecStart=/usr/bin/docker run --rm --pull=never --name=civiscope-citizen-api \
   --add-host=www.googleapis.com:199.36.153.8 --add-host=identitytoolkit.googleapis.com:199.36.153.8 \
   --mount=type=bind,src=/run/civiscope-postgres,dst=/var/run/postgresql,readonly \
   --mount=type=bind,src=/run/civiscope-credentials,dst=/run/civiscope-credentials,readonly \
-  --mount=type=bind,src=/mnt/disks/civiscope/operations/identity/tls/current,dst=/tls/current,readonly \
-  --env-file=/mnt/disks/civiscope/operations/api.env \
+  --mount=type=bind,src=/var/lib/civiscope/operations/identity/tls/current,dst=/tls/current,readonly \
+  --env-file=/var/lib/civiscope/operations/api.env \
   ${API_IMAGE} -m uvicorn civiscope_api.main:create_app --factory --host 0.0.0.0 --port 8443 \
   --ssl-certfile /tls/current/cert.pem --ssl-keyfile /tls/current/key.pem --limit-concurrency 24 --no-access-log
 ExecStop=/usr/bin/docker stop --time 45 civiscope-citizen-api
@@ -234,14 +328,14 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
-EnvironmentFile=/mnt/disks/civiscope/operations/images.env
+EnvironmentFile=/var/lib/civiscope/operations/images.env
 ExecStartPre=/usr/bin/docker exec --user postgres civiscope-postgres pg_isready -d civiscope
 ExecStart=/usr/bin/docker run --rm --pull=never --name=civiscope-citizen-worker \
   --network=none --memory=2g --cpus=1.5 --pids-limit=128 --read-only \
   --cap-drop=ALL --security-opt=no-new-privileges --log-opt=max-size=2m --log-opt=max-file=2 \
   --tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
   --mount=type=bind,src=/run/civiscope-postgres,dst=/var/run/postgresql,readonly \
-  --env-file=/mnt/disks/civiscope/operations/worker.env \
+  --env-file=/var/lib/civiscope/operations/worker.env \
   ${API_IMAGE} -m civiscope_api.worker
 ExecStop=/usr/bin/docker stop --time 45 civiscope-citizen-worker
 TimeoutStopSec=60
