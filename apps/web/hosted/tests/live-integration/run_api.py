@@ -12,7 +12,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
@@ -92,25 +92,51 @@ def disposable_database_url(db_url: str) -> str:
     if not params.get("user") or not params.get("password"):
         raise RuntimeError("Provide the disposable database user and password in the URL.")
 
-    # Pin the parsed target and encode credentials for Settings and the derived role URLs.
+    # Only the harness may add startup options. Every connection uses the same schema.
     authority = f"[{host}]" if host == "::1" else host
     user = quote(params["user"], safe="")
     password = quote(params["password"], safe="")
-    validated_url = f"postgresql://{user}:{password}@{authority}:{int(port)}/{db_name}"
+    options = urlencode({"options": "-csearch_path=public"})
+    validated_url = f"postgresql://{user}:{password}@{authority}:{int(port)}/{db_name}?{options}"
     with psycopg.connect(validated_url, autocommit=True, connect_timeout=2) as conn:
         if (conn.info.hostaddr, conn.info.port, conn.info.dbname) != (host, int(port), db_name):
             raise RuntimeError("PostgreSQL connected to a different target than the validated URL.")
-        connected_db, has_relations = conn.execute(
-            """SELECT pg_catalog.current_database(), EXISTS (
-                   SELECT 1 FROM pg_catalog.pg_class AS c
-                   JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-                   WHERE n.nspname = 'public'
-               )"""
+        # Namespace dependencies also catch schemas containing functions or types alone.
+        connected_db, schemas, populated_schemas, conflicting_defaults = conn.execute(
+            """SELECT pg_catalog.current_database(), pg_catalog.current_schemas(false),
+                      ARRAY(
+                          SELECT n.nspname FROM pg_catalog.pg_namespace AS n
+                          WHERE n.nspname NOT IN ('pg_catalog', 'pg_toast', 'information_schema')
+                            AND n.nspname !~ '^pg_(toast_)?temp_[0-9]+$'
+                            AND EXISTS (
+                                SELECT 1 FROM pg_catalog.pg_depend AS d
+                                WHERE d.refclassid = 'pg_catalog.pg_namespace'::pg_catalog.regclass
+                                  AND d.refobjid = n.oid
+                            )
+                          ORDER BY n.nspname
+                      ), EXISTS (
+                          SELECT 1 FROM pg_catalog.pg_db_role_setting AS s
+                          CROSS JOIN LATERAL pg_catalog.unnest(s.setconfig) AS entry(value)
+                          WHERE s.setdatabase IN (0, (
+                                    SELECT oid FROM pg_catalog.pg_database
+                                    WHERE datname = pg_catalog.current_database()
+                                ))
+                            AND s.setrole IN (0, (
+                                    SELECT oid FROM pg_catalog.pg_roles WHERE rolname = CURRENT_USER
+                                ))
+                            AND entry.value LIKE 'search_path=%'
+                            AND entry.value <> 'search_path=public'
+                      )"""
         ).fetchone()
         if connected_db != db_name:
             raise RuntimeError("The server reported a different database than the validated URL.")
-        if has_relations:
-            raise RuntimeError("The public schema is populated; use a fresh disposable database.")
+        if schemas != ["public"]:
+            raise RuntimeError("The disposable database must resolve only the public schema.")
+        if populated_schemas:
+            names = ", ".join(populated_schemas)
+            raise RuntimeError(f"Populated application schemas ({names}); use a fresh database.")
+        if conflicting_defaults:
+            raise RuntimeError("Role or database search_path settings must be public or unset.")
     return validated_url
 
 
@@ -215,6 +241,7 @@ def main() -> None:
                     psycopg.sql.Identifier(group),
                 )
             )
+            # Replace credentials only. Keep the validated database and startup search_path.
             role_urls[group] = urlunsplit(parts._replace(netloc=f"{name}:{password}@{host}"))
 
     operator_settings = Settings(

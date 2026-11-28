@@ -11,12 +11,15 @@ Local integration harness that exercises the real hosted Next.js app (`next star
 
 ## Fail-closed database guard
 
-Use a dedicated, empty PostgreSQL container. `run_api.py` requires `CIVISCOPE_ALLOW_DISPOSABLE_DB=1`, set automatically by `citizen-live-acceptance.mjs`. Supply one PostgreSQL URL with credentials, a loopback host and a database named `civiscope_int*`, `civiscope_test*`, `*_int` or `*_test`. `localhost` is pinned to `127.0.0.1`. Use `[::1]` for IPv6. Query parameters, fragments, multiple hosts, conflicting `DATABASE_URL` and libpq target overrides such as `PGHOSTADDR` or `PGSERVICE` are refused. The read-only check confirms the selected database and an empty `public` schema before migrations. Alembic, fixture setup and the API use that checked target.
+Use a dedicated, empty PostgreSQL container. `run_api.py` requires `CIVISCOPE_ALLOW_DISPOSABLE_DB=1`, set automatically by `citizen-live-acceptance.mjs`. Supply one PostgreSQL URL with credentials, a loopback host and a database named `civiscope_int*`, `civiscope_test*`, `*_int` or `*_test`. `localhost` is pinned to `127.0.0.1`. Use `[::1]` for IPv6. Query parameters, fragments, multiple hosts, conflicting `DATABASE_URL` and libpq target overrides such as `PGHOSTADDR` or `PGSERVICE` are refused.
 
-Run the guard regressions from `apps/api`. They intercept every connection, including Alembic's.
+The guard, Alembic, fixtures, worker and API all use the selected database with `search_path=public` set at connection startup. Before migration, the guard confirms the effective schema and refuses populated application schemas anywhere in the database. Leave role and database `search_path` settings unset or set them to `public` only.
+
+The backend pytest suite discovers the guard regressions. To run just those checks, start the disposable PostgreSQL container below and run this from `apps/api` before running the live harness. The PostgreSQL cases create and remove their own databases and logins using the container's test administrator.
 
 ```bash
-uv run --locked --extra hosted pytest ../web/hosted/tests/live-integration/test_run_api.py
+CIVISCOPE_TEST_DATABASE_URL=postgresql://civiscope:int-placeholder@127.0.0.1:55119/civiscope_int \
+  uv run --locked --extra hosted pytest tests/test_live_integration_guard.py
 ```
 
 ## Setup & run
