@@ -37,7 +37,10 @@ make test
 make lint
 ```
 
-CI must be green. It runs these checks plus a production build and `make smoke`.
+CI on `main` runs backend lint and three isolated PostgreSQL test shards, tests and builds
+both web apps, checks hosted build isolation, and runs `make smoke` in parallel.
+See [CI and browser checks](docs/architecture/README.md#ci-and-browser-checks)
+for the workflow and the citizen-platform gates.
 
 ## Formatting
 

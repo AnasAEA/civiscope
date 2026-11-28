@@ -1,9 +1,16 @@
 # Evaluation approach
 
-Updated November 6, 2026. **No product evaluation or model benchmark has run.** The research contains
-single endpoint probes and a five-document lexical illustration, explicitly qualified in the
-[second-pass audit](../research/2026-11-civiscope-audit/14-second-pass-automation-audit.md#feasibility-checks-and-reproduction).
-Those checks are not product performance results. See [MVP acceptance](../project/mvp.md).
+The matrix below is the evaluation plan. The linked records describe what we measured, on which
+source and setup. The reliability and abuse audits are dated snapshots. The structural retrieval
+report covers nine training families and local CPU measurements. It leaves the reserved
+`ville_a` holdout and target hosted validation to later acceptance.
+
+The draft [system evaluation][system-evaluation], [Linux CPU benchmark][linux-benchmark] and
+[GPU reranker study][gpu-benchmark] are available for review on their pull requests.
+
+[system-evaluation]: https://github.com/AnasAEA/civiscope/pull/85
+[linux-benchmark]: https://github.com/AnasAEA/civiscope/pull/102
+[gpu-benchmark]: https://github.com/AnasAEA/civiscope/pull/107
 
 ## Four distinct claims
 
@@ -61,3 +68,8 @@ successes and never put a number in the pitch without a recorded run.
 - [Independent review of `#39` discovery recall protocol and results](discovery-recall-review-ilias.md) (PR `#44`, for `#7`)
 - [Reliability audit (21 November 2026)](reliability-audit-2026-11-21.md)
 - [Abuse resistance audit (22 November 2026)](abuse-resistance-2026-11-22.md)
+- [Structural retrieval validation (26 November 2026)](conservative-structural-retrieval-2026-11-26.md)
+  and [raw results](results/conservative-retrieval-2026-11-26/validation_results.json)
+- [Local citizen update browser evidence](results/citizen-update-ui/README.md) and
+  [evidence-request browser checks](results/evidence-request-ui/README.md)
+- [Bounded GOV.UK experiment and limitations](../research/2026-11-13-live-source-experiment.md)

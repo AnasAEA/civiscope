@@ -1,44 +1,26 @@
 # Documentation
 
-Start with the short MVP and current architecture for implementation work. The reconstructed report
-explains the research behind the automated investigation direction. Current planning documents take
-precedence over explicitly historical research chapters; detailed contracts and team approval remain
-pending in ADR 0002 and the backlog. No planned product capability is implemented yet.
+Start with [architecture and release status](architecture/README.md) for what is on `main`, the
+hosted settings and the work still in acceptance. The project report and roadmap record the
+initial plan. Use the linked runbooks for a demo or an operational rehearsal.
 
 | Topic | Document |
 |---|---|
-| One-page acceptance contract | [MVP](project/mvp.md) |
-| Current and planned components | [Architecture](architecture/README.md) |
-| Run, evidence and authority contracts | [Investigation workflow](architecture/investigation-workflow.md) |
-| Typed contracts teammates can import (draft) | [Integration contracts](architecture/integration-contracts.md) |
-| Collector behaviour, security boundary and limits | [Bounded source acquisition](architecture/acquisition.md) |
-| Measured live-source run, planner comparison and controlled pilot | [Live-source experiment](research/2026-11-13-live-source-experiment.md) |
-| Local intake, durable worker with corpus discovery and private receipt demo | [16 November checkpoint](architecture/checkpoint.md) |
-| Running the hackathon demo, recovery, offline fallback and go/no-go list | [Demo runbook](project/demo-runbook.md) |
-| Local browser contribution, comparison and correction | [Citizen update demo](project/citizen-update-demo.md) |
-| Cold start, offline run, fault injection and backup tests of the demo | [Reliability audit, 21 November](evaluation/reliability-audit-2026-11-21.md) |
-| Abuse and reviewer-manipulation attacks, what is blocked and the invitation limits | [Abuse resistance audit, 22 November](evaluation/abuse-resistance-2026-11-22.md) |
-| How contributions, review, conflicts and revocation work, for the pitch and jury | [Governance and abuse](project/governance-and-abuse.md) |
-| Investigations and version history: what is implemented, what comes next | [Issue #38 status](architecture/issue-38-status.md) |
-| How a contribution becomes the next version: reassembly of all the evidence | [Investigation reassembly](architecture/investigation-reassembly.md) |
-| What a publication still needs: evidence requests and how they change between versions | [Evidence requests](architecture/evidence-request-contract.md) |
+| Local setup and supported commands | [Repository README](../README.md#quick-start) |
+| Local contribution, version comparison and correction | [Citizen update demo](project/citizen-update-demo.md) |
+| Local demo, recovery and offline fallback | [Demo runbook](project/demo-runbook.md) |
+| Hosted reader, private staging and recovery | [Hosted operations](architecture/README.md#deployment-and-recovery) |
+| CI and browser coverage | [Build and test gates](architecture/README.md#ci-and-browser-checks) |
 | Open citizen platform: accounts, participation, moderation, admin and hosting (contract, not implemented) | [Citizen platform](architecture/citizen-platform.md), [API contract](architecture/citizen-platform-api.md), [Implementation plan](architecture/citizen-platform-implementation.md) |
-| Reconstructed project explanation and automated investigation blueprint | [Project and implementation report](project/civiscope-project-and-implementation-report.md) |
-| Second-pass audit, alternatives and feasibility checks | [Automation audit](research/2026-11-civiscope-audit/14-second-pass-automation-audit.md) |
-| Second-pass sources and access limitations | [Source register](research/2026-11-civiscope-audit/sources-second-pass.md) |
-| Current product overview and Challenge 4 gaps | [project/overview.md](project/overview.md) |
-| Event facts, logistics and open unknowns | [project/hackathon.md](project/hackathon.md) |
-| Team and proposed responsibilities | [project/team.md](project/team.md) |
-| Internal roadmap | [project/roadmap.md](project/roadmap.md) |
-| Where each fact comes from | [project/sources.md](project/sources.md) |
-| Security and privacy rules | [project/security-and-privacy.md](project/security-and-privacy.md) |
-| Architecture and stack status | [architecture/README.md](architecture/README.md) |
-| Decision records | [decisions/README.md](decisions/README.md) |
-| Evidence, uncertainty and threats | [research/evidence-principles.md](research/evidence-principles.md) |
-| Evaluation approach | [evaluation/README.md](evaluation/README.md) |
-| Mentor shortlist and outreach draft | [mentors/shortlist.md](mentors/shortlist.md) |
-| Meeting notes template | [meetings/TEMPLATE.md](meetings/TEMPLATE.md) |
+| Investigation and authorization contracts | [Investigation workflow](architecture/investigation-workflow.md), [integration contracts](architecture/integration-contracts.md), [M2 authorization](architecture/m2-authorization-contract.md) |
+| Collector and update loop | [Bounded acquisition](architecture/acquisition.md), [investigation reassembly](architecture/investigation-reassembly.md), [evidence requests](architecture/evidence-request-contract.md) |
+| Version persistence review from 19 November | [Issue #38 status](architecture/issue-38-status.md) |
+| Recorded tests, experiments and limitations | [Evaluation index](evaluation/README.md), [live-source experiment](research/2026-11-13-live-source-experiment.md) |
+| Evidence, privacy and abuse | [Evidence principles](research/evidence-principles.md), [security and privacy](project/security-and-privacy.md), [governance and abuse](project/governance-and-abuse.md) |
+| Original scope, milestones and technical decisions | [MVP](project/mvp.md), [roadmap](project/roadmap.md), [decision records](decisions/README.md) |
+| Research and feasibility | [Project report](project/civiscope-project-and-implementation-report.md), [research audit](research/2026-11-civiscope-audit/README.md), [source register](research/2026-11-civiscope-audit/sources-second-pass.md) |
+| Event and team | [Project overview](project/overview.md), [event](project/hackathon.md), [team](project/team.md), [project sources](project/sources.md) |
+| Team coordination | [Mentor shortlist](mentors/shortlist.md), [meeting template](meetings/TEMPLATE.md) |
 
-Code, technical documents and issues live on GitHub. Source PDFs, approved slides, meeting records
-and logistics documents live in the team's Google Drive folder. Restricted originals stay in each
-person's local `private/` folder and never enter this repository.
+Code, technical documents and issues live on GitHub. Team records and approved slides live in the
+team's Drive folder. Restricted originals stay in each person's local `private/` folder.

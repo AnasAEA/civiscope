@@ -2,7 +2,9 @@
 
 **Working baseline, November 6, 2026.** Product direction follows
 [ADR 0002](../decisions/0002-automated-investigation-direction.md). Detailed source policy,
-thresholds, model choice and role rules need team review. No capability below is implemented yet.
+thresholds, model choice and role rules were proposed at that point. See
+[architecture and release status](../architecture/README.md) for the code on `main` and current
+acceptance gates.
 
 ## Product promise
 

@@ -1,6 +1,7 @@
 # API integration guide (checkpoint receipts)
 
-This is what the frontend can rely on today, for the local fixture checkpoint. It covers three
+This page records the API at the local fixture checkpoint. See
+[architecture and release status](README.md) for the current entry points. It covers three
 endpoints: submit a report, read its private receipt, and read the text of one collected page so a
 quoted span can be shown in context. Everything below was checked against a live run on
 16 November 2026 (API, worker in `bm25` mode, Compose Postgres); the example at the end is that

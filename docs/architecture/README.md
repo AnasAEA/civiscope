@@ -1,87 +1,83 @@
-# Architecture and implementation status
+# Architecture and release status
 
-Updated November 6, 2026. The existing stack supports the automated investigation direction without
-replacement. This page distinguishes running code from the planned product; it does not report a
-collector, model, role system or worker as implemented. Stack ADR 0001 remains Proposed.
+## Local development and demo
 
-## Present foundation
+The browser uses the local Next.js app, which calls FastAPI on loopback. A separate worker leases
+jobs from PostgreSQL 17, collects within the configured source policy, and stores artifacts and
+investigation versions. Private receipts show collection progress and link to the stored evidence.
+The local update demo uses invitation-bound submissions and reviewer corrections.
 
-```text
-Browser -> Next.js server -> FastAPI -> PostgreSQL 17
-           :3000             :8000    :55432 (Compose, loopback)
-```
+- [Checkpoint and API walkthrough](checkpoint.md) and [citizen update demo](../project/citizen-update-demo.md)
+- [Collector policy](acquisition.md), [versioning and reassembly](investigation-reassembly.md),
+  and [evidence request API](evidence-request-api.md)
+- [Typed contracts](integration-contracts.md) and [investigation workflow](investigation-workflow.md)
 
-The status page calls the API from server code. PostgreSQL has no product schema. Web/API run on the
-host for development; only PostgreSQL runs in Compose. uv, pnpm, lockfiles and CI remain unchanged.
+## Hosted reader and restricted workspace
 
-| Endpoint | Meaning | Dependency |
-|---|---|---|
-| GET /health | API process is alive | No database query |
-| GET /ready | API can reach PostgreSQL | 503 if database unavailable |
+The hosted Next.js app has its own build in `apps/web/hosted`. The reader serves approved catalog
+snapshots. Where the restricted workspace is enabled, the browser signs in through Firebase
+Authentication. The Next.js same-origin handler forwards the participant credential and a separate
+workload credential over private TLS. FastAPI verifies both and checks the principal's grants and
+receipt ownership. PostgreSQL and the worker stay behind the API.
 
-Readiness is not a product evaluation result. When a worker exists, show its heartbeat/run freshness
-separately; optional model/provider failures should degrade the affected capability rather than be
-silently hidden or make the API's database readiness claim misleading.
+The default reader keeps the workspace disabled. The read-only profile uses its own database role.
+The isolated synthetic write profile requires the exact HTTPS origin and the nonce-based CSP build.
+Public evidence-request links to the workspace require an approved catalog and separate acceptance.
+See the [workspace guide](../../apps/web/hosted/WORKSPACE.md), [identity runbook](../../deploy/google-cloud/hosted-auth/README.md)
+and [hosted backend contract](hosted-backend-contract.md).
 
-## Target components - not yet implemented
+## Citizen platform candidate
 
-```mermaid
-flowchart TB
-    Browser[Contributor / investigator] --> Web[Next.js workspace]
-    Web --> API[FastAPI: sessions, permissions, contracts]
-    API --> DB[(PostgreSQL: jobs, evidence, versions)]
-    Worker[Bounded acquisition / analysis worker] --> DB
-    Worker --> Gate[Source and network policy]
-    Gate --> Sources[Approved feeds / pages]
-    Worker --> Retrieval[Lexical and multilingual retrieval]
-    Retrieval --> DB
-    Worker -. conditional .-> Planner[Typed model proposals]
-    API --> Dossier[Versioned redacted dossier]
-```
+The proposed public entry point is a Cloud Run HTTPS website. Firebase handles browser sign-in,
+and the private API authorizes citizen and administrator operations. IAP is for operator access to
+the VM. The candidate starts with registration and writes closed and keeps collection on its
+packaged fixture corpus during acceptance.
 
-| Boundary | Responsibility |
-|---|---|
-| Web | Contribution, receipt, investigation inbox, evidence inspection, changes and review |
-| API | Validate input; authorize objects/actions; queue work; expose evidence, machine versions and assessments separately |
-| Worker | Lease jobs, acquire unseen material, extract, retrieve, assemble findings and update versions within budgets |
-| Fetch executor | Enforce source scope, public-network destinations, redirects, response limits and rate budgets independently of a model |
-| Retrieval/model | Rank related passages; optional extraction/planning returns typed outputs with no publication or policy authority |
-| PostgreSQL | Keep acquisition trace, artifacts, jobs, correction events and frozen assessment references |
+Open registration, citizen investigation and account actions, and the administrator moderation
+console are on the integration branches. The deployment and recovery draft still calls for
+acceptance of the combined tree, live Firebase sign-in and email, private network and TLS checks,
+and a hosted restore drill. See [the contract and coordination issue][coordination],
+[the frontend candidate][dashboard] and [the deployment draft][citizen-deploy].
 
-Use one backend package and a separate worker process initially. Jobs are durable database records,
-not long-running tasks tied to the web request or API process lifetime. Lease/retry/idempotency rules
-are in the [workflow contract](investigation-workflow.md). No new broker, graph database or vector
-service is justified at demo scale.
+[coordination]: https://github.com/AnasAEA/civiscope/issues/98
+[dashboard]: https://github.com/AnasAEA/civiscope/pull/100
+[citizen-deploy]: https://github.com/AnasAEA/civiscope/pull/110
 
-## Data and API implementation entry points
+## Deployment and recovery
 
-The [MVP](../project/mvp.md) is the acceptance contract. Report sections
-[12-15](../project/civiscope-project-and-implementation-report.md#12-architecture-and-trust-boundaries)
-describe proposed components, entities, API shapes and screens. Issue #4 must settle evidence/run
-contracts before migrations; issue #5 owns the first persistence/API path. Choose a migration runner
-when that work starts, not by installing a dependency in this alignment pass.
+- [Reader runbook](../../deploy/google-cloud/README.md) covers local rehearsal, staging and
+  publication, revision rollback and shutdown.
+- [Paris integration staging](../../deploy/google-cloud/integration/README.md) covers private VM
+  access, backup verification in an isolated PostgreSQL instance and shutdown.
+- [Private reader candidate](../../deploy/google-cloud/integration/PRIVATE-CANDIDATE.md) records
+  the pinned catalog and trust bundle, sign-in checks and reader rollback.
+- [Citizen deployment draft][citizen-deploy] covers the new project's read-only start, activation
+  gates, backups, snapshot recovery and write fencing. Use it with the acceptance record for the
+  exact candidate.
+- [Local demo recovery](../project/demo-runbook.md) covers restoring the demo and using the
+  offline fallback.
 
-Keep artifacts, machine findings and human assessments in distinct typed structures. An endorsed
-assessment references a frozen evidence version; a new automatic run must not rewrite it. The graph
-is a view over typed relationships in PostgreSQL, not proof of transmission or a separate database.
+## CI and browser checks
 
-## Operational boundaries
+The [main workflow](../../.github/workflows/ci.yml) runs repository safety, three backend shards
+with separate PostgreSQL services, and frontend tests, lint, type checks and builds for both apps.
+The required backend check verifies that each selected test ran through setup, call and teardown.
+The end-to-end smoke job runs in parallel. The hosted build has an isolation check.
 
-No acquisition endpoint exists today. Before adding one, enforce the source and network boundary;
-loopback binding of the development API does not prevent SSRF. The fictional-source connector must
-be developer-only, isolated from public submitted URLs and disabled in a hosted deployment.
+The [citizen browser and synthetic CSP/origin steps][browser-gates] landed on the dashboard
+branch. That branch also runs the admin browser regression. The sharded workflow roll-in is tracked
+in [#114][platform-ci] and [#115][dashboard-ci]. These browser checks use stubbed sign-in and API
+responses. The local live harness and hosted acceptance cover different dependencies. The citizen
+and admin browser steps are pending integration into `main`.
 
-Cache fixtures, dependencies and any evaluated model revision for offline replay. Keep database
-restore instructions and a second prepared laptop. Hosted access, real-data collection and production
-identity/security operations require separate decisions.
+[browser-gates]: https://github.com/AnasAEA/civiscope/pull/111
+[platform-ci]: https://github.com/AnasAEA/civiscope/pull/114
+[dashboard-ci]: https://github.com/AnasAEA/civiscope/pull/115
 
 ## Compatibility verification - November 6, 2026
 
-The existing foundation passed nine backend tests, lint/format/type checks, a production web build
-and the end-to-end smoke test connecting web -> API -> PostgreSQL. The development page now names
-the automated investigation direction while explicitly stating the engine is not implemented.
+The first development foundation passed nine backend tests, lint and type checks, a production
+web build and a smoke test through PostgreSQL. The [earlier architecture record][foundation]
+describes the scope of those checks.
 
-This verifies the foundation and integration boundary, not collector safety, model feasibility,
-job recovery or investigation quality. Those remain acceptance work in the linked backlog. No
-runtime dependency, framework, database, CI permission or source-collection capability was added
-by repository alignment. Extend the current code; do not recreate the skeleton.
+[foundation]: https://github.com/AnasAEA/civiscope/blob/9ec0dc249411ca3c6f7e18b34f266c599397fcde/docs/architecture/README.md#compatibility-verification---november-6-2026
