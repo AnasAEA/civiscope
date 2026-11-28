@@ -8,11 +8,11 @@ Remote refs checked on 28 November 2026. The tested checkpoint below is the base
 
 | Input | Current pin and gate |
 | --- | --- |
-| [#97][proposal] and [#98][coordination] | Contract pin `cd7d16bb81d1174b76cdc1ad4a7fed5d8909e3dd` and the P3 integration record. The backend includes amendment 16's withdrawal and replay rules. |
+| [#97][proposal] and [#98][coordination] | Contract pin `a593a98f229bc8a0db45419f8e488fe53fa2fb8d` and the P3 integration record. The backend includes amendment 16's withdrawal and replay rules. |
 | [Integrated backend #101, #105, #104 and #103][backend] | `f772358698788ea0650146c651ecc23855cf23a8` on `feat/citizen-platform`. Alembic has one head, `0011_citizen_platform`, after `0010_public_request_refs`. Abdel Kader confirmed the portal contributes no migration. |
 | [Integrated frontend #100][frontend] | `99b98858612bef94dde0d23dae0cbd22eb57a77c`, tree `5f8edb5bc6c65914250c26dff47abb7e458e23eb`, contains the pinned backend ancestor. The paths `apps/api`, `deploy` and `.github` match `f772358`. CI run `46082301939` completed 4/4. [CI][frontend-ci] |
 | [Browser acceptance][browser] | Reported Playwright Chromium against `next start hosted`, the real API, disposable PostgreSQL 17 and the official Firebase Auth Emulator. It exercised account flows, correction/withdrawal, stale targets, dispute discovery, admin and replay. This evidence belongs to local application validation. |
-| Independent system review | In progress. F's follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` supersedes the #100 head for review. Its CI run `46124054090` was in progress at the check. Record the accepted frontend head, the final integration SHA and tree, and H's verdict before approving deployment. E's independent infrastructure review covers this runbook, its configuration and local evidence. [Frontend follow-up][frontend-followup] |
+| Independent system review | H rejected `99b9885` for remaining production UI and navigation gaps. F's test/documentation follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` passed CI `46124054090` and C's contract check. Record the final integrated SHA, tree and independent acceptance before approving deployment. E reviews this runbook, its configuration and local evidence. [System verdict][system-review] · [Follow-up contract review][frontend-followup] |
 
 [Abdel Kader][abdel] is designated as the second infrastructure operator. Anas owns cloud authorization and both operators confirm their Google principals and recovery availability privately. Abdel owns the disposable final-candidate migration, downgrade guard, grants and database verification. The handoff is to agree who runs the first IAP and restore drill, and who takes over when the lead is unavailable. The IAM bindings and activities that incur spend still need approval. [Operator decision and database handoff][operator-decision]
 
@@ -597,7 +597,7 @@ Estimate as of 28 November 2026. Paris on-demand Linux, 30 GiB balanced PD, one 
 
 The single zonal VM can interrupt API, worker and database together. The 8 GiB shape leaves room for the 768 MiB API, 2 GiB worker, 1 GiB DB and 768 MiB backup verifier alongside the host. Cloud Run max 2 × concurrency 8 bounds web concurrency below the 19 ordinary PostgreSQL slots, leaving room for the worker and separate operator/peer reserves. Use one worker and the fixed queue limits. Check cold-start and Direct VPC behavior at min 0 before considering reserved capacity. The estimate uses Private Google Access and Direct VPC egress without a NAT, public VM address or external load balancer. Storage continues to bill after the VM stops. [Compute prices][compute-prices] · [Cloud Run prices][run-prices] · [Storage prices][storage-prices] · [Registry prices][registry-prices] · [Firebase prices][firebase-prices]
 
-[contract]: https://github.com/AnasAEA/civiscope/blob/cd7d16bb81d1174b76cdc1ad4a7fed5d8909e3dd/docs/architecture/citizen-platform.md
+[contract]: https://github.com/AnasAEA/civiscope/blob/a593a98f229bc8a0db45419f8e488fe53fa2fb8d/docs/architecture/citizen-platform.md
 [proposal]: https://github.com/AnasAEA/civiscope/pull/97
 [coordination]: https://github.com/AnasAEA/civiscope/issues/98
 [abdel]: https://github.com/AnasAEA/civiscope/issues/98#issuecomment-7230172270
@@ -605,7 +605,8 @@ The single zonal VM can interrupt API, worker and database together. The 8 GiB s
 [backend]: https://github.com/AnasAEA/civiscope/issues/98#issuecomment-7229875871
 [frontend]: https://github.com/AnasAEA/civiscope/commit/99b98858612bef94dde0d23dae0cbd22eb57a77c
 [frontend-ci]: https://github.com/AnasAEA/civiscope/actions/runs/46082301939
-[frontend-followup]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236272095
+[frontend-followup]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236621764
+[system-review]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236590725
 [browser]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7230472865
 [manifest-fix]: https://github.com/AnasAEA/civiscope/pull/109
 [paris]: https://github.com/AnasAEA/civiscope/blob/32ecd2d7bae0369a2e52636016028ed5c373277d/deploy/google-cloud/integration/README.md

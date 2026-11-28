@@ -51,7 +51,7 @@ The archive test restores into a separate PostgreSQL cluster. It re-creates memb
 
 ## Revalidate after F's final checkpoint
 
-The follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` (tree `dc4bfb35118cc059937a9b6ca066073a2a29209e`) changes browser tests, the local integration harness and prototype documentation. It leaves `apps/api`, `deploy` and `.github` unchanged from the tested source. The web Dockerfile copies the web tree, so the new head still needs a fresh image record after acceptance. [Follow-up CI][next-ci]
+The follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` (tree `dc4bfb35118cc059937a9b6ca066073a2a29209e`) changes browser tests, the local integration harness and prototype documentation. CI passed. The web Dockerfile copies the web tree, so the final accepted source needs a fresh image record. Independent system acceptance rejected the `99b9885` application baseline for UI and navigation gaps. This preflight establishes infrastructure behavior against that tree. [Follow-up CI][next-ci] · [System verdict][system-review]
 
 1. Record the accepted #100 SHA, its CI run and the integration merge SHA after approval. Verify the accepted source and deployed paths. If the merge tree differs from the accepted head, inspect the delta and run the checks on the exact combined deployment source.
 2. Re-run `local-preflight.sh` with that full source SHA. Record the tree and local image IDs printed by Docker. Compare the tracked build inputs, pinned bases, runtime grants and `0011` migration. Preserve this run as evidence for `99b9885`.
@@ -59,3 +59,4 @@ The follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` (tree `dc4bfb35118cc059
 4. Registry digests come from the separately approved build. Record those in the deployment approval record. Real OAuth, email delivery, Firebase provider revocation, Civiscope RC-1, COS boot, Google Cloud routing and backup recovery remain part of [hosted acceptance](../../architecture/citizen-deployment.md#hosted-acceptance-and-gono-go).
 
 [next-ci]: https://github.com/AnasAEA/civiscope/actions/runs/46124054090
+[system-review]: https://github.com/AnasAEA/civiscope/pull/100#issuecomment-7236590725
