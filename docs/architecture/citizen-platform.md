@@ -43,8 +43,10 @@ Where the code is:
   - P2 `d226ae6`, the tree of `78361e0` (A's incremental acceptance, #104, 7228929578);
   - P3 `f772358`, the tree of `77fabf6` (H's incremental acceptance, #103, 7229690551).
 - CI 4/4 on `77fabf6` (run 46075568883): 1138 passed, 2 xfailed. No CI runs on a push to the
-  integration branch. After the merge, G ran the full backend suite on `f772358` itself: 1138
-  passed, 2 xfailed, 0 skipped. That's G's report, not posted on #98 yet.
+  integration branch. After the merge, G ran the full backend suite on `f772358` itself (#98,
+  7236252898): 1138 passed, 2 xfailed (GAP-3 and GAP-6), 0 skipped, with
+  `CIVISCOPE_REQUIRE_FULL_SUITE=1` and the hosted extra on a disposable PostgreSQL 17.11. Ruff
+  and the repository safety check were clean.
 - Frontend #100 is a draft PR into `feat/citizen-platform` at `99b9885`, with `f772358` merged
   in, see the [table](citizen-platform-api.md#frontend-compatibility). Not merged.
 - Nothing is released.

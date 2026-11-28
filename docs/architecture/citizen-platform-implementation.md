@@ -13,7 +13,7 @@ Where it stands on 27 November:
 | Foundation | #101 | merged into `feat/citizen-platform` at `32ecd2d` | Accepted (H) |
 | P1 identity | #105 | merged into `feat/citizen-platform` at `cda2e16` | Technical acceptance (A) and independent security acceptance (H) at `22ae1d8`. Merged at `e97fd9f`, which only adds A's three probes as tests |
 | P2 participation | #104 | merged into `feat/citizen-platform` at `d226ae6` | Accepted at `1dbbd66`, incremental acceptance (A) at `78361e0`, the head that was merged, CI 4/4 |
-| P3 moderation | #103 | merged into `feat/citizen-platform` at `f772358` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Incremental acceptance (H) at `77fabf6`, the head that was merged, CI 4/4. G's run on `f772358` after the merge: 1138 passed, 2 xfailed, 0 skipped |
+| P3 moderation | #103 | merged into `feat/citizen-platform` at `f772358` | Accepted at `d69e658`. Amendment 16: security acceptance (A) of the policy at `41bd8aa`. Incremental acceptance (H) at `77fabf6`, the head that was merged, CI 4/4. G's run on `f772358` after the merge (#98, 7236252898): 1138 passed, 2 xfailed, 0 skipped |
 | Frontend | #100 | `99b9885`, draft into `feat/citizen-platform` | `f772358` merged in, CI 4/4. Compatible with the contract ([API](citizen-platform-api.md#frontend-compatibility)). Not merged |
 
 The steps to put them together are under [Integration](#integration).
@@ -614,7 +614,8 @@ own full suite and CI.
    Nothing outside `apps/api/tests` changed since the merge, and the production code is the
    same as at G's scratch `f8be371`, the one A ran in the forward tree. H's incremental
    acceptance covered `41bd8aa..77fabf6` (7229690551). After the merge, G ran the full suite on
-   `f772358`: 1138 passed, 2 xfailed, 0 skipped.
+   `f772358` (#98, 7236252898): 1138 passed, 2 xfailed, 0 skipped, on a disposable PostgreSQL
+   17.11, with Ruff and the repository safety check clean.
 4. **Cross-package tests:**
    - an administrator's withdrawal through P2's route, then `overturned`, end to end: G's
      `test_e2e_admin_withdrawal_then_overturn_across_p1_p2_p3`, landed with P3;
