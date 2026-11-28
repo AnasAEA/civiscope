@@ -637,6 +637,7 @@ try {
   assert.equal(await page.getByRole("tab", { name: "Accounts" }).isDisabled(), true);
   assert.equal(await page.getByRole("tab", { name: "Moderation queue" }).isDisabled(), true);
   assert.equal(await page.getByRole("tab", { name: "Investigations" }).isDisabled(), false);
+  await page.getByText("Water utility audit").waitFor();
   assert.equal(await page.getByRole("button", { name: "Lock investigation" }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Hide investigation" }).count(), 0);
 
