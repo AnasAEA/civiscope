@@ -286,6 +286,39 @@ def test_the_manifest_check_does_not_depend_on_jsonb_key_order(database):
     assert checkpoint_store._manifest_artifact_ids(stored) == ["av_aaa", "av_zz"]
 
 
+def test_a_run_not_built_from_the_manifest_is_refused(database):
+    # The test above this pair hands finish() the full run and a smaller version, so the version
+    # check catches it. Here the run itself is missing an artifact.
+    post_report(database)
+    assert collect(database, claim(database, "contribution")) is True
+    job = claim(database, "reassemble")
+    union, _ = assemble(database, job)
+    fewer = union.model_copy(update={"artifacts": union.artifacts[:-1], "relationships": ()})
+    with pytest.raises(ValueError, match="the run was not built from the job's manifest"):
+        checkpoint_store.finish(database, job, fewer)
+
+
+def test_finish_compares_the_run_with_the_sorted_manifest(database, monkeypatch):
+    # Artifact version IDs are all 35 characters today, so JSONB key order happens to be sorted
+    # and no real run can tell the two apart. This checks finish() goes through the helper that
+    # the JSONB test covers.
+    real = checkpoint_store._manifest_artifact_ids
+    calls = []
+
+    def spy(manifest):
+        calls.append(manifest)
+        return real(manifest)
+
+    monkeypatch.setattr(checkpoint_store, "_manifest_artifact_ids", spy)
+    post_report(database)
+    assert collect(database, claim(database, "contribution")) is True
+    job = claim(database, "reassemble")
+    union, version = assemble(database, job)
+    assert checkpoint_store.finish(database, job, union, version) is True
+    run_ids = sorted(a.version_id for a in union.artifacts)
+    assert [sorted(m["artifacts"]) for m in calls] == [run_ids]
+
+
 def test_publication_is_all_or_nothing(database, monkeypatch):
     investigation_id = investigation_of(database, post_report(database))
     assert collect(database, claim(database, "contribution")) is True
