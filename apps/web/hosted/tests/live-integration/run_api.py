@@ -7,30 +7,29 @@ import asyncio
 import base64
 import json
 import os
-import re
 import tempfile
 import urllib.request
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.parse import quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
 import uvicorn
 from alembic import command
 from alembic.config import Config
-from psycopg.conninfo import conninfo_to_dict
+from database_guard import disposable_database_url
+
+from civiscope_api import checkpoint_store, worker
+from civiscope_api.hosted.sources import CITIZEN_FIXTURE
+from civiscope_api.main import create_app
+from civiscope_api.review.access import validated_version
+from civiscope_api.review.bootstrap import provision
+from civiscope_api.settings import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 API_DIR = REPO_ROOT / "apps/api"
 GRANTS_SQL = REPO_ROOT / "deploy/hosted-api/hosted-runtime-grants.sql"
-
-from civiscope_api import checkpoint_store, hosted_identity, worker  # noqa: E402
-from civiscope_api.hosted.sources import CITIZEN_FIXTURE  # noqa: E402
-from civiscope_api.main import create_app  # noqa: E402
-from civiscope_api.review.access import validated_version  # noqa: E402
-from civiscope_api.review.bootstrap import provision  # noqa: E402
-from civiscope_api.settings import Settings  # noqa: E402
 
 PROJECT_ID = os.environ.get("CIVISCOPE_INT_PROJECT_ID", "demo-civiscope")
 ISSUER = f"https://securetoken.google.com/{PROJECT_ID}"
@@ -39,105 +38,6 @@ AUTH_EMULATOR_URL = os.environ["CIVISCOPE_INT_AUTH_URL"]
 META_FILE = Path(os.environ["CIVISCOPE_INT_META_FILE"])
 ADMIN_UID = os.environ["CIVISCOPE_INT_ADMIN_UID"]
 API_PORT = int(os.environ.get("CIVISCOPE_INT_API_PORT", "18888"))
-
-
-def disposable_database_url(db_url: str) -> str:
-    """Return the URL shared by migrations, fixtures and the API after the read-only check."""
-    if os.environ.get("CIVISCOPE_ALLOW_DISPOSABLE_DB") != "1":
-        raise RuntimeError(
-            "Set CIVISCOPE_ALLOW_DISPOSABLE_DB=1 explicitly for disposable integration runs."
-        )
-    if any(key.upper() == "DATABASE_URL" and value != db_url for key, value in os.environ.items()):
-        raise RuntimeError("DATABASE_URL conflicts with CIVISCOPE_INT_DB_URL.")
-    overrides = set(os.environ) & {
-        "PGHOST",
-        "PGHOSTADDR",
-        "PGPORT",
-        "PGDATABASE",
-        "PGUSER",
-        "PGPASSWORD",
-        "PGPASSFILE",
-        "PGSERVICE",
-        "PGSERVICEFILE",
-        "PGSYSCONFDIR",
-        "PGOPTIONS",
-    }
-    if overrides:
-        names = ", ".join(sorted(overrides))
-        raise RuntimeError(f"Unset PostgreSQL overrides for the disposable harness: {names}.")
-    if not db_url.startswith(("postgresql://", "postgres://")) or "?" in db_url or "#" in db_url:
-        raise RuntimeError("Use a PostgreSQL URL without query parameters or a fragment.")
-    try:
-        params = conninfo_to_dict(db_url)
-    except psycopg.ProgrammingError:
-        raise RuntimeError("Invalid PostgreSQL URL for the disposable harness.") from None
-
-    host = params.get("host")
-    if host and host.lower() == "localhost":
-        host = "127.0.0.1"
-    if host not in ("127.0.0.1", "::1"):
-        raise RuntimeError("The disposable harness requires exactly one loopback database host.")
-    db_name = params.get("dbname", "")
-    if not re.fullmatch(r"[A-Za-z0-9_]{1,63}", db_name) or not (
-        db_name.startswith(("civiscope_int", "civiscope_test"))
-        or db_name.endswith(("_int", "_test"))
-    ):
-        raise RuntimeError(
-            "Refusing non-disposable database name; expected civiscope_int*, civiscope_test*, "
-            "*_int or *_test."
-        )
-    port = params.get("port", "5432")
-    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
-        raise RuntimeError("The disposable harness requires a single valid PostgreSQL port.")
-    if not params.get("user") or not params.get("password"):
-        raise RuntimeError("Provide the disposable database user and password in the URL.")
-
-    # Only the harness may add startup options. Every connection uses the same schema.
-    authority = f"[{host}]" if host == "::1" else host
-    user = quote(params["user"], safe="")
-    password = quote(params["password"], safe="")
-    options = urlencode({"options": "-csearch_path=public"})
-    validated_url = f"postgresql://{user}:{password}@{authority}:{int(port)}/{db_name}?{options}"
-    with psycopg.connect(validated_url, autocommit=True, connect_timeout=2) as conn:
-        if (conn.info.hostaddr, conn.info.port, conn.info.dbname) != (host, int(port), db_name):
-            raise RuntimeError("PostgreSQL connected to a different target than the validated URL.")
-        # Namespace dependencies also catch schemas containing functions or types alone.
-        connected_db, schemas, populated_schemas, conflicting_defaults = conn.execute(
-            """SELECT pg_catalog.current_database(), pg_catalog.current_schemas(false),
-                      ARRAY(
-                          SELECT n.nspname FROM pg_catalog.pg_namespace AS n
-                          WHERE n.nspname NOT IN ('pg_catalog', 'pg_toast', 'information_schema')
-                            AND n.nspname !~ '^pg_(toast_)?temp_[0-9]+$'
-                            AND EXISTS (
-                                SELECT 1 FROM pg_catalog.pg_depend AS d
-                                WHERE d.refclassid = 'pg_catalog.pg_namespace'::pg_catalog.regclass
-                                  AND d.refobjid = n.oid
-                            )
-                          ORDER BY n.nspname
-                      ), EXISTS (
-                          SELECT 1 FROM pg_catalog.pg_db_role_setting AS s
-                          CROSS JOIN LATERAL pg_catalog.unnest(s.setconfig) AS entry(value)
-                          WHERE s.setdatabase IN (0, (
-                                    SELECT oid FROM pg_catalog.pg_database
-                                    WHERE datname = pg_catalog.current_database()
-                                ))
-                            AND s.setrole IN (0, (
-                                    SELECT oid FROM pg_catalog.pg_roles WHERE rolname = CURRENT_USER
-                                ))
-                            AND entry.value LIKE 'search_path=%'
-                            AND entry.value <> 'search_path=public'
-                      )"""
-        ).fetchone()
-        if connected_db != db_name:
-            raise RuntimeError("The server reported a different database than the validated URL.")
-        if schemas != ["public"]:
-            raise RuntimeError("The disposable database must resolve only the public schema.")
-        if populated_schemas:
-            names = ", ".join(populated_schemas)
-            raise RuntimeError(f"Populated application schemas ({names}); use a fresh database.")
-        if conflicting_defaults:
-            raise RuntimeError("Role or database search_path settings must be public or unset.")
-    return validated_url
 
 
 def run_migrations(settings: Settings) -> None:
@@ -156,7 +56,7 @@ def decode_jwt_payload(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
 
 
-def lookup_emulator_user(id_token: str) -> dict:
+def lookup_emulator_user(id_token: str) -> dict | None:
     req = urllib.request.Request(
         f"{AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:lookup?key=demo-civiscope-api-key",
         data=json.dumps({"idToken": id_token}).encode("utf-8"),
@@ -166,30 +66,29 @@ def lookup_emulator_user(id_token: str) -> dict:
     with urllib.request.urlopen(req, timeout=5) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     users = data.get("users") or []
-    if not users:
-        raise hosted_identity.auth.UserNotFoundError("no such user")
-    return users[0]
+    return users[0] if users else None
 
 
 class EmulatorBridge:
     """Bridges Firebase Auth Emulator JWTs into HostedIdentity for local integration."""
 
-    def __init__(self) -> None:
+    def __init__(self, auth) -> None:
+        self.auth = auth
         self.tokens_by_uid: dict[str, str] = {}
 
     def verify_id_token(self, token: str, *, app, check_revoked: bool, clock_skew_seconds: int):
         claims = decode_jwt_payload(token)
         uid = claims.get("sub") or claims.get("user_id")
         if not uid:
-            raise hosted_identity.auth.InvalidIdTokenError("missing sub")
+            raise self.auth.InvalidIdTokenError("missing sub")
         self.tokens_by_uid[uid] = token
         return claims
 
     def get_user(self, uid: str, app=None):
         token = self.tokens_by_uid.get(uid)
-        if not token:
-            raise hosted_identity.auth.UserNotFoundError("no such user")
-        user = lookup_emulator_user(token)
+        user = lookup_emulator_user(token) if token else None
+        if user is None:
+            raise self.auth.UserNotFoundError("no such user")
         data = {
             "localId": user["localId"],
             "email": user.get("email", ""),
@@ -199,11 +98,13 @@ class EmulatorBridge:
         }
         if user.get("validSince") is not None:
             data["validSince"] = str(user["validSince"])
-        return hosted_identity.auth.UserRecord(data)
+        return self.auth.UserRecord(data)
 
 
 def main() -> None:
     db_url = disposable_database_url(os.environ["CIVISCOPE_INT_DB_URL"])
+    from civiscope_api import hosted_identity
+
     local_settings = Settings(
         database_url=db_url,
         checkpoint_enabled=True,
@@ -343,7 +244,7 @@ def main() -> None:
         ]
         rel_ids = inferred[:2]
 
-    bridge = EmulatorBridge()
+    bridge = EmulatorBridge(hosted_identity.auth)
     hosted_identity._firebase_app.cache_clear()
     hosted_identity.initialize_app = Mock(return_value=object())
     hosted_identity.auth.verify_id_token = bridge.verify_id_token

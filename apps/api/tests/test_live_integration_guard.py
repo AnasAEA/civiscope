@@ -1,9 +1,10 @@
 import os
+from importlib import import_module
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -12,11 +13,17 @@ from psycopg import sql
 
 DB_URL = "postgresql://civiscope:int-placeholder@127.0.0.1:55119/civiscope_int"
 OTHER_DB = "postgresql://civiscope:int-placeholder@127.0.0.1:55119/postgres"
-HARNESS_PATH = Path(__file__).resolve().parents[2] / "web/hosted/tests/live-integration/run_api.py"
+HARNESS_DIR = Path(__file__).resolve().parents[2] / "web/hosted/tests/live-integration"
 
 
 @pytest.fixture
-def live_harness(monkeypatch, tmp_path):
+def guard(monkeypatch):
+    monkeypatch.syspath_prepend(str(HARNESS_DIR))
+    return import_module("database_guard")
+
+
+@pytest.fixture
+def live_harness(guard, monkeypatch, tmp_path):
     monkeypatch.setenv("CIVISCOPE_ALLOW_DISPOSABLE_DB", "1")
     monkeypatch.setenv("CIVISCOPE_INT_DB_URL", DB_URL)
     monkeypatch.setenv("CIVISCOPE_INT_AUTH_URL", "http://127.0.0.1:19199")
@@ -24,7 +31,7 @@ def live_harness(monkeypatch, tmp_path):
     monkeypatch.setenv("CIVISCOPE_INT_ADMIN_UID", "local-admin")
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
-    spec = spec_from_file_location("citizen_live_run_api", HARNESS_PATH)
+    spec = spec_from_file_location("citizen_live_run_api", HARNESS_DIR / "run_api.py")
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -143,17 +150,24 @@ def test_alembic_uses_validated_settings(harness, monkeypatch):
 
 
 @pytest.fixture
-def disposable_target(live_harness):
+def disposable_target(guard):
     base = os.environ.get("CIVISCOPE_TEST_DATABASE_URL")
-    if base is None:
-        pytest.skip("Point CIVISCOPE_TEST_DATABASE_URL at an empty disposable PostgreSQL container")
-    admin_url = live_harness.disposable_database_url(base)
+    if not base:
+        pytest.skip("Set CIVISCOPE_TEST_DATABASE_URL to the local backend test service")
+    admin_url = guard.local_postgres_url(base)
+    endpoint = urlsplit(admin_url)
+    parent_db = unquote(endpoint.path[1:])
     name = f"civiscope_int_{uuid4().hex}"
     password = uuid4().hex
-    host = urlsplit(admin_url).netloc.rsplit("@", 1)[1]
-    target = f"postgresql://{name}:{password}@{host}/{name}"
+    target = f"postgresql://{name}:{password}@{endpoint.netloc.rsplit('@', 1)[1]}/{name}"
     identifier = sql.Identifier(name)
-    with psycopg.connect(admin_url, autocommit=True) as admin:
+    with psycopg.connect(admin_url, autocommit=True, connect_timeout=2) as admin:
+        assert (admin.info.hostaddr, admin.info.port, admin.info.dbname) == (
+            endpoint.hostname,
+            endpoint.port,
+            parent_db,
+        ), "PostgreSQL connected to a different test service"
+        assert admin.execute("SELECT pg_catalog.current_database()").fetchone() == (parent_db,)
         admin.execute(
             sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(identifier, sql.Literal(password))
         )
@@ -169,6 +183,22 @@ def disposable_target(live_harness):
                 admin.execute(sql.SQL("DROP DATABASE {}").format(identifier))
         finally:
             admin.execute(sql.SQL("DROP ROLE {}").format(identifier))
+
+
+@pytest.mark.integration
+def test_child_of_populated_test_service(database, disposable_target, guard, monkeypatch):
+    admin, _, target = disposable_target
+    with monkeypatch.context() as env:
+        env.delenv("DATABASE_URL", raising=False)
+        env.setenv("CIVISCOPE_ALLOW_DISPOSABLE_DB", "1")
+        validated = guard.disposable_database_url(target)
+    with psycopg.connect(validated) as conn:
+        assert conn.info.dbname != admin.info.dbname
+        assert conn.execute("SELECT to_regclass('public.alembic_version')").fetchone() == (None,)
+    with psycopg.connect(str(database.database_url)) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == (
+            "0011_citizen_platform",
+        )
 
 
 @pytest.mark.integration
