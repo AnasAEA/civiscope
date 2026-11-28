@@ -11,6 +11,7 @@ source_sha=$(git rev-parse --verify "$1^{commit}")
 source_tree=$(git rev-parse "$source_sha^{tree}")
 repo=$(git rev-parse --show-toplevel)
 prepare_vm="$repo/deploy/google-cloud/citizen/prepare-vm.sh"
+preflight_project=civiscope-citizen-preflight
 context=$(docker context show)
 endpoint=$(docker context inspect "$context" --format '{{(index .Endpoints "docker").Host}}')
 if [[ "$endpoint" != unix://* ]]; then
@@ -25,9 +26,11 @@ image="civiscope-citizen-api:preflight-${source_sha:0:7}-$run_id"
 web_image="civiscope-citizen-web:preflight-${source_sha:0:7}-$run_id"
 web="citizen-preflight-web-$run_id"
 api="citizen-preflight-http-api-$run_id"
+identity_volume="citizen-preflight-identity-$run_id"
 
 cleanup() {
   "${docker_local[@]}" rm -fv "$web" "$api" >/dev/null 2>&1 || true
+  "${docker_local[@]}" volume rm "$identity_volume" >/dev/null 2>&1 || true
   for purpose in source upgrade restore; do
     "${docker_local[@]}" rm -fv "citizen-preflight-$purpose-$run_id" >/dev/null 2>&1 || true
     "${docker_local[@]}" volume rm "citizen-preflight-socket-$purpose-$run_id" >/dev/null 2>&1 || true
@@ -40,8 +43,25 @@ printf 'Source %s, tree %s\n' "$source_sha" "$source_tree"
 (
   cd "$repo"
   bash deploy/google-cloud/citizen/prepare-build.sh "$source_sha" "$work/source"
-  bash "$prepare_vm" civiscope-citizen-preflight "$work/vm" "$source_sha"
+  bash "$prepare_vm" "$preflight_project" "$work/vm" "$source_sha"
 )
+if grep -nF '/mnt/disks/civiscope/operations' "$work/vm/"*.sh "$work/vm/"*.service; then
+  echo 'A generated citizen VM file still uses the obsolete operations path.' >&2
+  exit 1
+fi
+# Match the literal mode test in the generated startup script.
+# shellcheck disable=SC2016
+restore_check='if [[ "$mode" = restore ]]; then'
+startup="$work/vm/postgres-startup-citizen.sh"
+restore_guard=$(awk -v check="$restore_check" '$0 == check { found = 1 } found { print } found && $0 == "fi" { exit }' "$startup")
+grep -qxF '  exit 0' <<< "$restore_guard"
+restore_line=$(grep -nxF "$restore_check" "$startup" | cut -d: -f1)
+for side_effect in 'CREATE SCHEMA IF NOT EXISTS civiscope_ops' 'civiscope-backup.timer' \
+  'install-identity.sh' 'systemctl start --no-block'; do
+  side_effect_line=$(grep -nFm1 "$side_effect" "$startup" | cut -d: -f1)
+  test "$restore_line" -lt "$side_effect_line"
+done
+printf '%s\n' 'Generated bundle uses boot-disk operations paths. Restore exits before schema creation and service activation.'
 # shellcheck source=/dev/null
 source "$work/source/source.env"
 postgres_base=$CIVISCOPE_POSTGRES_IMAGE
@@ -256,24 +276,42 @@ with TestClient(create_app()) as client:
 print("Restored DB starts with actual read-only SQL login; registration and admin reads refused.")
 PY
 
-tls="$work/tls"
-mkdir -p "$tls/leaf"
-# The outer scratch directory is private. The non-root container needs access to the test leaf.
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Citizen preflight CA' \
-  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
-  -addext 'subjectKeyIdentifier=hash' -keyout "$tls/ca-key.pem" -out "$tls/ca.pem" 2>/dev/null
-openssl req -new -newkey rsa:2048 -nodes -subj '/CN=api.citizen.internal' \
-  -keyout "$tls/leaf/key.pem" -out "$tls/leaf.csr" 2>/dev/null
-printf '%s\n' 'subjectAltName=DNS:api.citizen.internal,IP:10.82.13.2' \
-  'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
-  'authorityKeyIdentifier=keyid,issuer' 'extendedKeyUsage=serverAuth' > "$tls/leaf.ext"
-openssl x509 -req -in "$tls/leaf.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca-key.pem" \
-  -set_serial 1 -days 1 -extfile "$tls/leaf.ext" -out "$tls/leaf/cert.pem" 2>/dev/null
-chmod 0755 "$tls/leaf"
-chmod 0644 "$tls/leaf/"*.pem "$tls/ca.pem"
+"${docker_local[@]}" volume create "$identity_volume" >/dev/null
+"${docker_local[@]}" run -i --rm --pull=never --platform linux/amd64 --network none \
+  --user 0:0 --entrypoint /bin/bash --tmpfs /mnt/disks/civiscope \
+  --mount "type=bind,source=$work/vm,target=/bundle,readonly" \
+  --mount "type=volume,source=$identity_volume,target=/var/lib/civiscope/operations/identity" \
+  "$image" -seu -o pipefail -- "$preflight_project" <<'BASH'
+identity=/var/lib/civiscope/operations/identity
+account="citizen-lookup@${1}.iam.gserviceaccount.com"
+install -m 0400 /bundle/{install-identity,issue-private-tls,project-lookup-token}.sh "$identity/"
+
+# Observe the systemd requests without starting the metadata-dependent timer.
+mkdir /tmp/preflight-bin
+cat > /tmp/preflight-bin/systemctl <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> /tmp/systemctl-calls
+SH
+chmod 0700 /tmp/preflight-bin/systemctl
+export PATH="/tmp/preflight-bin:$PATH"
+mkdir -p /etc/systemd/system
+bash "$identity/install-identity.sh" "$account" 10.82.13.2
+leaf=$(readlink "$identity/tls/current")
+bash "$identity/install-identity.sh" "$account" 10.82.13.2
+test "$(readlink "$identity/tls/current")" = "$leaf"
+test "$(stat -Lc '%a %u %g' "$identity/tls/current/key.pem")" = '440 0 10001'
+unit=/etc/systemd/system/civiscope-identity-refresh.service
+grep -qxF "RequiresMountsFor=$identity" "$unit"
+grep -qxF "ExecStart=/bin/bash $identity/project-lookup-token.sh $account" "$unit"
+grep -qxF 'After=network-online.target google-startup-scripts.service' "$unit"
+grep -qxF 'OnUnitActiveSec=2m' /etc/systemd/system/civiscope-identity-refresh.timer
+printf '%s\n' daemon-reload 'enable --now civiscope-identity-refresh.timer' \
+  daemon-reload 'enable --now civiscope-identity-refresh.timer' | cmp - /tmp/systemctl-calls
+install -m 0444 "$identity/ca/cert.pem" "$identity/tls/ca.pem"
+printf '%s\n' 'Generated identity installer created and reused the private TLS leaf, with correct systemd paths and key permissions.'
+BASH
 runtime civiscope-read.env --detach --name "$api" -e HOSTED_ACCESS_MODE=read_only \
-  --mount "type=bind,source=$tls/leaf,target=/tls/current,readonly" \
-  --mount "type=bind,source=$tls/ca.pem,target=/citizen-api-ca.pem,readonly" "$image" >/dev/null
+  --mount "type=volume,source=$identity_volume,target=/tls,volume-subpath=tls,readonly" "$image" >/dev/null
 "${docker_local[@]}" exec -i "$api" /srv/civiscope/apps/api/.venv/bin/python - <<'PY'
 import http.client
 import json
@@ -291,7 +329,7 @@ def get_ready(context, hostname):
             return response.status, json.loads(response.read())
 
 
-trusted = ssl.create_default_context(cafile="/citizen-api-ca.pem")
+trusted = ssl.create_default_context(cafile="/tls/ca.pem")
 for attempt in range(40):
     try:
         status, payload = get_ready(trusted, "api.citizen.internal")

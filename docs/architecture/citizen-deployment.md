@@ -23,9 +23,9 @@ Remote refs checked on 28 November 2026. The tested checkpoint below is the base
 The deployment record starts with every box open. Record approver, UTC timestamp, exact inputs and evidence for each gate. Keep the project ID, source SHA, image digests, generation numbers and credential **version IDs** in the record. Keep secret values and user tokens in their approved stores.
 
 - [ ] **A. Provision, spend and configure.** Approve the unused `civiscope-citizen-*` project ID, org/folder, EUR billing account and linking it, Firebase Blaze, Paris `europe-west9-a` and the resource sizes below. Approve the €25 gross event-period alert budget, recipients, the exact `STOP_UTC` and the duration of live testing. Record a separate decision for the optional €5 Cloud Run enforcement cap or €80 monthly budget for continued use. Budget alerts are informational. Approve the time-bounded build job, registry and build staging bucket under this spend gate.
-- [ ] **B. Grant scoped access and configure providers.** Confirm both infrastructure operators and recovery lead, approved bootstrap/build/deploy and runtime identities, exact IAM grants. Approve the canonical `run.app` origin, Google OAuth branding/support owner and testing audience, password policy, allowed domains, Firebase sender and templates, terms/privacy versions, and the configured Auth browser key restrictions. Approve the named test mailboxes and who may operate Firebase user-admin controls for the controlled revocation test. Confirm which testers get application moderation/admin permissions and list each permission. The operator role and application admin grants are independent.
+- [ ] **B. Grant scoped access and configure providers.** Confirm both infrastructure operators and recovery lead, approved bootstrap/build/deploy and runtime identities, exact IAM grants. Approve the canonical `run.app` origin, Google OAuth branding/support owner and testing audience, password policy, allowed domains, Firebase sender and templates, terms/privacy versions, and the configured Auth browser key restrictions. Approve the named Firebase operator, the default-deny user creation setting, test account seeding and the controlled revocation test. If the setting is unavailable on base Auth, separately approve the Identity Platform upgrade and its pricing before C. Confirm which testers get application moderation/admin permissions and list each permission. The operator role and application admin grants are independent.
 - [ ] **C. Deploy the public site and run read-only smoke checks.** Record accepted independent system review, combined tree, green CI, candidate configuration and generated-bundle checksums, exact `linux/amd64` web/API/PostgreSQL digests, COS image and Alembic head. Approve the login/role map including C's review of the worker grants, and the pinned secret versions, one-time DB initialization, initial read-only API and public Cloud Run HTTPS deployment. Approve 30-day live backups, seven-day snapshots, the bucket soft-delete window, and the scratch recovery target and budget.
-- [ ] **D. Run hosted acceptance.** After C smoke passes, approve a short window for application registration and fixture writes on the public origin, controlled Firebase identities and test email, worker restart/VM reboot, and isolated restore exercise. Record responsible operator and cut-off time. At the end, close registration, switch web writes off, return the API to tested read-only, stop the worker and retain the acceptance backup under the approved policy.
+- [ ] **D. Run hosted acceptance.** After C smoke passes, approve a short staffed window for Firebase account creation, Civiscope registration and fixture writes on the public origin. Approve the test identities and email, worker restart/VM reboot, and isolated restore exercise. Record the responsible operator and cut-off time. At the end, close both registration gates, verify direct Firebase signup denial, switch web writes off, return the API to tested read-only, stop the worker and retain the acceptance backup under the approved policy.
 - [ ] **E. Separate decisions.** Broader enrollment, real collection, continued spend past the approved stop date and recovery cutover with possible loss of accepted writes each require approval.
 
 ## Validation stages
@@ -33,7 +33,7 @@ The deployment record starts with every box open. Record approver, UTC timestamp
 | Stage | Evidence |
 | --- | --- |
 | Local preflight | Verify pins, candidate build profiles, offline migrations, runtime grants, fixture worker and restoration using disposable local PostgreSQL. Shell-check generated VM files. Use local/CI results for app behavior and emulator coverage. |
-| Read-only infrastructure smoke, after A–C | Verify anonymous HTTPS access, canonical Host and CSP, actual VM-to-Google connectivity, Cloud Run-to-VM private TLS, real service identity and fail-closed paths, no public VM/DB route, read-only app configuration, backup/snapshot configuration and alerts. Keep registration, workspace writes and the worker off. |
+| Read-only infrastructure smoke, after A–C | Verify anonymous HTTPS access, canonical Host and CSP, actual VM-to-Google connectivity, Cloud Run-to-VM private TLS, real service identity and fail-closed paths, no public VM/DB route, read-only app configuration, backup/snapshot configuration and alerts. Prove direct Firebase signup denial and both existing-user sign-in methods. Keep registration, workspace writes and the worker off. |
 | Hosted acceptance, after D | Use the dedicated Firebase project, real password and Google sessions, delivered email, token refresh and revocation, actual test citizens/moderator, and real VM worker, backup and recovery drills. Record results before claiming the candidate is accepted. |
 
 ### Local preflight evidence, 28 November
@@ -121,7 +121,7 @@ Approve this access map under B. Use the instance, repository, bucket, secret or
 | `citizen-vm` | `roles/artifactregistry.reader` on citizen registry, `roles/storage.objectCreator` and `roles/storage.objectViewer` on the backup bucket, and `iam.serviceAccounts.getAccessToken` on `citizen-lookup`. Retain deletion and lifecycle administration with the approved human role. |
 | `citizen-lookup` | Custom `CitizenLookup` on this project, containing `firebaseauth.users.get` only. The API receives its ten-minute Identity Toolkit access token from the VM-side timer. |
 | `citizen-web` | `roles/secretmanager.secretAccessor` on the private CA trust PEM only. Its Google-signed workload ID token authenticates to the API by exact audience and numeric service account ID. Cloud Run pulls images via its platform service agent. |
-| Firebase configuration and revocation operator | Named human with scoped provider configuration access and a separate, time-bounded user-management authorization for the controlled Firebase revocation/disable test. Record the throwaway test UID privately. Run the test from a trusted session. The app runtime retains lookup-only permission. |
+| Firebase configuration and revocation operator | Named human with `firebaseauth.configs.get` and `firebaseauth.configs.update` on this project for provider and user creation settings. Use separate, time-bounded user-management authorization for seeding approved test accounts and controlled revocation/disable. Record test UIDs privately. The app runtime retains lookup-only permission. [Identity Platform access control][auth-iam] |
 
 Confirm both operators can tunnel via IAP and verify the grants against both human and workload identities. Restrict service account key creation through organization policy if available. [IAP TCP forwarding][iap] · [User-managed Cloud Build account][build-account]
 
@@ -158,7 +158,7 @@ gcloud secrets versions access "$SECRET_VERSION" --project="$PROJECT" --secret="
 
 Install each pinned password using `\password` for the matching SQL login. The generated strings are hexadecimal, so each can be put in its own PostgreSQL socket DSN without URL escapes. Transfer protected files to a mode-0700 IAP inbox, install runtime profiles as root-owned mode 0600 and clear the inbox and scratch copies. Keep the receipt key version across restore and rollback. On rotation, update the SQL login and its profile together while the corresponding service is stopped.
 
-After issuing the private CA, export only its public `cert.pem` to the operator session and record the returned `CA_VERSION`.
+After issuing the private CA, export only its public `cert.pem` to the operator session. Record its SHA-256 fingerprint (`openssl x509 -in cert.pem -noout -fingerprint -sha256`) and the returned `CA_VERSION`.
 
 ```bash
 gcloud secrets create citizen-api-ca --project="$PROJECT" --replication-policy=user-managed \
@@ -223,13 +223,53 @@ Route `europe-west9-docker.pkg.dev` and `storage.googleapis.com` through the Pri
 
 ## Configure Firebase
 
-1. In Firebase console, add Firebase to the new Google Cloud project and register one web app. Copy the public browser config. Keep base Firebase Authentication on Blaze. Prepare Email/Password and Google with the approved branding, support email and testing audience. Enable them for D and keep other providers disabled. Turn on one-account-per-email and email enumeration protection, and set the approved password policy. Keep the final web host and Firebase auth domain in Authorized Domains. Remove localhost and unused default hosts after verifying the two flows. The app controls Civiscope registration and writes. [Firebase plans][firebase-plans] · [Google sign-in][google-auth]
+1. In Firebase console, add Firebase to the new Google Cloud project and register one web app. Copy the public browser config. Start with base Firebase Authentication on Blaze. Close client account creation as described below before enabling Email/Password and Google. Keep these two providers available for existing users from C onward. Keep other providers disabled. Turn on one-account-per-email and email enumeration protection, and set the approved password policy. Keep the final web host and Firebase auth domain in Authorized Domains. Remove localhost and unused default hosts after verifying the two flows. [Firebase plans][firebase-plans] · [Google sign-in][google-auth]
 2. Restrict the web API key to HTTPS referrers on the canonical web origin and the Firebase auth helper origin if the popup trace requires it. Limit APIs to Identity Toolkit and Secure Token. Check it from both browser flows. Keep `authDomain` on `$PROJECT.firebaseapp.com` for this deployment. The app uses the Google popup, no browser provider linking. Configure OAuth redirects for that auth domain in the approved OAuth client and verify consent with an account outside the operators' organization.
 3. Set the verification and reset templates' custom action URL to `$WEB_ORIGIN/account/action`. Firebase passes `mode` and `oobCode` to this route. It supports `verifyEmail` and `resetPassword`, removes the query in the browser, and rebuilds the signed-in session after verification. Use the Firebase sender for restricted testing if approved. Before inviting people we don't know, approve the managed sender and the keyed email policy, close/re-register cooldown and moderation readiness from #97. [Email action handler][email-handler] · [Custom sender][sender]
 4. Before generating test links, apply a Cloud Logging sink exclusion to `_Default` for citizen-web request logs whose `httpRequest.requestUrl` contains `/account/action` with a query. Check any organization-level sinks and browser/edge telemetry for the same field. Keep application request logging disabled on that path. Use Cloud Run request metrics and metadata-free application outcomes. Verify the action page removes `oobCode`, uses `no-referrer` and carries no third-party scripts. Password reset responses are neutral for existing and absent accounts.
 5. Test both sign-up paths from the venue's shared egress or an approved representative network. Base account creation limit is 100/hour/IP. The application also defaults to 60 registrations/hour globally. Plan staggered sign-ups and lead with Google sign-in. Request a temporary Firebase quota increase only after the volume and approval are recorded. [Firebase limits][firebase-limits]
 
-**Firebase signup exposure.** Firebase can create accounts directly while a provider is enabled, including while Civiscope registration and web writes are off. The browser API key identifies the project. API key restrictions and Authorized Domains protect the intended browser flow and provide no tester allow-list. Keep both providers off for C. During D, use a staffed window and a low `HOSTED_REGISTRATIONS_PER_HOUR` cap agreed for the test group. Keep the existing verification, application quotas, rate limits and moderation controls. If application enrollment must be tester-only for part of D, leave self-registration closed and use operator-bound test accounts for write checks. Schedule the self-registration check as its own short window. Watch Firebase account creation and email usage in the console, with the published Firebase quotas as a backstop. At the end, close application registration and disable the providers unless ongoing sign-in was approved. On unexpected signup or mail volume, pause application admission immediately and disable the affected provider, which also interrupts sign-in. [Firebase browser keys][firebase-keys] · [Firebase limits][firebase-limits]
+### Close Firebase account creation
+
+In **Firebase Authentication → Settings → User actions**, turn off **Enable create (sign-up)**. Leave the account deletion setting and both approved sign-in providers as configured. The project-level setting is `client.permissions.disabledUserSignup=true`. The Firebase and Identity Platform references document a server-side denial of new end-user accounts, including first-time federated sign-in. Existing accounts can still authenticate. Use the Identity Platform **Settings → User actions** page after a separately approved upgrade if the control is unavailable on base Auth. C remains blocked until the setting and both hosted denial probes pass. [Firebase user actions][firebase-users] · [Identity Platform user actions][idp-users] · [Project config][auth-config]
+
+Read back the setting after each change from the approved operator session. A successful GET with `true` is required for C and D closeout. During the approved D registration window check for `false` with `.client.permissions.disabledUserSignup != true` (an omitted bool after a successful GET represents the default `false`). Confirm the project in the console before each change. [Get project configuration][get-auth-config]
+
+```bash
+(
+  set -euo pipefail
+  token=$(gcloud auth print-access-token)
+  printf 'header = "Authorization: Bearer %s"\n' "$token" |
+    curl --config - --fail --silent --show-error --max-time 15 \
+      "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config" |
+    jq -e '.client.permissions.disabledUserSignup == true'
+)
+```
+
+The Firebase browser key and Authorized Domains support the browser flow. Account creation is reachable directly whenever the Firebase setting is open, independently of `HOSTED_REGISTRATION_ENABLED` and the web write switch. Use only the approved staffed window for both gates. Keep account verification, the approved low `HOSTED_REGISTRATIONS_PER_HOUR`, application rate limits and moderation. Use previously seeded users for tester-only write checks with client signup closed. Watch Auth signups and email usage, and close both registration gates immediately on unexpected volume. [Firebase browser keys][firebase-keys] · [Firebase limits][firebase-limits]
+
+### Verify closed signup in Stage C and at D closeout
+
+1. Verify the flag and both provider toggles. For C, an approved Firebase user operator seeds one verified password account and one Google-linked account. For the latter, use an Admin SDK import with `providerData` for `google.com` and the verified Google subject of the approved test user. Use distinct accounts for positive sign-in and first-time signup tests. [Import federated users][firebase-import]
+2. Submit a direct password signup to Identity Toolkit with the canonical browser key and referrer. `SIGNUP_PROBE_JSON` is a protected file with a fresh approved test email, a policy-compliant password and `returnSecureToken: true`. Run with shell tracing off. Require HTTP `400` and `ADMIN_ONLY_OPERATION`. Verify the user did not appear in Firebase Auth. A key/referrer rejection, duplicate email or password-policy error fails the probe. [Password signup REST API][auth-rest] · [Firebase SDK error mapping][firebase-auth-errors]
+
+   ```bash
+   (
+     set -euo pipefail
+     umask 077
+     response=$(mktemp)
+     trap 'unlink "$response"' EXIT
+     status=$(curl --silent --show-error --max-time 15 --output "$response" --write-out '%{http_code}' \
+       --referer "$WEB_ORIGIN/" -H 'Content-Type: application/json' \
+       --data-binary "@$SIGNUP_PROBE_JSON" \
+       "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$FIREBASE_WEB_API_KEY")
+     test "$status" = 400
+     jq -e '.error.message | split(":")[0] == "ADMIN_ONLY_OPERATION"' "$response"
+   )
+   ```
+
+3. In a fresh browser session, select **Continue with Google** on `$WEB_ORIGIN/login`. Use an approved Google test identity that has never existed in this Firebase project. Confirm Google consent completes and the Firebase `accounts:signInWithIdp` exchange rejects account creation (`ADMIN_ONLY_OPERATION`, surfaced by the SDK as `auth/admin-restricted-operation`). Confirm the Auth user list still has no entry. The check must reach Firebase even while Civiscope writes are off. An audience failure, popup cancellation or a Civiscope write denial fails the probe. [Federated sign-in REST API][auth-idp]
+4. Sign out and sign back in with each existing test account. Require password and Google success with the same respective Firebase UIDs. Record flag, timestamp and pass/fail for each check. Keep credentials, tokens and identities out of shared evidence. An unexpected account creation blocks C or fails D closeout. Keep application writes closed and reconcile the unintended test account under the approved Firebase operator access.
 
 ```bash
 gcloud logging sinks update _Default --project="$PROJECT" \
@@ -460,6 +500,7 @@ Run under C with API read-only, registration off, web writes off and the worker 
 | Private service | Through IAP, verify private `/ready` with the CA and exact SAN, `200` and `read_only`. Direct API `GET /me` with no workload credential is `403`. From Cloud Run use an approved negative canary with a dummy bearer that passes the proxy's syntax gate and fails API verification. The expected `401` confirms the proxy reached the API with its workload credential. A generic `503` fails the smoke. Confirm VM IP/routes, no public listener or TCP PostgreSQL, and the API container's metadata deny. |
 | VM dependencies | Registry pull by digests, active socket DB, private DNS/TLS, host lookup-token mint and refresh, protected secret and timer permissions. Verify the API can reach its certificate and lookup endpoints only through the approved Google route. Both IAP operators can reach the VM. |
 | Backups and operations | Run the on-demand backup against initialized `0011`, verify the dump and marker by generation and check the next snapshot schedule. Test both operators receive a notification. Ensure registration and worker job processing are still closed and the tested initial web revision serves the canonical host. |
+| Firebase admission | Run [closed signup verification](#verify-closed-signup-in-stage-c-and-at-d-closeout) with both providers enabled. Require direct password and first-time Google denial and successful existing-user sign-in with both providers. |
 
 Check public liveness and anonymous application authorization separately.
 
@@ -470,7 +511,7 @@ test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$WEB_ORIGIN
 
 ## Hosted acceptance and go/no-go
 
-After D approval, enable the two approved Firebase providers for the staffed window. Set `HOSTED_REGISTRATION_ENABLED=true` in the protected API write profile for the test window. Confirm terms on both sides. Start the worker with its separate env file and the pinned API digest. Route the canonical origin to the write-enabled web revision only after `/ready` shows `read_write` and the worker is active. Record both the initial and write-enabled revisions. Keep collection on the packaged fixture profile and leave Firebase emulator settings unset.
+After D approval, leave both providers enabled and keep client signup closed until the staffed registration window begins. For that window only, turn on **Enable create (sign-up)**, confirm the flag is false in the project config and set `HOSTED_REGISTRATION_ENABLED=true` in the protected API write profile. Keep both registration gates closed during write checks restricted to pre-seeded testers. Confirm terms on both sides. Start the worker with its separate env file and the pinned API digest. Route the canonical origin to the write-enabled web revision only after `/ready` shows `read_write` and the worker is active. Record both the initial and write-enabled revisions. Keep collection on the packaged fixture profile and leave Firebase emulator settings unset.
 
 ```bash
 # On the VM under D, after preparing the protected profile.
@@ -504,21 +545,21 @@ gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION
 | Recovery | Restore a verified backup with actual citizen case data from the candidate into an isolated replacement. Verify issuer, handles, roles, receipt replay, job states, versions and evidence. Measure elapsed recovery and age of the newest recovered data. Test a worker restart and a frontend revision rollback with fixture writes paused. |
 | Operational readiness | Both operators connect over IAP and can pause access, receive alerts and recover the backup. Check venue sign-up capacity, the approved spend envelope and expiry/stop date. Record SHA, digests, Cloud Run revision, DB revision, backup generation and independent reviewer verdict. |
 
-Before ending the window, pause new activity and registration, disable workspace writes by returning traffic to the recorded C revision, then drain or contain jobs as appropriate. Take a verified backup and return the API to `api-read.env` with `worker.active` removed. Remove the temporary provider-revocation authorization according to B. Confirm the site still loads anonymously and workspace writes remain closed. A failed RC-1, ineffective privacy control, failed recovery, unsafe grant, unknown migration head or missing approval is a no-go. Retain the read-only candidate while the operator and reviewer resolve the finding.
+At the end of the registration window, turn off **Enable create (sign-up)** and close Civiscope registration. At D closeout, pause new activity, return traffic to the recorded C revision and drain or contain jobs as appropriate. Take a verified backup and return the API to `api-read.env` with `worker.active` removed. Repeat [closed signup verification](#verify-closed-signup-in-stage-c-and-at-d-closeout) with fresh signup identities and both providers still enabled. Remove temporary Firebase user-management access after the probes and test cleanup. Confirm the site still loads anonymously and workspace writes remain closed. A failed signup denial, failed RC-1, ineffective privacy control, failed recovery, unsafe grant, unknown migration head or missing approval is a no-go. Retain the read-only candidate while the operator and reviewer resolve the finding.
 
 ## Backup, recovery and rollback
 
 - **Back up.** Run `sudo systemctl start civiscope-backup.service` before schema changes on a used database, before enabling hosted writes and at the end of testing. Require a matching dump and `.verified.json`, checksum, GCS generation and successful full archive restore. `pg_dump -Fc --no-owner --no-acl` archives data/schema, so keep the versioned grants, role creation inputs and key versions with the release manifest. Use the snapshots as a crash-consistent alternative and verify PostgreSQL replay. Keep daily dumps 30 days and snapshots seven days. The proposed targets are six hours of data loss with a healthy snapshot, 24 hours from the daily dump and two hours measured recovery time. Check actual backup/snapshot ages, including schedule delays, before recording that a target passed.
 - **Contain.** Use admin pauses for registration and affected actions, then route web traffic to the recorded C revision. If confidentiality or integrity is in doubt, stop the API listener (remove `api.active` before stopping for a sustained hold). On planned data-safe maintenance, use the tested read-only profile. Drain and stop the worker when healthy. Stop immediately and preserve leases and disk if processing corrupts state.
 - **Roll back code.** The first-candidate rollback is the read-only C revision paired with `api-read.env` and a stopped worker. For future releases revert API and worker digests together only after confirming compatibility with the current schema, artifact data and receipt key. Start the API, verify readiness and restart the worker only after data checks and approval. Keep admission closed through verification.
-- **Recover data.** Quarantine the source disk/DB and preserve current evidence with a forensic snapshot or dump. Use the separate recovery procedure below. For an archive, check SHA-256 and create the cluster-local roles and DB/socket access first, then run `pg_restore --exit-on-error --no-owner --no-acl --role=citizen_migrate -d civiscope` as the local peer cluster admin into an empty DB owned by `citizen_migrate`. Apply both matching versioned grant files as peer admin so the four definer functions transfer to `civiscope_registrar` and the migration owner retains ownership of other deployed objects. Restore the original receipt key and issuer configuration. Restored markers come from the dump or snapshot. Check case data and auth as in acceptance, record which writes after the recovery point need reconciliation, and obtain incident approval before switching the API/worker socket to the replacement. Keep writes closed through the switch. A database restore can rewind suspension, retirement and session cuts, so reconcile authority state and cut affected sessions before reopening.
+- **Recover data.** Quarantine the source disk/DB and preserve current evidence with a forensic snapshot or dump. Verify on a separate PG17 cluster and use the disk cutover below after incident approval. Reconcile changes since the recovery point before the replacement serves users. A database restore can rewind suspension, retirement and session cuts. Reconcile authority state and cut affected sessions while writes are fenced.
 - **Stop for the event.** Close admission ahead of `STOP_UTC`, drain, verify the last backup, then stop worker, API and PostgreSQL cleanly. Set Cloud Run min instances to zero and stop routing workspace operations to the VM. The VM termination time is a backstop. Confirm the stop and retained storage. An idle public service can still incur charges from requests. At the spend deadline, stop serving the candidate if continued public hosting was outside the approved budget. Continued operation needs the recorded continuation decision.
 
 ```bash
 # From the release session, restore the recorded read-only C revision.
 gcloud run services update "$WEB" --project="$PROJECT" --region="$REGION" --min=0
 gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION" \
-  --to-revisions="$PREFLIGHT_WEB_REVISION=100"
+  --to-revisions="$PREFLIGHT_WEB_REVISION=100" --clear-tags
 ```
 
 ```bash
@@ -546,9 +587,11 @@ sudo docker stop --time 90 civiscope-postgres
 gcloud compute instances stop "$VM" --project="$PROJECT" --zone="$ZONE"
 ```
 
-Use a separate PG17 cluster for the drill and recovery. Create a temporary VM with its own private IP, the pinned PostgreSQL image and `civiscope-boot-mode=restore`. Use the same socket and HBA config. Skip migration and grant application until after importing an archive. In restore mode the bootstrap starts PostgreSQL and exits before it creates `civiscope_ops`, writes service units or enables backups. Boot snapshots with the same `restore` flag. Keep the API, lookup timer, backup timer and worker stopped even if old service markers exist. No production traffic is routed to this target during verification.
+### Verify a recovered data disk
 
-For snapshot recovery, create a new disk with `gcloud compute disks create "$RECOVERY_DISK" --project="$PROJECT" --zone="$ZONE" --source-snapshot="$VERIFIED_SNAPSHOT" --type=pd-balanced`. Attach only the new disk to the recovery VM under device name `civiscope-data`. Rehydrate runtime profiles from the recorded secret versions if the recovery target takes over. Never copy old operator env files from the failed host. Stop the old worker and API before cutover, validate restores and authorization, then reopen writes only on the new serving instance after approval. For archive recovery, download with `gcloud storage cp "gs://$BACKUPS/citizen/$BACKUP_NAME.dump#$BACKUP_GENERATION" "$LOCAL_DUMP" --project="$PROJECT"` as the recovery operator. Use private scratch storage with mode `0600` and remove the copy after verification under the retention policy.
+Use a separate PG17 cluster for the drill and recovery. Create a temporary VM (`$RECOVERY_VM`) with its own private IP in `$ZONE`, the pinned PostgreSQL image, the same socket and HBA configuration, and `civiscope-boot-mode=restore`. Attach only the replacement data disk (`$RECOVERY_DISK`) as device `civiscope-data` with auto-delete off. In restore mode the bootstrap starts PostgreSQL and exits before schema creation, service installation or timer activation. The scratch VM has no serving DNS record or Cloud Run ingress.
+
+For snapshot recovery, create the replacement with `gcloud compute disks create "$RECOVERY_DISK" --project="$PROJECT" --zone="$ZONE" --source-snapshot="$VERIFIED_SNAPSHOT" --type=pd-balanced`. For archive recovery, use an empty disk. Download with `gcloud storage cp "gs://$BACKUPS/citizen/$BACKUP_NAME.dump#$BACKUP_GENERATION" "$LOCAL_DUMP" --project="$PROJECT"` as the recovery operator. Use private scratch storage with mode `0600` and remove the downloaded copy after verification under the retention policy.
 
 For the archive path, confirm the exact dump generation and checksum against the verified marker. Transfer the verified dump to the recovery VM. After creating the SQL logins and database owner as above, run these checks from its protected operator inbox. On a snapshot, verify existing roles and permissions against the pinned grant files and skip the archive import.
 
@@ -569,6 +612,124 @@ SQL
 sudo docker exec -i --user postgres civiscope-postgres psql -X -v ON_ERROR_STOP=1 \
   -d civiscope < worker-grants.sql
 ```
+
+For either source, verify the pinned schema revision, roles, socket logins, issuer, receipt replay, case data and job state. For the archive, verify that the migration owner owns the restored application schema and that applying the grant files restored ownership of the definer functions to `civiscope_registrar`. Reconcile suspensions, retirements, session cuts and accepted writes after the recovery point and get incident approval for any unrecovered writes. Match the disk's runtime login passwords to the serving boot disk's pinned profiles before serving. Apply any needed password reset through the local peer admin using the approved secret versions. Keep temporary operator files under `/run/civiscope-operator`.
+
+### Cut over on the existing serving VM
+
+This procedure assumes the existing serving VM and its boot disk are available. They retain `$VM_IP` (`10.82.13.2`), `$API_HOST`, the pinned CA trusted by the C revision, the lookup identity, runtime profiles and receipt key. Confirm the CA fingerprint against the approved `citizen-api-ca` version. If the serving boot disk, trusted CA or pinned settings are unavailable, keep writes closed and obtain a separate recovery decision. [Compute Engine stop behavior][vm-stop]
+
+1. Close Firebase signup and Civiscope registration and route all web traffic to `$PREFLIGHT_WEB_REVISION` with the command above. Confirm revision traffic and ensure write-enabled revisions have no live tags. The serving API and worker must be stopped before detaching the source disk. Finish healthy in-flight jobs or contain them immediately if corruption is suspected. On the serving VM, run as the operator with `root=/var/lib/civiscope/operations`.
+
+   ```bash
+   sudo rm -f "$root/api.active" "$root/worker.active" "$root/backup.active"
+   sudo systemctl stop civiscope-citizen-api civiscope-citizen-worker \
+     civiscope-identity-refresh.timer civiscope-identity-refresh.service \
+     civiscope-backup.timer civiscope-backup.service
+   sudo grep -qxF 'HOSTED_ACCESS_MODE=read_only' "$root/api-read.env"
+   sudo grep -qxF 'HOSTED_REGISTRATION_ENABLED=false' "$root/api-read.env"
+   sudo install -m 0600 "$root/api-read.env" "$root/api.env"
+   sudo docker stop --time 90 civiscope-postgres
+   sudo umount /mnt/disks/civiscope
+   ```
+
+   Preserve the original disk and any forensic snapshot or dump. If the serving VM is unreachable, stop it from the release session and confirm `TERMINATED` before touching either disk. In that case clear the markers and install the read-only profile on its first `restore` boot, before any `serve` boot.
+
+2. After verifying the recovered data, run `sudo docker stop --time 90 civiscope-postgres` and `sudo umount /mnt/disks/civiscope` on the scratch VM. From the release session stop it and detach its verified disk. Set `$ORIGINAL_DISK` to the serving disk recorded before the swap.
+
+   ```bash
+   gcloud compute instances stop "$RECOVERY_VM" --project="$PROJECT" --zone="$ZONE"
+   gcloud compute instances detach-disk "$RECOVERY_VM" --project="$PROJECT" --zone="$ZONE" \
+     --disk="$RECOVERY_DISK"
+   CURRENT_DISK=$ORIGINAL_DISK
+   NEXT_DISK=$RECOVERY_DISK
+   ```
+
+   Run this swap with `set -euo pipefail` in the release session. If any check fails, halt and inspect the attachments before retrying. The replacement must have no other attachment.
+
+   ```bash
+   test "$VM" != "$RECOVERY_VM"
+   test "$CURRENT_DISK" != "$NEXT_DISK"
+   disk_users=$(gcloud compute disks describe "$NEXT_DISK" --project="$PROJECT" --zone="$ZONE" \
+     --format='value(users)')
+   test -z "$disk_users"
+   vm_status=$(gcloud compute instances describe "$VM" --project="$PROJECT" --zone="$ZONE" --format='value(status)')
+   if [[ "$vm_status" != TERMINATED ]]; then
+     gcloud compute instances stop "$VM" --project="$PROJECT" --zone="$ZONE"
+   fi
+   gcloud compute instances describe "$VM" --project="$PROJECT" --zone="$ZONE" --format=json |
+     jq -e --arg disk "$CURRENT_DISK" --arg ip "$VM_IP" '
+       .status == "TERMINATED" and .networkInterfaces[0].networkIP == $ip and
+       any(.disks[]; .deviceName == "civiscope-data" and .boot == false and
+         (.source | endswith("/disks/" + $disk)))'
+   gcloud compute instances add-metadata "$VM" --project="$PROJECT" --zone="$ZONE" \
+     --metadata=civiscope-boot-mode=restore
+   gcloud compute instances detach-disk "$VM" --project="$PROJECT" --zone="$ZONE" --disk="$CURRENT_DISK"
+   gcloud compute instances attach-disk "$VM" --project="$PROJECT" --zone="$ZONE" \
+     --disk="$NEXT_DISK" --device-name=civiscope-data --mode=rw
+   gcloud compute instances set-disk-auto-delete "$VM" --project="$PROJECT" --zone="$ZONE" \
+     --disk="$NEXT_DISK" --no-auto-delete
+   gcloud compute instances describe "$VM" --project="$PROJECT" --zone="$ZONE" --format=json |
+     jq -e --arg disk "$NEXT_DISK" --arg ip "$VM_IP" '
+       .networkInterfaces[0].networkIP == $ip and
+       any(.metadata.items[]; .key == "civiscope-boot-mode" and .value == "restore") and
+       any(.disks[]; .deviceName == "civiscope-data" and .autoDelete == false and
+         (.source | endswith("/disks/" + $disk)))'
+   gcloud compute instances start "$VM" --project="$PROJECT" --zone="$ZONE"
+   ```
+
+3. On the serving VM, verify the mount and that services are held. Recheck the restored revision, data, scoped logins and authority state. Clear all three activation files and install `api-read.env` as above now if the source VM was unreachable. Once the checks pass, set only `api.active` and stop PostgreSQL cleanly. From the release session, stop the VM, change its mode and start it again.
+
+   ```bash
+   # Serving VM, in restore mode.
+   device=$(readlink -f /dev/disk/by-id/google-civiscope-data)
+   test -b "$device"
+   test "$(findmnt -n -o SOURCE --mountpoint /mnt/disks/civiscope)" = "$device"
+   sudo docker exec --user postgres civiscope-postgres pg_isready -d civiscope
+   for unit in civiscope-citizen-api civiscope-citizen-worker \
+     civiscope-identity-refresh.timer civiscope-backup.timer; do
+     if sudo systemctl is-active --quiet "$unit"; then
+       echo "Recovery service unexpectedly active: $unit" >&2
+       exit 1
+     fi
+   done
+
+   # After verifying data and authority state and installing the read-only profile.
+   sudo test ! -e "$root/worker.active"
+   sudo test ! -e "$root/backup.active"
+   sudo cmp "$root/api-read.env" "$root/api.env"
+   sudo touch "$root/api.active"
+   sudo docker stop --time 90 civiscope-postgres
+
+   # Release session, keeping all web traffic on the C revision.
+   gcloud compute instances stop "$VM" --project="$PROJECT" --zone="$ZONE"
+   gcloud compute instances add-metadata "$VM" --project="$PROJECT" --zone="$ZONE" \
+     --metadata=civiscope-boot-mode=serve
+   gcloud compute instances start "$VM" --project="$PROJECT" --zone="$ZONE"
+   test "$(gcloud compute instances describe "$VM" --project="$PROJECT" --zone="$ZONE" \
+     --format='value(networkInterfaces[0].networkIP)')" = "$VM_IP"
+   ```
+
+4. Repeat the C network, signup and read-only checks against the existing hostname and CA. Require `/ready` to report `read_only`, Cloud Run to reach private TLS with the pinned trust PEM, and the worker and backup timer to stay inactive. Run and verify a fresh backup before enabling ongoing backups.
+
+   ```bash
+   # Serving VM. Verify the archive and marker by generation before enabling the timer.
+   sudo systemctl start civiscope-backup.service
+   # After verification:
+   sudo touch "$root/backup.active"
+   sudo systemctl enable --now civiscope-backup.timer
+
+   # Release session. Transfer the existing snapshot schedule to the active data disk.
+   gcloud compute disks add-resource-policies "$NEXT_DISK" --project="$PROJECT" --zone="$ZONE" \
+     --resource-policies=citizen-six-hourly
+   gcloud compute disks remove-resource-policies "$CURRENT_DISK" --project="$PROJECT" --zone="$ZONE" \
+     --resource-policies=citizen-six-hourly
+   DISK=$NEXT_DISK
+   ```
+
+   Record the active disk, backup generation and next snapshot time. Keep the original disk detached for the approved retention period. Start the worker or install the write API profile only after separate approval to reopen writes. Keep Firebase signup closed unless that approval also opens a registration window.
+
+5. If storage, schema, authority state, IP, TLS, read-only smoke or backup verification fails, keep signup and writes closed. Stop the services and PostgreSQL and remove the activation files as in step 1, then stop the VM and set `civiscope-boot-mode=restore` with the step 2 commands. If the original disk is verified safe and the replacement has accepted no citizen or worker writes, repeat the serving VM swap in step 2 with `CURRENT_DISK=$RECOVERY_DISK` and `NEXT_DISK=$ORIGINAL_DISK`, then repeat steps 3–4. Inspect the snapshot policies first. Add the policy to the active disk if missing and remove it from the rejected disk if present. If a failed command already detached the current disk, confirm the VM is stopped in `restore` with no device named `civiscope-data`, then continue at the attachment command with the approved disk. If the replacement has accepted writes or the original disk is unsafe, preserve both disks and keep the fence while preparing a new recovery decision and data reconciliation.
 
 At shutdown, record which resources are retained, their expiry, and the owner of each cleanup. If public hosting ends with the event, include removal of the candidate Cloud Run service in the approved shutdown and record its final revision and digest first. Verify compute and any recovery VM are stopped or removed, and review residual disk, snapshots, bucket versions, registry and Secret Manager costs. Retain the verified backup through its approved window.
 
@@ -592,7 +753,7 @@ Estimate as of 28 November 2026. Paris on-demand Linux, 30 GiB balanced PD, one 
 | Persistent disks | ~3.50 | 30 GiB at about $0.116/GiB-month. |
 | Backups, snapshots, registry | ~2–5 | Depends on compression, unique changed blocks, soft-delete and retained digests. |
 | Cloud Run, transfer, logs, secrets and builds | ~0–10 | Low-volume allowance. Check shared free-tier headroom, idle min instances, logging volume and build minutes. |
-| Firebase Auth | ~0 | Base Firebase Auth, password and Google only, subject to published quotas. No Identity Platform upgrade in this estimate. |
+| Firebase Auth | ~0 | Password and Google only at the proposed test volume. An approved Identity Platform upgrade on Blaze includes a free tier of 50,000 monthly active users for these providers. Confirm pricing and available quota under A/B if needed. [Firebase Auth plans][auth-plans] |
 | Total | **~$63–76/month** | **~$7–12 for 72 hours**, or **~$15–22 for seven days**, plus continuing storage after stop. The VM alone is about $5.62 for 72 hours or $13.10 for seven days at $0.078/hour. |
 
 The single zonal VM can interrupt API, worker and database together. The 8 GiB shape leaves room for the 768 MiB API, 2 GiB worker, 1 GiB DB and 768 MiB backup verifier alongside the host. Cloud Run max 2 × concurrency 8 bounds web concurrency below the 19 ordinary PostgreSQL slots, leaving room for the worker and separate operator/peer reserves. Use one worker and the fixed queue limits. Check cold-start and Direct VPC behavior at min 0 before considering reserved capacity. The estimate uses Private Google Access and Direct VPC egress without a NAT, public VM address or external load balancer. Storage continues to bill after the VM stops. [Compute prices][compute-prices] · [Cloud Run prices][run-prices] · [Storage prices][storage-prices] · [Registry prices][registry-prices] · [Firebase prices][firebase-prices]
@@ -622,6 +783,16 @@ The single zonal VM can interrupt API, worker and database together. The 8 GiB s
 [firebase-plans]: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
 [firebase-keys]: https://firebase.google.com/docs/projects/api-keys
 [firebase-sessions]: https://firebase.google.com/docs/auth/admin/manage-sessions
+[firebase-users]: https://firebase.google.com/docs/auth/users#user_self-service
+[firebase-import]: https://firebase.google.com/docs/auth/admin/import-users#import_users_without_passwords
+[firebase-auth-errors]: https://firebase.google.com/docs/reference/js/auth#autherrorcodes
+[idp-users]: https://docs.cloud.google.com/identity-platform/docs/concepts-manage-users#user_self-service
+[auth-config]: https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config#Permissions
+[get-auth-config]: https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/projects/getConfig
+[auth-iam]: https://docs.cloud.google.com/identity-platform/docs/access-control
+[auth-rest]: https://docs.cloud.google.com/identity-platform/docs/use-rest-api#sign_up_with_email_password
+[auth-idp]: https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/signInWithIdp
+[auth-plans]: https://firebase.google.com/docs/auth#identity-platform
 [google-auth]: https://firebase.google.com/docs/auth/web/google-signin
 [email-handler]: https://firebase.google.com/docs/auth/custom-email-handler
 [sender]: https://firebase.google.com/docs/auth/email-custom-domain
@@ -629,6 +800,7 @@ The single zonal VM can interrupt API, worker and database together. The 8 GiB s
 [run-urls]: https://docs.cloud.google.com/run/docs/triggering/https-request
 [run-public]: https://docs.cloud.google.com/run/docs/authenticating/public
 [run-health]: https://docs.cloud.google.com/run/docs/configuring/healthchecks
+[vm-stop]: https://docs.cloud.google.com/compute/docs/instances/suspend-stop-reset-instances-overview#comparison-table
 [postgres-connections]: https://www.postgresql.org/docs/17/runtime-config-connection.html
 [calculator]: https://cloud.google.com/products/calculator
 [compute-prices]: https://cloud.google.com/products/compute/pricing/general-purpose

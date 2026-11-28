@@ -185,6 +185,7 @@ edit(
     [
         account,
         address,
+        (r'^directory=/mnt/disks/civiscope/operations/identity$', 'directory=/var/lib/civiscope/operations/identity'),
         (r'^After=network-online\.target$', "After=network-online.target google-startup-scripts.service"),
     ],
 )

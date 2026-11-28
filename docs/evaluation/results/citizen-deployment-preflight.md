@@ -49,6 +49,18 @@ The script uses a local identity substitution in the API test process to create 
 
 The archive test restores into a separate PostgreSQL cluster. It re-creates memberships and the read-only API starts against the restored data. The hosted drill still needs to exercise a snapshot boot in restore mode, the Cloud Storage generation checks, real Firebase and measured recovery time. Public smoke uses `/login`, and Cloud Run checks `/healthz` on the container.
 
+## Regression rerun after review of `8403b2b`
+
+The full preflight passed again on the same application source and amd64 manifests listed above. The rerun built local web tag `civiscope-citizen-web:preflight-99b9885-jFzYArnO6J` (index `sha256:8e4f30cd2f7f670c7e623a1589de792d93d3a4b2775c6fd928cbb2725e07cb1e`) and API tag `civiscope-citizen-api:preflight-99b9885-jFzYArnO6J` (index `sha256:b01659fdd0207627972bc041aaf8920fe72affa391d4ef975eb39c6937eff048`). The same PostgreSQL manifest was used. Migration and the populated downgrade guard, socket isolation, worker reassembly, independent archive restore, read-only API and production-shaped CSP all passed.
+
+| Review item | Regression evidence |
+| --- | --- |
+| Identity initialization | The obsolete-path check matched the old generator's `install-identity.sh` and passed on the revised bundle. The generated installer invoked the generated TLS script twice in a network-disabled Linux container. It created a leaf and then reused it, with mode `0440` and ownership `0:10001` on the leaf key. The emitted refresh unit and timer used the boot-disk path and requested the expected systemd operations. A local stub captured systemd calls. The non-root API served `/ready` with that leaf and CA and rejected the wrong hostname and an untrusted CA. |
+| Recovery cutover | The generated startup script's restore exit precedes schema creation, identity setup, service startup and backups. The separate-cluster restore still returned `0011_citizen_platform\|hosted\|open\|1\|2\|6\|1\|f\|t`. A local mock of the documented serving disk swap exercised forward cutover and reversal. An attached candidate disk, failed disk lookup and wrong serving IP blocked disk changes. |
+| Firebase signup closure | The official project config and user actions documentation support the account creation flag. A local mock of the password probe accepted HTTP `400` with `ADMIN_ONLY_OPERATION` and rejected a successful signup, a referrer rejection and a duplicate email. Live password and first-time Google denial, plus existing-user sign-in with both providers, are pending C and D closeout. |
+
+Bash syntax checks passed for the runbook examples. ShellCheck passed for the generator and preflight script, and the repository safety check passed. The local results leave COS service activation, the actual disk swap, Cloud Run trust on the serving VM and Firebase behavior to the approved hosted stages.
+
 ## Revalidate after F's final checkpoint
 
 The follow-up `86aa79da17ef6fbfb9a240a8882dcbac1b8252f5` (tree `dc4bfb35118cc059937a9b6ca066073a2a29209e`) changes browser tests, the local integration harness and prototype documentation. CI passed. The web Dockerfile copies the web tree, so the final accepted source needs a fresh image record. Independent system acceptance rejected the `99b9885` application baseline for UI and navigation gaps. This preflight establishes infrastructure behavior against that tree. [Follow-up CI][next-ci] · [System verdict][system-review]
