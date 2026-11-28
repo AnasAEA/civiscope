@@ -11,7 +11,13 @@ Local integration harness that exercises the real hosted Next.js app (`next star
 
 ## Fail-closed database guard
 
-`run_api.py` refuses to start unless `CIVISCOPE_ALLOW_DISPOSABLE_DB=1` is set (passed automatically by `citizen-live-acceptance.mjs`), the database host is loopback (`127.0.0.1` / `localhost` / `::1`), the database name matches `civiscope_int*` / `*_test`, and the `public` schema is fresh (not already migrated or marked hosted).
+Use a dedicated, empty PostgreSQL container. `run_api.py` requires `CIVISCOPE_ALLOW_DISPOSABLE_DB=1`, set automatically by `citizen-live-acceptance.mjs`. Supply one PostgreSQL URL with credentials, a loopback host and a database named `civiscope_int*`, `civiscope_test*`, `*_int` or `*_test`. `localhost` is pinned to `127.0.0.1`. Use `[::1]` for IPv6. Query parameters, fragments, multiple hosts, conflicting `DATABASE_URL` and libpq target overrides such as `PGHOSTADDR` or `PGSERVICE` are refused. The read-only check confirms the selected database and an empty `public` schema before migrations. Alembic, fixture setup and the API use that checked target.
+
+Run the guard regressions from `apps/api`. They intercept every connection, including Alembic's.
+
+```bash
+uv run --locked --extra hosted pytest ../web/hosted/tests/live-integration/test_run_api.py
+```
 
 ## Setup & run
 
