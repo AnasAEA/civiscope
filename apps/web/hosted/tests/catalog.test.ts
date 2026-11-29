@@ -117,3 +117,40 @@ test("a published reviewer rationale accompanies the new correction in the compa
     detail: "The saved passages concern separate events.",
   }]);
 });
+
+test("external public sources with license metadata pass and link_only sources cannot be quoted", () => {
+  const catalog = fixture();
+  const version = catalog.investigations[0].versions[0];
+  version.sources[0] = {
+    ...version.sources[0],
+    url: "https://digital-strategy.ec.europa.eu/en/news/commission-fines-x-eu120-million-under-digital-services-act",
+    publisher: "European Commission (DG CNECT)",
+    source_type: "institutional",
+    jurisdiction: "EU",
+    license_name: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    license_url: "https://commission.europa.eu/legal-notice_en",
+    redistribution: "excerpts_allowed",
+  };
+  version.sources[1] = {
+    ...version.sources[1],
+    url: "https://euperspectives.eu/2026/02/social-platform-x-challenges-e120m-eu-fine/",
+    publisher: "EU Perspectives",
+    source_type: "journalistic",
+    jurisdiction: "EU",
+    redistribution: "link_only",
+  };
+  // Citation only quotes sources[0] (excerpts_allowed): passes.
+  assert(catalogSchema.safeParse(catalog).success);
+
+  // Quoting sources[1] (link_only): refused.
+  const quotedLinkOnly = structuredClone(catalog);
+  quotedLinkOnly.investigations[0].versions[0].relationships[0].citations[0].source = secondId;
+  assert(!catalogSchema.safeParse(quotedLinkOnly).success);
+
+  // Private/IP/reserved hosts stay refused.
+  for (const badUrl of ["https://127.0.0.1/doc", "https://internal.local/doc", "https://eco-lanceur.example/doc"]) {
+    const bad = structuredClone(catalog);
+    bad.investigations[0].versions[0].sources[0].url = badUrl;
+    assert(!catalogSchema.safeParse(bad).success);
+  }
+});

@@ -34,18 +34,27 @@ export default async function EvidencePage({ params }: {
         </p>
         <h1>{artifact.title}</h1>
         {fictional ? <p>Fictional source address <code>{artifact.url}</code></p>
-          : <a href={artifact.url} rel="noreferrer">Read the original on GOV.UK ↗</a>}
+          : <a href={artifact.url} rel="noreferrer">Read the original at {artifact.publisher} ↗</a>}
       </header>
       <dl className="hosted-provenance hosted-panel">
         <div><dt>Collected</dt><dd>{formatUtc(artifact.collected_at)}</dd></div>
         <div><dt>Publisher’s declared date</dt><dd>{artifact.declared_at ? formatUtc(artifact.declared_at) : "Undated"}</dd></div>
+        {artifact.jurisdiction ? <div><dt>Jurisdiction</dt><dd>{artifact.jurisdiction}</dd></div> : null}
+        {artifact.source_type ? <div><dt>Source type</dt><dd>{artifact.source_type}</dd></div> : null}
         <div><dt>Source policy</dt><dd><code>{artifact.policy}</code></dd></div>
         <div><dt>Text digest</dt><dd><code>{artifact.text_digest}</code></dd></div>
       </dl>
       <section className="hosted-section" aria-labelledby="published-excerpts">
         <h2 id="published-excerpts">Published excerpts</h2>
-        <p className="hosted-note">Character ranges refer to the text stored at collection time. The excerpts below were checked against that copy.</p>
-        {citations.size === 0 && <p>No excerpts were approved for this page.</p>}
+        {artifact.redistribution === "link_only" ? (
+          <p className="hosted-note">
+            Link-only reference: verbatim excerpts from this source are not redistributed in the
+            public catalog. Inspect the original document directly at {artifact.publisher}.
+          </p>
+        ) : (
+          <p className="hosted-note">Character ranges refer to the text stored at collection time. The excerpts below were checked against that copy.</p>
+        )}
+        {citations.size === 0 && artifact.redistribution !== "link_only" && <p>No excerpts were approved for this page.</p>}
         {[...citations].map(([anchor, cite]) => (
           <div id={anchor} tabIndex={-1} className="hosted-citation" key={anchor}>
             <EvidenceExcerpt sourceLabel={artifact.publisher} quote={cite.quote} highlight={cite.quote}
@@ -53,8 +62,16 @@ export default async function EvidencePage({ params }: {
           </div>
         ))}
         {fictional ? null : (
-          <p className="hosted-note">Source text from {artifact.publisher} via GOV.UK, under the{" "}
-            <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noreferrer">Open Government Licence v3.0</a>.</p>
+          <p className="hosted-note">
+            Source attribution: {artifact.publisher}
+            {artifact.license_name ? (
+              artifact.license_url ? (
+                <> — <a href={artifact.license_url} rel="noreferrer">{artifact.license_name}</a>.</>
+              ) : (
+                <> — {artifact.license_name}.</>
+              )
+            ) : "."}
+          </p>
         )}
       </section>
     </main>
