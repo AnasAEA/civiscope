@@ -129,3 +129,88 @@ def test_the_collector_still_uses_the_original_rule():
         r for r in result.relationships if r.relationship_type is RelationshipType.SHARED_TEXT
     ]
     assert shared and {r.method for r in shared} == {SHARED_TEXT_METHOD}
+
+
+# --- near copies: identical runs of sentences inside passages -----------------------------------
+
+REPORT = (
+    "Le barrage de Solignac présente une fissure de quatorze millimètres selon les capteurs. "
+    "Les ingénieurs de l'exploitant demandent une vidange préventive du bassin dès lundi. "
+    "La préfecture a convoqué une cellule de crise pour la soirée de dimanche prochain."
+)
+
+
+def test_sentence_windows_are_whole_sentences_of_80_characters_or_more():
+    from civiscope_api.acquisition.collector import _sentence_windows
+
+    windows = _sentence_windows(REPORT, 80)
+    assert windows, "three sentences should give windows"
+    for start, end in windows:
+        piece = REPORT[start:end]
+        assert len(piece) >= 80 and piece.endswith(".") and piece[0].isupper()
+    assert (
+        _sentence_windows("Une seule phrase assez longue pour compter, mais une seule.", 20) == []
+    )
+
+
+def near_copy_pages():
+    edited = REPORT.replace("dès lundi", "dès mardi matin")  # one sentence changed
+    first = page("http://a.example/1.html", f"<main><p>{REPORT}</p></main>")
+    second = page("http://b.example/2.html", f"<main><p>{edited}</p></main>")
+    return [first[0], second[0]], [first[1], second[1]]
+
+
+def test_a_copy_with_one_sentence_changed_is_not_linked_by_default():
+    artifacts, _ = near_copy_pages()
+    assert shared_quotes(observed_relationships([], {a.version_id: a for a in artifacts})) == []
+
+
+def test_near_copies_links_it_citing_identical_text_in_both_pages():
+    artifacts, structure = near_copy_pages()
+    found = observed_relationships(
+        [], {a.version_id: a for a in artifacts}, passage_structure=structure, near_copies=True
+    )
+    (relationship,) = [r for r in found if r.relationship_type is RelationshipType.SHARED_TEXT]
+    first, second = relationship.supporting_spans
+    assert first.quote == second.quote and len(first.quote) >= 80
+    assert "dès lundi" not in first.quote and "dès mardi" not in first.quote
+    texts = {a.version_id: a for a in artifacts}
+    assert all(texts[s.artifact_version_id].supports(s) for s in relationship.supporting_spans)
+
+
+def test_near_copies_keeps_the_whole_passage_when_it_is_identical():
+    first = page("http://a.example/1.html", f"<main><p>{REPORT}</p></main>")
+    second = page("http://b.example/2.html", f"<main><p>{REPORT}</p></main>")
+    found = observed_relationships(
+        [], {first[0].version_id: first[0], second[0].version_id: second[0]}, near_copies=True
+    )
+    assert shared_quotes(found) == [{REPORT}]
+
+
+def test_a_paraphrase_is_never_linked():
+    paraphrase = (
+        "Selon les capteurs, une fissure de quatorze millimètres touche le barrage de Solignac. "
+        "L'exploitant voudrait vider le bassin par précaution dès le début de la semaine. "
+        "Une cellule de crise se réunira dimanche soir à la préfecture du département."
+    )
+    first = page("http://a.example/1.html", f"<main><p>{REPORT}</p></main>")
+    second = page("http://b.example/2.html", f"<main><p>{paraphrase}</p></main>")
+    found = observed_relationships(
+        [], {first[0].version_id: first[0], second[0].version_id: second[0]}, near_copies=True
+    )
+    assert shared_quotes(found) == []
+
+
+def test_both_options_leave_the_banner_out_and_link_the_near_copy():
+    edited = REPORT.replace("dès lundi", "dès mardi matin")
+    first = page("http://a.example/1.html", TEMPLATE.format(banner=BANNER, text=REPORT))
+    second = page("http://b.example/2.html", TEMPLATE.format(banner=BANNER, text=edited))
+    found = observed_relationships(
+        [],
+        {first[0].version_id: first[0], second[0].version_id: second[0]},
+        passage_structure=[first[1], second[1]],
+        content_only=True,
+        near_copies=True,
+    )
+    quotes = shared_quotes(found)
+    assert len(quotes) == 1 and BANNER not in quotes[0]
