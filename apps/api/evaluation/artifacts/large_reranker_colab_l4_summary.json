@@ -1,0 +1,541 @@
+{
+  "schema_version": "1",
+  "source_notebook": "apps/api/evaluation/large_reranker_evaluation.ipynb",
+  "source_commit": "2d6f2bb9a04d8b32007b14eb97e87b088e0523c6",
+  "extraction_note": "Structured JSON extracted verbatim from the executed Colab NVIDIA L4 cell outputs saved in large_reranker_evaluation.ipynb (run date 26 Nov 2026). The notebook's ephemeral large_reranker_results.json (containing per-passage float scores) stayed on the Colab runtime; no additional GPU run was executed.",
+  "holdout_quarantine": {
+    "ville_a_used": false,
+    "splits_included": [
+      "train_9",
+      "bench_20"
+    ]
+  },
+  "input_dataset": {
+    "path": "apps/api/evaluation/artifacts/claims_eval_data.json",
+    "sha256": "ac9b1cc3d8938f0657b2a153519f3862cba5ff8cb90109364dcf4c9435cb1784",
+    "meta": {
+      "created": "2026-11-26T15:48:40+00:00",
+      "git_commit": "7877e1b",
+      "cleaner": "S0-C (evaluation/utils, dom_2026)",
+      "claims": 29,
+      "documents": 243,
+      "unknown_roles": []
+    }
+  },
+  "hardware": {
+    "gpu": "NVIDIA L4 (Google Colab, 21.8 of 22.0 GiB free)",
+    "cpu_host": "Google Colab host CPU (12 logical cores)",
+    "run_date": "2026-11-26"
+  },
+  "config": {
+    "seed": 47,
+    "pool_size": 30,
+    "per_doc_cap": 2,
+    "top_k": 5,
+    "budget_s": 10.0,
+    "instance_start_s": 5.0,
+    "l4_instance_usd_per_s": 0.0002907,
+    "e5": {
+      "repo": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+    },
+    "rerankers": {
+      "BGE-v2-m3": {
+        "repo": "BAAI/bge-reranker-v2-m3",
+        "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+        "batch_size": 16
+      },
+      "Qwen3-0.6B": {
+        "repo": "Qwen/Qwen3-Reranker-0.6B",
+        "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        "batch_size": 8
+      },
+      "Qwen3-4B": {
+        "repo": "Qwen/Qwen3-Reranker-4B",
+        "revision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5",
+        "batch_size": 8
+      },
+      "Qwen3-8B": {
+        "repo": "Qwen/Qwen3-Reranker-8B",
+        "revision": "77d193c791ed757ca307ee72715aa132723da912",
+        "batch_size": 4
+      }
+    },
+    "instructions": {
+      "default": "Given a web search query, retrieve relevant passages that answer the query.",
+      "evidence": "Given a claim, retrieve passages that report on the same event, including passages that confirm, deny or dispute the claim."
+    }
+  },
+  "stage1_e5_pool_ceiling": {
+    "bench_20": {
+      "claims": 20,
+      "support_in_pool": 1.0,
+      "contradiction_in_pool": 0.95
+    },
+    "train_9": {
+      "claims": 9,
+      "support_in_pool": 1.0,
+      "contradiction_in_pool": 0.889
+    },
+    "eligible_counts": {
+      "contradiction_coverage_at_5": 27,
+      "balanced_coverage_at_5": 27,
+      "support_coverage_at_5": 29,
+      "quote_only_denial_coverage_at_5": 18
+    },
+    "pool_miss_claims": [
+      "bench_20:v2_03_peage_orbital",
+      "train_9:pluie_oiseaux"
+    ]
+  },
+  "runs_l4": [
+    {
+      "arm": "BGE-v2-m3",
+      "model": "BGE-v2-m3",
+      "params_b": 0.57,
+      "download_s": 8.9,
+      "load_s": 2.5,
+      "p50_per_claim_s": 0.0412,
+      "p95_per_claim_s": 0.069,
+      "peak_gpu_memory_gib": 1.1,
+      "cost_per_1000_claims_usd_active": 0.012,
+      "cold_start_estimate_s": 7.5,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    {
+      "arm": "Qwen3-0.6B · default",
+      "model": "Qwen3-0.6B",
+      "params_b": 0.6,
+      "download_s": 5.9,
+      "load_s": 0.8,
+      "p50_per_claim_s": 0.1882,
+      "p95_per_claim_s": 0.233,
+      "peak_gpu_memory_gib": 1.4,
+      "cost_per_1000_claims_usd_active": 0.0547,
+      "cold_start_estimate_s": 5.8,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    {
+      "arm": "Qwen3-0.6B · evidence",
+      "model": "Qwen3-0.6B",
+      "params_b": 0.6,
+      "download_s": 5.9,
+      "load_s": 0.8,
+      "p50_per_claim_s": 0.1942,
+      "p95_per_claim_s": 0.2494,
+      "peak_gpu_memory_gib": 1.4,
+      "cost_per_1000_claims_usd_active": 0.0564,
+      "cold_start_estimate_s": 5.8,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    {
+      "arm": "Qwen3-4B · default",
+      "model": "Qwen3-4B",
+      "params_b": 4.0,
+      "download_s": 24.7,
+      "load_s": 2.7,
+      "p50_per_claim_s": 0.8756,
+      "p95_per_claim_s": 1.1527,
+      "peak_gpu_memory_gib": 7.9,
+      "cost_per_1000_claims_usd_active": 0.2545,
+      "cold_start_estimate_s": 7.7,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    {
+      "arm": "Qwen3-4B · evidence",
+      "model": "Qwen3-4B",
+      "params_b": 4.0,
+      "download_s": 24.7,
+      "load_s": 2.7,
+      "p50_per_claim_s": 0.9922,
+      "p95_per_claim_s": 1.2645,
+      "peak_gpu_memory_gib": 7.9,
+      "cost_per_1000_claims_usd_active": 0.2884,
+      "cold_start_estimate_s": 7.7,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    {
+      "arm": "Qwen3-8B · default",
+      "model": "Qwen3-8B",
+      "params_b": 8.0,
+      "download_s": 48.1,
+      "load_s": 5.1,
+      "p50_per_claim_s": 1.7546,
+      "p95_per_claim_s": 2.1489,
+      "peak_gpu_memory_gib": 15.5,
+      "cost_per_1000_claims_usd_active": 0.5101,
+      "cold_start_estimate_s": 10.1,
+      "fits_10s_warm": true,
+      "fits_10s_cold": false
+    },
+    {
+      "arm": "Qwen3-8B · evidence",
+      "model": "Qwen3-8B",
+      "params_b": 8.0,
+      "download_s": 48.1,
+      "load_s": 5.1,
+      "p50_per_claim_s": 1.7898,
+      "p95_per_claim_s": 2.1642,
+      "peak_gpu_memory_gib": 15.5,
+      "cost_per_1000_claims_usd_active": 0.5203,
+      "cold_start_estimate_s": 10.1,
+      "fits_10s_warm": true,
+      "fits_10s_cold": false
+    }
+  ],
+  "summary_metrics": [
+    {
+      "arm": "E5 only",
+      "contradiction_coverage_at_5": 0.667,
+      "contradiction_hits_of_27": 18,
+      "balanced_coverage_at_5": 0.667,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.389,
+      "quote_only_hits_of_18": 7,
+      "unrelated_in_top_5_mean": 1.034,
+      "mrr_first_contradiction": 0.233
+    },
+    {
+      "arm": "BGE-v2-m3",
+      "contradiction_coverage_at_5": 0.963,
+      "contradiction_hits_of_27": 26,
+      "balanced_coverage_at_5": 0.963,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.833,
+      "quote_only_hits_of_18": 15,
+      "unrelated_in_top_5_mean": 0.276,
+      "mrr_first_contradiction": 0.249
+    },
+    {
+      "arm": "Qwen3-0.6B · default",
+      "contradiction_coverage_at_5": 0.963,
+      "contradiction_hits_of_27": 26,
+      "balanced_coverage_at_5": 0.963,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.833,
+      "quote_only_hits_of_18": 15,
+      "unrelated_in_top_5_mean": 0.276,
+      "mrr_first_contradiction": 0.279
+    },
+    {
+      "arm": "Qwen3-0.6B · evidence",
+      "contradiction_coverage_at_5": 0.963,
+      "contradiction_hits_of_27": 26,
+      "balanced_coverage_at_5": 0.963,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.722,
+      "quote_only_hits_of_18": 13,
+      "unrelated_in_top_5_mean": 0.31,
+      "mrr_first_contradiction": 0.241
+    },
+    {
+      "arm": "Qwen3-4B · default",
+      "contradiction_coverage_at_5": 0.963,
+      "contradiction_hits_of_27": 26,
+      "balanced_coverage_at_5": 0.963,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.889,
+      "quote_only_hits_of_18": 16,
+      "unrelated_in_top_5_mean": 0.207,
+      "mrr_first_contradiction": 0.248
+    },
+    {
+      "arm": "Qwen3-4B · evidence",
+      "contradiction_coverage_at_5": 1.0,
+      "contradiction_hits_of_27": 27,
+      "balanced_coverage_at_5": 1.0,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.833,
+      "quote_only_hits_of_18": 15,
+      "unrelated_in_top_5_mean": 0.241,
+      "mrr_first_contradiction": 0.262
+    },
+    {
+      "arm": "Qwen3-8B · default",
+      "contradiction_coverage_at_5": 0.889,
+      "contradiction_hits_of_27": 24,
+      "balanced_coverage_at_5": 0.889,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.833,
+      "quote_only_hits_of_18": 15,
+      "unrelated_in_top_5_mean": 0.241,
+      "mrr_first_contradiction": 0.26
+    },
+    {
+      "arm": "Qwen3-8B · evidence",
+      "contradiction_coverage_at_5": 1.0,
+      "contradiction_hits_of_27": 27,
+      "balanced_coverage_at_5": 1.0,
+      "support_coverage_at_5": 1.0,
+      "quote_only_denial_coverage_at_5": 0.5,
+      "quote_only_hits_of_18": 9,
+      "unrelated_in_top_5_mean": 0.241,
+      "mrr_first_contradiction": 0.34
+    }
+  ],
+  "hypothesis_tests_mcnemar_contradiction_at_5": {
+    "vs_e5_only": [
+      {
+        "arm": "BGE-v2-m3",
+        "difference": 0.2963,
+        "ci_95": [
+          0.11,
+          0.48
+        ],
+        "gained": 9,
+        "lost": 1,
+        "exact_p": 0.0215,
+        "holm_p": 0.043
+      },
+      {
+        "arm": "Qwen3-0.6B · default",
+        "difference": 0.2963,
+        "ci_95": [
+          0.15,
+          0.48
+        ],
+        "gained": 8,
+        "lost": 0,
+        "exact_p": 0.0078,
+        "holm_p": 0.0391
+      },
+      {
+        "arm": "Qwen3-0.6B · evidence",
+        "difference": 0.2963,
+        "ci_95": [
+          0.15,
+          0.48
+        ],
+        "gained": 8,
+        "lost": 0,
+        "exact_p": 0.0078,
+        "holm_p": 0.0391
+      },
+      {
+        "arm": "Qwen3-4B · default",
+        "difference": 0.2963,
+        "ci_95": [
+          0.15,
+          0.48
+        ],
+        "gained": 8,
+        "lost": 0,
+        "exact_p": 0.0078,
+        "holm_p": 0.0391
+      },
+      {
+        "arm": "Qwen3-4B · evidence",
+        "difference": 0.3333,
+        "ci_95": [
+          0.15,
+          0.52
+        ],
+        "gained": 9,
+        "lost": 0,
+        "exact_p": 0.0039,
+        "holm_p": 0.0273
+      },
+      {
+        "arm": "Qwen3-8B · default",
+        "difference": 0.2222,
+        "ci_95": [
+          0.04,
+          0.41
+        ],
+        "gained": 7,
+        "lost": 1,
+        "exact_p": 0.0703,
+        "holm_p": 0.0703
+      },
+      {
+        "arm": "Qwen3-8B · evidence",
+        "difference": 0.3333,
+        "ci_95": [
+          0.15,
+          0.52
+        ],
+        "gained": 9,
+        "lost": 0,
+        "exact_p": 0.0039,
+        "holm_p": 0.0273
+      }
+    ],
+    "large_vs_qwen3_0_6b_same_instruction": [
+      {
+        "arm": "Qwen3-4B · default",
+        "vs": "Qwen3-0.6B · default",
+        "difference": 0.0,
+        "ci_95": [
+          -0.11,
+          0.11
+        ],
+        "gained": 1,
+        "lost": 1,
+        "exact_p": 1.0,
+        "holm_p": 1.0
+      },
+      {
+        "arm": "Qwen3-4B · evidence",
+        "vs": "Qwen3-0.6B · evidence",
+        "difference": 0.037,
+        "ci_95": [
+          0.0,
+          0.11
+        ],
+        "gained": 1,
+        "lost": 0,
+        "exact_p": 1.0,
+        "holm_p": 1.0
+      },
+      {
+        "arm": "Qwen3-8B · default",
+        "vs": "Qwen3-0.6B · default",
+        "difference": -0.0741,
+        "ci_95": [
+          -0.22,
+          0.07
+        ],
+        "gained": 1,
+        "lost": 3,
+        "exact_p": 0.625,
+        "holm_p": 1.0
+      },
+      {
+        "arm": "Qwen3-8B · evidence",
+        "vs": "Qwen3-0.6B · evidence",
+        "difference": 0.037,
+        "ci_95": [
+          0.0,
+          0.11
+        ],
+        "gained": 1,
+        "lost": 0,
+        "exact_p": 1.0,
+        "holm_p": 1.0
+      }
+    ]
+  },
+  "verdicts_vs_best_small": [
+    {
+      "arm": "Qwen3-4B · default",
+      "vs_best_small": "BGE-v2-m3",
+      "gain": 0.0,
+      "ci_95": [
+        -0.11,
+        0.11
+      ],
+      "holm_p": 1.0,
+      "support_change": 0.0,
+      "fits_warm_budget": true,
+      "verdict": "Defer"
+    },
+    {
+      "arm": "Qwen3-4B · evidence",
+      "vs_best_small": "BGE-v2-m3",
+      "gain": 0.037,
+      "ci_95": [
+        0.0,
+        0.11
+      ],
+      "holm_p": 1.0,
+      "support_change": 0.0,
+      "fits_warm_budget": true,
+      "verdict": "Defer"
+    },
+    {
+      "arm": "Qwen3-8B · default",
+      "vs_best_small": "BGE-v2-m3",
+      "gain": -0.074,
+      "ci_95": [
+        -0.22,
+        0.07
+      ],
+      "holm_p": 1.0,
+      "support_change": 0.0,
+      "fits_warm_budget": true,
+      "verdict": "No-go"
+    },
+    {
+      "arm": "Qwen3-8B · evidence",
+      "vs_best_small": "BGE-v2-m3",
+      "gain": 0.037,
+      "ci_95": [
+        0.0,
+        0.11
+      ],
+      "holm_p": 1.0,
+      "support_change": 0.0,
+      "fits_warm_budget": true,
+      "verdict": "Defer"
+    }
+  ],
+  "per_claim_contradiction_misses_beyond_pool_failures": {
+    "E5 only": [
+      "bench_20:v2_05_urne_qr",
+      "bench_20:v2_08_drone_douane",
+      "bench_20:v2_12_hopital_rancon",
+      "bench_20:v2_13_ecole_amiante",
+      "bench_20:v2_15_compteur_gaz",
+      "bench_20:v2_18_carte_etudiant",
+      "train_9:badge_rh",
+      "train_9:ia_education",
+      "train_9:maxiburger_insectes"
+    ],
+    "BGE-v2-m3": [
+      "bench_20:v2_11_solaire_cadmium"
+    ],
+    "Qwen3-0.6B · default": [
+      "bench_20:v2_13_ecole_amiante"
+    ],
+    "Qwen3-0.6B · evidence": [
+      "bench_20:v2_13_ecole_amiante"
+    ],
+    "Qwen3-4B · default": [
+      "bench_20:v2_05_urne_qr"
+    ],
+    "Qwen3-4B · evidence": [],
+    "Qwen3-8B · default": [
+      "bench_20:v2_01_barrage_fissure",
+      "bench_20:v2_05_urne_qr",
+      "train_9:maxiburger_insectes"
+    ],
+    "Qwen3-8B · evidence": []
+  },
+  "bge_cpu_vs_l4_hosting": {
+    "bge_l4_gpu": {
+      "p50_per_claim_s": 0.0412,
+      "p95_per_claim_s": 0.069,
+      "model_load_s": 2.5,
+      "cold_start_estimate_s": 7.5,
+      "cost_per_1000_claims_usd": 0.012,
+      "one_instance_kept_warm_usd_per_month": 753.4944,
+      "one_instance_kept_warm_with_zonal_redundancy_usd_per_month": 1024.0,
+      "fits_10s_warm": true,
+      "fits_10s_cold": true
+    },
+    "bge_cpu_4_vcpu": {
+      "p50_per_claim_s": 5.44,
+      "p95_per_claim_s": 7.28,
+      "model_load_s": 3.0,
+      "cost_per_1000_claims_usd": 0.58,
+      "one_instance_kept_warm_usd_per_month": 52.0,
+      "same_top5_vs_gpu": "10/10"
+    },
+    "bge_cpu_8_vcpu": {
+      "p50_per_claim_s": 4.9642,
+      "p95_per_claim_s": 6.6273,
+      "model_load_s": 2.1145,
+      "cold_start_estimate_s": 4.1145,
+      "cost_per_1000_claims_usd": 1.0032,
+      "one_instance_kept_warm_usd_per_month": 77.76,
+      "fits_10s_warm": true,
+      "fits_10s_cold": false,
+      "same_top5_vs_gpu": "10/10"
+    }
+  }
+}
