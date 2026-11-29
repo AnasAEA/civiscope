@@ -20,6 +20,7 @@ import {
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
+  withVerifiedEmailTokenRetry,
   type ActivityPage,
   type CitizenComment,
   type CitizenCorrection,
@@ -216,7 +217,10 @@ export function CitizenDashboard({
     }
     setAccountState((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
     try {
-      const me = await api.getMe();
+      const me = await withVerifiedEmailTokenRetry(
+        (forceRefresh) => api.getMe(undefined, forceRefresh),
+        () => user.emailVerified,
+      );
       setAccountState({ kind: "ready", me });
       if (me.collections[0] && !newCollection) {
         setNewCollection(me.collections[0].collection_id);

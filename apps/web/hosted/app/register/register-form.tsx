@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -12,7 +12,8 @@ import {
   type CitizenLocale,
 } from "../../lib/citizen-api";
 import {
-  evaluatePassword,
+  citizenPasswordError,
+  citizenPasswordHint,
   mapFirebaseAuthError,
   registerCitizenWithEmail,
   reloadAndRefreshCitizenToken,
@@ -20,6 +21,7 @@ import {
   signInCitizenWithGoogle,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
+import { PASSWORD_HINT_FALLBACK } from "../../lib/citizen-password";
 
 export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   const router = useRouter();
@@ -33,8 +35,18 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [pendingUser, setPendingUser] = useState<User | null>(null);
+  const [passwordHint, setPasswordHint] = useState(PASSWORD_HINT_FALLBACK);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
 
-  const strength = evaluatePassword(password);
+  useEffect(() => {
+    let cancelled = false;
+    void citizenPasswordHint(config).then((hint) => {
+      if (!cancelled && hint) setPasswordHint(hint);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config]);
 
   async function completeBackendRegistration(user: User) {
     if (!config.apiConfigured) {
@@ -77,13 +89,10 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     event.preventDefault();
     setError("");
     setStatusMessage("");
+    setPasswordInvalid(false);
     const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError("Enter a valid email address.");
-      return;
-    }
-    if (strength.score < 5) {
-      setError("Use a password that meets all five security requirements.");
       return;
     }
     if (password !== confirm) {
@@ -97,9 +106,15 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
 
     setBusy("email");
     try {
+      const passwordError = await citizenPasswordError(config, password);
+      if (passwordError) {
+        setError(passwordError);
+        setPasswordInvalid(true);
+        return;
+      }
       const user = await registerCitizenWithEmail(config, trimmedEmail, password, rememberMe);
       setPendingUser(user);
-      setStatusMessage("Verification link sent. Open the link in your inbox, then continue below.");
+      setStatusMessage("Verification link sent.");
     } catch (err) {
       setError(mapFirebaseAuthError(err));
     } finally {
@@ -148,8 +163,8 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           <StatusBadge label="Verification required" tone="warn" />
         </div>
         <p className="hosted-subnote">
-          We sent a verification link to <code>{pendingUser.email ?? email}</code>. Open the link on{" "}
-          <code>/account/action</code> to verify your address, then continue here to finish registration.
+          Open the verification link sent to <code>{pendingUser.email ?? email}</code>. Finish registration in your
+          dashboard or return here after verifying.
         </p>
         {statusMessage ? (
           <p role="status" className="hosted-subnote">
@@ -276,32 +291,14 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             className="text-input"
             autoComplete="new-password"
             required
+            aria-describedby={passwordInvalid ? "reg-password-hint reg-form-error" : "reg-password-hint"}
+            aria-invalid={passwordInvalid || undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <div className="password-meter" aria-live="polite">
-            <div className="password-meter-head">
-              <span>Password strength</span>
-              <strong>{password ? strength.strengthLabel : "Enter a password"}</strong>
-            </div>
-            <div className="password-meter-bars" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((index) => (
-                <span
-                  key={index}
-                  className="password-meter-bar"
-                  data-active={index < strength.score && strength.score >= 3}
-                  data-weak={index < strength.score && strength.score < 3}
-                />
-              ))}
-            </div>
-            <ul className="password-checklist">
-              {strength.checks.map((item) => (
-                <li key={item.id} data-passed={item.passed}>
-                  {item.passed ? "✓" : "·"} {item.label}
-                </li>
-              ))}
-            </ul>
-          </div>
+          <p id="reg-password-hint" className="hosted-subnote">
+            {passwordHint}
+          </p>
         </div>
 
         <div className="field-group">
@@ -321,7 +318,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
         </div>
 
         {error ? (
-          <p role="alert" className="form-alert">
+          <p id="reg-form-error" role="alert" className="form-alert">
             {error}
           </p>
         ) : null}

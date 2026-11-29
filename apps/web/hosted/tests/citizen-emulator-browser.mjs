@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,10 @@ const API_URL = `http://127.0.0.1:${API_PORT}`;
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 
 const UUID_PRINCIPAL = "8cfe424a-f9e2-49ba-a8d9-73237524aebb";
+// The effective policy Firebase returned for the citizen project after Require was set.
+const LIVE_PASSWORD_POLICY = JSON.parse(readFileSync(new URL("./firebase-password-policy.json", import.meta.url), "utf8"));
+const LIVE_HINT = "Use at least 12 characters, including a lowercase letter, an uppercase letter, a number and a symbol. " +
+  `Allowed symbols: ${LIVE_PASSWORD_POLICY.allowedNonAlphanumericCharacters.join(" ")}`;
 
 const tempDir = mkdtempSync(join(tmpdir(), "civiscope-fb-emu-"));
 writeFileSync(
@@ -157,17 +161,38 @@ async function waitForUrl(url, timeoutMs = 45_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-async function getOobCode(email, requestType) {
+async function getOobAction(email, requestType, previousCode) {
   for (let i = 0; i < 30; i++) {
     const res = await fetch(`${AUTH_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`);
     const data = await res.json();
     const match = (data.oobCodes ?? []).filter(
-      (item) => item.email?.toLowerCase() === email.toLowerCase() && item.requestType === requestType,
+      (item) => item.email?.toLowerCase() === email.toLowerCase() &&
+        item.requestType === requestType && item.oobCode !== previousCode,
     ).at(-1);
-    if (match?.oobCode) return match.oobCode;
+    if (match?.oobCode) {
+      const link = new URL(match.oobLink);
+      const returnPath = requestType === "VERIFY_EMAIL" ? "/dashboard" : "/login";
+      assert.equal(link.origin, AUTH_URL);
+      assert.equal(link.searchParams.get("continueUrl"), `${WEB_URL}${returnPath}`);
+      return { code: match.oobCode, link };
+    }
     await delay(200);
   }
   throw new Error(`No ${requestType} oobCode found in Firebase Auth Emulator for ${email}`);
+}
+
+function customActionLink(mode, code) {
+  const link = new URL("/account/action", WEB_URL);
+  link.searchParams.set("mode", mode);
+  link.searchParams.set("oobCode", code);
+  link.searchParams.set("continueUrl", `${WEB_URL}/recover?source=untrusted`);
+  return link.href;
+}
+
+async function submitPassword(page, passwordInput, confirmationInput, buttonName, password) {
+  await page.fill(passwordInput, password);
+  await page.fill(confirmationInput, password);
+  await page.getByRole("button", { name: buttonName }).click();
 }
 
 let emulatorProc;
@@ -207,6 +232,7 @@ try {
 
   browser = await chromium.launch();
   const context = await browser.newContext();
+  await context.route("**/v2/passwordPolicy?*", (route) => route.fulfill({ json: LIVE_PASSWORD_POLICY }));
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -214,7 +240,7 @@ try {
   // Construct synthetic RFC 2606 .invalid test addresses at runtime so no literal addresses are tracked.
   const testAddress = (local) => [local, "example.invalid"].join("@");
   const email = testAddress("emulator-citizen");
-  const pass1 = "Civiscope#2026A";
+  const pass1 = "Civiscope-2026A";
   const pass2 = "Civiscope#2026B";
 
   // 1. Register with email/password (default session persistence: remember-me unchecked)
@@ -222,21 +248,43 @@ try {
   await page.selectOption("#reg-locale", "fr");
   await page.getByLabel(/I accept the Civiscope citizen participation terms/).check();
   await page.fill("#reg-email", email);
-  await page.fill("#reg-password", pass1);
-  await page.fill("#reg-confirm", pass1);
-  await page.getByRole("button", { name: "Create citizen account" }).click();
+  let signupRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/accounts:signUp")) signupRequests++;
+  });
+  // The guidance comes from the same policy, before anything is submitted.
+  await page.locator("#reg-password-hint").filter({ hasText: LIVE_HINT }).waitFor();
+  assert.equal(await page.getAttribute("#reg-password", "aria-describedby"), "reg-password-hint");
+  assert.equal(await page.getAttribute("#reg-password", "aria-invalid"), null);
+  for (const [password, error] of [
+    ["lowercase", /at least 12 characters.*uppercase letter.*number.*allowed symbol/],
+    ["CIVISCOPE#2026A", /lowercase letter/],
+    ["Civiscope 2026A", /allowed symbol/],
+    ["Civiscope+2026A", /allowed symbol/],
+    [`A1-${"x".repeat(4094)}`, /at most 4096 characters/],
+  ]) {
+    await submitPassword(page, "#reg-password", "#reg-confirm", "Create citizen account", password);
+    await page.getByRole("alert").filter({ hasText: error }).waitFor();
+    assert.equal(await page.getAttribute("#reg-password", "aria-invalid"), "true");
+    assert.equal(await page.getAttribute("#reg-password", "aria-describedby"), "reg-password-hint reg-form-error");
+  }
+  assert.equal(signupRequests, 0);
+  await submitPassword(page, "#reg-password", "#reg-confirm", "Create citizen account", pass1);
   await page.getByRole("heading", { name: "Verify your email address" }).waitFor();
 
-  // 2. Fetch real verification oobCode from official Auth Emulator and open /account/action
-  const verifyCode = await getOobCode(email, "VERIFY_EMAIL");
-  const actionRes = await page.goto(`${WEB_URL}/account/action?mode=verifyEmail&oobCode=${encodeURIComponent(verifyCode)}`);
+  // 2. Check both verification requests, then redeem the resend through the custom handler.
+  const verification = await getOobAction(email, "VERIFY_EMAIL");
+  await page.getByRole("button", { name: "Resend verification email" }).click();
+  await page.getByText("A new verification email has been sent.").waitFor();
+  const resend = await getOobAction(email, "VERIFY_EMAIL", verification.code);
+  const actionRes = await page.goto(customActionLink("verifyEmail", resend.code));
   assert.equal(actionRes?.headers()["referrer-policy"], "no-referrer");
   await page.getByRole("heading", { name: "Email address verified" }).waitFor();
   assert.equal(new URL(page.url()).search, "", "oobCode must be stripped from URL via history.replaceState");
 
   // 3. Open dashboard -> completes registration with refreshed token (email_verified=true)
   await page.getByRole("link", { name: "Open citizen dashboard" }).click();
-  await page.waitForURL("**/dashboard");
+  await page.waitForURL(`${WEB_URL}/dashboard`);
   await page.getByRole("heading", { name: "Complete your Civiscope citizen registration" }).waitFor();
   await page.selectOption("#dash-reg-locale", "fr");
   await page.getByLabel(/I accept the Civiscope citizen participation terms/).check();
@@ -290,17 +338,21 @@ try {
   await page.getByRole("button", { name: "Send password reset link" }).click();
   await page.getByText("If an account exists for this address, we sent a link").waitFor();
 
-  const resetCode = await getOobCode(email, "PASSWORD_RESET");
-  await page.goto(`${WEB_URL}/account/action?mode=resetPassword&oobCode=${encodeURIComponent(resetCode)}`);
+  const reset = await getOobAction(email, "PASSWORD_RESET");
+  await page.goto(customActionLink("resetPassword", reset.code));
   await page.getByRole("heading", { name: "Choose a new password" }).waitFor();
   assert.equal(new URL(page.url()).search, "", "reset oobCode must be stripped from URL");
-  await page.fill("#action-new-password", pass2);
-  await page.fill("#action-confirm-password", pass2);
-  await page.getByRole("button", { name: "Save new password" }).click();
+  await page.locator("#action-password-hint").filter({ hasText: LIVE_HINT }).waitFor();
+  assert.equal(await page.getAttribute("#action-new-password", "aria-describedby"), "action-password-hint");
+  await submitPassword(page, "#action-new-password", "#action-confirm-password", "Save new password", "Civiscope2026A💡");
+  await page.getByRole("alert").filter({ hasText: /allowed symbol/ }).waitFor();
+  assert.equal(await page.getAttribute("#action-new-password", "aria-invalid"), "true");
+  await submitPassword(page, "#action-new-password", "#action-confirm-password", "Save new password", pass2);
   await page.getByRole("heading", { name: "Password updated" }).waitFor();
 
   // 8. Sign in with new password and complete account closure (reauth -> POST /me/close -> user.delete())
-  await page.goto(`${WEB_URL}/login`);
+  await page.locator(".citizen-card").getByRole("link", { name: "Sign in" }).click();
+  await page.waitForURL(`${WEB_URL}/login`);
   await page.fill("#login-email", email);
   await page.fill("#login-password", pass2);
   await page.getByRole("button", { name: "Sign in with email" }).click();
@@ -322,8 +374,53 @@ try {
   await page.getByRole("button", { name: "Sign in with email" }).click();
   await page.getByRole("alert").waitFor();
 
+  // 9. Exercise the provider handler and its redirects using the emulator-issued links.
+  const managedContext = await browser.newContext();
+  await managedContext.route("**/v2/passwordPolicy?*", (route) => route.fulfill({ status: 503, json: {} }));
+  const managedPage = await managedContext.newPage();
+  managedPage.on("pageerror", (err) => pageErrors.push(err.message));
+  const managedEmail = testAddress("emulator-managed-action");
+  const refusedPolicyLookup = managedPage.waitForResponse((response) => response.url().includes("/v2/passwordPolicy"));
+  await managedPage.goto(`${WEB_URL}/register`);
+  await managedPage.getByLabel(/I accept the Civiscope citizen participation terms/).check();
+  await managedPage.fill("#reg-email", managedEmail);
+  // Without the policy, the hint stays generic and claims no rule it can't read.
+  assert.equal((await refusedPolicyLookup).status(), 503);
+  await managedPage.locator("#reg-password-hint")
+    .filter({ hasText: "Your password is checked against the platform's rules when you submit." }).waitFor();
+  // With policy lookup unavailable, Firebase still enforces its default minimum.
+  await submitPassword(managedPage, "#reg-password", "#reg-confirm", "Create citizen account", "abcde");
+  await managedPage.getByRole("alert").filter({ hasText: /minimum security requirements/ }).waitFor();
+  await submitPassword(managedPage, "#reg-password", "#reg-confirm", "Create citizen account", "abcdef");
+  await managedPage.getByRole("heading", { name: "Verify your email address" }).waitFor();
+  const managedVerification = await getOobAction(managedEmail, "VERIFY_EMAIL");
+  await managedPage.goto(managedVerification.link.href);
+  assert.equal(managedPage.url(), `${WEB_URL}/dashboard`);
+  await managedPage.getByRole("heading", { name: "Complete your Civiscope citizen registration" }).waitFor();
+  await managedPage.getByLabel(/I accept the Civiscope citizen participation terms/).check();
+  await managedPage.getByRole("button", { name: "Complete registration" }).click();
+  await managedPage.getByRole("heading", { name: "@citizen-emu00001" }).waitFor();
+  await managedPage.getByRole("button", { name: "Sign out" }).click();
+  await managedPage.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
+
+  await managedPage.goto(`${WEB_URL}/recover`);
+  await managedPage.fill("#recover-email", managedEmail);
+  await managedPage.getByRole("button", { name: "Send password reset link" }).click();
+  await managedPage.getByText("If an account exists for this address, we sent a link").waitFor();
+  const managedReset = await getOobAction(managedEmail, "PASSWORD_RESET");
+  // The emulator action endpoint takes the synthetic new password in its query.
+  const managedPassword = "abcdef2";
+  managedReset.link.searchParams.set("newPassword", managedPassword);
+  await managedPage.goto(managedReset.link.href);
+  assert.equal(managedPage.url(), `${WEB_URL}/login`);
+  await managedPage.fill("#login-email", managedEmail);
+  await managedPage.fill("#login-password", managedPassword);
+  await managedPage.getByRole("button", { name: "Sign in with email" }).click();
+  await managedPage.getByRole("heading", { name: "@citizen-emu00001" }).waitFor();
+  await managedContext.close();
+
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
-  console.log("Official Firebase Auth Emulator browser validation PASSED (registration, verification link + oobCode strip, token refresh, session & local persistence, session revocation, password recovery, account closure).");
+  console.log("Official Firebase Auth Emulator browser validation PASSED (custom and managed handlers, code-free returns, password policy, account lifecycle).");
 } finally {
   await browser?.close();
   webProc?.kill("SIGTERM");

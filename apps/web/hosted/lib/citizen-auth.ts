@@ -20,12 +20,15 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  validatePassword,
   verifyPasswordResetCode,
+  type ActionCodeSettings,
   type Auth,
   type User,
 } from "firebase/auth";
 
 import type { CitizenClientConfig } from "./citizen-config";
+import { passwordPolicyError, passwordPolicyHint } from "./citizen-password";
 
 const CITIZEN_APP_NAME = "civiscope-citizen";
 const connectedEmulators = new WeakSet<Auth>();
@@ -33,26 +36,6 @@ const connectedEmulators = new WeakSet<Auth>();
 export const RESET_NEUTRAL_MESSAGE = "If an account exists for this address, we sent a link";
 export const CLOSE_DELETE_RECOVERY_MESSAGE =
   "Your Civiscope account is closed. To free your address for a new account, contact us";
-
-export type PasswordStrengthResult = {
-  score: number;
-  checks: { id: string; label: string; passed: boolean }[];
-  strengthLabel: string;
-};
-
-export function evaluatePassword(password: string): PasswordStrengthResult {
-  const checks = [
-    { id: "len", label: "At least 12 characters", passed: password.length >= 12 },
-    { id: "upper", label: "One uppercase letter", passed: /[A-Z]/.test(password) },
-    { id: "lower", label: "One lowercase letter", passed: /[a-z]/.test(password) },
-    { id: "digit", label: "One number", passed: /\d/.test(password) },
-    { id: "symbol", label: "One symbol", passed: /[^A-Za-z0-9]/.test(password) },
-  ];
-  const score = checks.filter((item) => item.passed).length;
-  const strengthLabel =
-    score <= 1 ? "Very weak" : score === 2 ? "Weak" : score === 3 ? "Fair" : score === 4 ? "Good" : "Strong";
-  return { score, checks, strengthLabel };
-}
 
 export function citizenAuth(config: CitizenClientConfig): Auth {
   const existing = getApps().find((app) => app.name === CITIZEN_APP_NAME);
@@ -70,6 +53,25 @@ export function citizenAuth(config: CitizenClientConfig): Auth {
   return auth;
 }
 
+export async function citizenPasswordError(config: CitizenClientConfig, password: string): Promise<string | null> {
+  if (!password) return "Enter a password.";
+
+  const auth = citizenAuth(config);
+  // Firebase still enforces its policy during signup and reset if policy lookup fails.
+  const status = await validatePassword(auth, password).catch(() => null);
+  return status ? passwordPolicyError(status) : null;
+}
+
+export async function citizenPasswordHint(config: CitizenClientConfig): Promise<string | null> {
+  try {
+    // An empty candidate is enough to read the policy, which the SDK then caches for the submit check.
+    const status = await validatePassword(citizenAuth(config), "");
+    return passwordPolicyHint(status.passwordPolicy);
+  } catch {
+    return null;
+  }
+}
+
 export function subscribeCitizenAuth(
   config: CitizenClientConfig,
   callback: (user: User | null) => void,
@@ -83,10 +85,10 @@ export async function applyCitizenPersistence(auth: Auth, rememberMe: boolean): 
   await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
 }
 
-function actionSettings(): { url: string; handleCodeInApp: boolean } | undefined {
+function actionSettings(continuePath: "/dashboard" | "/login"): ActionCodeSettings | undefined {
   if (typeof window === "undefined") return undefined;
   return {
-    url: `${window.location.origin}/account/action`,
+    url: `${window.location.origin}${continuePath}`,
     handleCodeInApp: false,
   };
 }
@@ -100,7 +102,7 @@ export async function registerCitizenWithEmail(
   const auth = citizenAuth(config);
   await applyCitizenPersistence(auth, rememberMe);
   const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  await sendEmailVerification(credential.user, actionSettings());
+  await sendEmailVerification(credential.user, actionSettings("/dashboard"));
   return credential.user;
 }
 
@@ -134,7 +136,7 @@ export async function signOutCitizen(config: CitizenClientConfig): Promise<void>
 }
 
 export async function resendCitizenVerification(user: User): Promise<void> {
-  await sendEmailVerification(user, actionSettings());
+  await sendEmailVerification(user, actionSettings("/dashboard"));
 }
 
 export async function reloadAndRefreshCitizenToken(user: User): Promise<{ emailVerified: boolean; token: string }> {
@@ -146,7 +148,7 @@ export async function reloadAndRefreshCitizenToken(user: User): Promise<{ emailV
 export async function requestCitizenPasswordReset(config: CitizenClientConfig, email: string): Promise<void> {
   const auth = citizenAuth(config);
   try {
-    await sendPasswordResetEmail(auth, email.trim(), actionSettings());
+    await sendPasswordResetEmail(auth, email.trim(), actionSettings("/login"));
   } catch (error) {
     const code = firebaseErrorCode(error);
     // Neutral anti-enumeration behavior: do not expose whether the address exists.
@@ -253,6 +255,7 @@ export function mapFirebaseAuthError(error: unknown): string {
     case "auth/email-already-in-use":
       return "An account with this email address already exists. Sign in or reset your password.";
     case "auth/weak-password":
+    case "auth/password-does-not-meet-requirements":
       return "Password does not meet the minimum security requirements.";
     case "auth/user-disabled":
       return "This account has been disabled. Contact the platform operator if you need help.";

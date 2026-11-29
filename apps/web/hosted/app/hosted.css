@@ -779,58 +779,6 @@
   flex-shrink: 0;
 }
 
-.password-meter {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 0.9rem;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-
-.password-meter-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.password-meter-bars {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0.3rem;
-}
-
-.password-meter-bar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border-default);
-}
-
-.password-meter-bar[data-active="true"] {
-  background: var(--brand-teal);
-}
-
-.password-meter-bar[data-weak="true"] {
-  background: var(--status-warn);
-}
-
-.password-checklist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.3rem 0.75rem;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.password-checklist li[data-passed="true"] {
-  color: var(--status-ok);
-}
-
 .auth-fixture-box {
   display: grid;
   gap: 0.65rem;
@@ -1129,7 +1077,6 @@
     padding: 1.15rem;
   }
 
-  .password-checklist,
   .citizen-kv {
     grid-template-columns: 1fr;
   }
