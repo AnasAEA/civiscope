@@ -1,0 +1,946 @@
+{
+ "families": 9,
+ "changes_vs_current": {
+  "content_only": {
+   "families_with_different_shared_text": 0,
+   "families_with_different_requests": 0,
+   "families_with_different_date_request_ids": 0,
+   "pages_newly_connected_by_shared_text": [],
+   "pages_no_longer_connected": []
+  },
+  "near_copies": {
+   "families_with_different_shared_text": 0,
+   "families_with_different_requests": 0,
+   "families_with_different_date_request_ids": 0,
+   "pages_newly_connected_by_shared_text": [],
+   "pages_no_longer_connected": []
+  },
+  "both": {
+   "families_with_different_shared_text": 0,
+   "families_with_different_requests": 0,
+   "families_with_different_date_request_ids": 0,
+   "pages_newly_connected_by_shared_text": [],
+   "pages_no_longer_connected": []
+  }
+ },
+ "per_family": {
+  "alpes_token": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_4657f3675c99dd5b6616496ad048948e"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_4657f3675c99dd5b6616496ad048948e"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_4657f3675c99dd5b6616496ad048948e"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_4657f3675c99dd5b6616496ad048948e"
+    ]
+   }
+  },
+  "badge_rh": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   }
+  },
+  "boue_bleue_toxique": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_11f4b7a0c72f947b9af484ac124c0701"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_11f4b7a0c72f947b9af484ac124c0701"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_11f4b7a0c72f947b9af484ac124c0701"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_11f4b7a0c72f947b9af484ac124c0701"
+    ]
+   }
+  },
+  "ia_education": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_07785bfa9e3b64e8b805b8781696840b"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_07785bfa9e3b64e8b805b8781696840b"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_07785bfa9e3b64e8b805b8781696840b"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_07785bfa9e3b64e8b805b8781696840b"
+    ]
+   }
+  },
+  "maxiburger_insectes": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_d334baefebd29bce544d19bc5b0cdf7c"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_d334baefebd29bce544d19bc5b0cdf7c"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_d334baefebd29bce544d19bc5b0cdf7c"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_d334baefebd29bce544d19bc5b0cdf7c"
+    ]
+   }
+  },
+  "montre_pulsex": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_c23e6fe9c143c403765179fd9c3643c8"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_c23e6fe9c143c403765179fd9c3643c8"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_c23e6fe9c143c403765179fd9c3643c8"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_c23e6fe9c143c403765179fd9c3643c8"
+    ]
+   }
+  },
+  "pluie_oiseaux": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_2fd952ff4546ee6f1fa326c45b8cb61f"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_2fd952ff4546ee6f1fa326c45b8cb61f"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_2fd952ff4546ee6f1fa326c45b8cb61f"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_2fd952ff4546ee6f1fa326c45b8cb61f"
+    ]
+   }
+  },
+  "satellite_pathogene": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication"
+    ],
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": []
+   }
+  },
+  "tgv_sismique": {
+   "current": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_ea804e5bab134233b3c1e0da35220a79"
+    ]
+   },
+   "content_only": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_ea804e5bab134233b3c1e0da35220a79"
+    ]
+   },
+   "near_copies": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_ea804e5bab134233b3c1e0da35220a79"
+    ]
+   },
+   "both": {
+    "shared_text_pairs": [
+     [
+      "seed",
+      "syndication"
+     ],
+     [
+      "seed",
+      "temporal_conflict"
+     ],
+     [
+      "syndication",
+      "temporal_conflict"
+     ]
+    ],
+    "connected_by_shared_text": [
+     "syndication",
+     "temporal_conflict"
+    ],
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "date_request_ids": [
+     "erq_ea804e5bab134233b3c1e0da35220a79"
+    ]
+   }
+  }
+ }
+}

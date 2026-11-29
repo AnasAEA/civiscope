@@ -5,6 +5,7 @@ what comes back. Expected failures are returned as data, never raised.
 """
 
 import asyncio
+import re
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -74,6 +75,12 @@ LINK_METHOD = MethodRef(name="civiscope-link-extractor", version="1")
 SHARED_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="1")
 # Same rule over content passages only (content_only=True). Not used by default yet.
 SHARED_CONTENT_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="2-content")
+# Identical runs of whole sentences inside passages too (near_copies=True). Not used by default.
+SHARED_WINDOW_TEXT_METHOD = MethodRef(name="civiscope-exact-text", version="1")
+SHARED_WINDOW_CONTENT_TEXT_METHOD = MethodRef(name="civiscope-exact-text", version="1-content")
+# A sentence ends at . ! ? or an ellipsis followed by whitespace; closing quotes stay with it.
+# "M. Dupont" splits early, which only means a window starts there: both pages split the same way.
+_SENTENCE_END = re.compile(r"[.!?\u2026][\"'\u00bb\u201d)\]]*\s+")
 SHARED_TEXT_LIMITATION = (
     "Identical wording only. It does not show who wrote it first, that one page copied the other, "
     "or that the publishers acted together."
@@ -582,12 +589,31 @@ class _Run:
         )
 
 
+def _sentence_windows(text: str, minimum: int) -> list[tuple[int, int]]:
+    """At each sentence start, the shortest run of whole sentences of ``minimum`` characters or
+    more, as offsets in ``text``. Nothing for a one-sentence passage: the passage covers it."""
+    breaks = list(_SENTENCE_END.finditer(text))
+    if not breaks:
+        return []
+    starts = [0, *(m.end() for m in breaks)]
+    ends = [m.start() + len(m.group().rstrip()) for m in breaks] + [len(text.rstrip())]
+    sentences = [(a, b) for a, b in zip(starts, ends, strict=True) if b > a]
+    windows = []
+    for i, (start, _) in enumerate(sentences):
+        for _, end in sentences[i:]:
+            if end - start >= minimum:
+                windows.append((start, end))
+                break
+    return windows
+
+
 def observed_relationships(
     acquisitions: Sequence[AcquisitionResult],
     artifacts: Mapping[str, ArtifactVersion],
     *,
     passage_structure: Sequence[ArtifactPassageStructure] | None = None,
     content_only: bool = False,
+    near_copies: bool = False,
 ) -> list[ObservedRelationship]:
     """Hyperlinks and identical passages between collected pages: observations, not inferences.
 
@@ -598,6 +624,10 @@ def observed_relationships(
     chrome (a cookie banner, a newsletter box, navigation), so a shared site template never
     links two pages as identical text. A page without a matching structure sidecar keeps every
     passage, as before. It is off by default: the collector and reassembly do not pass it yet.
+
+    ``near_copies`` also compares runs of whole sentences of at least 80 characters inside each
+    passage, so a copy with one sentence changed or a paragraph added is still linked, citing the
+    longest identical run. It is still identical wording, never similarity. Off by default too.
     """
     relationships: dict[str, ObservedRelationship] = {}
     by_url: dict[str, str] = {}
@@ -632,7 +662,7 @@ def observed_relationships(
         # Imported here: the collector does not otherwise depend on the retrieval package.
         from civiscope_api.retrieval.chunking import keep_passage_conservative_dom as keep
 
-    shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
+    shared: dict[str, list[tuple[ArtifactVersion, int]]] = defaultdict(list)
     for version in artifacts.values():
         own: set[str] = set()
         meta = resolve_passage_structure(version, passage_structure) if keep else None
@@ -642,19 +672,27 @@ def observed_relationships(
             text = version.passage_text(passage)
             if meta is not None and not keep(text, meta[index]):
                 continue
-            # One holder per document and a cap per text keep the pairing below linear in
-            # passages, however repetitive the pages are.
-            if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
-                own.add(text)
-                shared[text].append((version, passage))
+            pieces = [(0, len(text))]
+            if near_copies:
+                pieces += _sentence_windows(text, MIN_SHARED_PASSAGE_CHARS)
+            for start, end in pieces:
+                piece = text[start:end]
+                # One holder per document and a cap per text keep the pairing below linear in
+                # passages, however repetitive the pages are.
+                if piece not in own and len(shared[piece]) < MAX_SHARED_HOLDERS:
+                    own.add(piece)
+                    shared[piece].append((version, passage.start + start))
+    method = SHARED_CONTENT_TEXT_METHOD if content_only else SHARED_TEXT_METHOD
+    if near_copies:
+        method = SHARED_WINDOW_CONTENT_TEXT_METHOD if content_only else SHARED_WINDOW_TEXT_METHOD
     best: dict[tuple[str, str], tuple[int, ObservedRelationship]] = {}
     for text, holders in shared.items():
-        for index, (first, first_passage) in enumerate(holders):
-            for second, second_passage in holders[index + 1 :]:
+        for index, (first, first_start) in enumerate(holders):
+            for second, second_start in holders[index + 1 :]:
                 if first.artifact_id == second.artifact_id:
                     continue
                 (a, pa), (b, pb) = sorted(
-                    ((first, first_passage), (second, second_passage)),
+                    ((first, first_start), (second, second_start)),
                     key=lambda pair: pair[0].version_id,
                 )
                 key = (a.version_id, b.version_id)
@@ -667,11 +705,8 @@ def observed_relationships(
                         source_version_id=a.version_id,
                         target_version_id=b.version_id,
                         relationship_type=RelationshipType.SHARED_TEXT,
-                        supporting_spans=(
-                            a.span(pa.start, pa.start + length),
-                            b.span(pb.start, pb.start + length),
-                        ),
-                        method=SHARED_CONTENT_TEXT_METHOD if content_only else SHARED_TEXT_METHOD,
+                        supporting_spans=(a.span(pa, pa + length), b.span(pb, pb + length)),
+                        method=method,
                         limitations=(SHARED_TEXT_LIMITATION,),
                     ),
                 )
