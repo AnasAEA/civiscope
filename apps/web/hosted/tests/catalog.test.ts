@@ -147,10 +147,30 @@ test("external public sources with license metadata pass and link_only sources c
   quotedLinkOnly.investigations[0].versions[0].relationships[0].citations[0].source = secondId;
   assert(!catalogSchema.safeParse(quotedLinkOnly).success);
 
-  // Private/IP/reserved hosts stay refused.
-  for (const badUrl of ["https://127.0.0.1/doc", "https://internal.local/doc", "https://eco-lanceur.example/doc"]) {
-    const bad = structuredClone(catalog);
-    bad.investigations[0].versions[0].sources[0].url = badUrl;
-    assert(!catalogSchema.safeParse(bad).success);
+  // Private/IP/reserved hosts and trailing-dot FQDNs stay refused for source.url and license_url.
+  const badUrls = [
+    "https://127.0.0.1/doc",
+    "https://[::1]/doc",
+    "https://internal.local/doc",
+    "https://foo.local./doc",
+    "https://eco-lanceur.example/doc",
+    "https://sub.example.com/doc",
+    "https://a.b.example.net/doc",
+    "https://news.example.org/doc",
+    "https://service.test/doc",
+    "https://home.arpa/status",
+    "https://router.home.arpa/status",
+    "https://www.gov.uk./government/news/x",
+    "https://creativecommons.org:8443/licenses/by/4.0/",
+    "https://creativecommons.org/licenses/by/4.0/?v=4",
+  ];
+  for (const badUrl of badUrls) {
+    const badSource = structuredClone(catalog);
+    badSource.investigations[0].versions[0].sources[0].url = badUrl;
+    assert(!catalogSchema.safeParse(badSource).success, `expected source.url to fail: ${badUrl}`);
+
+    const badLicense = structuredClone(catalog);
+    badLicense.investigations[0].versions[0].sources[0].license_url = badUrl;
+    assert(!catalogSchema.safeParse(badLicense).success, `expected license_url to fail: ${badUrl}`);
   }
 });

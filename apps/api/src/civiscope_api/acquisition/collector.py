@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib import robotparser
 
-from civiscope_api.acquisition.external import detect_access_challenge
 from civiscope_api.acquisition.extract import (
     EXTRACTION_METHOD,
     ExtractedDocument,
@@ -377,14 +376,6 @@ class _Run:
             return unextracted(ExtractionStatus.FAILED, message), None
         if not document.text.strip():
             return unextracted(ExtractionStatus.EMPTY, "no text content found in the page"), None
-        if challenge := detect_access_challenge(outcome.body, document.title, document.text):
-            return (
-                unextracted(
-                    ExtractionStatus.FAILED,
-                    f"access challenge detected ({challenge}); automated bypass is not permitted",
-                ),
-                None,
-            )
 
         declared = document.declared_published_at or candidate.declared_published_at
         artifact_id = artifact_id_for(outcome.final_url)

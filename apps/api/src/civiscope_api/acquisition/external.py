@@ -10,10 +10,13 @@ in a public catalog; publication eligibility and redistribution rights are enfor
 ``publication_export``.
 """
 
-from ipaddress import ip_address
 from urllib.parse import urlsplit
 
-from civiscope_api.acquisition.network import NetworkBoundary, public_boundary
+from civiscope_api.acquisition.network import (
+    NetworkBoundary,
+    parse_ip_literal,
+    public_boundary,
+)
 from civiscope_api.acquisition.sources import FeedSource
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.contracts import (
@@ -39,67 +42,24 @@ EXTERNAL_WEB_CONTRIBUTION_BUDGET = EXTERNAL_WEB_BUDGET.model_copy(
     update={"max_page_fetches": 1, "max_discovery_requests": 0}
 )
 
-_RESERVED_SUFFIXES = (
-    ".example",
-    ".invalid",
-    ".internal",
-    ".local",
-    ".localhost",
-    ".home.arpa",
-)
-_RESERVED_HOSTS = frozenset({"localhost", "example.com", "example.net", "example.org"})
-
-_CHALLENGE_MAX_TEXT_CHARS = 1500
-_CHALLENGE_TITLES = frozenset(
-    {
-        "gcore",
-        "crowdsec challenge",
-        "just a moment...",
-        "attention required! | cloudflare",
-        "vérification de sécurité",
-        "verification de securite",
-        "un instant, s'il vous plaît",
-        "accès",
-    }
-)
-_CHALLENGE_PHRASES = (
-    (
-        "gcore_js_cookie",
-        "this website uses a security service to protect itself from online attacks",
-    ),
-    ("crowdsec_challenge", "this page runs a brief security check to confirm you are not a bot"),
-    ("cloudflare_challenge", "checking if the site connection is secure"),
-    ("cloudflare_challenge", "enable javascript and cookies to continue"),
-    ("human_verification", "veuillez confirmer que vous êtes un utilisateur humain"),
-    ("human_verification", "please verify you are a human"),
-    ("js_browser_check", "nous vérifions que votre navigateur"),
-    ("js_browser_check", "un instant, s'il vous plaît"),
+_RESERVED_DOMAINS = (
+    "localhost",
+    "local",
+    "internal",
+    "invalid",
+    "example",
+    "test",
+    "home.arpa",
+    "example.com",
+    "example.net",
+    "example.org",
 )
 
 
-def detect_access_challenge(raw_html: bytes, title: str | None, text: str) -> str | None:
-    """Detect HTTP 200 anti-bot or human-verification interstitial pages.
-
-    Kept in ``external.py`` to stay cleanly decoupled from ``extract.py`` and easy to unify with
-    C's ``acquisition/interstitial.py``. Only inspects short pages (< 1500 extracted chars) so full
-    articles discussing anti-bot systems are not misclassified.
-    """
-    if len(text) > _CHALLENGE_MAX_TEXT_CHARS:
-        return None
-    norm_title = " ".join((title or "").split()).lower()
-    if norm_title in _CHALLENGE_TITLES:
-        return f"interstitial title '{norm_title}'"
-    lower_text = " ".join(text.split()).lower()
-    for label, phrase in _CHALLENGE_PHRASES:
-        if phrase in lower_text:
-            return label
-    head_bytes = raw_html[:8192].lower()
-    if (
-        b"cf-browser-verification" in head_bytes
-        or b"challenges.cloudflare.com/turnstile" in head_bytes
-    ):
-        return "cloudflare_turnstile"
-    return None
+def _is_reserved_host(host: str) -> bool:
+    """True for loopback, local, internal, or RFC 2606/6761 reserved domains and subdomains."""
+    clean = host.rstrip(".")
+    return any(clean == domain or clean.endswith(f".{domain}") for domain in _RESERVED_DOMAINS)
 
 
 def is_public_external_url(url: str | None) -> bool:
@@ -111,6 +71,8 @@ def is_public_external_url(url: str | None) -> bool:
     if (
         parts.scheme != "https"
         or not host
+        or host.endswith(".")
+        or ".." in host
         or "." not in host
         or parts.username is not None
         or parts.password is not None
@@ -119,14 +81,14 @@ def is_public_external_url(url: str | None) -> bool:
         or parts.fragment
     ):
         return False
-    try:
-        ip_address(host)
+    labels = host.split(".")
+    if any(not label or label.startswith("-") or label.endswith("-") for label in labels):
         return False
-    except ValueError:
-        pass
-    if host in _RESERVED_HOSTS or any(host.endswith(suffix) for suffix in _RESERVED_SUFFIXES):
+    if parse_ip_literal(host) is not None:
         return False
-    return any(ch.isalpha() for ch in host.rsplit(".", 1)[-1])
+    if _is_reserved_host(host):
+        return False
+    return any(ch.isalpha() for ch in labels[-1])
 
 
 def external_url_policy(

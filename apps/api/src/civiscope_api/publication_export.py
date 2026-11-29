@@ -3,6 +3,8 @@
 import argparse
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Annotated, Literal
@@ -245,18 +247,54 @@ def published_refs(conn, row, approval: VersionApproval) -> dict[str, str]:
     }
 
 
-def _contains_link_only_excerpt(summary: str, artifact_text: str, *, min_chars: int = 60) -> bool:
-    """True when ``summary`` copies a contiguous normalized excerpt of >= ``min_chars`` from a
-    ``link_only`` source's body text."""
-    norm_summary = " ".join(summary.split()).lower()
-    norm_body = " ".join(artifact_text.split()).lower()
-    if len(norm_summary) < min_chars or len(norm_body) < min_chars:
+_WORD_RE = re.compile(r"[^\W_]+", flags=re.UNICODE)
+
+
+def _normalize_tokens(text: str) -> list[str]:
+    return _WORD_RE.findall(unicodedata.normalize("NFKC", text).casefold())
+
+
+def _contains_link_only_excerpt(
+    editorial_text: str,
+    artifact_text: str,
+    *,
+    min_words: int = 8,
+    min_chars: int = 45,
+) -> bool:
+    """Deterministic normalized overlap guardrail for ``link_only`` sources.
+
+    Returns True when ``editorial_text`` reproduces either a contiguous sequence of at least
+    ``min_words`` normalized words or a contiguous word-aligned span of at least ``min_chars``
+    normalized characters from ``artifact_text`` (ignoring case, punctuation and whitespace).
+
+    This is an automated guardrail against accidental verbatim copying, backed by explicit
+    editorial approval; text matching is not a complete legal guarantee against close
+    paraphrasing or other rights restrictions.
+    """
+    ed_tokens = _normalize_tokens(editorial_text)
+    body_tokens = _normalize_tokens(artifact_text)
+    if not ed_tokens or not body_tokens:
         return False
-    step = 15
-    for idx in range(0, len(norm_summary) - min_chars + 1, step):
-        if norm_summary[idx : idx + min_chars] in norm_body:
-            return True
-    return norm_summary[-min_chars:] in norm_body
+    if len(ed_tokens) >= min_words and len(body_tokens) >= min_words:
+        body_shingles = {
+            tuple(body_tokens[i : i + min_words]) for i in range(len(body_tokens) - min_words + 1)
+        }
+        for i in range(len(ed_tokens) - min_words + 1):
+            if tuple(ed_tokens[i : i + min_words]) in body_shingles:
+                return True
+    norm_body = " ".join(body_tokens)
+    if len(norm_body) < min_chars:
+        return False
+    # Also catch shorter verbatim sentences made of fewer than min_words long words.
+    for start in range(len(ed_tokens)):
+        span = ""
+        for end in range(start, len(ed_tokens)):
+            span = ed_tokens[end] if not span else f"{span} {ed_tokens[end]}"
+            if len(span) >= min_chars:
+                if f" {span} " in f" {norm_body} ":
+                    return True
+                break
+    return False
 
 
 def project_version(
@@ -267,6 +305,7 @@ def project_version(
     *,
     fictional: bool = False,
     investigation_summary: str | None = None,
+    editorial_fields: dict[str, str] | None = None,
 ):
     version = MachineInvestigationVersion.model_validate(row["version"])
     run = InvestigationRunResult.model_validate(row["result"])
@@ -379,6 +418,11 @@ def project_version(
                     f"redistribution 'excerpts_allowed' requires an explicit license_name for "
                     f"{artifact.source_url}"
                 )
+            if meta.license_url is not None and not is_public_external_url(meta.license_url):
+                raise PublicationRefusal(
+                    f"license_url {meta.license_url} for {artifact.source_url} must be a "
+                    "normalized public https URL"
+                )
             source_entry = {
                 "id": key,
                 "url": artifact.source_url,
@@ -399,15 +443,23 @@ def project_version(
             if meta.jurisdiction is not None:
                 source_entry["jurisdiction"] = meta.jurisdiction
             redistribution_by_id[key] = meta.redistribution
-            if (
-                meta.redistribution == "link_only"
-                and investigation_summary
-                and _contains_link_only_excerpt(investigation_summary, artifact.text)
-            ):
-                raise PublicationRefusal(
-                    f"investigation summary copies verbatim text from link_only source "
-                    f"{artifact.source_url}"
-                )
+            if meta.redistribution == "link_only":
+                checked_fields: list[tuple[str, str]] = []
+                if editorial_fields:
+                    checked_fields.extend(
+                        (name, value) for name, value in editorial_fields.items() if value
+                    )
+                elif investigation_summary:
+                    checked_fields.append(("investigation summary", investigation_summary))
+                for entry in approval.corrections:
+                    if entry.note:
+                        checked_fields.append((f"correction note ({entry.event_id})", entry.note))
+                for field_name, field_value in checked_fields:
+                    if _contains_link_only_excerpt(field_value, artifact.text):
+                        raise PublicationRefusal(
+                            f"{field_name} overlaps verbatim text from link_only source "
+                            f"{artifact.source_url}"
+                        )
         url_by_id[key] = artifact.source_url
         sources.append(source_entry)
 
@@ -520,7 +572,11 @@ def export_catalog(
                     approved,
                     requests.get(str(approved.record_id)),
                     fictional=fictional,
-                    investigation_summary=item.summary,
+                    editorial_fields={
+                        "investigation title": item.title,
+                        "investigation question": item.question,
+                        "investigation summary": item.summary,
+                    },
                 )
             )
         investigations.append(

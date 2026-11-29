@@ -7,35 +7,61 @@ const artifactId = z.string().regex(/^av_[a-f0-9]{20,64}$/);
 const relationId = z.string().regex(/^rel_[a-f0-9]{20,64}$/);
 const strict = z.strictObject;
 
-const RESERVED_SUFFIXES = [".example", ".invalid", ".internal", ".local", ".localhost", ".home.arpa"];
-const RESERVED_HOSTS = new Set(["localhost", "example.com", "example.net", "example.org"]);
+const RESERVED_DOMAINS = [
+  "localhost",
+  "local",
+  "internal",
+  "invalid",
+  "example",
+  "test",
+  "home.arpa",
+  "example.com",
+  "example.net",
+  "example.org",
+];
 
 function isIpLiteral(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
 }
 
-const sourceUrl = z.string().max(300).refine((value) => {
+function isReservedHost(host: string): boolean {
+  const clean = host.replace(/\.+$/, "");
+  return RESERVED_DOMAINS.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
+}
+
+function isPublicHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
-    return url.protocol === "https:" && !url.username && !url.password &&
-      !url.search && !url.hash && url.port === "" &&
-      host.includes(".") && !isIpLiteral(host) &&
-      !RESERVED_HOSTS.has(host) && !RESERVED_SUFFIXES.some((s) => host.endsWith(s)) &&
-      url.href === value;
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      url.search !== "" ||
+      url.hash !== "" ||
+      url.port !== "" ||
+      !host ||
+      host.endsWith(".") ||
+      host.includes("..") ||
+      !host.includes(".") ||
+      isIpLiteral(host) ||
+      isReservedHost(host) ||
+      url.href !== value
+    ) {
+      return false;
+    }
+    const labels = host.split(".");
+    if (labels.some((label) => !label || label.startsWith("-") || label.endsWith("-"))) {
+      return false;
+    }
+    return /[a-z]/.test(labels[labels.length - 1]);
   } catch {
     return false;
   }
-});
+}
 
-const licenseUrl = z.string().max(300).refine((value) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && url.href === value;
-  } catch {
-    return false;
-  }
-});
+const sourceUrl = z.string().max(300).refine(isPublicHttpsUrl);
+const licenseUrl = z.string().max(300).refine(isPublicHttpsUrl);
 
 const source = strict({
   id: artifactId,

@@ -1,21 +1,30 @@
-"""Acceptance and negative tests for the generalized external evidence architecture.
+"""Acceptance and adversarial regression tests for the external evidence architecture.
 
-Covers:
-- Bounded external public-URL acquisition policies and SSRF/URL hygiene.
-- Access-challenge interstitial detection in extraction and collector.
-- Backward-compatible GOV.UK publication export alongside two distinct external EU DSA
-  investigations persisted through the normal ``checkpoint_store`` application path
-  (``intake`` -> ``claim`` -> ``finish`` -> ``union_for`` -> ``finish``).
-- Negative tests: unauthorized redistribution (bare external URL, missing license, link_only quote,
-  link_only verbatim summary copy), malformed evidence, challenge pages, private data isolation,
-  invalid citation offsets, and unapproved publication.
+Test tiers are explicitly distinguished:
+1. Unit / policy tests: URL hygiene, reserved-domain suffix validation, and overlap guardrails.
+2. Controlled local HTTPS fixture test: runs the real ``collect()`` HTTP/TLS/robots.txt/extraction
+   pipeline against a local ``ThreadingHTTPServer`` on ``127.0.0.1`` with two distinct contributors
+   (``intake`` + ``contribute`` -> ``claim``/``finish`` -> ``union_for``/``finish``), verifying
+   supplier attribution, self-review refusal (``review.store._check_input_authority``), and
+   ``export_catalog()``. This is a controlled local HTTP fixture, NOT a live internet fetch.
+3. Constructed-artifact PostgreSQL integration tests: persist constructed ``ArtifactVersion``
+   fixtures through the normal ``checkpoint_store`` lifecycle for backward-compatible GOV.UK and
+   two external EU DSA cases, plus adversarial negative publication and redistribution gates.
+   Actual live-source internet fetches are excluded from automated tests and run only in isolated
+   operator pilot runs.
 """
 
+import asyncio
+import ipaddress
+import ssl
+import subprocess
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from uuid import uuid4
 
+import aiohttp
 import psycopg
 import pytest
 from psycopg.rows import dict_row
@@ -24,16 +33,14 @@ from psycopg.types.json import Jsonb
 from civiscope_api import checkpoint_store
 from civiscope_api.acquisition.collector import collect
 from civiscope_api.acquisition.external import (
-    detect_access_challenge,
     external_url_policy,
     is_public_external_url,
 )
 from civiscope_api.acquisition.extract import EXTRACTION_METHOD, extract_html
-from civiscope_api.acquisition.network import fixture_boundary
+from civiscope_api.acquisition.network import NetworkBoundary, _StaticResolver
 from civiscope_api.acquisition.sources import FeedSource
 from civiscope_api.checkpoint_store import BootstrapAttribution
 from civiscope_api.contracts import (
-    AcquisitionBudget,
     AcquisitionRequest,
     AcquisitionResult,
     ArtifactVersion,
@@ -45,7 +52,6 @@ from civiscope_api.contracts import (
     ExtractionStatus,
     FetchStatus,
     InvestigationRunResult,
-    OriginRule,
     Passage,
     ProvenanceRef,
     ResponseMetadata,
@@ -65,6 +71,7 @@ from civiscope_api.investigation.orchestration import assemble_investigation
 from civiscope_api.investigation.pipeline import analyze
 from civiscope_api.publication_export import (
     CatalogApproval,
+    CorrectionApproval,
     InvestigationApproval,
     PublicationRefusal,
     SourceApproval,
@@ -73,6 +80,7 @@ from civiscope_api.publication_export import (
     project_version,
 )
 from civiscope_api.retrieval.bm25 import BM25Baseline
+from civiscope_api.review.store import ReviewError, _check_input_authority
 
 NOW = datetime(2026, 11, 29, 10, 30, tzinfo=UTC)
 CC_BY_4 = "Creative Commons Attribution 4.0 International (CC BY 4.0)"
@@ -308,77 +316,143 @@ def test_external_url_policy_accepts_diverse_public_sources_and_rejects_unsafe_u
     unsafe_urls = [
         "http://digital-strategy.ec.europa.eu/en/news/a",
         "https://127.0.0.1/admin",
+        "https://2130706433/admin",
+        "https://127.1/admin",
         "https://[::1]/admin",
         "https://localhost/secret",
+        "https://sub.localhost/secret",
         "https://internal.local/doc",
+        "https://foo.local./doc",
+        "https://svc.internal/doc",
         "https://eco-lanceur.example/doc.html",
+        "https://example.com/doc",
+        "https://sub.example.com/doc",
+        "https://a.b.example.net/doc",
+        "https://news.example.org/doc",
+        "https://example.com./doc",
+        "https://service.test/doc",
+        "https://home.arpa/status",
+        "https://router.home.arpa/status",
+        "https://www.gov.uk./government/news/example",
+        "https://-bad.europa.eu/doc",
+        "https://bad-.europa.eu/doc",
+        "https://a..b.europa.eu/doc",
         "https://user:pass" + "@" + "digital-strategy.ec.europa.eu/en/news/a",
         "https://digital-strategy.ec.europa.eu/en/news/a?token=secret",
         "https://digital-strategy.ec.europa.eu/en/news/a#frag",
         "https://digital-strategy.ec.europa.eu:8443/en/news/a",
     ]
     for url in unsafe_urls:
-        assert is_public_external_url(url) is False
+        assert is_public_external_url(url) is False, f"expected unsafe URL to fail: {url}"
         assert EXTERNAL_PUBLIC_WEB.accepts_seed(url) is False
         with pytest.raises(ValueError):
             external_url_policy(url)
 
 
-@pytest.mark.parametrize(
-    ("title", "body", "expected"),
-    [
-        (
-            "Gcore",
-            "This website uses a security service to protect itself from online attacks.",
-            "gcore",
-        ),
-        (
-            "CrowdSec Challenge",
-            "This page runs a brief security check to confirm you are not a bot.",
-            "crowdsec",
-        ),
-        (
-            "Vérification de sécurité",
-            "Veuillez confirmer que vous êtes un utilisateur humain.",
-            "vérification",
-        ),
-        (
-            "Just a moment...",
-            "Checking if the site connection is secure. Enable JavaScript and cookies.",
-            "just a moment",
-        ),
-        (
-            "Un instant, s'il vous plaît",
-            "Nous vérifions que votre navigateur prend en charge JavaScript.",
-            "un instant",
-        ),
-    ],
-)
-def test_access_challenge_pages_are_detected_while_full_articles_pass(title, body, expected):
-    raw = f"<html><head><title>{title}</title></head><body><p>{body}</p></body></html>".encode()
-    detected = detect_access_challenge(raw, title, body)
-    assert detected is not None
-    low = detected.lower()
-    assert expected in low or "challenge" in low or "verification" in low or "js_browser" in low
+@dataclass(frozen=True)
+class _ControlledHttpsBoundary(NetworkBoundary):
+    """Test-only loopback HTTPS boundary for controlled HTTP fixture integration tests.
 
-    long_article = (body + " ") * 40
-    assert detect_access_challenge(raw, "Analysis of web security gates", long_article) is None
+    Routes a single controlled host name to ``127.0.0.1:<port>`` with an ephemeral self-signed
+    TLS certificate so the real ``collect()`` / ``fetch.py`` / ``robots.txt`` / ``extract_html()``
+    pipeline runs end-to-end without touching the public internet.
+    """
+
+    ssl_context: ssl.SSLContext
+
+    def connector(self, *, limit: int = 8) -> aiohttp.TCPConnector:
+        return aiohttp.TCPConnector(
+            resolver=self.resolver,
+            use_dns_cache=False,
+            socket_factory=self._socket_factory,
+            ssl=self.ssl_context,
+            limit=limit,
+        )
 
 
-@pytest.mark.anyio
-async def test_collector_refuses_http_200_challenge_page_without_bypass():
+def _ephemeral_tls_pair(tmp_path, host: str) -> tuple[ssl.SSLContext, ssl.SSLContext]:
+    cert = tmp_path / "fixture.crt"
+    key = tmp_path / "fixture.key"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-nodes",
+            "-subj",
+            f"/CN={host}",
+            "-addext",
+            f"subjectAltName=DNS:{host}",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
+    client_ctx = ssl.create_default_context(cafile=str(cert))
+    return server_ctx, client_ctx
+
+
+@pytest.mark.integration
+def test_collector_to_publication_two_contributors_attribution_and_self_review_refusal(
+    database, tmp_path
+):
+    """Controlled local HTTPS fixture test (NOT a live internet fetch).
+
+    Exercises the full application path: real ``collect()`` over loopback HTTPS with ``robots.txt``
+    and HTML extraction -> ``checkpoint_store.intake`` (Contributor A) + ``contribute``
+    (Contributor B) -> ``claim``/``finish`` -> ``union_for``/``finish`` -> supplier attribution
+    check -> self-review refusal for both suppliers -> independent reviewer acceptance ->
+    ``export_catalog()``.
+    """
+    database = _mark_hosted(database)
+    host = "dsa-fixture.europa.eu"
+    url_a = f"https://{host}/en/news/commission-fines-platform-dsa"
+    url_b = f"https://{host}/en/news/platform-appeal-general-court-dsa"
+    pages = {
+        "/robots.txt": (b"User-agent: *\nAllow: /\n", "text/plain"),
+        "/en/news/commission-fines-platform-dsa": (
+            (
+                b"<html><head><title>Commission fines platform under Digital Services Act</title>"
+                b'<meta property="article:published_time" content="2025-12-05T10:00:00Z">'
+                b"</head><body><main><article>"
+                b"<p>The European Commission fined the platform 120 million euros under the "
+                b"Digital Services Act for deceptive blue checkmark design and missing "
+                b"researcher data access.</p>"
+                b"</article></main></body></html>"
+            ),
+            "text/html; charset=utf-8",
+        ),
+        "/en/news/platform-appeal-general-court-dsa": (
+            (
+                b"<html><head><title>Platform appeals Digital Services Act penalty</title>"
+                b'<meta property="article:published_time" content="2026-02-20T12:00:00Z">'
+                b"</head><body><main><article>"
+                b"<p>The platform filed an appeal at the EU General Court challenging the "
+                b"European Commission 120 million euros Digital Services Act fine and deceptive "
+                b"blue checkmark design findings.</p>"
+                b"</article></main></body></html>"
+            ),
+            "text/html; charset=utf-8",
+        ),
+    }
+
     class _Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path == "/robots.txt":
-                body = b"User-agent: *\nAllow: /\n"
-                ctype = "text/plain"
-            else:
-                body = (
-                    b"<html><head><title>Gcore</title></head><body><p>"
-                    b"This website uses a security service to protect itself from online attacks."
-                    b"</p></body></html>"
-                )
-                ctype = "text/html; charset=utf-8"
+            entry = pages.get(self.path)
+            if entry is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            body, ctype = entry
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -388,47 +462,203 @@ async def test_collector_refuses_http_200_challenge_page_without_bypass():
         def log_message(self, *_args):
             pass
 
+    server_ctx, client_ctx = _ephemeral_tls_pair(tmp_path, host)
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    server.socket = server_ctx.wrap_socket(server.socket, server_side=True)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
+
+    principal_a, principal_b, principal_c = uuid4(), uuid4(), uuid4()
     try:
-        rule = OriginRule(scheme="http", host="challenge.test", path_prefixes=("/protected",))
-        policy = SourcePolicy(
-            policy_id="challenge-test",
-            version="1",
-            description="Test policy",
-            reuse_purpose="Test",
-            allowed_origins=(rule,),
+        boundary = _ControlledHttpsBoundary(
+            kind=ConnectorKind.PUBLIC,
+            resolver=_StaticResolver(
+                {host: (ipaddress.IPv4Address("127.0.0.1"), server.server_port)}
+            ),
+            address_allowed=lambda addr, port: (
+                addr == ipaddress.IPv4Address("127.0.0.1") and port == server.server_port
+            ),
+            ssl_context=client_ctx,
+        )
+
+        # 1. Provision three verified human principals: A (supplier 1), B (supplier 2),
+        #    and C (independent reviewer).
+        with checkpoint_store.connection(database) as conn:
+            for pid in (principal_a, principal_b, principal_c):
+                conn.execute(
+                    "INSERT INTO principals (id, kind, enabled, identity_verified) "
+                    "VALUES (%s, 'human', true, true)",
+                    (pid,),
+                )
+            accepted_a = checkpoint_store.intake(
+                conn,
+                ReportSubmission(
+                    collection_id=EXTERNAL_PUBLIC_WEB.name,
+                    submitted_url=url_a,
+                    excerpt="private note from contributor A",
+                    contributor=ContributorContext(
+                        session_ref=f"sess_{uuid4().hex[:12]}", language="en"
+                    ),
+                    idempotency_key=f"idem-{uuid4().hex[:16]}",
+                ),
+                database.receipt_signing_key.get_secret_value(),
+                attribution=BootstrapAttribution(
+                    kind="hosted_identity",
+                    contributor_principal_id=principal_a,
+                    attributed_by_principal_id=principal_a,
+                ),
+                hosted_profile=EXTERNAL_PUBLIC_WEB,
+            )
+            inv_id = conn.execute(
+                "SELECT report_id FROM receipts WHERE id = %s",
+                (accepted_a.receipt_id,),
+            ).fetchone()["report_id"]
+            conn.commit()
+
+        # 2. Claim and collect Contributor A's page through the real collector.
+        job_a = checkpoint_store.claim(database)
+        assert job_a is not None and job_a["kind"] == "contribution"
+        req_a = AcquisitionRequest.model_validate(job_a["request"])
+        pol_a = external_url_policy(
+            req_a.seed_url,
+            policy_id=EXTERNAL_PUBLIC_WEB.policy.policy_id,
+            version=EXTERNAL_PUBLIC_WEB.policy.version,
             min_request_interval_seconds=0.0,
         )
-        req = AcquisitionRequest(
-            run_id=f"run_{uuid4().hex[:16]}",
-            investigation_id=str(uuid4()),
-            seed_url="http://challenge.test/protected",
-            source_policy=policy.ref,
-            budget=AcquisitionBudget(
-                max_page_fetches=2, max_discovery_requests=0, max_elapsed_seconds=10
-            ),
-            max_depth=0,
+        run_a = asyncio.run(
+            collect(req_a, sources={pol_a.policy_id: FeedSource(pol_a)}, boundary=boundary)
         )
-        boundary = fixture_boundary(
-            {"challenge.test": f"127.0.0.1:{server.server_port}"},
-            environment="test",
+        assert len(run_a.artifacts) == 1
+        ver_a = assemble_investigation(run_a, analyze(run_a, BM25Baseline()))
+        assert checkpoint_store.finish(database, job_a, run_a, ver_a) is True
+
+        # 3. Contributor B adds a second distinct source to the same investigation.
+        with checkpoint_store.connection(database) as conn:
+            checkpoint_store.contribute(
+                conn,
+                inv_id,
+                ReportSubmission(
+                    collection_id=EXTERNAL_PUBLIC_WEB.name,
+                    submitted_url=url_b,
+                    excerpt="private note from contributor B",
+                    contributor=ContributorContext(
+                        session_ref=f"sess_{uuid4().hex[:12]}", language="en"
+                    ),
+                    idempotency_key=f"idem-{uuid4().hex[:16]}",
+                ),
+                database.receipt_signing_key.get_secret_value(),
+                attribution=BootstrapAttribution(
+                    kind="hosted_identity",
+                    contributor_principal_id=principal_b,
+                    attributed_by_principal_id=principal_b,
+                ),
+                hosted_profile=EXTERNAL_PUBLIC_WEB,
+            )
+            conn.commit()
+
+        # 4. Claim and collect Contributor B's page through the real collector.
+        job_b = checkpoint_store.claim(database)
+        assert job_b is not None and job_b["kind"] == "contribution"
+        req_b = AcquisitionRequest.model_validate(job_b["request"])
+        pol_b = external_url_policy(
+            req_b.seed_url,
+            policy_id=EXTERNAL_PUBLIC_WEB.policy.policy_id,
+            version=EXTERNAL_PUBLIC_WEB.policy.version,
+            min_request_interval_seconds=0.0,
         )
-        result = await collect(
-            req, sources={policy.policy_id: FeedSource(policy)}, boundary=boundary
+        run_b = asyncio.run(
+            collect(req_b, sources={pol_b.policy_id: FeedSource(pol_b)}, boundary=boundary)
         )
+        assert len(run_b.artifacts) == 1
+        ver_b = assemble_investigation(run_b, analyze(run_b, BM25Baseline()))
+        assert checkpoint_store.finish(database, job_b, run_b, ver_b) is True
+
+        # 5. Claim and finish reassembly across both contributions.
+        reassemble_job = checkpoint_store.claim(database)
+        assert reassemble_job is not None and reassemble_job["kind"] == "reassemble"
+        union = checkpoint_store.union_for(database, reassemble_job)
+        union_version = assemble_investigation(union, analyze(union, BM25Baseline()))
+        assert checkpoint_store.finish(database, reassemble_job, union, union_version) is True
+        assert len(union_version.relationships) >= 1
     finally:
         server.shutdown()
         server.server_close()
 
-    assert result.artifacts == ()
-    assert len(result.acquisitions) == 1
-    acq = result.acquisitions[0]
-    assert acq.fetch_status is FetchStatus.FETCHED
-    assert acq.extraction_status is ExtractionStatus.FAILED
-    assert acq.failure is not None
-    assert "access challenge detected" in acq.failure.message
+    art_a = run_a.artifacts[0]
+    art_b = run_b.artifacts[0]
+    rel = union_version.relationships[0]
+
+    # 6. Verify supplier attribution, self-review refusal for A and B, and independent review by C.
+    with checkpoint_store.connection(database) as conn:
+        inv_row = conn.execute(
+            """SELECT id, current_version_record_id, applied_job_id
+               FROM investigations WHERE id = %s""",
+            (inv_id,),
+        ).fetchone()
+        attributions = checkpoint_store.load_attributions(conn, inv_id, inv_row["applied_job_id"])
+        assert len(attributions.contribution_ids) == 2
+        assert attributions.artifact_contributors[art_a.version_id] == frozenset({principal_a})
+        assert attributions.artifact_contributors[art_b.version_id] == frozenset({principal_b})
+
+        with pytest.raises(ReviewError) as exc_a:
+            _check_input_authority(conn, checkpoint_store, inv_row, principal_a, rel)
+        assert exc_a.value.status == 403
+        assert "Self-review" in exc_a.value.detail
+
+        with pytest.raises(ReviewError) as exc_b:
+            _check_input_authority(conn, checkpoint_store, inv_row, principal_b, rel)
+        assert exc_b.value.status == 403
+        assert "Self-review" in exc_b.value.detail
+
+        # Independent third reviewer C supplied neither endpoint and is allowed.
+        _check_input_authority(conn, checkpoint_store, inv_row, principal_c, rel)
+
+        # 7. Export through the generalized publication contract.
+        catalog = export_catalog(
+            conn,
+            CatalogApproval(
+                investigations=[
+                    InvestigationApproval(
+                        slug="controlled-https-two-contributors",
+                        title="DSA enforcement and General Court appeal",
+                        question="How do the penalty decision and appeal relate?",
+                        summary="Controlled HTTPS fixture test linking two contributed pages.",
+                        versions=[
+                            VersionApproval(
+                                record_id=inv_row["current_version_record_id"],
+                                sources=[
+                                    SourceApproval(
+                                        url=url_a,
+                                        publisher="European Commission",
+                                        source_type="institutional",
+                                        jurisdiction="EU",
+                                        license_name="CC BY 4.0",
+                                        license_url="https://creativecommons.org/licenses/by/4.0/",
+                                        redistribution="excerpts_allowed",
+                                    ),
+                                    SourceApproval(
+                                        url=url_b,
+                                        publisher="European Commission",
+                                        source_type="institutional",
+                                        jurisdiction="EU",
+                                        license_name="CC BY 4.0",
+                                        license_url="https://creativecommons.org/licenses/by/4.0/",
+                                        redistribution="excerpts_allowed",
+                                    ),
+                                ],
+                                relationship_ids=[rel.relationship_id],
+                            )
+                        ],
+                    )
+                ]
+            ),
+            {},
+        )
+        assert catalog["contract"] == "civiscope-publication-1"
+        exported_inv = catalog["investigations"][0]
+        assert len(exported_inv["versions"][0]["sources"]) == 2
+        assert len(exported_inv["versions"][0]["relationships"]) == 1
+        assert "private note" not in str(catalog)
 
 
 @pytest.mark.integration
@@ -708,7 +938,8 @@ def test_negative_publication_gates_enforce_rights_provenance_offsets_and_approv
                 {},
             )
 
-        # 4. Verbatim copy of link_only text inside investigation summary refused
+        # 4. Verbatim overlap with link_only text refused across ALL exported editorial fields
+        #    (summary, title, question, correction note, and punctuated/short <60-char variants).
         summary_leak_v = VersionApproval(
             record_id=x_rec,
             sources=[
@@ -718,7 +949,8 @@ def test_negative_publication_gates_enforce_rights_provenance_offsets_and_approv
             ],
             relationship_ids=[],
         )
-        with pytest.raises(PublicationRefusal, match="summary copies verbatim text from link_only"):
+        # 4a. Summary exact copy
+        with pytest.raises(PublicationRefusal, match="investigation summary overlaps verbatim"):
             export_catalog(
                 conn,
                 CatalogApproval(
@@ -734,6 +966,150 @@ def test_negative_publication_gates_enforce_rights_provenance_offsets_and_approv
                 ),
                 {},
             )
+        # 4b. Summary punctuation/case tweak and <60 chars (>= 8 normalized words)
+        short_tweaked = "X filed an appeal at the EU General Court!"
+        assert len(short_tweaked) < 60
+        with pytest.raises(PublicationRefusal, match="investigation summary overlaps verbatim"):
+            export_catalog(
+                conn,
+                CatalogApproval(
+                    investigations=[
+                        InvestigationApproval(
+                            slug="neg-summary-tweaked",
+                            title="Neg",
+                            question="Q?",
+                            summary=f"Note: {short_tweaked}",
+                            versions=[summary_leak_v],
+                        )
+                    ]
+                ),
+                {},
+            )
+        # 4c. Title overlap
+        with pytest.raises(PublicationRefusal, match="investigation title overlaps verbatim"):
+            export_catalog(
+                conn,
+                CatalogApproval(
+                    investigations=[
+                        InvestigationApproval(
+                            slug="neg-title-leak",
+                            title="X filed an appeal at the EU General Court",
+                            question="Q?",
+                            summary="Neutral editorial summary.",
+                            versions=[summary_leak_v],
+                        )
+                    ]
+                ),
+                {},
+            )
+        # 4d. Question overlap
+        with pytest.raises(PublicationRefusal, match="investigation question overlaps verbatim"):
+            export_catalog(
+                conn,
+                CatalogApproval(
+                    investigations=[
+                        InvestigationApproval(
+                            slug="neg-question-leak",
+                            title="Neg",
+                            question="Did X filed an appeal at the EU General Court challenging?",
+                            summary="Neutral editorial summary.",
+                            versions=[summary_leak_v],
+                        )
+                    ]
+                ),
+                {},
+            )
+        # 4e. Correction note overlap
+        corr_leak_v = VersionApproval(
+            record_id=x_rec,
+            sources=[
+                SourceApproval(
+                    url=x_appeal.source_url, publisher="EU Perspectives", redistribution="link_only"
+                ),
+            ],
+            relationship_ids=[],
+            corrections=[
+                CorrectionApproval(
+                    event_id=uuid4(),
+                    note="Note: X filed an appeal at the EU General Court challenging the fine.",
+                )
+            ],
+        )
+        with pytest.raises(PublicationRefusal, match="correction note .* overlaps verbatim"):
+            export_catalog(
+                conn,
+                CatalogApproval(
+                    investigations=[
+                        InvestigationApproval(
+                            slug="neg-corr-leak",
+                            title="Neg",
+                            question="Q?",
+                            summary="Neutral editorial summary.",
+                            versions=[corr_leak_v],
+                        )
+                    ]
+                ),
+                {},
+            )
+        # 4f. Neutral factual summary referencing link_only source still succeeds
+        neutral_ok = export_catalog(
+            conn,
+            CatalogApproval(
+                investigations=[
+                    InvestigationApproval(
+                        slug="ok-link-only-neutral",
+                        title="DSA appeal proceedings",
+                        question="What legal challenge followed the EU DSA decision?",
+                        summary="Independent reporting covered the platform's court challenge.",
+                        versions=[summary_leak_v],
+                    )
+                ]
+            ),
+            {},
+        )
+        assert neutral_ok["investigations"][0]["versions"][0]["sources"][0]["redistribution"] == (
+            "link_only"
+        )
+
+        # 4g. Unsafe license_url values refused
+        for bad_lic in (
+            "http://creativecommons.org/licenses/by/4.0/",
+            "https://127.0.0.1/license",
+            "https://sub.example.com/license",
+            "https://foo.local/license",
+            "https://creativecommons.org./licenses/by/4.0/",
+            "https://creativecommons.org:8443/licenses/by/4.0/",
+            "https://creativecommons.org/licenses/by/4.0/?v=4",
+        ):
+            bad_lic_v = VersionApproval(
+                record_id=x_rec,
+                sources=[
+                    SourceApproval(
+                        url=x_fine.source_url,
+                        publisher="EC",
+                        license_name="CC BY 4.0",
+                        license_url=bad_lic,
+                        redistribution="excerpts_allowed",
+                    ),
+                ],
+                relationship_ids=[],
+            )
+            with pytest.raises(PublicationRefusal, match="license_url .* must be a normalized"):
+                export_catalog(
+                    conn,
+                    CatalogApproval(
+                        investigations=[
+                            InvestigationApproval(
+                                slug="neg-bad-lic",
+                                title="Neg",
+                                question="Q?",
+                                summary="S.",
+                                versions=[bad_lic_v],
+                            )
+                        ]
+                    ),
+                    {},
+                )
 
         # 5. Unapproved relationship endpoint refused
         end_v = VersionApproval(
