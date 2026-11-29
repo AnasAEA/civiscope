@@ -5,6 +5,7 @@ import { formatUtc } from "@/lib/investigation";
 import { excerptAnchor } from "../../../../../../../components/publication";
 import { Unavailable } from "../../../../../../../components/states";
 import { versionHref } from "../../../../../../../lib/catalog";
+import { hasLegacyDroughtLicence } from "../../../../../../../lib/legacy-drought-licence";
 import { findCase } from "../../../../../../../lib/pages";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function EvidencePage({ params }: {
   const fictional = found.investigation.material === "fictional";
   const artifact = found.version.sources.find(({ id }) => id === source);
   if (!artifact) notFound();
+  const legacyLicence = hasLegacyDroughtLicence(found.investigation, found.version, artifact);
   const citations = new Map(found.version.relationships.flatMap(({ citations }) =>
     citations.filter((citation) => citation.source === source).map((citation) =>
       [excerptAnchor(citation.start, citation.end), citation] as const)
@@ -61,7 +63,10 @@ export default async function EvidencePage({ params }: {
               meta={`Characters ${cite.start}–${cite.end}`} />
           </div>
         ))}
-        {fictional ? null : (
+        {legacyLicence ? (
+          <p className="hosted-note">Source text from {artifact.publisher} via GOV.UK, under the{" "}
+            <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noreferrer">Open Government Licence v3.0</a>.</p>
+        ) : fictional ? null : (
           <p className="hosted-note">
             Source attribution: {artifact.publisher}
             {artifact.license_name ? (

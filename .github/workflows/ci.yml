@@ -130,6 +130,7 @@ jobs:
       # The citizen and admin browser regressions run Chromium against the reader build
       # above, with stubbed sign-in and API answers, so they need no build of their own.
       - run: corepack pnpm exec playwright install --with-deps --only-shell chromium
+      - run: corepack pnpm test:hosted:licence-browser
       - run: corepack pnpm test:hosted:citizen-browser
       - run: corepack pnpm test:hosted:admin-browser
       # Hosted citizen mode only starts from the synthetic (nonce CSP) build, which CI didn't
