@@ -154,7 +154,7 @@ try {
   const requestCard = (section, title) => section.getByRole("article").filter({
     has: manager.getByRole("heading", { name: title, exact: true }),
   });
-  const dateTitle = "Find where this passage was first published";
+  const dateTitle = "Check when this passage was published";
   const corrTitle = "Find an independently sourced account";
   const inaccTitle = "Find a readable copy of a page on premium.eco-lanceur.example";
   const dateRequest = requestCard(evidence, dateTitle);

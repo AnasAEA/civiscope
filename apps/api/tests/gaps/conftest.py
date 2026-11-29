@@ -9,6 +9,7 @@ import asyncio
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -37,6 +38,9 @@ from civiscope_api.gaps import (
 from civiscope_api.investigation.orchestration import assemble_investigation
 from civiscope_api.investigation.pipeline import analyze
 from civiscope_api.investigation.retrieval import provider_for_mode, with_anchor
+
+# Reuse the synthetic site from the acquisition tests for pages written in a test.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "acquisition"))
 
 FAMILY = FIXTURE_FAMILIES[1]
 INVESTIGATION = "0b5e7a3c-41a1-4e41-9e41-b00eb1e00041"

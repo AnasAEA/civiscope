@@ -90,6 +90,39 @@ def test_resolving_page_must_be_released(request_response):
         request_projection(response, row, {"released-source"}, [request["request_id"]])
 
 
+@pytest.mark.parametrize("version, role", [("1", "dated_copy"), ("2", "dated_page")])
+def test_responses_reviewed_under_either_rules_version_keep_their_public_ref(
+    request_response, version, role
+):
+    response, row, request = request_response
+    response["rules"]["version"] = version
+    request.update(kind="conflicting_publication_date", target=None)
+    request["references"][0]["role"] = role
+    request_id = request["request_id"]
+    public_ref = "prq_" + "a" * 26
+    assert request_projection(
+        response, row, {"released-source"}, [request_id], {request_id: public_ref}
+    ) == {
+        "contract": "evidence-request-1",
+        "items": [
+            {
+                "kind": "conflicting_publication_date",
+                "gap": "open",
+                "sources": ["released-source"],
+                "candidates": [],
+                "ref": public_ref,
+            }
+        ],
+    }
+
+
+def test_an_unknown_rules_version_is_refused(request_response):
+    response, row, request = request_response
+    response["rules"]["version"] = "3"
+    with pytest.raises(PublicationRefusal, match="matching evidence-request-1"):
+        request_projection(response, row, {"released-source"}, [request["request_id"]])
+
+
 def test_withheld_requests_and_wrong_versions_cannot_be_published(request_response):
     response, row, request = request_response
     selection = [request["request_id"]]

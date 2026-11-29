@@ -77,7 +77,7 @@ function makeAvailableBody(overrides: Record<string, unknown> = {}) {
   return {
     contract: "evidence-request-1",
     generated_by: "machine",
-    rules: { name: "civiscope-evidence-rules", version: "1" },
+    rules: { name: "civiscope-evidence-rules", version: "2" },
     investigation_id: "53aaf1a2-6b27-4d8c-bcae-da41ae65e3df",
     machine_version_id: MACHINE_VERSION_ID,
     version_record_id: RECORD_ID,
@@ -90,13 +90,13 @@ function makeAvailableBody(overrides: Record<string, unknown> = {}) {
         request_id: "erq_11111111111111111111111111111111",
         kind: "conflicting_publication_date",
         type_label: "Conflicting publication date",
-        title: "Find where this passage was first published",
+        title: "Check when this passage was published",
         reason: "The same passage appears in 2 stored pages.",
-        action: "Submit the earliest publication of this passage you can find.",
+        action: "Submit a dated source or an archived capture that shows when this passage appeared.",
         target: null,
         references: [
           {
-            role: "dated_copy",
+            role: "dated_page",
             artifact_version_id: "av_seed",
             label: "Reported page",
             span: { start: 10, end: 40 },
@@ -104,7 +104,7 @@ function makeAvailableBody(overrides: Record<string, unknown> = {}) {
             connections: [],
           },
           {
-            role: "dated_copy",
+            role: "dated_page",
             artifact_version_id: "av_archive",
             label: "archives.eco-lanceur.example",
             span: { start: 5, end: 35 },

@@ -3,7 +3,7 @@
   "generated_by": "machine",
   "rules": {
     "name": "civiscope-evidence-rules",
-    "version": "1"
+    "version": "2"
   },
   "investigation_id": "0b5e7a3c-41a1-4e41-9e41-b00eb1e00041",
   "machine_version_id": "mv_3772acbd6498d7a68caf1ed6cf070497",
@@ -49,13 +49,13 @@
       "request_id": "erq_11f4b7a0c72f947b9af484ac124c0701",
       "kind": "conflicting_publication_date",
       "type_label": "Conflicting publication date",
-      "title": "Find where this passage was first published",
-      "reason": "The same passage appears in 3 stored pages whose declared publication dates range from 2 December 2024 to 2 December 2026. A declared date is the page's own claim and can be missing, wrong or changed.",
-      "action": "Submit the earliest publication of this passage you can find, or an archived copy that shows when it appeared.",
+      "title": "Check when this passage was published",
+      "reason": "Among the 3 stored pages cited for this passage, declared publication dates range from 2 December 2024 to 2 December 2026. Identical wording can come from a quotation or a common source as well as a copy, so it does not show which page came first or that one copied the other. A declared date is the page's own claim and can be missing, wrong or changed.",
+      "action": "Submit a dated source or an archived capture that shows when this passage appeared.",
       "target": null,
       "references": [
         {
-          "role": "dated_copy",
+          "role": "dated_page",
           "artifact_version_id": "av_2eed1d6b2efac4cf21b96975ecec2fdf",
           "label": "archives.eco-lanceur.example",
           "span": {
@@ -70,7 +70,7 @@
           "connections": []
         },
         {
-          "role": "dated_copy",
+          "role": "dated_page",
           "artifact_version_id": "av_689f096158ca617f41e40035ea324ba7",
           "label": "Reported page",
           "span": {
@@ -85,7 +85,7 @@
           "connections": []
         },
         {
-          "role": "dated_copy",
+          "role": "dated_page",
           "artifact_version_id": "av_8c44fdae1c9d972a83b820eddaf7ab7c",
           "label": "info-region.example",
           "span": {
@@ -117,8 +117,8 @@
       "kind": "insufficient_independent_corroboration",
       "type_label": "Independent corroboration",
       "title": "Find an independently sourced account",
-      "reason": "None of the 6 other stored pages is established as independent of the reported page: 2 share identical text with it, 3 are linked to or from it, 1 is on the same site. 1 has no observed connection to it, which does not establish independence.",
-      "action": "Submit an account based on its own records, measurements or reporting, for example an official notice or another organisation's report that does not repeat this text.",
+      "reason": "None of the 6 other stored pages is established as independent of the reported page: 2 have a recorded shared-text relationship with it, 3 are linked to or from it, 1 is on the same site. Identical wording can come from a quotation or a common source as well as a copy, so it does not show which page came first or that one copied the other. 1 has no observed connection to it, which does not establish independence.",
+      "action": "Submit an account based on its own records, measurements or reporting.",
       "target": null,
       "references": [
         {

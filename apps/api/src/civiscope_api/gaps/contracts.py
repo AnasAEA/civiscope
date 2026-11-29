@@ -24,7 +24,9 @@ from civiscope_api.contracts.common import (
 from civiscope_api.contracts.runs import CoverageLimitationCode
 
 CONTRACT = "evidence-request-1"
-RULES = MethodRef(name="civiscope-evidence-rules", version="1")
+RULES = MethodRef(name="civiscope-evidence-rules", version="2")
+"""Version 2 tells shared wording from indirect connectivity and drops the copy wording of date
+requests. ``CONTRACT`` and every request key stay the same, so request IDs do not change."""
 
 Wording = Annotated[str, StringConstraints(min_length=1, max_length=600)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^erq_[0-9a-f]{32}$")]
@@ -36,7 +38,8 @@ class RequestKind(StrEnum):
     INACCESSIBLE_DOCUMENT = "inaccessible_document"
     """The collector tried the page and got nothing usable, or the budget ran out before it."""
     CONFLICTING_PUBLICATION_DATE = "conflicting_publication_date"
-    """One identical passage is stored in pages whose declared dates are far apart."""
+    """One identical passage is stored in pages whose declared dates are far apart. It does not
+    say which page came first or that one copied another."""
     INSUFFICIENT_INDEPENDENT_CORROBORATION = "insufficient_independent_corroboration"
     """No stored page is established as independent of the reported page. Always true in v1."""
 
@@ -98,10 +101,14 @@ class ReferenceRole(StrEnum):
     """Its span is the anchor text of the link to the requested document."""
     RESOLVING_PAGE = "resolving_page"
     """The stored copy of the requested document."""
-    DATED_COPY = "dated_copy"
-    """Its span is the shared passage. ``declared_published_at`` is that page's own claim."""
-    UNDATED_COPY = "undated_copy"
+    DATED_PAGE = "dated_page"
+    """Holds the passage at its span. ``declared_published_at`` is that page's own claim."""
+    UNDATED_PAGE = "undated_page"
+    """Holds the passage at its span and declares no exact date."""
     CONNECTED_PAGE = "connected_page"
+    """At least one direct connection to the reported page."""
+    INDIRECTLY_CONNECTED_PAGE = "indirectly_connected_page"
+    """Reached through recorded shared-text relationships, with no observed direct connection."""
     UNCONNECTED_PAGE = "unconnected_page"
     """No observed connection to the reported page. That does NOT make it independent."""
 
@@ -110,13 +117,21 @@ ROLE_ORDER = {role: index for index, role in enumerate(ReferenceRole)}
 
 
 class Connection(StrEnum):
-    """An observed reason why a page is not independent of the reported page."""
+    """What was observed between a page and the reported page. None of these makes a page
+    dependent or independent; a person decides."""
 
     SHARED_TEXT = "shared_text"
-    """Shares an identical passage with the reported page, directly or through another copy."""
+    """An observed identical passage with the reported page itself. Identical wording only: a
+    quotation of the same source gives it as well as a copy."""
+    INDIRECT_SHARED_TEXT = "indirect_shared_text"
+    """A path of recorded shared-text relationships to the reported page, with no direct
+    shared-text relationship recorded between the two pages."""
     LINKS_TO_REPORT = "links_to_report"
     LINKED_FROM_REPORT = "linked_from_report"
     SAME_SITE = "same_site"
+
+
+DIRECT_CONNECTIONS = frozenset(Connection) - {Connection.INDIRECT_SHARED_TEXT}
 
 
 class EvidenceRef(ContractModel):
