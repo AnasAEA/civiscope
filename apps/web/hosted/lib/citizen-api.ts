@@ -629,8 +629,8 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         forceRefresh: true,
       });
     },
-    getMe(signal?: AbortSignal) {
-      return request("GET", "/me", { schema: citizenMeSchema, signal });
+    getMe(signal?: AbortSignal, forceRefresh = false) {
+      return request("GET", "/me", { schema: citizenMeSchema, signal, forceRefresh });
     },
     revokeSessions() {
       return request<void>("POST", "/me/sessions/revoke");
@@ -939,6 +939,29 @@ export async function withRecentSignInRetry<T>(
     if (error instanceof CitizenApiError && error.status === 403 && error.detail === "Recent sign-in required") {
       await reauthenticate();
       return await operation();
+    }
+    throw error;
+  }
+}
+
+// After a verification on Firebase's own page, the SDK reloads the user on the next page load
+// but keeps the stored ID token, whose email_verified claim is still false. One retry with a
+// forced refresh fixes that. The refresh goes through the client, so a failed one is mapped like
+// any other token error (401, Account suspended, 503) instead of escaping as a Firebase error.
+export async function withVerifiedEmailTokenRetry<T>(
+  operation: (forceRefresh: boolean) => Promise<T>,
+  emailVerified: () => boolean,
+): Promise<T> {
+  try {
+    return await operation(false);
+  } catch (error) {
+    if (
+      error instanceof CitizenApiError &&
+      error.status === 403 &&
+      error.detail === "Email verification required" &&
+      emailVerified()
+    ) {
+      return await operation(true);
     }
     throw error;
   }

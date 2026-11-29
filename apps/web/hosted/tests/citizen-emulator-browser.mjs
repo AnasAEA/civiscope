@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,10 @@ const API_URL = `http://127.0.0.1:${API_PORT}`;
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 
 const UUID_PRINCIPAL = "8cfe424a-f9e2-49ba-a8d9-73237524aebb";
+// The effective policy Firebase returned for the citizen project after Require was set.
+const LIVE_PASSWORD_POLICY = JSON.parse(readFileSync(new URL("./firebase-password-policy.json", import.meta.url), "utf8"));
+const LIVE_HINT = "Use at least 12 characters, including a lowercase letter, an uppercase letter, a number and a symbol. " +
+  `Allowed symbols: ${LIVE_PASSWORD_POLICY.allowedNonAlphanumericCharacters.join(" ")}`;
 
 const tempDir = mkdtempSync(join(tmpdir(), "civiscope-fb-emu-"));
 writeFileSync(
@@ -228,21 +232,7 @@ try {
 
   browser = await chromium.launch();
   const context = await browser.newContext();
-  await context.route("**/v2/passwordPolicy?*", (route) => route.fulfill({
-    json: {
-      schemaVersion: 1,
-      enforcementState: "ENFORCE",
-      customStrengthOptions: {
-        minPasswordLength: 12,
-        maxPasswordLength: 4096,
-        containsLowercaseCharacter: true,
-        containsUppercaseCharacter: true,
-        containsNumericCharacter: true,
-        containsNonAlphanumericCharacter: true,
-      },
-      allowedNonAlphanumericCharacters: ["#", "!", "-"],
-    },
-  }));
+  await context.route("**/v2/passwordPolicy?*", (route) => route.fulfill({ json: LIVE_PASSWORD_POLICY }));
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -262,14 +252,21 @@ try {
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/accounts:signUp")) signupRequests++;
   });
+  // The guidance comes from the same policy, before anything is submitted.
+  await page.locator("#reg-password-hint").filter({ hasText: LIVE_HINT }).waitFor();
+  assert.equal(await page.getAttribute("#reg-password", "aria-describedby"), "reg-password-hint");
+  assert.equal(await page.getAttribute("#reg-password", "aria-invalid"), null);
   for (const [password, error] of [
     ["lowercase", /at least 12 characters.*uppercase letter.*number.*allowed symbol/],
     ["CIVISCOPE#2026A", /lowercase letter/],
     ["Civiscope 2026A", /allowed symbol/],
+    ["Civiscope+2026A", /allowed symbol/],
     [`A1-${"x".repeat(4094)}`, /at most 4096 characters/],
   ]) {
     await submitPassword(page, "#reg-password", "#reg-confirm", "Create citizen account", password);
     await page.getByRole("alert").filter({ hasText: error }).waitFor();
+    assert.equal(await page.getAttribute("#reg-password", "aria-invalid"), "true");
+    assert.equal(await page.getAttribute("#reg-password", "aria-describedby"), "reg-password-hint reg-form-error");
   }
   assert.equal(signupRequests, 0);
   await submitPassword(page, "#reg-password", "#reg-confirm", "Create citizen account", pass1);
@@ -345,8 +342,11 @@ try {
   await page.goto(customActionLink("resetPassword", reset.code));
   await page.getByRole("heading", { name: "Choose a new password" }).waitFor();
   assert.equal(new URL(page.url()).search, "", "reset oobCode must be stripped from URL");
+  await page.locator("#action-password-hint").filter({ hasText: LIVE_HINT }).waitFor();
+  assert.equal(await page.getAttribute("#action-new-password", "aria-describedby"), "action-password-hint");
   await submitPassword(page, "#action-new-password", "#action-confirm-password", "Save new password", "Civiscope2026A💡");
   await page.getByRole("alert").filter({ hasText: /allowed symbol/ }).waitFor();
+  assert.equal(await page.getAttribute("#action-new-password", "aria-invalid"), "true");
   await submitPassword(page, "#action-new-password", "#action-confirm-password", "Save new password", pass2);
   await page.getByRole("heading", { name: "Password updated" }).waitFor();
 
@@ -380,9 +380,14 @@ try {
   const managedPage = await managedContext.newPage();
   managedPage.on("pageerror", (err) => pageErrors.push(err.message));
   const managedEmail = testAddress("emulator-managed-action");
+  const refusedPolicyLookup = managedPage.waitForResponse((response) => response.url().includes("/v2/passwordPolicy"));
   await managedPage.goto(`${WEB_URL}/register`);
   await managedPage.getByLabel(/I accept the Civiscope citizen participation terms/).check();
   await managedPage.fill("#reg-email", managedEmail);
+  // Without the policy, the hint stays generic and claims no rule it can't read.
+  assert.equal((await refusedPolicyLookup).status(), 503);
+  await managedPage.locator("#reg-password-hint")
+    .filter({ hasText: "Your password is checked against the platform's rules when you submit." }).waitFor();
   // With policy lookup unavailable, Firebase still enforces its default minimum.
   await submitPassword(managedPage, "#reg-password", "#reg-confirm", "Create citizen account", "abcde");
   await managedPage.getByRole("alert").filter({ hasText: /minimum security requirements/ }).waitFor();

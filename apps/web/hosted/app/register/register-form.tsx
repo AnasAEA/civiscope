@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../../lib/citizen-api";
 import {
   citizenPasswordError,
+  citizenPasswordHint,
   mapFirebaseAuthError,
   registerCitizenWithEmail,
   reloadAndRefreshCitizenToken,
@@ -20,6 +21,7 @@ import {
   signInCitizenWithGoogle,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
+import { PASSWORD_HINT_FALLBACK } from "../../lib/citizen-password";
 
 export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   const router = useRouter();
@@ -33,6 +35,18 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [pendingUser, setPendingUser] = useState<User | null>(null);
+  const [passwordHint, setPasswordHint] = useState(PASSWORD_HINT_FALLBACK);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void citizenPasswordHint(config).then((hint) => {
+      if (!cancelled && hint) setPasswordHint(hint);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config]);
 
   async function completeBackendRegistration(user: User) {
     if (!config.apiConfigured) {
@@ -75,6 +89,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     event.preventDefault();
     setError("");
     setStatusMessage("");
+    setPasswordInvalid(false);
     const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError("Enter a valid email address.");
@@ -94,6 +109,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       const passwordError = await citizenPasswordError(config, password);
       if (passwordError) {
         setError(passwordError);
+        setPasswordInvalid(true);
         return;
       }
       const user = await registerCitizenWithEmail(config, trimmedEmail, password, rememberMe);
@@ -275,9 +291,14 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             className="text-input"
             autoComplete="new-password"
             required
+            aria-describedby={passwordInvalid ? "reg-password-hint reg-form-error" : "reg-password-hint"}
+            aria-invalid={passwordInvalid || undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          <p id="reg-password-hint" className="hosted-subnote">
+            {passwordHint}
+          </p>
         </div>
 
         <div className="field-group">
@@ -297,7 +318,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
         </div>
 
         {error ? (
-          <p role="alert" className="form-alert">
+          <p id="reg-form-error" role="alert" className="form-alert">
             {error}
           </p>
         ) : null}

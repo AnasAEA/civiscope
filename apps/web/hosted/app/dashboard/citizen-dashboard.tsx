@@ -20,6 +20,7 @@ import {
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
+  withVerifiedEmailTokenRetry,
   type ActivityPage,
   type CitizenComment,
   type CitizenCorrection,
@@ -216,19 +217,10 @@ export function CitizenDashboard({
     }
     setAccountState((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
     try {
-      const me = await api.getMe().catch(async (err) => {
-        if (
-          !user.emailVerified ||
-          !(err instanceof CitizenApiError) ||
-          err.status !== 403 ||
-          err.detail !== "Email verification required"
-        ) {
-          throw err;
-        }
-        // After an off-site verification, Firebase may reload the user before refreshing the stored token.
-        await user.getIdToken(true);
-        return api.getMe();
-      });
+      const me = await withVerifiedEmailTokenRetry(
+        (forceRefresh) => api.getMe(undefined, forceRefresh),
+        () => user.emailVerified,
+      );
       setAccountState({ kind: "ready", me });
       if (me.collections[0] && !newCollection) {
         setNewCollection(me.collections[0].collection_id);

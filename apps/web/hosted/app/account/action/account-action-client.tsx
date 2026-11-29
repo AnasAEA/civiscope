@@ -9,12 +9,14 @@ import {
   applyCitizenEmailVerification,
   citizenAuth,
   citizenPasswordError,
+  citizenPasswordHint,
   confirmCitizenPasswordReset,
   mapFirebaseAuthError,
   reloadAndRefreshCitizenToken,
   verifyCitizenPasswordResetCode,
 } from "../../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../../lib/citizen-config";
+import { PASSWORD_HINT_FALLBACK } from "../../../lib/citizen-password";
 
 type ActionState =
   | { kind: "loading" }
@@ -29,6 +31,20 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
   const [confirmPassword, setConfirmPassword] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [passwordHint, setPasswordHint] = useState(PASSWORD_HINT_FALLBACK);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
+  const showsResetForm = state.kind === "reset_form";
+
+  useEffect(() => {
+    if (!showsResetForm) return;
+    let cancelled = false;
+    void citizenPasswordHint(config).then((hint) => {
+      if (!cancelled && hint) setPasswordHint(hint);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config, showsResetForm]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -85,6 +101,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     if (state.kind !== "reset_form") return;
     event.preventDefault();
     setFormError("");
+    setPasswordInvalid(false);
     if (newPassword !== confirmPassword) {
       setFormError("Password confirmation does not match.");
       return;
@@ -94,6 +111,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
       const passwordError = await citizenPasswordError(config, newPassword);
       if (passwordError) {
         setFormError(passwordError);
+        setPasswordInvalid(true);
         return;
       }
       await confirmCitizenPasswordReset(config, state.oobCode, newPassword);
@@ -174,9 +192,14 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
             className="text-input"
             autoComplete="new-password"
             required
+            aria-describedby={passwordInvalid ? "action-password-hint action-form-error" : "action-password-hint"}
+            aria-invalid={passwordInvalid || undefined}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
           />
+          <p id="action-password-hint" className="hosted-subnote">
+            {passwordHint}
+          </p>
         </div>
 
         <div className="field-group">
@@ -195,7 +218,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
         </div>
 
         {formError ? (
-          <p role="alert" className="form-alert">
+          <p id="action-form-error" role="alert" className="form-alert">
             {formError}
           </p>
         ) : null}

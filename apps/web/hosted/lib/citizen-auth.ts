@@ -28,6 +28,7 @@ import {
 } from "firebase/auth";
 
 import type { CitizenClientConfig } from "./citizen-config";
+import { passwordPolicyError, passwordPolicyHint } from "./citizen-password";
 
 const CITIZEN_APP_NAME = "civiscope-citizen";
 const connectedEmulators = new WeakSet<Auth>();
@@ -58,23 +59,17 @@ export async function citizenPasswordError(config: CitizenClientConfig, password
   const auth = citizenAuth(config);
   // Firebase still enforces its policy during signup and reset if policy lookup fails.
   const status = await validatePassword(auth, password).catch(() => null);
-  if (!status || status.isValid || status.passwordPolicy.enforcementState !== "ENFORCE") return null;
+  return status ? passwordPolicyError(status) : null;
+}
 
-  const { customStrengthOptions, allowedNonAlphanumericCharacters } = status.passwordPolicy;
-  const requirements = [];
-  if (status.meetsMinPasswordLength === false) {
-    requirements.push(`be at least ${customStrengthOptions.minPasswordLength} characters long`);
+export async function citizenPasswordHint(config: CitizenClientConfig): Promise<string | null> {
+  try {
+    // An empty candidate is enough to read the policy, which the SDK then caches for the submit check.
+    const status = await validatePassword(citizenAuth(config), "");
+    return passwordPolicyHint(status.passwordPolicy);
+  } catch {
+    return null;
   }
-  if (status.meetsMaxPasswordLength === false) {
-    requirements.push(`be at most ${customStrengthOptions.maxPasswordLength} characters long`);
-  }
-  if (status.containsLowercaseLetter === false) requirements.push("include a lowercase letter");
-  if (status.containsUppercaseLetter === false) requirements.push("include an uppercase letter");
-  if (status.containsNumericCharacter === false) requirements.push("include a number");
-  if (status.containsNonAlphanumericCharacter === false) {
-    requirements.push(`include an allowed symbol (${allowedNonAlphanumericCharacters})`);
-  }
-  return `Password must ${requirements.join(", ")}.`;
 }
 
 export function subscribeCitizenAuth(

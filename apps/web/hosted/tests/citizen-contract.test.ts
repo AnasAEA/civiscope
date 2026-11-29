@@ -16,6 +16,7 @@ import {
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
   withRecentSignInRetry,
+  withVerifiedEmailTokenRetry,
 } from "../lib/citizen-api.ts";
 import {
   CITIZEN_PASSTHROUGH_ERRORS,
@@ -168,6 +169,80 @@ test("withRecentSignInRetry reauthenticates once on 403 Recent sign-in required"
   assert.equal(result, "ok");
   assert.equal(attempts, 2);
   assert.equal(reauthCalls, 1);
+});
+
+test("withVerifiedEmailTokenRetry refreshes the token once for a verified user with a stale claim", async () => {
+  const refreshFlags: boolean[] = [];
+  const result = await withVerifiedEmailTokenRetry(
+    async (forceRefresh) => {
+      refreshFlags.push(forceRefresh);
+      if (refreshFlags.length > 2) throw new Error("retried more than once");
+      if (!forceRefresh) throw new CitizenApiError(403, "Email verification required");
+      return "ok";
+    },
+    () => true,
+  );
+  assert.equal(result, "ok");
+  assert.deepEqual(refreshFlags, [false, true]);
+});
+
+test("withVerifiedEmailTokenRetry stops after one retry and never retries other answers", async () => {
+  const cases: [string, CitizenApiError, boolean, boolean[]][] = [
+    ["still unverified after the refresh", new CitizenApiError(403, "Email verification required"), true, [false, true]],
+    ["the user object says unverified", new CitizenApiError(403, "Email verification required"), false, [false]],
+    ["registration required", new CitizenApiError(403, "Registration required"), true, [false]],
+    ["account closed", new CitizenApiError(403, "Account closed"), true, [false]],
+    ["sign-in expired", new CitizenApiError(401, "Valid sign-in required"), true, [false]],
+  ];
+  for (const [label, error, emailVerified, expectedFlags] of cases) {
+    const refreshFlags: boolean[] = [];
+    await assert.rejects(
+      withVerifiedEmailTokenRetry(
+        async (forceRefresh) => {
+          refreshFlags.push(forceRefresh);
+          // An unbounded retry would otherwise loop until the heap runs out.
+          if (refreshFlags.length > 2) throw new Error("retried more than once");
+          throw error;
+        },
+        () => emailVerified,
+      ),
+      (thrown) => thrown === error,
+      label,
+    );
+    assert.deepEqual(refreshFlags, expectedFlags, label);
+  }
+});
+
+test("a failed forced refresh on GET /me is mapped like any other token error", async () => {
+  const cases: [string, string, number, string][] = [
+    ["expired session", "auth/user-token-expired", 401, "Valid sign-in required"],
+    ["revoked or invalid token", "auth/invalid-user-token", 401, "Valid sign-in required"],
+    ["disabled account", "auth/user-disabled", 403, "Account suspended"],
+    ["network failure", "auth/network-request-failed", 503, "Workspace temporarily unavailable"],
+  ];
+  for (const [label, code, status, detail] of cases) {
+    const tokenRequests: (boolean | undefined)[] = [];
+    let fetchCalls = 0;
+    const client = createCitizenApiClient(
+      async (forceRefresh) => {
+        tokenRequests.push(forceRefresh);
+        if (forceRefresh) throw Object.assign(new Error(code), { code });
+        return "stale.claim.token";
+      },
+      async () => {
+        fetchCalls += 1;
+        if (fetchCalls > 2) throw new Error("retried more than once");
+        return Response.json({ detail: "Email verification required" }, { status: 403 });
+      },
+    );
+    await assert.rejects(
+      withVerifiedEmailTokenRetry((forceRefresh) => client.getMe(undefined, forceRefresh), () => true),
+      (thrown) => thrown instanceof CitizenApiError && thrown.status === status && thrown.detail === detail,
+      label,
+    );
+    assert.deepEqual(tokenRequests, [false, true], label);
+    assert.equal(fetchCalls, 1, label);
+  }
 });
 
 test("admin and moderation schemas match canonical P3 backend response models", async () => {
