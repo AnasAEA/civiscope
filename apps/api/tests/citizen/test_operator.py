@@ -7,10 +7,12 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
+import psycopg
 import pytest
 from citizen_platform import ISSUER, OTHER_ISSUER, register, run_operator
 from fastapi.testclient import TestClient
 from psycopg import sql
+from psycopg.rows import dict_row
 from test_hosted_api_integration import as_user
 from test_hosted_config import PROJECT
 from test_lock_order import Change, session, wait_until_blocked
@@ -395,17 +397,31 @@ def test_mark_hosted_waits_for_a_local_tool(database):
     assert query(platform, "SELECT * FROM database_environment") == []
 
 
-def advisory_waiter(settings):
+def advisory_waiter(settings, *, lock_key: int = TRANSITION_LOCK, timeout: float = 10.0):
     """For a second transaction that opens its own connection: wait until some backend waits on
-    an advisory lock."""
+    the specific advisory lock ``lock_key`` (``TRANSITION_LOCK`` by default).
+
+    Uses an autocommit observer connection so PostgreSQL's default
+    ``stats_fetch_consistency = 'cache'`` does not freeze ``pg_stat_activity`` at the first poll.
+    """
 
     def wait():
-        deadline = time.monotonic() + 10
-        with connection(settings, environment_check=False) as conn:
+        deadline = time.monotonic() + timeout
+        with psycopg.connect(
+            str(settings.database_url), autocommit=True, row_factory=dict_row
+        ) as conn:
             while time.monotonic() < deadline:
                 row = conn.execute(
-                    """SELECT count(*) AS n FROM pg_stat_activity
-                       WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'"""
+                    """SELECT count(*) AS n
+                       FROM pg_locks l
+                       JOIN pg_stat_activity a ON a.pid = l.pid
+                       WHERE l.locktype = 'advisory'
+                         AND NOT l.granted
+                         AND l.objsubid = 1
+                         AND ((l.classid::bigint << 32) | l.objid::bigint) = %s
+                         AND a.wait_event_type = 'Lock'
+                         AND a.wait_event = 'advisory'""",
+                    (lock_key,),
                 ).fetchone()
                 if row["n"]:
                     return
@@ -413,6 +429,28 @@ def advisory_waiter(settings):
         raise AssertionError("nothing waited on the transition lock")
 
     return wait
+
+
+def test_advisory_waiter_ignores_unrelated_advisory_lock(database):
+    """An unrelated contended advisory lock must not satisfy the transition-lock observer."""
+    other_lock = TRANSITION_LOCK + 1
+    holder, waiter = session(database), session(database)
+    try:
+        holder.execute("SELECT pg_advisory_xact_lock(%s)", (other_lock,))
+        change = Change(
+            waiter,
+            lambda conn: conn.execute("SELECT pg_advisory_xact_lock_shared(%s)", (other_lock,)),
+        )
+        change.start()
+        advisory_waiter(database, lock_key=other_lock, timeout=2.0)()
+        with pytest.raises(AssertionError, match="nothing waited on the transition lock"):
+            advisory_waiter(database, timeout=0.3)()
+        holder.rollback()
+        change.finish()
+    finally:
+        holder.close()
+        waiter.close()
+    assert change.error is None, change.error
 
 
 def test_the_development_bootstrap_waits_for_mark_hosted(database, tmp_path):
