@@ -163,12 +163,13 @@ G answered the five open questions on #119 (comment 7257339070, with #118 at `e7
 
 ## #118
 
-At `e7ab079`, #118 no longer has its own keyword detector: `detect_access_challenge` is gone from
-`acquisition/external.py`, and #118 has no diff in `collector.py`, `extract.py`, `fetch.py` or
-`reassembly.py`. `acquisition/interstitial.py` (`FetchStatus.ACCESS_CHECK`) is the only
+#118 was merged into main as `16a5241` on 2026-11-29. From `e7ab079` on it no longer has its own
+keyword detector: `detect_access_challenge` is gone from `acquisition/external.py`, and main at
+`16a5241` has no diff against `e2427b8` in `collector.py`, `extract.py`, `fetch.py`,
+`reassembly.py` or `contracts/`. `acquisition/interstitial.py` (`FetchStatus.ACCESS_CHECK`) is the only
 interstitial detector, so the earlier problem (a short genuine article quoting a check page being
-refused) cannot happen any more, and the follow-up proposed for it is dropped. The two branches
-merge without conflict; the combined check is in "Evidence".
+refused) cannot happen any more, and the follow-up proposed for it is dropped. This branch merges
+into main at `16a5241` without conflict; the combined check is in "Evidence".
 
 ## Stored run results: rollout and rollback
 
@@ -177,7 +178,8 @@ them; the receipt, gap, review-request and publication export code reads them ba
 `InvestigationRunResult.model_validate`. Every contract model forbids unknown fields, so a reader
 fails on any field or enum value it does not know.
 
-- **Format 1** is what e2427b8 reads.
+- **Format 1** is what e2427b8 reads, and main at `16a5241` too: `contracts/` did not change
+  between them.
 - **Format 2** adds the `document_metadata` side-car and the values `access_check` (fetch) and
   `partial` (extraction).
 
