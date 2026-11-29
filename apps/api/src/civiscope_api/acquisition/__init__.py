@@ -1,6 +1,6 @@
 """Safe bounded acquisition: one permitted seed in, a structured run result out."""
 
-from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.collector import AcquisitionOptions, collect
 from civiscope_api.acquisition.fetch import FetchLimits
 from civiscope_api.acquisition.network import (
     BlockedDestinationError,
@@ -18,6 +18,7 @@ from civiscope_api.acquisition.sources import (
 )
 
 __all__ = [
+    "AcquisitionOptions",
     "AcquisitionSettings",
     "BlockedDestinationError",
     "Candidate",

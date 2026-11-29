@@ -12,43 +12,62 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib import robotparser
 
+from civiscope_api.acquisition.declarations import calendar_day, date_confidence
 from civiscope_api.acquisition.extract import (
     EXTRACTION_METHOD,
+    HTML_METHODS,
     ExtractedDocument,
     ExtractionError,
     extract_html,
 )
 from civiscope_api.acquisition.fetch import (
     HTML_TYPES,
+    MAX_RETRY_AFTER_SECONDS,
     TEXT_TYPES,
     Fetcher,
     FetchLimits,
     FetchOutcome,
 )
 from civiscope_api.acquisition.network import NetworkBoundary
+from civiscope_api.acquisition.pdf import (
+    PDF_METHOD,
+    PDF_TYPES,
+    PdfLimits,
+    PdfOutcome,
+    extract_pdf,
+    looks_like_pdf,
+    pdf_document,
+)
 from civiscope_api.acquisition.rank import relevance, seed_vocabulary, url_words
 from civiscope_api.acquisition.sources import Candidate, SourceAdapter
-from civiscope_api.acquisition.urls import normalize_url, origin_of
+from civiscope_api.acquisition.urls import host_of, normalize_url, origin_of
 from civiscope_api.contracts import (
     PASSAGE_STRUCTURE_META_VERSION,
+    STORED_EXTRACTIONS,
     AcquisitionRequest,
     AcquisitionResult,
+    AlternateVersion,
     ArtifactPassageStructure,
     ArtifactVersion,
     BudgetConsumption,
     CoverageLimitation,
     CoverageLimitationCode,
+    DateCandidate,
+    DateKind,
     DiscoveryEvent,
     DiscoveryMethod,
+    DocumentMetadata,
     ExtractionStatus,
     FailureDetail,
     FailureStage,
     FetchStatus,
     FrontierDecision,
     InvestigationRunResult,
+    LanguageEvidence,
     MethodRef,
     ObservedRelationship,
     OutgoingLink,
+    PageSpan,
     Passage,
     ProvenanceRef,
     RelationshipType,
@@ -81,6 +100,22 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+@dataclass(frozen=True)
+class AcquisitionOptions:
+    """Opt-in extraction choices, set per source profile by trusted configuration.
+
+    The defaults keep every existing profile byte-for-byte as before: HTML text v1, no PDF.
+    """
+
+    html_method: MethodRef = EXTRACTION_METHOD
+    pdf: bool = False
+    pdf_limits: PdfLimits = PdfLimits()
+
+    def __post_init__(self) -> None:
+        if self.html_method not in HTML_METHODS:
+            raise ValueError(f"unknown HTML extraction method {self.html_method.version}")
+
+
 @dataclass
 class _Pending:
     candidate: Candidate
@@ -100,7 +135,9 @@ class _Run:
         monotonic: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]],
         started_monotonic: float,
+        options: AcquisitionOptions | None = None,
     ) -> None:
+        self.options = options or AcquisitionOptions()
         self.request = request
         self.budget = request.budget
         self.policy = adapter.policy
@@ -116,6 +153,7 @@ class _Run:
         self.acquisitions: list[AcquisitionResult] = []
         self.artifacts: dict[str, ArtifactVersion] = {}
         self.passage_structure: dict[str, ArtifactPassageStructure] = {}
+        self.document_metadata: dict[str, DocumentMetadata] = {}
         self.trace: list[DiscoveryEvent] = []
         self.trace_dropped = 0
         self.seen: set[str] = set()
@@ -209,6 +247,11 @@ class _Run:
             rules = robotparser.RobotFileParser()
             rules.parse(outcome.body.decode("utf-8", errors="replace").splitlines())
             return rules
+        if outcome.status is FetchStatus.ACCESS_CHECK:
+            # The site is checking clients before it shows anything, robots.txt included: its
+            # rules are unknown and it is not asking to be read, so stay out.
+            self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
+            return False
         missing = outcome.http_status is not None and 400 <= outcome.http_status < 500
         if missing or outcome.status is FetchStatus.UNSUPPORTED_CONTENT:
             return None
@@ -314,23 +357,31 @@ class _Run:
 
         attempts = 0
         while True:
+            accept = HTML_TYPES | PDF_TYPES if self.options.pdf else HTML_TYPES
             outcome = await self.fetcher.get(
-                url, accept=HTML_TYPES, deadline=self.deadline, hop_allowed=self._robots_allow
+                url, accept=accept, deadline=self.deadline, hop_allowed=self._robots_allow
             )
             self._account(outcome)
             attempts += 1
             if outcome.requests_made == 0:
                 self.page_attempts -= 1  # refused before any request: give the attempt back
-            retry = (
-                outcome.retryable
-                and attempts <= self.budget.max_retries_per_url
-                and self.time_left() > 0
-                and self._reserve_page_attempt()
-            )
-            if not retry:
+            if not outcome.retryable or attempts > self.budget.max_retries_per_url:
+                break
+            # The fetcher holds the host back (Retry-After or backoff) before the next request.
+            wait = self.fetcher.wait_before_next(outcome.final_url or url)
+            if outcome.retry_after is not None and outcome.retry_after > MAX_RETRY_AFTER_SECONDS:
+                outcome = replace(
+                    outcome, message=f"{outcome.message}; not retried, the pause is too long"
+                )
+                break
+            if wait >= self.time_left():
+                outcome = replace(
+                    outcome, message=f"{outcome.message}; not retried, no time left to wait"
+                )
+                break
+            if not self._reserve_page_attempt():
                 break
             self.retries += 1
-            await self.sleep(min(0.5 * attempts, max(self.time_left(), 0)))
 
         response = None
         if outcome.http_status is not None:
@@ -365,24 +416,46 @@ class _Run:
                 failure=FailureDetail(stage=FailureStage.EXTRACTION, message=message),
             )
 
-        try:
-            document = extract_html(
-                outcome.body, base_url=outcome.final_url, content_type=outcome.content_type
+        media_type = (outcome.content_type or "").split(";", 1)[0].strip().lower()
+        if self.options.pdf and (media_type in PDF_TYPES or looks_like_pdf(outcome.body)):
+            method = PDF_METHOD
+            limits = replace(
+                self.options.pdf_limits,
+                timeout_seconds=min(self.options.pdf_limits.timeout_seconds, self.time_left()),
             )
-        except ExtractionError as error:
-            return unextracted(ExtractionStatus.FAILED, str(error)[:500]), None
-        except Exception as error:  # a hostile page must not be able to end the run
-            message = f"extraction failed unexpectedly: {type(error).__name__}"
-            return unextracted(ExtractionStatus.FAILED, message), None
+            pdf = await extract_pdf(outcome.body, limits)
+            if pdf.outcome is PdfOutcome.FAILED:
+                return unextracted(ExtractionStatus.FAILED, pdf.message or "PDF failed"), None
+            if pdf.outcome is PdfOutcome.EMPTY:
+                return unextracted(ExtractionStatus.EMPTY, pdf.message or "no text"), None
+            document = pdf_document(pdf)
+        else:
+            method = self.options.html_method
+            try:
+                document = extract_html(
+                    outcome.body,
+                    base_url=outcome.final_url,
+                    content_type=outcome.content_type,
+                    content_language=outcome.content_language,
+                    method=method,
+                )
+            except ExtractionError as error:
+                return unextracted(ExtractionStatus.FAILED, str(error)[:500]), None
+            except Exception as error:  # a hostile page must not be able to end the run
+                message = f"extraction failed unexpectedly: {type(error).__name__}"
+                return unextracted(ExtractionStatus.FAILED, message), None
         if not document.text.strip():
-            return unextracted(ExtractionStatus.EMPTY, "no text content found in the page"), None
+            message = "no text content found in the page"
+            if outcome.note:
+                message += f"; {outcome.note}, which is not executed (it may be an access check)"
+            return unextracted(ExtractionStatus.EMPTY, message[:500]), None
 
         declared = document.declared_published_at or candidate.declared_published_at
         artifact_id = artifact_id_for(outcome.final_url)
         digest = text_digest(document.text)
         artifact = ArtifactVersion(
             artifact_id=artifact_id,
-            version_id=artifact_version_id_for(artifact_id, digest, EXTRACTION_METHOD),
+            version_id=artifact_version_id_for(artifact_id, digest, method),
             source_url=outcome.final_url,
             provenance=ProvenanceRef(
                 run_id=self.request.run_id,
@@ -399,7 +472,7 @@ class _Run:
                 Passage(passage_id=f"p{index:04d}", start=start, end=end)
                 for index, (start, end) in enumerate(document.passages)
             ),
-            extraction=EXTRACTION_METHOD,
+            extraction=method,
             content_digest=fetched["content_digest"],
             text_digest=digest,
             declared_published_at=declared,
@@ -416,6 +489,19 @@ class _Run:
                 meta_version=PASSAGE_STRUCTURE_META_VERSION,
                 passages=document.passage_meta,
             )
+        if stored is artifact and artifact.version_id not in self.document_metadata:
+            self.document_metadata[artifact.version_id] = self._metadata(
+                artifact, document, candidate
+            )
+            canonical = self.document_metadata[artifact.version_id].canonical_url
+            if (
+                canonical is not None
+                and origin_of(canonical) == origin_of(artifact.source_url)
+                and self.policy.permits(canonical)
+            ):
+                # The page says it is the same document as its canonical URL: do not fetch that
+                # one again in this run.
+                self.seen.add(canonical)
         links = tuple(
             OutgoingLink(
                 url=link.url,
@@ -425,9 +511,19 @@ class _Run:
             )
             for link in document.links
         )
+        partial = None
+        reason = document.partial_reason
+        if reason is None and document.truncated:
+            reason = (
+                f"only the first {len(document.text)} characters of text were kept; "
+                "the rest of the page was not extracted"
+            )
+        if reason is not None:
+            partial = FailureDetail(stage=FailureStage.EXTRACTION, message=reason[:500])
         result = AcquisitionResult(
             **fetched,
-            extraction_status=ExtractionStatus.EXTRACTED,
+            extraction_status=ExtractionStatus.PARTIAL if partial else ExtractionStatus.EXTRACTED,
+            failure=partial,
             artifact_version_id=artifact.version_id,
             title=document.title,
             excerpt=document.text[:280],
@@ -435,6 +531,70 @@ class _Run:
             outgoing_links=links,
         )
         return result, document
+
+    def _metadata(
+        self, artifact: ArtifactVersion, document: ExtractedDocument, candidate: Candidate
+    ) -> DocumentMetadata:
+        try:
+            return self._declared_metadata(artifact, document, candidate)
+        except ValueError as error:  # page content must not be able to end the run
+            return DocumentMetadata(
+                version_id=artifact.version_id,
+                content_digest=artifact.content_digest,
+                notes=(f"declarations could not be recorded: {type(error).__name__}",),
+            )
+
+    def _declared_metadata(
+        self, artifact: ArtifactVersion, document: ExtractedDocument, candidate: Candidate
+    ) -> DocumentMetadata:
+        declared = document.declarations
+        dates = list(declared.date_candidates)
+        feed_date = candidate.declared_published_at
+        if feed_date is not None:
+            dates.append(
+                DateCandidate(
+                    raw=feed_date.raw,
+                    kind=DateKind.PUBLISHED,
+                    source_field=feed_date.source_field[:80],
+                    calendar_date=calendar_day(feed_date.raw),
+                    parsed=feed_date.parsed,
+                )
+            )
+        confidence, date_notes = date_confidence(artifact.declared_published_at, dates)
+        duplicate_of = None
+        notes = list(declared.notes)
+        for other in self.artifacts.values():
+            if (
+                other.artifact_id != artifact.artifact_id
+                and other.text_digest == artifact.text_digest
+                and host_of(other.source_url) == host_of(artifact.source_url)
+            ):
+                duplicate_of = other.version_id
+                notes.append(f"same text as {other.source_url} on the same host"[:300])
+                break
+        evidence = tuple(
+            LanguageEvidence(value=value, source=source)
+            for value, source in declared.language_evidence
+        )
+        return DocumentMetadata(
+            version_id=artifact.version_id,
+            content_digest=artifact.content_digest,
+            canonical_url=declared.canonical_url,
+            duplicate_of=duplicate_of,
+            language=evidence[0].value if evidence else None,
+            language_evidence=evidence,
+            alternates=tuple(
+                AlternateVersion(language=language, url=url, in_policy=self.policy.permits(url))
+                for language, url in declared.alternates
+            ),
+            date_candidates=tuple(dates[:20]),
+            published_confidence=confidence,
+            notes=tuple([*notes, *date_notes][:10]),
+            pages=tuple(
+                PageSpan(page_number=number, start=start, end=end)
+                for number, start, end in document.pages
+            ),
+        )
 
     # --- observed relationships ----------------------------------------------------------------
 
@@ -495,24 +655,37 @@ class _Run:
             )
         failed = [a for a in self.acquisitions if a.fetch_status is not FetchStatus.FETCHED]
         if failed:
+            checked = sum(a.fetch_status is FetchStatus.ACCESS_CHECK for a in failed)
+            checks = (
+                f" {checked} of them met an access check, which was not passed." if checked else ""
+            )
             items.append(
                 limitation(
                     codes.FETCH_FAILURES,
-                    f"{len(failed)} permitted URL(s) could not be fetched. A failed fetch does "
-                    "not show that the page does not exist.",
+                    f"{len(failed)} permitted URL(s) could not be fetched.{checks} A failed fetch "
+                    "does not show that the page does not exist.",
                 )
             )
         unextracted = [
             a
             for a in self.acquisitions
             if a.fetch_status is FetchStatus.FETCHED
-            and a.extraction_status is not ExtractionStatus.EXTRACTED
+            and a.extraction_status not in STORED_EXTRACTIONS
         ]
         if unextracted:
             items.append(
                 limitation(
                     codes.EXTRACTION_FAILURES,
                     f"{len(unextracted)} fetched page(s) yielded no usable text.",
+                )
+            )
+        partial = [a for a in self.acquisitions if a.extraction_status is ExtractionStatus.PARTIAL]
+        if partial:
+            items.append(
+                limitation(
+                    codes.EXTRACTION_FAILURES,
+                    f"{len(partial)} document(s) were stored only in part: what is missing from "
+                    "them was not read.",
                 )
             )
         for note in self.unavailable[:5]:
@@ -564,6 +737,7 @@ class _Run:
             acquisitions=tuple(self.acquisitions),
             artifacts=tuple(self.artifacts.values()),
             passage_structure=tuple(self.passage_structure.values()),
+            document_metadata=tuple(self.document_metadata.values()),
             discovery_trace=tuple(self.trace),
             relationships=tuple(self.observed_relationships()),
             budget=BudgetConsumption(
@@ -631,7 +805,7 @@ def observed_relationships(
     for text, holders in shared.items():
         for index, (first, first_passage) in enumerate(holders):
             for second, second_passage in holders[index + 1 :]:
-                if first.artifact_id == second.artifact_id:
+                if first.artifact_id == second.artifact_id or _same_document(first, second):
                     continue
                 (a, pa), (b, pb) = sorted(
                     ((first, first_passage), (second, second_passage)),
@@ -658,6 +832,13 @@ def observed_relationships(
     return [*relationships.values(), *(entry[1] for _, entry in sorted(best.items()))]
 
 
+def _same_document(first: ArtifactVersion, second: ArtifactVersion) -> bool:
+    """One document at two URLs of one host (a query variant, an alias): not shared wording."""
+    return first.text_digest == second.text_digest and host_of(first.source_url) == host_of(
+        second.source_url
+    )
+
+
 async def collect(
     request: AcquisitionRequest,
     *,
@@ -667,6 +848,7 @@ async def collect(
     now: Callable[[], datetime] = _utc_now,
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    options: AcquisitionOptions | None = None,
 ) -> InvestigationRunResult:
     """Run one bounded acquisition.
 
@@ -713,7 +895,9 @@ async def collect(
         max_concurrency=request.budget.max_concurrency,
     )
     async with fetcher:
-        run = _Run(request, adapter, boundary, fetcher, now, monotonic, sleep, started_monotonic)
+        run = _Run(
+            request, adapter, boundary, fetcher, now, monotonic, sleep, started_monotonic, options
+        )
         return await _execute(run, started_at)
 
 

@@ -1,6 +1,7 @@
 """The result of one bounded acquisition run."""
 
 from collections.abc import Sequence
+from datetime import date
 from enum import StrEnum
 from typing import Annotated, Self
 
@@ -25,6 +26,11 @@ from civiscope_api.contracts.common import (
 from civiscope_api.contracts.relationships import RelationshipCandidate
 
 PASSAGE_STRUCTURE_META_VERSION = "1"
+DOCUMENT_METADATA_VERSION = "1"
+LanguageTag = Annotated[
+    str, StringConstraints(pattern=r"^(?:[a-z]{2,3}(?:-[a-z0-9]{1,8})*|x-default)$")
+]
+"""A BCP 47 tag in lower case, as the source declared it after normalisation (``fr``, ``en-gb``)."""
 
 
 class RunStatus(StrEnum):
@@ -147,6 +153,120 @@ def resolve_passage_structure(
     return None
 
 
+class DateKind(StrEnum):
+    PUBLISHED = "published"
+    MODIFIED = "modified"
+
+
+class DateConfidence(StrEnum):
+    """How far the declared publication date can be relied on. About the declaration only."""
+
+    HIGH = "high"
+    """Two independent fields of the page give the same day."""
+    MEDIUM = "medium"
+    """One structured field gives it and nothing in the page disagrees."""
+    LOW = "low"
+    """Only visible text or the feed gives it, it is not an exact instant, or fields disagree."""
+
+
+class DateCandidate(ContractModel):
+    """One date the source declares about itself, kept with where it was found."""
+
+    raw: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    kind: DateKind
+    source_field: Annotated[str, StringConstraints(min_length=1, max_length=80)] = Field(
+        description="meta:<name>, json-ld:<key>, html:time[datetime], text:<label>, feed, pdf:<key>"
+    )
+    calendar_date: date | None = Field(
+        default=None, description="The day as written, in the source's own time zone."
+    )
+    parsed: UtcDatetime | None = Field(
+        default=None, description="Set only when the source names an exact instant."
+    )
+
+
+class LanguageEvidence(ContractModel):
+    value: LanguageTag
+    source: Annotated[str, StringConstraints(min_length=1, max_length=80)] = Field(
+        description="html:lang, html:xml:lang, http:content-language, meta:content-language, "
+        "meta:og:locale or pdf:lang"
+    )
+
+
+class AlternateVersion(ContractModel):
+    """A translation the page links to with hreflang. Not fetched because of this."""
+
+    language: LanguageTag
+    url: HttpUrlStr
+    in_policy: bool
+
+
+class PageSpan(ContractModel):
+    """Where one PDF page sits in the extracted text: [start, end) in code points."""
+
+    page_number: int = Field(ge=1)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.end < self.start:
+            raise ValueError("page span end precedes its start")
+        return self
+
+
+class DocumentMetadata(ContractModel):
+    """Run-scoped side-car of what a stored document declares about itself.
+
+    Keyed like the passage structure, so it never changes an artifact version or its identity.
+    Every value is a declaration by the source, with its provenance, not a finding.
+    """
+
+    version_id: Identifier
+    content_digest: Sha256Digest
+    meta_version: Identifier = DOCUMENT_METADATA_VERSION
+    canonical_url: HttpUrlStr | None = Field(
+        default=None, description="The page's rel=canonical, resolved. Not followed."
+    )
+    duplicate_of: Identifier | None = Field(
+        default=None,
+        description="An earlier version in this run with the same text on the same host.",
+    )
+    language: LanguageTag | None = Field(
+        default=None, description="The first valid declaration, in the order of the evidence."
+    )
+    language_evidence: tuple[LanguageEvidence, ...] = Field(default=(), max_length=10)
+    alternates: tuple[AlternateVersion, ...] = Field(default=(), max_length=50)
+    date_candidates: tuple[DateCandidate, ...] = Field(default=(), max_length=20)
+    published_confidence: DateConfidence | None = Field(
+        default=None,
+        description="Confidence in the artifact's declared_published_at; None when it has none.",
+    )
+    notes: tuple[Annotated[str, StringConstraints(min_length=1, max_length=300)], ...] = Field(
+        default=(), max_length=10, description="Disagreements and caveats, operator-readable."
+    )
+    pages: tuple[PageSpan, ...] = Field(
+        default=(), description="PDF only: one span per extracted page, in order."
+    )
+
+    @model_validator(mode="after")
+    def _pages_in_order(self) -> Self:
+        numbers = [page.page_number for page in self.pages]
+        if numbers != sorted(set(numbers)):
+            raise ValueError("pages must be unique and in order")
+        for previous, page in zip(self.pages, self.pages[1:], strict=False):
+            if page.start < previous.end:
+                raise ValueError("page spans must not overlap")
+        return self
+
+    def page_for(self, offset: int) -> int | None:
+        """The PDF page holding text offset ``offset``, for citing a span by page."""
+        for page in self.pages:
+            if page.start <= offset < page.end:
+                return page.page_number
+        return None
+
+
 class InvestigationRunResult(ContractModel):
     """Everything one run collected, how it got there and what it could not cover.
 
@@ -164,6 +284,7 @@ class InvestigationRunResult(ContractModel):
     acquisitions: tuple[AcquisitionResult, ...] = ()
     artifacts: tuple[ArtifactVersion, ...] = ()
     passage_structure: tuple[ArtifactPassageStructure, ...] = ()
+    document_metadata: tuple[DocumentMetadata, ...] = ()
     discovery_trace: tuple[DiscoveryEvent, ...] = ()
     relationships: tuple[RelationshipCandidate, ...] = ()
     budget: BudgetConsumption
@@ -186,6 +307,17 @@ class InvestigationRunResult(ContractModel):
             artifact, self.passage_structure, meta_version=meta_version
         )
 
+    def document_metadata_for(self, artifact: ArtifactVersion) -> DocumentMetadata | None:
+        """The side-car entry for ``artifact``, or None when there is none for this version."""
+        for entry in self.document_metadata:
+            if (
+                entry.version_id == artifact.version_id
+                and entry.content_digest == artifact.content_digest
+                and entry.meta_version == DOCUMENT_METADATA_VERSION
+            ):
+                return entry
+        return None
+
     @model_validator(mode="after")
     def _integrity(self) -> Self:
         if self.finished_at < self.started_at:
@@ -193,6 +325,21 @@ class InvestigationRunResult(ContractModel):
         versions = {artifact.version_id: artifact for artifact in self.artifacts}
         if len(versions) != len(self.artifacts):
             raise ValueError("artifact versions must be unique within a run")
+        seen_metadata: set[tuple[str, str]] = set()
+        for entry in self.document_metadata:
+            artifact = versions.get(entry.version_id)
+            if artifact is None:
+                raise ValueError(
+                    f"document_metadata references unknown artifact version {entry.version_id}"
+                )
+            if entry.duplicate_of is not None and entry.duplicate_of not in versions:
+                raise ValueError("document_metadata duplicate_of is missing from this run")
+            if entry.pages and entry.pages[-1].end > len(artifact.text):
+                raise ValueError("a page span runs past the artifact text")
+            key = (entry.version_id, entry.meta_version)
+            if key in seen_metadata:
+                raise ValueError("document_metadata entries must be unique per artifact")
+            seen_metadata.add(key)
         seen_structure: set[tuple[str, str, str]] = set()
         for entry in self.passage_structure:
             if entry.version_id not in versions:

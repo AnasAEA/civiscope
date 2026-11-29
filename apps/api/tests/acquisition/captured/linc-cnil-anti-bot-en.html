@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html  lang="en" dir="ltr" prefix="content: http://purl.org/rss/1.0/modules/content/  dc: http://purl.org/dc/terms/  foaf: http://xmlns.com/foaf/0.1/  og: http://ogp.me/ns#  rdfs: http://www.w3.org/2000/01/rdf-schema#  schema: http://schema.org/  sioc: http://rdfs.org/sioc/ns#  sioct: http://rdfs.org/sioc/types#  skos: http://www.w3.org/2004/02/skos/core#  xsd: http://www.w3.org/2001/XMLSchema# ">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8" />
+<script>/* script body removed from the capture */</script>
+<meta name="description" content="Summury of the long read file  " />
+<link rel="canonical" href="https://linc.cnil.fr/en/article-33-prevent-web-data-extraction-blocking-access-website" />
+<meta name="MobileOptimized" content="width" />
+<meta name="HandheldFriendly" content="true" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="/themes/custom/bootstrap_linc/favicon.ico" type="image/vnd.microsoft.icon" />
+<link rel="alternate" hreflang="fr" href="https://linc.cnil.fr/article-33-sopposer-au-moissonnage-en-bloquant-lacces-au-site-internet" />
+<link rel="alternate" hreflang="en" href="https://linc.cnil.fr/en/article-33-prevent-web-data-extraction-blocking-access-website" />
+
+    <title>[Article 3/3] Prevent web data extraction by blocking access to the website | Linc</title>
+    <link rel="stylesheet" media="all" href="/core/modules/system/css/components/align.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/fieldgroup.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/container-inline.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/clearfix.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/details.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/hidden.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/item-list.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/js.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/nowrap.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/position-container.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/reset-appearance.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/resize.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/system-status-counter.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/system-status-report-counters.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/system-status-report-general-info.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/core/modules/system/css/components/tablesort.module.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/modules/commons/cnil_libraries/css/typography.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/modules/contrib/paragraphs/css/paragraphs.unpublished.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/modules/contrib/tacjs/assets/vendor/tarteaucitron.js/css/tarteaucitron.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/modules/contrib/webform/modules/webform_bootstrap/css/webform_bootstrap.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/bootstrap.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/overrides.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/header.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/footer.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/minisite.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/commons.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/contenu_generique.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/search.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/navigation.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/webform.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/page_liste.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/views.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/timeline.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/content.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/puces.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/auteur.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/node_only_body.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_base/css/evenement.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_linc/css/style.css?tp0jqv" />
+<link rel="stylesheet" media="print" href="/themes/custom/bootstrap_base/css/print.css?tp0jqv" />
+<link rel="stylesheet" media="all" href="/themes/custom/bootstrap_linc/css/minisite_dynamic.css?tp0jqv" />
+<link rel="stylesheet" media="print" href="/themes/custom/bootstrap_linc/css/print.css?tp0jqv" />
+
+    
+</head>
+<body class="path-node page-node-type-contenu-generique has-glyphicons">
+<a href="#main-content" class="visually-hidden focusable skip-link">
+  Skip to main content
+</a>
+
+  <div class="dialog-off-canvas-main-canvas" data-off-canvas-main-canvas>
+    <header id="page-header" role="banner">
+  <!-- Bandeau header : Outil de recherche, réseaux sociaux, etc -->
+  <div id="header-bandeau">
+    <div class="container">
+      <div class="row">
+        <div class="navbar-header col-xs-12 col-sm-12 col-md-12 col-lg-12">
+                      <form class="navbar-form" role="search" method="get" action="/">
+              <div class="input-group">
+                <input type="text" class="form-control" placeholder="Rechercher..." name="recherche">
+                <div class="input-group-btn">
+                  <button class="btn btn-default" type="submit"><i class="glyphicon glyphicon-search"></i></button>
+                </div>
+              </div>
+            </form>
+                    <div class="links">
+            <ul class="links_bandeau">
+              <section class="language-switcher-language-url block block-language block-language-blocklanguage-interface clearfix" id="block-bootstrap-linc-selecteurdelangue" role="navigation">
+  
+    
+
+      <ul class="links"><li hreflang="fr" data-drupal-link-system-path="node/1286" class="fr"><a href="/article-33-sopposer-au-moissonnage-en-bloquant-lacces-au-site-internet" class="language-link" hreflang="fr" data-drupal-link-system-path="node/1286">FR</a></li><li hreflang="en" data-drupal-link-system-path="node/1286" class="en is-active" aria-current="page"><a href="/en/article-33-prevent-web-data-extraction-blocking-access-website" class="language-link is-active" hreflang="en" data-drupal-link-system-path="node/1286" aria-current="page">EN</a></li></ul>
+  </section>
+
+
+                                                              <li>
+                    <a href="https://video.cnil.fr/c/cnil_linc/videos" target="_blank">
+                      
+              
+<img loading="lazy" src="/sites/default/files/2026-01/logo_peertube_resized.png" width="18" height="17" alt="logo peertube" typeof="foaf:Image" />
+
+
+      
+
+                    </a>
+                  </li>
+                                  <li>
+                    <a href="https://design.cnil.fr/" target="_blank">
+                      
+              
+<img loading="lazy" src="/sites/default/files/2024-02/donneesetdesign.png" width="79" height="46" alt="Données et Design" typeof="foaf:Image" />
+
+
+      
+
+                    </a>
+                  </li>
+                                          </ul>
+            <a class="cnil_fr" href="http://www.cnil.fr" target="_blank" title="Page du site de la CNIL">CNIL.FR</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="container">
+    <div class="row">
+      <div class="logo text-center col-xs-12 col-sm-12 col-md-12 col-lg-12">
+        <a href="/" title="Retourner sur la page d'accueil">
+          <div>
+  
+  
+  <div class="field field--name-field-media-image field--type-image field--label-visually_hidden">
+    <div class="field--label sr-only">Image</div>
+              <div class="field--item">  
+<img loading="lazy" src="/sites/default/files/styles/large/public/thumbnails/image/linc_lab_blanc-site-web-2.png?itok=VniOFpPe" width="225" height="141" typeof="foaf:Image" />
+
+
+</div>
+          </div>
+
+</div>
+
+        </a>
+                  <div class="baseline">
+            .
+          </div>
+              </div>
+
+      <nav id="header-menu" class="navbar navbar-default col-xs-12 col-sm-12 col-md-12 col-lg-12" role="navigation"
+           aria-label="Menu principal">
+        <div class="navbar-header">
+          <button type="button" class="navbar-toggle collapsed" data-toggle="collapse"
+                  data-target="#header-menu-content" aria-expanded="false">
+            <span class="sr-only">Toggle navigation</span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+        </div>
+        <div class="collapse navbar-collapse" id="header-menu-content">
+                      <ul class="nav navbar-nav">
+                              <li >
+                  <a href="/en/long-reads">Long reads</a>
+                </li>
+                              <li >
+                  <a href="/en/tools">Tools</a>
+                </li>
+                              <li >
+                  <a href="/en/english-publications">Reports</a>
+                </li>
+                              <li >
+                  <a href="/propos-de-linc">The LINC</a>
+                </li>
+                          </ul>
+                  </div>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main class="main-container container" role="main">
+  <div class="row">
+    <section class="col-sm-12">
+
+      
+      
+      
+      
+        <div class="region region-content">
+    <div data-drupal-messages-fallback class="hidden"></div>  <div class="ctn-gen">
+  <div class="hidden-xs hidden-sm outils">
+    <button class="text-hide" id="decreaseFont" title="Diminuer la taille de la police de caractère">Diminuer la taille
+      de la police de caract&egrave;re
+    </button>
+    <button class="text-hide" id="increaseFont" title="Augmenter la taille de la police de caractère">Augmenter la
+      taille de la police de caract&egrave;re
+    </button>
+    <button class="text-hide" id="print" onClick="window.print();" title="Imprimer l'article">Imprimer l'article
+    </button>
+  </div>
+  <div>
+        <div class='ctn-gen-titre'><h1> 
+<span>[Article 3/3] Prevent web data extraction by blocking access to the website</span>
+ </h1></div>
+              <div class='ctn-gen-auteur'>
+        <p> R&eacute;dig&eacute; par Romain Darous</p>
+                  <p><p class='tiret'>&nbsp;-&nbsp;</p>02 June 2026</p>
+              </div>
+    
+        <hr class="separator" />
+              <div class='ctn-gen-introduction'><p>The previous article examined how to prevent web data extraction through statements in the terms of use or through protocols that make it possible to declare machine-readable access rights. However, a website publisher may wish, in addition to these non-blocking measures for bots, to implement detection and blocking mechanisms.</p>
+
+<p>&nbsp;</p>
+</div>
+    
+          <div class='ctn-gen-visuel'>
+<img src="/sites/default/files/2026-05/article3_bloquer.png" alt="" typeof="foaf:Image" />
+</div>
+    
+          <div class='ctn-gen-body'><blockquote>
+<h3>Summury of the long read file</h3>
+
+<p>&nbsp;</p>
+
+<ul>
+	<li>Introductory article: <a href="https://linc.cnil.fr/en/file-how-prevent-data-extraction-bots-collecting-publicly-available-data">How to prevent data extraction bots from collecting publicly available data</a></li>
+	<li>Article 1:&nbsp;<a href="https://linc.cnil.fr/en/article-13-crawling-scraping-and-tdm-explained">Crawling, scraping and TDM explained</a></li>
+	<li>Article 2:&nbsp;<a href="https://linc.cnil.fr/en/article-23-preventing-web-data-extraction-using-declarative-methods">Preventing web data extraction using declarative methods</a></li>
+	<li>Article 3:&nbsp;Prevent web data extraction by blocking access to the website</li>
+	<li>Supplementary article:<strong>&nbsp;</strong><a href="https://linc.cnil.fr/en/fingerprinting">Fingerprinting</a></li>
+</ul>
+
+<p>&nbsp;</p>
+</blockquote>
+</div>
+    
+        <div class='ctn-gen-texte-wysiswyg'><h3><strong>Dynamic Page Loading for website development</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>It is possible to start with a method that does not block bots from accessing the website, but which may hide its content.</p>
+
+<p>When developing a website, it is now very common to use “Dynamic Page Loading”. This paradigm makes it possible to modify the content of a website without systematically reloading the page. To achieve this, the HTML content to be displayed is embedded in JavaScript functions that are triggered by user actions (clicking a button, entering text into input fields, opening a dropdown menu, etc.), or upon page load when accessing the website. As a result, most of the HTML code is actually contained within the website’s JavaScript files.</p>
+
+<p>The simplest scraping methods (and in particular scraping techniques) operate by downloading .html files without executing JavaScript code, which prevents access to HTML content embedded in .js files. Commands such as curl, usable in a terminal, or the Python requests library, work in this way.</p>
+
+<p>&nbsp;</p>
+<img alt="This simple example illustrates how a website’s HTML content can be embedded within JavaScript functions. In this case, the content is not retrievable through a naive collection of HTML tags from a website’s .html file, as it is not present there." data-entity-type="file" data-entity-uuid="703979dd-47a1-45b2-be5d-a40c914321e6" height="384" src="/sites/default/files/inline-images/contenu_html_et_fonctions_javascript.png" width="776" class="align-center" loading="lazy">
+<p class="text-align-center"><em>This simple example illustrates how a website’s HTML content can be embedded within JavaScript functions. In this case, the content is not retrievable through a naive collection of HTML tags from a website’s .html file, as it is not present there.</em></p>
+
+<p>&nbsp;</p>
+
+<h4><strong>A measure with limited effectiveness</strong></h4>
+
+<p>Developing a dynamic website offers advantages in terms of content management and user experience personalisation, and can have an indirect effect on the scraping of website data. However, using this paradigm solely to hinder scraping bots has limited effectiveness. Indeed, many programming libraries such as Selenium make it possible to simulate a web browser and therefore execute JavaScript code. When a JavaScript function is triggered by user interaction with the website, the HTML content contained in the JavaScript functions is then loaded onto the web page (the .html file is modified accordingly) and can therefore be collected.</p>
+
+<p>&nbsp;</p>
+
+<h3><strong>Setting up access restrictions</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>It is also possible to limit access to certain pages by requiring users to log in through authentication methods. This approach was notably adopted by <a href="https://www.404media.co/why-404-media-needs-your-email-address/">404media</a> after discovering that their article content was being extensively scraped. An alternative preferred by other media outlets is to protect web pages with paywalls, which require users to subscribe or pay in order to access the content.</p>
+
+<p>These techniques are rarely implemented with the primary aim of preventing website scraping, and they may affect access to content, as users may be required to create an account and/or pay to access part of the website. However, it is still useful to note the impact these features have on access to the website for scraping bots.</p>
+
+<p>&nbsp;</p>
+
+<h3><strong>Using CAPTCHAs</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>CAPTCHA is an acronym for “Completely Automated Public Turing test to tell Computers and Humans Apart”. When a website is equipped with one, a CAPTCHA appears as a window when a user attempts to access it. Its role is to determine whether the user trying to connect to a given website is human or a machine. Verification relies on solving puzzles that can take several forms (see examples of CAPTCHAs below):</p>
+
+<ul>
+	<li><strong>Image</strong> <strong>analysis</strong>: selecting images that match a given instruction, solving a puzzle, rotating a 3D object into the correct orientation, etc.</li>
+	<li><strong>Reading distorted</strong> <strong>text</strong> (sequences of numbers, letters, words, etc.) that must be transcribed,</li>
+	<li><strong>Transcribing an audio sample</strong> (word, sequence of numbers, etc.),</li>
+	<li><strong>Solving</strong> <strong>mathematical puzzles</strong>: simple math questions posed in natural language that must be answered,</li>
+	<li>Etc.</li>
+</ul>
+
+<p>&nbsp;</p>
+<img alt="Examples of CAPTCHAs that can be encountered on the Internet. There are many others, which can take a variety of forms" data-entity-type="file" data-entity-uuid="32cc3dd1-2d7b-4b10-aa38-a1a74ac95c0b" src="/sites/default/files/inline-images/exemples_de_captchas.png" class="align-center" width="678" height="570" loading="lazy">
+<p class="text-align-center"><em>Examples of CAPTCHAs that can be encountered on the Internet. There are many others, which can take a variety of forms.</em></p>
+
+<p>&nbsp;</p>
+
+<p>These tasks, which are easily performed by humans, are more difficult for a machine and may prevent it from accessing the website.</p>
+
+<p>&nbsp;</p>
+
+<h4><strong>Impact on user experience</strong></h4>
+
+<p>The main drawback of CAPTCHAs is their impact on the human user experience. Indeed, their systematic implementation requires users to solve these puzzles each time they visit a new website. <a href="https://trends.builtwith.com/widgets/captcha?">According to the website BuiltWith</a>, nearly one third of websites among the top one million most visited are equipped with CAPTCHA technology. <a href="https://web.stanford.edu/~jurafsky/burszstein_2010_captcha.pdf">A Stanford study</a> showed in 2010 that solving visual CAPTCHAs took an average of 9.8 seconds, and 28.4 seconds for audio CAPTCHAs.</p>
+
+<p>Less time-consuming alternatives exist, but they are more questionable from a personal data protection standpoint, as the solving of puzzles is either entirely removed or triggered only in cases of suspicious behavior. When a user accesses a website for the first time, CAPTCHA technology may track their behavior (request frequency, time spent per page, types of pages visited, etc.). The user’s activity data is then transmitted to the website publisher, who may choose to block them if abnormal activity is detected (this is how Google’s <a href="https://developers.google.com/recaptcha/docs/v3?hl=fr">reCAPTCHAv3</a> works). In the case of reCAPTCHA v2, behavioral analysis may automatically trigger the appearance of a challenge if the user is likely to be a bot. Other competitors such as <a href="https://docs.hcaptcha.com/invisible">hCAPTCHA</a> or <a href="https://www.cloudflare.com/application-services/products/turnstile/">Cloudflare Turnstile</a> offer similar solutions.</p>
+
+<p>These approaches essentially combine traditional CAPTCHAs with other bot-detection methods, similar to those used by CDNs (see below). Indeed, a website publisher can implement user behavior monitoring and determine whether it appears unusual or abnormal (for example, a very high frequency or volume of requests). From there, they may choose to block the associated IP address to prevent access to the website.</p>
+
+<p>&nbsp;</p>
+
+<h4><strong>A method far from foolproof</strong></h4>
+
+<p>While CAPTCHAs do act as a barrier to data extraction, they also raise accessibility issues for websites that use them and can be bypassed. General-purpose AI models are increasingly able to solve CAPTCHAs with ease. A visual example is <a href="https://www.lemonde.fr/pixels/article/2025/08/08/depasses-par-les-ia-pourquoi-les-captcha-pourraient-disparaitre_6627431_4408996.html">OpenAI’s new agentic AI</a>, which can complete CAPTCHAs on its own when responding to a user’s request. It is also possible to rely on <a href="https://www.lemonde.fr/pixels/article/2025/08/08/depasses-par-les-ia-pourquoi-les-captcha-pourraient-disparaitre_6627431_4408996.html">CAPTCHA farms</a>, which provide low-cost outsourced human labor to which all CAPTCHAs encountered by scraping bots are redirected. These are then solved manually before the bot continues navigating the target website.</p>
+
+<p>Moreover, when CAPTCHA challenges are not systematically displayed but triggered by suspicious behavior, it is sufficient to ensure that the bot is always perceived by the website as a new user, for example through IP address rotation techniques. In such cases, the CAPTCHA is never triggered.</p>
+
+<p>&nbsp;</p>
+
+<h3><strong>Examining the client’s HTTP requests</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>A highly valuable source of information for identifying bots is the examination of HTTP requests sent by the client (the user browsing the Internet) to the web server hosting a website. These systems communicate using standardized protocols organized in several layers: application (HTTP protocol), security (TLS protocol), transport (TCP or QUIC protocols), and so on. By examining HTTP request headers and the properties of the browser being used, it is possible to determine whether the user is a bot by computing “fingerprints” of the requests at each protocol layer and comparing them with known fingerprints. This is known as fingerprinting.&nbsp;</p>
+
+<p>A <strong>fingerprint</strong> is an encoded string that summarizes a set of characteristic parameters observed during a network communication. It makes it possible to identify the machine originating a request and to infer certain information about its technical attributes. Fingerprint analysis can, for example, detect the use of a VPN or of programming languages used to connect to a website (Python, JavaScript). This information provides clues that the client connecting may be a bot.</p>
+
+<p>Once a client’s fingerprint has been determined at a given layer of the network communication protocol, it is compared with known fingerprints. If it matches those considered authorised to access the website, the connection is allowed. Otherwise, the IP address is blocked. It is also useful to <strong>compare fingerprints across different layers of the HTTP protocol</strong> in order to verify consistency between them. Inconsistencies in the information may indicate the presence of a bot that has attempted to simulate human user behavior.</p>
+
+<p>Thus, the <a href="https://github.com/FoxIO-LLC/ja4">JA4+ library</a> is an open-source library that provides several methods for determining a client’s TCP, TLS, and HTTP fingerprints. At each layer, the collected data is sorted, concatenated, hashed, and then truncated in order to obtain a fingerprint of identical size for each client.</p>
+
+<p>For more information on fingerprinting, you can refer to our <a href="https://linc.cnil.fr/en/fingerprinting">dedicated article</a>.</p>
+
+<p>&nbsp;</p>
+
+<h3><strong>Using firewalls or CDNs</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>Rather than implementing and maintaining these solutions “manually,” it is possible to rely on firewalls and CDNs (Content Delivery Networks), which are complementary tools for filtering and regulating network traffic. They generally incorporate bot-detection mechanisms. The JA4+ library, for example, <a href="https://github.com/FoxIO-LLC/ja4">provides a list of services</a> that implement its fingerprints (including Wireshark, a tool used in this article to visualize HTTP requests; you may therefore have spotted fingerprints in some of the explanatory images).</p>
+
+<p><a href="https://blog.cloudflare.com/ja4-signals/">Cloudflare</a>, for instance, uses JA4 fingerprints to detect bots and explains in an article that TLS fingerprinting is particularly effective and robust. It should be noted that the company is also exploring alternative approaches, such as implementing web page mazes: rather than systematically blocking all bots, it may be sufficient to detect them and then add invisible links that trap them in an infinite sequence of pages, rendering them ineffective.</p>
+
+<p>&nbsp;</p>
+
+<p>The <a href="https://www.peren.gouv.fr/actualites/2025-07-21_etat_lieux_protocoles_opt-out/">PEReN provides additional information</a> on firewalls and CDNs in its dedicated note.</p>
+
+<p>&nbsp;</p>
+
+<h3><strong>Imperfect and sometimes intrusive methods</strong></h3>
+
+<p>&nbsp;</p>
+
+<p>In the case of data extraction bots that comply with the declarative rules presented in the previous section and are identified with a publicly accessible name, the use of blocking measures is, in principle, not necessary. However, they may still be used as a complement, since bots can be easily identified and therefore blocked. They also provide an additional safeguard for website publishers who have no way of verifying whether the rules set out in formal files are being respected.</p>
+
+<p>Nevertheless, these measures are primarily effective at blocking bots that disregard the rules set by website publishers and that may seek to collect publicly available content while remaining undetected, by simulating existing browsers and credible human behavior. More broadly, these methods are used for bot detection and can therefore improve overall security. However, no method is infallible, and there is a wide range of online content explaining how to bypass bot-blocking techniques by increasingly accurately imitating human users.</p>
+
+<p>Furthermore, as mentioned above, these blocking methods (CAPTCHAs, paywalls, authentication) can harm user experience by making access to website content less straightforward.</p>
+
+<p>&nbsp;</p>
+
+<p>&nbsp;</p>
+</div>
+
+  <div class='ctn-gen-documents'>
+  <div class='docref text-hide'>Document reference</div>
+  <div class='ctn-gen-documents-contenu'>
+
+          <h2><span class='ctn-gen-documents-titre'>Download the long read file in PDF</span></h2>
+    
+    
+                          <div
+          class='col-xs-12 col-md-6 col-lg-6 col-sm-6 row ctn-gen-documents-categorie ctn-gen-documents-left no-border'>
+          <div class='ctn-gen-documents-documents'>
+        
+        <div class="document">
+          <span class='ref-dw'></span>
+          <div class='div-link'>
+            <a href="/sites/default/files/2026-06/linc_how_to_prevent_data_extraction_bots_from_collecting_publicly_available_data_long_read_file_june_2026.pdf" title="linc_how_to_prevent_data_extraction_bots_from_collecting_publicly_available_data_long_read_file_june_2026.pdf" target="_blank">
+              <span class="div-link-inner">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g id="Group_118" data-name="Group 118" transform="translate(-310 -3983)"><rect id="obj_222" data-name="obj 222" width="8" height="10" transform="translate(314 3983)" fill="#3879bf"/><path id="obj_1" data-name="obj 1" d="M8,0l8,8H0Z" transform="translate(326 3999) rotate(180)" fill="#3879bf"/></g></svg>
+              </span>
+              linc_how_to_prevent_data_extraction_bots_from_collecting_publicly_available_data_long_read_file_june_2026.pdf
+            </a>
+            <div class='ctn-gen-documents-desc-fichier'>[ PDF-1.07 MB ]</div>
+          </div>
+        </div>
+            </div></div>
+      </div>
+  <div style='clear: both;'></div>
+</div>
+
+  <hr class="separator" />
+    <div class='ctn-gen-texte-wysiswyg'><p class="text-align-center">Illustration : Nano Banana 2</p>
+</div>
+
+
+
+            <div class="field field--name-field-auteur field--type-entity-reference field--label-hidden field--item"><div class='field-items auteur'>
+  <hr>
+  
+        <div class='nom' align='center'>Article rédigé par <strong>Romain Darous</strong>
+                    , Ingénieur au Service de l&#039;Intelligence Artificielle
+          </div>
+
+        
+    <div class="plus">
+      <a href="/node/1274">VOIR PLUS D'ARTICLES DE L'AUTEUR</a>
+          </div>
+
+  </div>
+</div>
+      
+
+  </div>
+</div>
+
+  <div class="interest">
+    <h2>Contenu annexe</h2>
+    <div class="clearfix">
+              <div class="col-xs-12 col-sm-12 col-md-4 interest-block">
+  <a href="/fr/node/1338" class="element">
+    <div class="interest-wrapper">
+            
+<img src="/sites/default/files/styles/interest_image/public/2026-11/la_fabrique_des_ia_open_source.png?itok=xMyIPcNG" width="385" height="246" alt="" loading="lazy" typeof="foaf:Image" />
+
+
+      <div class="element-bg">
+                  <div class="titre">
+            La fabrique des IA open source 
+          </div>
+                                <span class="date">24 November 2026</span>
+                  </div>
+      </div>
+  </a>
+
+  </div>
+
+              <div class="col-xs-12 col-sm-12 col-md-4 interest-block">
+  <a href="/en/data-embassy-relocating-sovereign-data-vaults" class="element">
+    <div class="interest-wrapper">
+            
+<img src="/sites/default/files/styles/interest_image/public/2026-09/diplomacy-video-game.jpg?itok=vBfhaA-q" width="385" height="246" alt="" loading="lazy" typeof="foaf:Image" />
+
+
+      <div class="element-bg">
+                  <div class="titre">
+            Data Embassy: relocating sovereign data vaults
+          </div>
+                                <span class="date">19 November 2026</span>
+                  </div>
+      </div>
+  </a>
+
+      <span class="element-htag"><a href="/en/tag/2026">2026</a></span>
+  </div>
+
+              <div class="col-xs-12 col-sm-12 col-md-4 interest-block">
+  <a href="/fr/node/1332" class="element">
+    <div class="interest-wrapper">
+            
+<img src="/sites/default/files/styles/interest_image/public/2026-10/air2026-visuel.jpg?itok=uL9JCDLd" width="385" height="246" alt="" loading="lazy" typeof="foaf:Image" />
+
+
+      <div class="element-bg">
+                  <div class="titre">
+            Convaincre ou manipuler ? L&#039;éthique du numérique à l&#039;épreuve des urnes, le 16 novembre à la ...
+          </div>
+                                <span class="date">30 October 2026</span>
+                  </div>
+      </div>
+  </a>
+
+  </div>
+
+          </div>
+  </div>
+
+
+
+  </div>
+
+
+    </section>
+      </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container">
+    <div class="row">
+      
+      <!-- lien logo -->
+              <div id="logo_footer">
+          <a href="" title="CNIL, minisite">
+            <div>
+  
+  
+  <div class="field field--name-field-media-image field--type-image field--label-visually_hidden">
+    <div class="field--label sr-only">Image</div>
+              <div class="field--item">  
+<img loading="lazy" src="/sites/default/files/styles/large/public/thumbnails/image/logo-cnil-blanc-footer.png?itok=WVFVRYSO" width="160" height="29" typeof="foaf:Image" />
+
+
+</div>
+          </div>
+
+</div>
+
+          </a>
+        </div>
+      
+      <div id="links_footer">
+        <!-- liens menu footer -->
+        <nav role="navigation" id="nav_footer" aria-label="Menu secondaire">
+          <ul>
+                                          <li>
+                  <a href="/gestion-des-cookies">Cookies management</a>
+                </li>
+                              <li>
+                  <a href="/rss.xml">RSS</a>
+                </li>
+                              <li>
+                  <a href="//linc.cnil.fr/en/webform/contact-us">Contact us</a>
+                </li>
+                              <li>
+                  <a href="//linc.cnil.fr/en/mentions-legales">Terms of use</a>
+                </li>
+                              <li>
+                  <a href="//linc.cnil.fr/en/personal-data">Personal data</a>
+                </li>
+                              <li>
+                  <a href="/declaration-daccessibilite">Accessibilité : non conforme</a>
+                </li>
+                                    </ul>
+        </nav>
+
+        
+                  <ul id="others" class="icones">
+                          <li>
+                <a href="https://video.cnil.fr/c/cnil_linc/videos" target="_blank">
+                  
+              
+<img loading="lazy" src="/sites/default/files/2026-01/logo_peertube_resized.png" width="18" height="17" alt="logo peertube" typeof="foaf:Image" />
+
+
+      
+
+                </a>
+              </li>
+                          <li>
+                <a href="https://design.cnil.fr/" target="_blank">
+                  
+              
+<img loading="lazy" src="/sites/default/files/2024-02/donneesetdesign.png" width="79" height="46" alt="Données et Design" typeof="foaf:Image" />
+
+
+      
+
+                </a>
+              </li>
+                      </ul>
+        
+      </div>
+    </div>
+  </div>
+</footer>
+<div id="backtotop">Haut de page</div>
+
+  </div>
+
+<script>/* script body removed from the capture */</script>
+
+<script type="application/json" data-drupal-selector="drupal-settings-json">/* script body removed from the capture */</script>
+<script src="/core/assets/vendor/jquery/jquery.min.js?v=3.7.1"></script>
+<script src="/core/assets/vendor/underscore/underscore-min.js?v=1.13.8"></script>
+<script src="/core/assets/vendor/once/once.min.js?v=1.0.1"></script>
+<script src="/core/misc/drupalSettingsLoader.js?v=10.6.22"></script>
+<script src="/core/misc/drupal.js?v=10.6.22"></script>
+<script src="/core/misc/drupal.init.js?v=10.6.22"></script>
+<script src="/themes/contrib/bootstrap/js/bootstrap-pre-init.js?tp0jqv"></script>
+<script src="/themes/contrib/bootstrap/js/drupal.bootstrap.js?tp0jqv"></script>
+<script src="/themes/contrib/bootstrap/js/attributes.js?tp0jqv"></script>
+<script src="/themes/contrib/bootstrap/js/theme.js?tp0jqv"></script>
+<script src="/themes/contrib/bootstrap/js/popover.js?tp0jqv"></script>
+<script src="/themes/contrib/bootstrap/js/tooltip.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/js/html5shiv.min.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/alert.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/carousel.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/collapse.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/dropdown.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/modal.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/tooltip.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/popover.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/bootstrap/js/tab.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/js/respond.min.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/js/page.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_base/js/accessibility.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/alert.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/carousel.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/collapse.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/dropdown.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/modal.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/tooltip.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/popover.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/bootstrap/js/tab.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/js/respond.min.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/js/page.js?tp0jqv"></script>
+<script src="/themes/custom/bootstrap_linc/js/accessibility.js?tp0jqv"></script>
+<script src="/core/misc/debounce.js?v=10.6.22"></script>
+<script src="/core/misc/announce.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_libraries/library/openlayers/OpenLayers.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_contenu_generique/js/cnil_contenu_generique.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_libraries/library/imagesloaded/imagesloaded.pkgd.min.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_libraries/library/zeroclipboard/dist/ZeroClipboard.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_libraries/library/masonry/masonry.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_minisite/js/cnil_minisite.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_site/assets/js/video.js?v=10.6.22"></script>
+<script src="/modules/contrib/tacjs/assets/vendor/tarteaucitron.js/tarteaucitron.js?v=1.20.0"></script>
+<script src="/modules/contrib/tacjs/assets/vendor/tarteaucitron.js/tarteaucitron.services.js?v=1.20.0"></script>
+<script src="/modules/contrib/tacjs/js/main.js?tp0jqv"></script>
+<script src="/modules/commons/cnil_tacjs_page/js/tarteaucitron.services.js?tp0jqv"></script>
+<script src="/modules/commons/cnil_tacjs_page/js/main.js?tp0jqv"></script>
+<script src="/modules/contrib/datalayer/js/datalayer.js?v=1.x"></script>
+<script src="/modules/contrib/matomo/js/matomo.js?v=10.6.22"></script>
+<script src="/modules/commons/cnil_tacjs_page/js/lang/tarteaucitron.en.js?tp0jqv"></script>
+<script src="/modules/contrib/webform/js/webform.behaviors.js?tp0jqv"></script>
+<script src="/core/misc/states.js?v=10.6.22"></script>
+<script src="/themes/contrib/bootstrap/js/misc/states.js?tp0jqv"></script>
+<script src="/modules/contrib/webform/js/webform.states.js?tp0jqv"></script>
+<script src="/modules/contrib/webform/modules/webform_bootstrap/js/webform_bootstrap.states.js?tp0jqv"></script>
+
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"f5bbbdfd3ca24c9492143ba11c0c5d9c","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

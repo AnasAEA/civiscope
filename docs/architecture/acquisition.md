@@ -52,7 +52,8 @@ explicitly enabled; see the [live-source experiment and pilot report](../researc
 | DNS validation bound to the connection | Resolver refuses a host if any answer is non-public; the socket factory checks the address the socket is actually opened to; DNS cache off, one resolution per connection |
 | Redirects | Never automatic; each hop passes the policy and the boundary again; at most 5 |
 | Size and time | Declared length, received bytes and decompressed bytes capped; gzip/deflate inflated incrementally with a hard bound; other encodings refused; connect, read, request and run deadlines |
-| Rate | Concurrency limit, per-host minimum interval and request quota, bounded retries counted against the page budget |
+| Rate | Concurrency limit, per-host minimum interval and request quota, bounded retries counted against the page budget; `Retry-After` honoured up to 30 s, otherwise capped backoff, and the host held back after a 429 or 503 |
+| Interstitials | Access checks and sign-in pages served instead of the document are recorded as `access_check` or `login_required`, never stored, never passed and never retried; the host gets no further request in that run (`interstitial.py`) |
 | Untrusted content | Parsed as data; scripts, frames and forms dropped; XML entities and external references never resolved; nothing in a page can add a source, change a policy or trigger a command |
 
 **Fixture isolation.** `fixture_boundary` maps reserved `.example`/`.test` host names to loopback
@@ -86,10 +87,13 @@ Limits of that evidence:
   quota and `http_requests`, not against `max_page_fetches`.
 - Extraction runs on the event loop. It is linear in page size, but a 10 MB page still blocks other
   work for its duration.
-- A `robots.txt` served with a type other than `text/plain` is treated as publishing no rules.
+- A `robots.txt` served with a type other than `text/plain` is treated as publishing no rules,
+  unless it is an access check, which keeps the collector out of that origin.
 - Internationalised host names are refused rather than supported.
 - Extraction is a simple main-content heuristic. It keeps exact spans but can include boilerplate on
-  pages without `<article>` or `<main>`.
+  pages without `<article>` or `<main>`. An opt-in v2 leaves out hidden blocks, share bars and
+  similar page chrome; PDF text is opt-in too and runs in a separate process. See the
+  [reliability contract](acquisition-reliability-contract.md).
 
 ## Configuration
 

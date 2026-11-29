@@ -467,6 +467,7 @@ WHY = {
     AttemptOutcome.NETWORK_ERROR: "it could not be reached",
     AttemptOutcome.RESPONSE_TOO_LARGE: "it was larger than the collection limit",
     AttemptOutcome.UNSUPPORTED_CONTENT: "it is not a supported document type",
+    AttemptOutcome.ACCESS_CHECK: "the site answered with an access check instead of the document",
     AttemptOutcome.BLOCKED_BY_ROBOTS: "the site's robots.txt does not allow collection",
     AttemptOutcome.BLOCKED_BY_POLICY: "it redirected outside the source policy",
     AttemptOutcome.BLOCKED_DESTINATION: "it resolved to a blocked network address",

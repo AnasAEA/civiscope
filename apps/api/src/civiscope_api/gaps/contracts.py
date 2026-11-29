@@ -139,6 +139,7 @@ class AttemptOutcome(StrEnum):
     NETWORK_ERROR = "network_error"
     RESPONSE_TOO_LARGE = "response_too_large"
     UNSUPPORTED_CONTENT = "unsupported_content"
+    ACCESS_CHECK = "access_check"
     BLOCKED_BY_ROBOTS = "blocked_by_robots"
     BLOCKED_BY_POLICY = "blocked_by_policy"
     BLOCKED_DESTINATION = "blocked_destination"
@@ -162,6 +163,7 @@ TRIED = frozenset(
         AttemptOutcome.NETWORK_ERROR,
         AttemptOutcome.RESPONSE_TOO_LARGE,
         AttemptOutcome.UNSUPPORTED_CONTENT,
+        AttemptOutcome.ACCESS_CHECK,
         AttemptOutcome.BLOCKED_BY_ROBOTS,
         AttemptOutcome.BLOCKED_BY_POLICY,
         AttemptOutcome.BLOCKED_DESTINATION,

@@ -38,6 +38,7 @@ from test_hosted_api_integration import (  # noqa: F401
 
 from civiscope_api import checkpoint_corpus, publication_export, worker
 from civiscope_api.checkpoint_store import connection
+from civiscope_api.contracts import sha256_digest
 from civiscope_api.gaps import store as gaps_store
 from civiscope_api.hosted import operator, public_requests
 from civiscope_api.hosted.public_requests import REF, new_ref
@@ -602,12 +603,21 @@ def test_a_reference_follows_its_request_from_open_to_resolved(demo, accounts): 
         },
         headers=as_actor(bundle, "manager"),
     ).json()
+    # Unlocked, the URL serves a readable article: the wall's own markup is a password form,
+    # which the collector reports as a sign-in page even when it comes with HTTP 200.
     family = checkpoint_corpus.FIXTURE_FAMILIES[1]
     manifest = checkpoint_corpus.load_corpus(family)
+    readable = "dementi_officiel.html"
     unlocked = manifest.model_copy(
         update={
             "documents": tuple(
-                doc.model_copy(update={"fixture_http_status": None})
+                doc.model_copy(
+                    update={
+                        "fixture_http_status": None,
+                        "file": readable,
+                        "sha256": sha256_digest((family.directory / readable).read_bytes()),
+                    }
+                )
                 if doc.url == LOGIN_WALL
                 else doc
                 for doc in manifest.documents
