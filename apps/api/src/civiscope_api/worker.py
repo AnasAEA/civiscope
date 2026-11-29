@@ -14,7 +14,7 @@ from civiscope_api.acquisition.govuk import (
     is_isolated_live_pilot_schema,
 )
 from civiscope_api.checkpoint_corpus import collect_corpus
-from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
+from civiscope_api.contracts import AcquisitionRequest, AnalysisResult, RunResultFormat, in_format
 from civiscope_api.hosted import environment as database_environment
 from civiscope_api.hosted.config import check_mode
 from civiscope_api.hosted.sources import collect_hosted, profile_for_policy
@@ -316,6 +316,8 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
             request = AcquisitionRequest.model_validate(job["request"])
             # Keep collection + analysis + finish margin inside the job's database lease.
             result = await _collect_job(request, settings)
+            # Only a fresh run is put in the configured format; stored runs are never rewritten.
+            result = in_format(result, RunResultFormat(settings.run_result_format))
         collected_at = time.monotonic()
         lease_seconds = checkpoint_store.lease_seconds_for(job)
         remaining = lease_seconds - (collected_at - claimed_at)

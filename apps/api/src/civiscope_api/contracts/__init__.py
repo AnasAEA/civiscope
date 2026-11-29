@@ -4,6 +4,7 @@ Draft for team review (issue #4). Import from this package, not from its submodu
 """
 
 from civiscope_api.contracts.acquisition import (
+    STORED_EXTRACTIONS,
     AcquisitionBudget,
     AcquisitionRequest,
     AcquisitionResult,
@@ -52,29 +53,57 @@ from civiscope_api.contracts.relationships import (
     ScoreSemantics,
 )
 from civiscope_api.contracts.reports import ContributorContext, ReportSubmission
+from civiscope_api.contracts.run_format import (
+    IncompatibleRunResult,
+    RunResultFormat,
+    in_format,
+    stored_format,
+    stored_payload,
+)
 from civiscope_api.contracts.runs import (
+    DOCUMENT_METADATA_VERSION,
     PASSAGE_STRUCTURE_META_VERSION,
+    AlternateVersion,
     ArtifactPassageStructure,
     BudgetConsumption,
     CoverageLimitation,
     CoverageLimitationCode,
+    DateCandidate,
+    DateConfidence,
+    DateKind,
     DiscoveryEvent,
+    DocumentMetadata,
     ExtractedPassageMeta,
     FrontierDecision,
     InvestigationRunResult,
+    LanguageEvidence,
+    PageSpan,
     RunStatus,
     StopReason,
     resolve_passage_structure,
 )
 
 __all__ = [
+    "IncompatibleRunResult",
+    "RunResultFormat",
+    "in_format",
+    "stored_format",
+    "stored_payload",
     "CONTRACT_VERSION",
     "PASSAGE_STRUCTURE_META_VERSION",
     "AcquisitionBudget",
     "AcquisitionRequest",
     "AcquisitionResult",
     "AnalysisResult",
+    "AlternateVersion",
     "ArtifactPassageStructure",
+    "DateCandidate",
+    "DateConfidence",
+    "DateKind",
+    "DOCUMENT_METADATA_VERSION",
+    "DocumentMetadata",
+    "LanguageEvidence",
+    "PageSpan",
     "ArtifactRef",
     "ArtifactVersion",
     "BudgetConsumption",
@@ -113,6 +142,7 @@ __all__ = [
     "ScoreSemantics",
     "SourcePolicy",
     "SourcePolicyRef",
+    "STORED_EXTRACTIONS",
     "StopReason",
     "TextSpan",
     "artifact_id_for",

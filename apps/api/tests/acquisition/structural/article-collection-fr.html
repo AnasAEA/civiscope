@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Comment les éditeurs de sites ralentissent la collecte automatisée de leurs pages, et ce que cela coûte à leurs lecteurs.">
+<meta name="MobileOptimized" content="width">
+<meta name="HandheldFriendly" content="true">
+<link rel="canonical" href="https://observatoire.example/bloquer-la-collecte-automatisee">
+<link rel="alternate" hreflang="fr" href="https://observatoire.example/bloquer-la-collecte-automatisee">
+<link rel="alternate" hreflang="en" href="https://observatoire.example/en/blocking-automated-collection">
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/css/site.css">
+<script src="/js/site.js"></script>
+<script>window.siteSettings = {"lang": "fr", "path": "/bloquer-la-collecte-automatisee"};</script>
+</head>
+<body>
+<a href="#main-content" class="visually-hidden focusable skip-link">Aller au contenu principal</a>
+<header class="site-header">
+<nav class="menu">
+<ul>
+<li><a href="/">Accueil</a></li>
+<li><a href="/thematiques">Thématiques</a></li>
+<li><a href="/articles">Articles</a></li>
+<li><a href="/outils">Outils</a></li>
+<li><a href="/evenements">Événements</a></li>
+<li><a href="/a-propos">À propos</a></li>
+<li><a href="/en/blocking-automated-collection">English</a></li>
+</ul>
+</nav>
+<form action="/recherche" method="get" role="search">
+<label for="search-q">Rechercher</label>
+<input id="search-q" name="q" type="search">
+<button type="submit">Rechercher</button>
+</form>
+</header>
+<main class="main-container container" id="main-content">
+<article class="article">
+<h1>Bloquer la collecte automatisée : ce que cela change pour un site et ses lecteurs</h1>
+<p>2 juin 2026</p>
+<p>Beaucoup de sites publics reçoivent aujourd'hui plus de requêtes de programmes que de personnes. Certains de ces programmes indexent les pages pour les moteurs de recherche, d'autres copient des sites entiers pour constituer des jeux de données. Les éditeurs qui veulent freiner les seconds disposent de quelques outils, et chacun modifie ce que voit un lecteur ordinaire.</p>
+<p>Le plus simple est la limitation de débit : au-delà d'un certain nombre de requêtes par minute depuis une même adresse, le serveur répond par une erreur et demande au client de revenir plus tard. Un programme bien conçu attend et réessaie. Un lecteur qui ouvre beaucoup d'onglets à la fois peut voir la même erreur.</p>
+<p>Le deuxième outil est la page d'attente. Au lieu de l'article, le visiteur reçoit d'abord une courte page qui exécute un script dans le navigateur, avec un message du type « Merci de patienter pendant que nous vérifions que votre navigateur peut accéder au site ». Une fois le script exécuté, le navigateur reçoit un cookie puis la vraie page. Un programme qui n'exécute pas de script ne va pas plus loin, et c'est le but.</p>
+<p>Le troisième outil est le CAPTCHA, une épreuve qu'une personne est censée réussir et un programme non. Ces épreuves sont souvent difficiles pour les personnes malvoyantes, et une version audio n'est pas toujours proposée. Plusieurs guides d'accessibilité demandent de les réserver aux formulaires qui modifient quelque chose, comme la création d'un compte, plutôt qu'à la lecture d'informations publiques.</p>
+<p>Aucun de ces outils ne dit à un programme ce qu'il a le droit de faire du contenu. Pour cela, les sites publient un fichier robots.txt et des conditions d'utilisation. Notre <a href="/articles/robots-txt-en-pratique">article précédent sur robots.txt</a> explique comment le fichier est lu et où il cesse d'être contraignant.</p>
+<p>Pour une rédaction ou un chercheur, la conséquence pratique est qu'une page servie avec une page d'attente ou une épreuve n'a pas été collectée. Enregistrer cette réponse comme si c'était l'article conserverait le message d'attente au lieu du texte, et toute comparaison avec d'autres sources comparerait la mauvaise chose.</p>
+<p>Les lecteurs qui rencontrent souvent ces pages peuvent contacter le site : un organisme public qui publie une information destinée à tous peut en général proposer un autre moyen d'y accéder.</p>
+<p>Pour aller plus loin : <a href="/articles/limitation-de-debit">la limitation de débit expliquée</a>, <a href="/outils/accessibilite-formulaires">une liste de vérification pour des formulaires accessibles</a>.</p>
+</article>
+</main>
+<footer class="site-footer">
+<ul>
+<li><a href="/mentions">Mentions</a></li>
+<li><a href="/accessibilite">Accessibilité</a></li>
+<li><a href="/confidentialite">Confidentialité</a></li>
+<li><a href="/contact">Contact</a></li>
+<li><a href="/plan-du-site">Plan du site</a></li>
+</ul>
+</footer>
+<script src="/js/menu.js"></script>
+<script src="/js/stats.js"></script>
+</body>
+</html>

@@ -1,14 +1,19 @@
 """Regression tests for conservative_dom retrieval integration, identity, and GOV.UK layouts."""
 
 import asyncio
+import gc
 import json
+import sys
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
 from retrieval_doubles import RecordingNeuralRetrieval
 
+import civiscope_api
 from civiscope_api.acquisition.collector import observed_relationships
 from civiscope_api.acquisition.extract import EXTRACTION_METHOD, extract_html
 from civiscope_api.contracts import (
@@ -370,8 +375,9 @@ def _nested_container_html(*, depth: int, num_passages: int, classes_per_div: in
     huge_class = " ".join(f"cls-{i}" for i in range(classes_per_div))
     open_divs = f'<div class="{huge_class}">' * depth
     close_divs = "</div>" * depth
+    # Zero-padded so every passage has the same length, and so the same work.
     paragraphs = "".join(
-        f"<p>Passage {i}: regional inspectors verified the bridge report.</p>"
+        f"<p>Passage {i:05d}: regional inspectors verified the bridge report.</p>"
         for i in range(num_passages)
     )
     return (
@@ -402,31 +408,123 @@ def test_adversarial_html_stays_bounded_in_runtime_and_metadata():
     assert elapsed_ms < 500.0
 
 
-def test_adversarial_nested_container_classes_scale_linearly_across_depth_and_passages():
-    # Adversarial reproduction: 50 nested <div>s with 200 classes each and 2,000 <p> passages.
-    # Warm up lxml parser before measuring scaling.
-    extract_html(_nested_container_html(depth=5, num_passages=20), base_url="https://example.org/w")
+_PACKAGE_DIR = str(Path(civiscope_api.__file__).parent)
 
-    def measure_ms(depth: int, num_passages: int) -> tuple[float, int]:
-        raw = _nested_container_html(depth=depth, num_passages=num_passages)
-        t0 = time.perf_counter()
+
+def _work_units(action: Callable[[], None]) -> int:
+    """Lines, calls, loop iterations and generator resumptions in civiscope_api code.
+
+    A count, not a timing: the same input gives the same number on any runner and under any load,
+    so a scaling regression fails every time instead of now and then (#112). Loop back-edges and
+    resumptions are counted too, because a loop written on one line (``any(... for a in ...)``)
+    fires a single line event however many times it turns. Work inside lxml or other C code is
+    not counted; the CPU-time ceiling below is the backstop for that.
+    """
+    monitoring = sys.monitoring
+    events = monitoring.events
+    tool = next((t for t in range(6) if monitoring.get_tool(t) is None), None)
+    assert tool is not None, "every sys.monitoring tool id is taken, cannot count work"
+    counted = (events.LINE, events.CALL, events.JUMP, events.PY_RESUME)
+    count = 0
+
+    def on_event(code, *_):
+        nonlocal count
+        if code.co_filename.startswith(_PACKAGE_DIR):
+            count += 1
+
+    monitoring.use_tool_id(tool, "civiscope-work-count")
+    for event in counted:
+        monitoring.register_callback(tool, event, on_event)
+    # A collection could run finalizers in the middle of the count.
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    monitoring.set_events(tool, sum(counted))
+    try:
+        action()
+    finally:
+        monitoring.set_events(tool, 0)
+        if gc_was_enabled:
+            gc.enable()
+        for event in counted:
+            monitoring.register_callback(tool, event, None)
+        monitoring.free_tool_id(tool)
+    return count
+
+
+def _nested_container_work(depth: int, num_passages: int) -> int:
+    """Work to extract the nested markup and filter it with conservative_dom."""
+    raw = _nested_container_html(depth=depth, num_passages=num_passages)
+    results = []
+
+    def extract_and_filter() -> None:
+        artifact, structure = _build_artifact("https://example.org/nested", raw)
+        chunks = chunk_artifacts(
+            (artifact,), passage_filter="conservative_dom", passage_structure=(structure,)
+        )
+        results.append((structure, chunks))
+
+    work = _work_units(extract_and_filter)
+    ((structure, chunks),) = results
+    assert len(structure.passages) == num_passages
+    assert all(m.block_tag == "p" and not m.css_chrome_match for m in structure.passages)
+    # Every passage is content, so the filter keeps all of them.
+    assert len(chunks) == num_passages
+    return work
+
+
+def test_nested_containers_add_no_work_per_passage_per_ancestor():
+    # Adversarial markup from #99: nested <div>s with 200 classes each around many <p> passages.
+    # Each container's chrome check must happen once, not once per passage below it.
+    work = {
+        (depth, passages): _nested_container_work(depth, passages)
+        for depth, passages in ((5, 200), (5, 600), (5, 1000), (50, 200), (50, 1000), (95, 200))
+    }
+    assert _nested_container_work(50, 1000) == work[50, 1000], "work counts must be repeatable"
+
+    per_passage = (work[5, 1000] - work[5, 200]) / 800
+    per_level = (work[50, 200] - work[5, 200]) / 45
+    assert per_passage > 10 and per_level > 10, f"counting is broken: {work}"
+
+    # O(depth x passages), e.g. every passage walking its ancestors: zero for linear code, at
+    # least 1 when each passage does anything at all per ancestor.
+    per_passage_per_level = (work[50, 1000] - work[50, 200] - work[5, 1000] + work[5, 200]) / (
+        45 * 800
+    )
+    assert per_passage_per_level < 0.1, (
+        f"each ancestor level adds {per_passage_per_level:.2f} work units to every passage "
+        f"(expected 0, at most 0.1); per passage {per_passage:.1f}, per level {per_level:.1f}"
+    )
+    # O(passages^2): the 800th passage must cost what the 400th did.
+    passage_bend = (work[5, 1000] - work[5, 600]) / 400 - (work[5, 600] - work[5, 200]) / 400
+    assert abs(passage_bend) < 0.5, (
+        f"work per passage changes by {passage_bend:.2f} units between 200-600 and 600-1000 "
+        f"passages (expected 0, at most 0.5); per passage {per_passage:.1f}"
+    )
+    # O(depth^2), e.g. each container rechecking every ancestor: the 90th level must cost what
+    # the 45th did.
+    depth_bend = (work[95, 200] - work[50, 200]) / 45 - (work[50, 200] - work[5, 200]) / 45
+    assert abs(depth_bend) < 0.5, (
+        f"work per level changes by {depth_bend:.2f} units between depth 5-50 and 50-95 "
+        f"(expected 0, at most 0.5); per level {per_level:.1f}"
+    )
+
+
+def test_adversarial_nested_containers_stay_under_a_cpu_time_ceiling():
+    # Smoke check for work the count cannot see (inside lxml). CPU time of this thread, best of 3,
+    # so waiting on a busy runner does not count. Local CPU time is about 20 ms; the strict
+    # relative timings live in evaluation/test_conservative_dom_scaling_benchmark.py.
+    raw = _nested_container_html(depth=50, num_passages=2000)
+    assert len(raw) > 100_000
+    extract_html(raw, base_url="https://example.org/warmup")
+    best_ms = float("inf")
+    for _ in range(3):
+        gc.collect()
+        started = time.thread_time()
         doc = extract_html(raw, base_url="https://example.org/nested", content_type="text/html")
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        assert len(doc.passage_meta) == len(doc.passages) == num_passages
-        assert all(m.block_tag == "p" and not m.css_chrome_match for m in doc.passage_meta)
-        return elapsed_ms, len(raw)
-
-    t_shallow, _ = measure_ms(depth=5, num_passages=2000)
-    t_deep_small, _ = measure_ms(depth=50, num_passages=400)
-    t_deep_full, full_bytes = measure_ms(depth=50, num_passages=2000)
-
-    # Confirm the full repro stays well under MAX_TEXT_CHARS and completes far below quadratic time.
-    assert full_bytes > 100_000
-    assert t_deep_full < 500.0
-    # 10x more nested class-heavy ancestors should NOT multiply per-passage runtime by ~10x.
-    assert t_deep_full < max(t_shallow * 3.0, 150.0)
-    # 5x more passages at depth=50 should scale roughly linearly (not superlinearly).
-    assert t_deep_full < max(t_deep_small * 8.0, 150.0)
+        best_ms = min(best_ms, (time.thread_time() - started) * 1000.0)
+    assert len(doc.passage_meta) == len(doc.passages) == 2000
+    assert all(m.block_tag == "p" and not m.css_chrome_match for m in doc.passage_meta)
+    assert best_ms < 500.0, f"best of 3 took {best_ms:.0f} ms of CPU time (ceiling 500 ms)"
 
 
 def test_analysis_process_forwards_passage_structure_and_filters_without_mutating_artifacts():

@@ -172,13 +172,21 @@ class FetchStatus(StrEnum):
     NETWORK_ERROR = "network_error"
     RESPONSE_TOO_LARGE = "response_too_large"
     UNSUPPORTED_CONTENT = "unsupported_content"
+    ACCESS_CHECK = "access_check"
+    """The server answered with an interstitial that asks the client to run a script, solve a
+    check or wait and reload, instead of the document. It is reported, never passed or retried."""
 
 
 class ExtractionStatus(StrEnum):
     EXTRACTED = "extracted"
+    PARTIAL = "partial"
+    """Text was stored, but only part of the document: ``failure`` says what is missing."""
     EMPTY = "empty"
     FAILED = "failed"
     NOT_ATTEMPTED = "not_attempted"
+
+
+STORED_EXTRACTIONS = frozenset({ExtractionStatus.EXTRACTED, ExtractionStatus.PARTIAL})
 
 
 class DiscoveryMethod(StrEnum):
@@ -290,15 +298,14 @@ class AcquisitionResult(ContractModel):
                 raise ValueError("a result that was not fetched must state its failure")
             if self.extraction_status is not ExtractionStatus.NOT_ATTEMPTED:
                 raise ValueError("extraction cannot be attempted without fetched content")
-        extracted = self.extraction_status is ExtractionStatus.EXTRACTED
+        extracted = self.extraction_status in STORED_EXTRACTIONS
         if extracted != (self.artifact_version_id is not None):
             raise ValueError("artifact_version_id is set exactly when extraction succeeded")
         if not extracted and (self.outgoing_links or self.excerpt):
             raise ValueError("links and excerpts can only come from extracted content")
-        if self.extraction_status in (ExtractionStatus.EMPTY, ExtractionStatus.FAILED) and (
-            self.failure is None
-        ):
-            raise ValueError("an empty or failed extraction must state its failure")
+        unfinished = (ExtractionStatus.EMPTY, ExtractionStatus.FAILED, ExtractionStatus.PARTIAL)
+        if self.extraction_status in unfinished and self.failure is None:
+            raise ValueError("an empty, failed or partial extraction must state its failure")
         if (self.discovery_method is DiscoveryMethod.SEED) != (self.discovery_parent_url is None):
             raise ValueError("only the seed has no discovery parent")
         return self

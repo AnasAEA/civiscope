@@ -4,19 +4,29 @@ The page is parsed as data. Nothing in it is executed, fetched or obeyed. Text o
 while the text is built, so every link anchor and passage maps to an exact span.
 """
 
+import codecs
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 from lxml import etree, html
 
+from civiscope_api.acquisition.declarations import (
+    PUBLISHED_META,
+    PageDeclarations,
+    page_declarations,
+)
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.contracts import DeclaredDate, ExtractedPassageMeta, MethodRef
 
 EXTRACTION_METHOD = MethodRef(name="civiscope-html-text", version="1")
+EXTRACTION_METHOD_V2 = MethodRef(name="civiscope-html-text", version="2")
+"""Opt-in: v1 plus hidden blocks, screen-reader-only labels, share bars, skip links,
+breadcrumbs and cookie banners left out. A different method, so a different version ID."""
+HTML_METHODS = (EXTRACTION_METHOD, EXTRACTION_METHOD_V2)
 MAX_TEXT_CHARS = 400_000
 MAX_LINKS = 500
 MAX_OPEN_ANCHORS = 8
@@ -65,18 +75,43 @@ _CONSERVATIVE_CHROME_PAIRS = (
     ("date", "line"),
     ("date", "tag"),
 )
-_FEED_TYPES = ("application/rss+xml", "application/atom+xml")
-_DATE_META = (
-    ("property", "article:published_time"),
-    ("property", "og:article:published_time"),
-    ("itemprop", "datePublished"),
-    ("name", "dcterms.created"),
-    ("name", "dcterms.date"),
-    ("name", "dc.date"),
-    ("name", "publication_date"),
-    ("name", "date"),
-    ("name", "pubdate"),
+_HIDDEN_STYLE = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", re.IGNORECASE)
+_SCREEN_READER_ONLY = frozenset(
+    {
+        "sr-only",
+        "visually-hidden",
+        "fr-sr-only",
+        "govuk-visually-hidden",
+        "screen-reader-text",
+        "element-invisible",
+    }
 )
+# Matched inside class and id tokens. Responsive classes ("hidden-xs") and labels hidden
+# while their value shows ("field--label-hidden") are deliberately not matched.
+_PAGE_CHROME_PARTS = (
+    "share",
+    "partag",
+    "social",
+    "skiplink",
+    "skip-link",
+    "back-to-top",
+    "breadcrumb",
+    "cookie-banner",
+    "cookie-message",
+    "consent",
+    "print-only",
+)
+_FEED_TYPES = ("application/rss+xml", "application/atom+xml")
+_CHARSET_SCAN_BYTES = 16_384
+_META_CHARSET = re.compile(
+    rb"""<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_.:-]{1,40})""", re.IGNORECASE
+)
+_BOMS = (
+    (codecs.BOM_UTF8, "utf-8"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+_DATE_META = PUBLISHED_META
 
 
 class ExtractionError(Exception):
@@ -101,6 +136,13 @@ class ExtractedDocument:
     feed_urls: tuple[str, ...]
     declared_published_at: DeclaredDate | None
     passage_meta: tuple[ExtractedPassageMeta, ...] = ()
+    truncated: bool = False
+    """The text stops at MAX_TEXT_CHARS and the rest of the page was not kept."""
+    declarations: PageDeclarations = PageDeclarations()
+    pages: tuple[tuple[int, int, int], ...] = ()
+    """Paged formats only: (page number, start, end) of each page's text."""
+    partial_reason: str | None = None
+    """Set when only part of the document could be extracted, and says what is missing."""
 
 
 def parse_declared_date(raw: str, source_field: str) -> DeclaredDate | None:
@@ -134,6 +176,7 @@ class _TextBuilder:
         self._space_pending = False
         self.open_anchors: list[list[int | None]] = []
         self.active_link: list[int | None] | None = None
+        self.truncated = False
 
     def _append(self, piece: str) -> None:
         self.parts.append(piece)
@@ -141,6 +184,7 @@ class _TextBuilder:
 
     def add(self, text: str) -> None:
         if self.length >= MAX_TEXT_CHARS:
+            self.truncated = self.truncated or bool(text.strip())
             return
         words = text.split()
         if text[:1].isspace():
@@ -176,14 +220,17 @@ class _TextBuilder:
 
 
 def extract_html(
-    body: bytes, *, base_url: str, content_type: str | None = None
+    body: bytes,
+    *,
+    base_url: str,
+    content_type: str | None = None,
+    content_language: str | None = None,
+    method: MethodRef = EXTRACTION_METHOD,
 ) -> ExtractedDocument:
     """Extract the main text of an HTML document. Raises ExtractionError if it cannot be parsed."""
-    charset = None
-    for parameter in (content_type or "").split(";")[1:]:
-        name, _, value = parameter.strip().partition("=")
-        if name.lower() == "charset" and value:
-            charset = value.strip("\"' ")
+    if method not in HTML_METHODS:
+        raise ValueError(f"unknown HTML extraction method {method.name} {method.version}")
+    charset = document_charset(body, content_type)
     try:
         try:
             parser = html.HTMLParser(encoding=charset, remove_comments=True, remove_pis=True)
@@ -203,7 +250,8 @@ def extract_html(
     marked: list[tuple[str, list[int | None]]] = []
     passage_signals: list[tuple[str, bool, bool, bool]] = []
     link_ranges: list[tuple[int, int]] = []
-    _walk(root, builder, marked, base, page_level, passage_signals, link_ranges)
+    leave_out = _page_chrome if method == EXTRACTION_METHOD_V2 else None
+    _walk(root, builder, marked, base, page_level, passage_signals, link_ranges, leave_out)
     text = builder.text()
     densities = _passage_link_densities(builder.passages, link_ranges)
     passage_meta = tuple(
@@ -239,7 +287,46 @@ def extract_html(
         feed_urls=_feed_urls(document, base),
         declared_published_at=_declared_date(document, root),
         passage_meta=passage_meta,
+        truncated=builder.truncated,
+        declarations=page_declarations(
+            document,
+            root,
+            base=base,
+            text=text,
+            passages=builder.passages,
+            content_language=content_language,
+        ),
     )
+
+
+def document_charset(body: bytes, content_type: str | None) -> str | None:
+    """The page's character encoding: the header, a byte order mark, a meta tag, else UTF-8 if
+    the bytes are valid UTF-8. None leaves the guess to the parser (Windows-1252 in practice).
+
+    The parser itself only looks for a meta charset near the very start: a UTF-8 page that
+    declares it after 1 KB of head came out as "PubliÃ©" instead of "Publié".
+    """
+    for parameter in (content_type or "").split(";")[1:]:
+        name, _, value = parameter.strip().partition("=")
+        if name.lower() == "charset" and value.strip("\"' "):
+            return value.strip("\"' ")
+    for mark, name in _BOMS:
+        if body.startswith(mark):
+            return name
+    head = body[:_CHARSET_SCAN_BYTES]
+    if match := _META_CHARSET.search(head):
+        declared = match.group(1).decode("ascii", "replace")
+        try:
+            codecs.lookup(declared)
+        except LookupError:
+            pass
+        else:
+            return declared
+    try:
+        body.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return "utf-8"
 
 
 def _content_root(document: html.HtmlElement) -> tuple[html.HtmlElement, bool]:
@@ -302,6 +389,7 @@ def _walk(
     page_level: bool,
     passage_signals: list[tuple[str, bool, bool, bool]],
     link_ranges: list[tuple[int, int]],
+    leave_out: Callable[[html.HtmlElement], bool] | None = None,
 ) -> None:
     """Depth-first traversal without recursion, so deeply nested markup cannot exhaust the stack."""
     stack: list[tuple[html.HtmlElement, bool]] = [(element, False)]
@@ -356,7 +444,12 @@ def _walk(
             if node.tail and node is not element:
                 add_text(node.tail)
             continue
-        if not tag or tag in _DROP or (page_level and tag in _DROP_AT_PAGE_LEVEL):
+        if (
+            not tag
+            or tag in _DROP
+            or (page_level and tag in _DROP_AT_PAGE_LEVEL)
+            or (leave_out is not None and node is not element and leave_out(node))
+        ):
             if node.tail and node is not element:
                 add_text(node.tail)
             continue
@@ -409,6 +502,19 @@ def _walk(
             add_text(node.text)
         stack.extend((child, False) for child in reversed(node))
     flush_paragraph()
+
+
+def _page_chrome(node: html.HtmlElement) -> bool:
+    """v2: what a reader of the page does not see as the document itself."""
+    if node.get("hidden") is not None or (node.get("aria-hidden") or "").strip() == "true":
+        return True
+    if _HIDDEN_STYLE.search(node.get("style") or ""):
+        return True
+    classes = (node.get("class") or "").lower().split()
+    if any(token in _SCREEN_READER_ONLY for token in classes):
+        return True
+    tokens = [*classes, *(node.get("id") or "").lower().split()]
+    return any(part in token.replace("_", "-") for token in tokens for part in _PAGE_CHROME_PARTS)
 
 
 def _clean(value: str | None) -> str | None:

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="How site owners slow down automated collection of their pages, and what it costs their readers.">
+<meta name="MobileOptimized" content="width">
+<meta name="HandheldFriendly" content="true">
+<link rel="canonical" href="https://observatoire.example/en/blocking-automated-collection">
+<link rel="alternate" hreflang="fr" href="https://observatoire.example/bloquer-la-collecte-automatisee">
+<link rel="alternate" hreflang="en" href="https://observatoire.example/en/blocking-automated-collection">
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/css/site.css">
+<script src="/js/site.js"></script>
+<script>window.siteSettings = {"lang": "en", "path": "/en/blocking-automated-collection"};</script>
+</head>
+<body>
+<a href="#main-content" class="visually-hidden focusable skip-link">Skip to main content</a>
+<header class="site-header">
+<nav class="menu">
+<ul>
+<li><a href="/en">Home</a></li>
+<li><a href="/en/topics">Topics</a></li>
+<li><a href="/en/articles">Articles</a></li>
+<li><a href="/en/tools">Tools</a></li>
+<li><a href="/en/events">Events</a></li>
+<li><a href="/en/about">About</a></li>
+<li><a href="/bloquer-la-collecte-automatisee">Français</a></li>
+</ul>
+</nav>
+<form action="/en/search" method="get" role="search">
+<label for="search-q">Search</label>
+<input id="search-q" name="q" type="search">
+<button type="submit">Search</button>
+</form>
+</header>
+<main class="main-container container" id="main-content">
+<article class="article">
+<h1>Blocking automated collection: what it does to a website and its readers</h1>
+<p>2 June 2026</p>
+<p>Many public websites now receive more requests from programs than from people. Some of those programs index pages for search engines, others copy whole sites to build data sets. Site owners who want to slow the second kind down have a handful of tools, and each one changes what an ordinary reader sees.</p>
+<p>The simplest is a rate limit: past a certain number of requests per minute from one address, the server answers with an error and asks the client to come back later. A well-behaved program waits and tries again. A reader who opens many tabs at once may see the same error.</p>
+<p>A second tool is the waiting page. Instead of the article, the visitor first gets a short page that runs a script in the browser, with a message such as "Please wait while we check that your browser can reach the site safely". Once the script has run, the browser receives a cookie and the real page. A program that does not run scripts never gets past it, which is the point.</p>
+<p>The third tool is the CAPTCHA, a puzzle that a person is expected to solve and a program is not. Puzzles are often hard for people with a visual impairment, and audio versions are not always offered. Several accessibility guides ask site owners to keep them for forms that change something, such as an account creation, rather than for reading public information.</p>
+<p>None of these tools tells a program what it may do with the content. For that, sites publish a robots.txt file and terms of use. Our <a href="/en/articles/robots-txt-in-practice">earlier article on robots.txt</a> explains how the file is read and where it stops being binding.</p>
+<p>For a newsroom or a researcher, the practical consequence is that a page answered with a waiting page or a puzzle has not been collected. Recording that answer as if it were the article would store the waiting message instead of the text, and any comparison with other sources would compare the wrong thing.</p>
+<p>Readers who meet these pages regularly can contact the site: a public body that publishes information for everyone is usually able to offer another way to reach it.</p>
+<p>Further reading: <a href="/en/articles/rate-limits-explained">rate limits explained</a>, <a href="/en/tools/accessibility-checklist">an accessibility checklist for forms</a>.</p>
+</article>
+</main>
+<footer class="site-footer">
+<ul>
+<li><a href="/en/legal">Legal notice</a></li>
+<li><a href="/en/accessibility">Accessibility</a></li>
+<li><a href="/en/privacy">Privacy</a></li>
+<li><a href="/en/contact">Contact</a></li>
+<li><a href="/en/sitemap">Site map</a></li>
+</ul>
+</footer>
+<script src="/js/menu.js"></script>
+<script src="/js/stats.js"></script>
+</body>
+</html>
