@@ -112,6 +112,12 @@ def union_run(
                 continue
             key = (entry.version_id, entry.content_digest, entry.meta_version)
             passage_structure.setdefault(key, entry)
+    document_metadata = {}
+    for run in runs:
+        for entry in run.document_metadata:
+            selected = artifacts.get(entry.version_id)
+            if selected is not None and entry.content_digest == selected.content_digest:
+                document_metadata.setdefault((entry.version_id, entry.meta_version), entry)
     acquisitions = tuple(a for run in runs for a in run.acquisitions)
     limitations: dict[tuple[str, str], CoverageLimitation] = {}
     collected = (c for run in runs for c in run.coverage_limitations)
@@ -130,6 +136,7 @@ def union_run(
         acquisitions=acquisitions,
         artifacts=tuple(artifacts.values()),
         passage_structure=tuple(passage_structure.values()),
+        document_metadata=tuple(document_metadata.values()),
         # Per-run discovery traces stay on each contribution's own receipt.
         discovery_trace=(),
         relationships=tuple(observed_relationships(acquisitions, artifacts)),

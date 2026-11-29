@@ -97,10 +97,16 @@ class AnalysisProcess:
         self._process: BaseProcess | None = None
         self._connection: Connection | None = None
         self._request_ids = itertools.count(1)
+        self._starts = 0
 
     @property
     def process(self) -> BaseProcess | None:
         return self._process
+
+    @property
+    def restarts(self) -> int:
+        """Number of times the analysis child has been respawned after its initial start."""
+        return max(0, self._starts - 1)
 
     def _ensure_started(self) -> Connection:
         if self._process is None or not self._process.is_alive() or self._connection is None:
@@ -112,6 +118,7 @@ class AnalysisProcess:
             process.start()
             child.close()
             self._process, self._connection = process, parent
+            self._starts += 1
         return self._connection
 
     def stop(self) -> None:

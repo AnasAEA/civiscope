@@ -10,11 +10,19 @@ import zlib
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 import yarl
 
+from civiscope_api.acquisition.interstitial import (
+    MAX_INSPECTED_BYTES,
+    Interstitial,
+    InterstitialKind,
+    classify_interstitial,
+)
 from civiscope_api.acquisition.network import (
     BlockedDestinationError,
     NetworkBoundary,
@@ -32,7 +40,15 @@ TEXT_TYPES = frozenset({"text/plain"})
 JSON_TYPES = frozenset({"application/json"})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _RETRYABLE_HTTP = frozenset({429, 500, 502, 503, 504})
+_SLOW_DOWN_HTTP = frozenset({429, 503})
+_INSPECTED_ERRORS = frozenset({403, 429, 503})
+"""Error answers whose small HTML body is read to tell an access check from a plain error."""
 _CHUNK = 65_536
+MAX_RETRY_AFTER_SECONDS = 30.0
+"""A server that asks for a longer pause is not retried in this run."""
+BACKOFF_BASE_SECONDS = 1.0
+BACKOFF_MAX_SECONDS = 8.0
+MAX_HOST_INTERVAL_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -58,6 +74,11 @@ class FetchOutcome:
     redirect_chain: tuple[str, ...] = ()
     message: str | None = None
     retryable: bool = False
+    retry_after: float | None = None
+    """Seconds the server asked us to wait (Retry-After on 429 or 503), when it said so."""
+    note: str | None = None
+    """What the fetcher noticed about a fetched body, for the extraction failure message."""
+    content_language: str | None = None
     requests_made: int = 0
     bytes_received: int = 0
 
@@ -129,6 +150,10 @@ class Fetcher:
         self._host_requests: Counter[str] = Counter()
         self._host_locks: dict[str, asyncio.Lock] = {}
         self._host_last: dict[str, float] = {}
+        self._host_interval: dict[str, float] = {}
+        self._host_not_before: dict[str, float] = {}
+        self._host_slowdowns: Counter[str] = Counter()
+        self._checked_hosts: set[str] = set()
         self._gate = asyncio.Semaphore(self.max_concurrency)
 
     async def __aenter__(self) -> "Fetcher":
@@ -147,6 +172,33 @@ class Fetcher:
 
     def requests_to(self, host: str) -> int:
         return self._host_requests[host]
+
+    def interval_for(self, host: str) -> float:
+        """The spacing between requests to ``host``: the policy's, or longer after a slow-down."""
+        return self._host_interval.get(host, self.policy.min_request_interval_seconds)
+
+    def wait_before_next(self, url: str) -> float:
+        """Seconds before ``host`` may be asked again, counting a pause the server asked for."""
+        host = host_of(url)
+        now = self.monotonic()
+        wait = self._host_not_before.get(host, now) - now
+        last = self._host_last.get(host)
+        if last is not None:
+            wait = max(wait, self.interval_for(host) - (now - last))
+        return max(wait, 0.0)
+
+    def _slow_down(self, host: str, retry_after: float | None) -> None:
+        """After a retryable failure: wait as asked or back off, and space later requests out."""
+        self._host_slowdowns[host] += 1
+        backoff = min(
+            BACKOFF_BASE_SECONDS * 2 ** (self._host_slowdowns[host] - 1), BACKOFF_MAX_SECONDS
+        )
+        pause = backoff if retry_after is None else retry_after
+        self._host_not_before[host] = max(
+            self._host_not_before.get(host, 0.0), self.monotonic() + pause
+        )
+        current = self.interval_for(host)
+        self._host_interval[host] = min(max(current * 2, 1.0), MAX_HOST_INTERVAL_SECONDS)
 
     async def get(
         self,
@@ -210,6 +262,13 @@ class Fetcher:
                 return stop(
                     FetchStatus.BLOCKED_BY_ROBOTS, "redirect target is disallowed by robots.txt"
                 )
+            if host in self._checked_hosts:
+                # The site is checking us: asking again would only add load and nothing can pass.
+                return stop(
+                    FetchStatus.ACCESS_CHECK,
+                    "not requested: this host answered an earlier request in this run with an "
+                    "access check",
+                )
             turn = await self._wait_turn(host, deadline)
             if turn == "quota":
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
@@ -217,6 +276,11 @@ class Fetcher:
                 return stop(FetchStatus.TIMEOUT, "time budget exhausted before the request")
             requests_made += 1
             outcome = await self._request(current, accept, deadline)
+            if not isinstance(outcome, str):
+                if outcome.status is FetchStatus.ACCESS_CHECK:
+                    self._checked_hosts.add(host)
+                elif outcome.retryable:
+                    self._slow_down(host, outcome.retry_after)
             if isinstance(outcome, str):  # a redirect location
                 chain.append(current)
                 if len(chain) > self.limits.max_redirects:
@@ -254,13 +318,15 @@ class Fetcher:
         """
         lock = self._host_locks.setdefault(host, asyncio.Lock())
         async with lock:
+            now = self.monotonic()
+            wait = self._host_not_before.get(host, now) - now
             last = self._host_last.get(host)
             if last is not None:
-                wait = self.policy.min_request_interval_seconds - (self.monotonic() - last)
-                if wait > 0:
-                    if deadline is not None and self.monotonic() + wait >= deadline:
-                        return "deadline"
-                    await self.sleep(wait)
+                wait = max(wait, self.interval_for(host) - (now - last))
+            if wait > 0:
+                if deadline is not None and now + wait >= deadline:
+                    return "deadline"
+                await self.sleep(wait)
             if deadline is not None and self.monotonic() >= deadline:
                 return "deadline"
             if self._host_requests[host] >= self.policy.max_requests_per_host:
@@ -298,29 +364,66 @@ class Fetcher:
                     if not location:
                         return failed(FetchStatus.HTTP_ERROR, f"HTTP {status} without Location")
                     return location
-                if status in (401, 403, 407):
+                content_type = response.headers.get("Content-Type")
+                media_type = (content_type or "").split(";", 1)[0].strip().lower()
+                encoding = response.headers.get("Content-Encoding", "")
+                if status in (401, 407):
                     return failed(
                         FetchStatus.LOGIN_REQUIRED,
                         f"HTTP {status}: access requires authorisation; not attempted",
                         http_status=status,
                     )
+                not_the_document = status != 200 or media_type not in accept
+                inspect = status == 200 or status in _INSPECTED_ERRORS
+                received = 0
+                if not_the_document and inspect and media_type in HTML_TYPES:
+                    # Read a small HTML answer: an access check here must not pass for a plain
+                    # error, a missing feed or a site with no robots.txt.
+                    found, body, received = await self._inspect(response, encoding)
+                    if found is not None:
+                        return _interstitial_outcome(
+                            url, status, content_type, found, body, received
+                        )
+                if status == 403:
+                    return failed(
+                        FetchStatus.LOGIN_REQUIRED,
+                        f"HTTP {status}: access requires authorisation; not attempted",
+                        http_status=status,
+                        bytes_received=received,
+                    )
                 if status != 200:
+                    retry_after = (
+                        _retry_after(response.headers) if status in _SLOW_DOWN_HTTP else None
+                    )
+                    waited = (
+                        "" if retry_after is None else f"; server asked to wait {retry_after:.0f}s"
+                    )
                     return failed(
                         FetchStatus.HTTP_ERROR,
-                        f"HTTP {status}",
+                        f"HTTP {status}{waited}",
                         http_status=status,
                         retryable=status in _RETRYABLE_HTTP,
+                        retry_after=retry_after,
+                        bytes_received=received,
                     )
-                content_type = response.headers.get("Content-Type")
-                media_type = (content_type or "").split(";", 1)[0].strip().lower()
                 if media_type not in accept:
                     return failed(
                         FetchStatus.UNSUPPORTED_CONTENT,
                         f"unsupported content type: {media_type or 'none declared'}"[:200],
                         http_status=status,
+                        bytes_received=received,
                     )
-                encoding = response.headers.get("Content-Encoding", "")
                 body, received = await self._read_body(response, encoding)
+                found = classify_interstitial(body) if media_type in HTML_TYPES else None
+                note = None
+                if found is not None and (
+                    found.kind is InterstitialKind.SIGN_IN or found.visible_chars > 0
+                ):
+                    return _interstitial_outcome(url, status, content_type, found, body, received)
+                if found is not None:
+                    # Nothing visible and a script: an access check or a script-only page. The
+                    # extraction will find no text and says so; we cannot tell which it is.
+                    note = f"the page only asks the client to act ({found.reason})"
                 return FetchOutcome(
                     status=FetchStatus.FETCHED,
                     requested_url=url,
@@ -332,6 +435,8 @@ class Fetcher:
                     last_modified=_clip(response.headers.get("Last-Modified")),
                     body=body,
                     bytes_received=received,
+                    note=note,
+                    content_language=_clip(response.headers.get("Content-Language")),
                 )
         except _TooLargeError:
             limit = self.limits.max_response_bytes
@@ -354,10 +459,22 @@ class Fetcher:
             # Anything else from the transport is still a failure of this fetch, not of the run.
             return failed(FetchStatus.NETWORK_ERROR, type(error).__name__, retryable=retryable)
 
-    async def _read_body(
+    async def _inspect(
         self, response: aiohttp.ClientResponse, encoding: str
+    ) -> tuple[Interstitial | None, bytes | None, int]:
+        """Read and classify an HTML answer that is not the document. Never raises."""
+        limit = min(self.limits.max_response_bytes, MAX_INSPECTED_BYTES)
+        try:
+            body, received = await self._read_body(response, encoding, limit=limit)
+        except Exception:
+            # Too large, badly encoded or cut off: report the status we already have.
+            return None, None, 0
+        return classify_interstitial(body), body, received
+
+    async def _read_body(
+        self, response: aiohttp.ClientResponse, encoding: str, *, limit: int | None = None
     ) -> tuple[bytes, int]:
-        limit = self.limits.max_response_bytes
+        limit = self.limits.max_response_bytes if limit is None else limit
         declared = response.headers.get("Content-Length", "")
         if declared.isdigit() and int(declared) > limit:
             raise _TooLargeError
@@ -377,6 +494,58 @@ class Fetcher:
         if decode is not None:
             decode.finish()
         return bytes(output), received
+
+
+def _interstitial_outcome(
+    url: str,
+    http_status: int,
+    content_type: str | None,
+    found: Interstitial,
+    body: bytes | None,
+    received: int,
+) -> FetchOutcome:
+    if found.kind is InterstitialKind.SIGN_IN:
+        status = FetchStatus.LOGIN_REQUIRED
+        message = f"HTTP {http_status} sign-in page instead of the document ({found.reason})"
+    else:
+        status = FetchStatus.ACCESS_CHECK
+        message = (
+            f"HTTP {http_status} access check instead of the document ({found.reason}); "
+            "not passed and not retried"
+        )
+    return FetchOutcome(
+        status=status,
+        requested_url=url,
+        final_url=url,
+        http_status=http_status,
+        content_type=_clip(content_type),
+        body=body,
+        message=message[:500],
+        bytes_received=received,
+    )
+
+
+def _retry_after(headers: "aiohttp.typedefs.LooseHeaders") -> float | None:
+    """Seconds from a Retry-After header (delta-seconds or an HTTP date), or None."""
+    value = (headers.get("Retry-After") or "").strip()  # type: ignore[union-attr]
+    if not value:
+        return None
+    if value.isdigit():
+        return min(float(value), 86_400.0)
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        return None
+    # Measured against the server's own clock when it sends one, so clock skew does not count.
+    try:
+        now = parsedate_to_datetime(headers.get("Date") or "")  # type: ignore[union-attr]
+    except (TypeError, ValueError):
+        now = None
+    if now is None or now.tzinfo is None:
+        now = datetime.now(UTC)
+    return min(max((when - now).total_seconds(), 0.0), 86_400.0)
 
 
 def _parsers_agree(url: str) -> bool:

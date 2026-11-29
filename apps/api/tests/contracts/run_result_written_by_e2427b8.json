@@ -1,0 +1,810 @@
+{
+ "acquisitions": [
+  {
+   "artifact_version_id": "av_2b60699efe5d0b3b242b063e3654100c",
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": "sha256:5e1a5b4d5f5a94b36c355a5b330cc23804ec84f91cd6254fa06aff61ee12e284",
+   "declared_published_at": {
+    "parsed": "2026-11-12T06:00:00Z",
+    "raw": "2026-11-12T07:00:00+01:00",
+    "source_field": "meta:article:published_time"
+   },
+   "depth": 0,
+   "discovery_method": "seed",
+   "discovery_parent_url": null,
+   "excerpt": "Water notice\nSynthetic test page.\nSynthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.\nThe council statement gives details and an archive of water test results exists.\nSee al",
+   "extraction_status": "extracted",
+   "failure": null,
+   "fetch_status": "fetched",
+   "final_url": "http://town-a.example/news/water-notice",
+   "outgoing_links": [
+    {
+     "anchor_text": "council statement",
+     "in_policy": true,
+     "span": {
+      "end": 214,
+      "start": 197
+     },
+     "url": "http://town-a.example/news/council-statement"
+    },
+    {
+     "anchor_text": "archive of water test results",
+     "in_policy": true,
+     "span": {
+      "end": 265,
+      "start": 236
+     },
+     "url": "http://town-a.example/news/lab-results-archive"
+    },
+    {
+     "anchor_text": "an outside blog",
+     "in_policy": false,
+     "span": {
+      "end": 298,
+      "start": 283
+     },
+     "url": "https://outside.example/blog"
+    },
+    {
+     "anchor_text": "staff login",
+     "in_policy": false,
+     "span": {
+      "end": 315,
+      "start": 304
+     },
+     "url": "http://town-a.example/admin/login"
+    },
+    {
+     "anchor_text": "private memo about water",
+     "in_policy": true,
+     "span": {
+      "end": 346,
+      "start": 322
+     },
+     "url": "http://town-a.example/news/private/memo"
+    }
+   ],
+   "requested_url": "http://town-a.example/news/water-notice",
+   "response": {
+    "attempts": 1,
+    "body_bytes": 1029,
+    "content_encoding": null,
+    "content_type": "text/html; charset=utf-8",
+    "etag": null,
+    "http_status": 200,
+    "last_modified": null,
+    "redirect_chain": []
+   },
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": "Water notice"
+  },
+  {
+   "artifact_version_id": "av_e3884b7d2687f7aaa5f12309b9948150",
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": "sha256:d9e0f26f9c0d078f6312919a194c77cbba80500abeeca127b041cd248d234a32",
+   "declared_published_at": null,
+   "depth": 1,
+   "discovery_method": "hyperlink",
+   "discovery_parent_url": "http://town-a.example/news/water-notice",
+   "excerpt": "Council statement on tap water\nSynthetic test page.\nThe council confirms that tap water tests were carried out on Tuesday.\nThe water test method is described separately.",
+   "extraction_status": "extracted",
+   "failure": null,
+   "fetch_status": "fetched",
+   "final_url": "http://town-a.example/news/council-statement",
+   "outgoing_links": [
+    {
+     "anchor_text": "water test method",
+     "in_policy": true,
+     "span": {
+      "end": 144,
+      "start": 127
+     },
+     "url": "http://town-a.example/news/test-method"
+    }
+   ],
+   "requested_url": "http://town-a.example/news/council-statement",
+   "response": {
+    "attempts": 1,
+    "body_bytes": 567,
+    "content_encoding": null,
+    "content_type": "text/html; charset=utf-8",
+    "etag": null,
+    "http_status": 200,
+    "last_modified": null,
+    "redirect_chain": []
+   },
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": "Council statement on tap water"
+  },
+  {
+   "artifact_version_id": null,
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": null,
+   "declared_published_at": null,
+   "depth": 1,
+   "discovery_method": "hyperlink",
+   "discovery_parent_url": "http://town-a.example/news/water-notice",
+   "excerpt": null,
+   "extraction_status": "not_attempted",
+   "failure": {
+    "message": "the site's robots.txt disallows this URL or could not be read",
+    "stage": "policy"
+   },
+   "fetch_status": "blocked_by_robots",
+   "final_url": null,
+   "outgoing_links": [],
+   "requested_url": "http://town-a.example/news/private/memo",
+   "response": null,
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": null
+  },
+  {
+   "artifact_version_id": "av_07bb56d82e3c56dc026ec20a5722b745",
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": "sha256:b92596afeab642e3a415e45d6c00e03329b4d6765b02a55c7e0beda96a0184c0",
+   "declared_published_at": null,
+   "depth": 1,
+   "discovery_method": "feed",
+   "discovery_parent_url": "http://town-a.example/news/feed.xml",
+   "excerpt": "Wire: Town A tap water safe, tests say\nSynthetic test page.\nSynthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.\nSyndicated copy.",
+   "extraction_status": "extracted",
+   "failure": null,
+   "fetch_status": "fetched",
+   "final_url": "http://town-b.example/wire/water-notice-copy",
+   "outgoing_links": [],
+   "requested_url": "http://town-b.example/wire/water-notice-copy",
+   "response": {
+    "attempts": 1,
+    "body_bytes": 609,
+    "content_encoding": null,
+    "content_type": "text/html; charset=utf-8",
+    "etag": null,
+    "http_status": 200,
+    "last_modified": null,
+    "redirect_chain": []
+   },
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": "Wire: Town A tap water safe, tests say"
+  },
+  {
+   "artifact_version_id": null,
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": null,
+   "declared_published_at": null,
+   "depth": 1,
+   "discovery_method": "hyperlink",
+   "discovery_parent_url": "http://town-a.example/news/water-notice",
+   "excerpt": null,
+   "extraction_status": "not_attempted",
+   "failure": {
+    "message": "HTTP 404",
+    "stage": "fetch"
+   },
+   "fetch_status": "http_error",
+   "final_url": null,
+   "outgoing_links": [],
+   "requested_url": "http://town-a.example/news/lab-results-archive",
+   "response": {
+    "attempts": 1,
+    "body_bytes": 0,
+    "content_encoding": null,
+    "content_type": null,
+    "etag": null,
+    "http_status": 404,
+    "last_modified": null,
+    "redirect_chain": []
+   },
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": null
+  },
+  {
+   "artifact_version_id": "av_d38d1693b6845e54df5aba8388658e22",
+   "collected_at": "2026-11-13T10:00:00Z",
+   "connector": "fixture",
+   "content_digest": "sha256:cdb3ef9bc2ec86629d0626ecd750263d50f01ed29781ff4b8d8a9b1709d70719",
+   "declared_published_at": {
+    "parsed": "2026-11-12T08:00:00Z",
+    "raw": "2026-11-12T08:00:00Z",
+    "source_field": "json-ld:datePublished"
+   },
+   "depth": 1,
+   "discovery_method": "feed",
+   "discovery_parent_url": "http://town-a.example/news/feed.xml",
+   "excerpt": "Water test results published for Town A\nSynthetic test page.\nAll tap water samples met the standard.",
+   "extraction_status": "extracted",
+   "failure": null,
+   "fetch_status": "fetched",
+   "final_url": "http://town-a.example/news/water-test-results",
+   "outgoing_links": [],
+   "requested_url": "http://town-a.example/news/water-test-results",
+   "response": {
+    "attempts": 1,
+    "body_bytes": 578,
+    "content_encoding": null,
+    "content_type": "text/html; charset=utf-8",
+    "etag": null,
+    "http_status": 200,
+    "last_modified": null,
+    "redirect_chain": []
+   },
+   "source_policy": {
+    "policy_id": "synthetic-towns",
+    "version": "test-1"
+   },
+   "title": "Water test results published for Town A"
+  }
+ ],
+ "artifacts": [
+  {
+   "artifact_id": "art_6c5ced99030f34c2ad7a822868be29d7",
+   "content_digest": "sha256:5e1a5b4d5f5a94b36c355a5b330cc23804ec84f91cd6254fa06aff61ee12e284",
+   "declared_published_at": {
+    "parsed": "2026-11-12T06:00:00Z",
+    "raw": "2026-11-12T07:00:00+01:00",
+    "source_field": "meta:article:published_time"
+   },
+   "extraction": {
+    "name": "civiscope-html-text",
+    "version": "1"
+   },
+   "language": "en",
+   "passages": [
+    {
+     "end": 12,
+     "passage_id": "p0000",
+     "start": 0
+    },
+    {
+     "end": 33,
+     "passage_id": "p0001",
+     "start": 13
+    },
+    {
+     "end": 192,
+     "passage_id": "p0002",
+     "start": 34
+    },
+    {
+     "end": 273,
+     "passage_id": "p0003",
+     "start": 193
+    },
+    {
+     "end": 347,
+     "passage_id": "p0004",
+     "start": 274
+    }
+   ],
+   "provenance": {
+    "collected_at": "2026-11-13T10:00:00Z",
+    "connector": "fixture",
+    "discovery_method": "seed",
+    "requested_url": "http://town-a.example/news/water-notice",
+    "run_id": "run-test",
+    "source_policy": {
+     "policy_id": "synthetic-towns",
+     "version": "test-1"
+    }
+   },
+   "source_url": "http://town-a.example/news/water-notice",
+   "text": "Water notice\nSynthetic test page.\nSynthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.\nThe council statement gives details and an archive of water test results exists.\nSee also an outside blog, the staff login and a private memo about water.",
+   "text_digest": "sha256:80f073f00940d43f8c6d9c1d9248bd1a386415af67030424bd6bcce843a31d20",
+   "title": "Water notice",
+   "version_id": "av_2b60699efe5d0b3b242b063e3654100c"
+  },
+  {
+   "artifact_id": "art_c1bfc8abf8cb03b6a01f2a6dd8c3ebe1",
+   "content_digest": "sha256:d9e0f26f9c0d078f6312919a194c77cbba80500abeeca127b041cd248d234a32",
+   "declared_published_at": null,
+   "extraction": {
+    "name": "civiscope-html-text",
+    "version": "1"
+   },
+   "language": "en",
+   "passages": [
+    {
+     "end": 30,
+     "passage_id": "p0000",
+     "start": 0
+    },
+    {
+     "end": 51,
+     "passage_id": "p0001",
+     "start": 31
+    },
+    {
+     "end": 122,
+     "passage_id": "p0002",
+     "start": 52
+    },
+    {
+     "end": 169,
+     "passage_id": "p0003",
+     "start": 123
+    }
+   ],
+   "provenance": {
+    "collected_at": "2026-11-13T10:00:00Z",
+    "connector": "fixture",
+    "discovery_method": "hyperlink",
+    "requested_url": "http://town-a.example/news/council-statement",
+    "run_id": "run-test",
+    "source_policy": {
+     "policy_id": "synthetic-towns",
+     "version": "test-1"
+    }
+   },
+   "source_url": "http://town-a.example/news/council-statement",
+   "text": "Council statement on tap water\nSynthetic test page.\nThe council confirms that tap water tests were carried out on Tuesday.\nThe water test method is described separately.",
+   "text_digest": "sha256:dc061c0e349639f01fbc467d1fa45196e6c2d69c44ff73360a91c3b14a205698",
+   "title": "Council statement on tap water",
+   "version_id": "av_e3884b7d2687f7aaa5f12309b9948150"
+  },
+  {
+   "artifact_id": "art_f4750c9ec5186c0f269d91fce8e68040",
+   "content_digest": "sha256:b92596afeab642e3a415e45d6c00e03329b4d6765b02a55c7e0beda96a0184c0",
+   "declared_published_at": null,
+   "extraction": {
+    "name": "civiscope-html-text",
+    "version": "1"
+   },
+   "language": "en",
+   "passages": [
+    {
+     "end": 38,
+     "passage_id": "p0000",
+     "start": 0
+    },
+    {
+     "end": 59,
+     "passage_id": "p0001",
+     "start": 39
+    },
+    {
+     "end": 218,
+     "passage_id": "p0002",
+     "start": 60
+    },
+    {
+     "end": 235,
+     "passage_id": "p0003",
+     "start": 219
+    }
+   ],
+   "provenance": {
+    "collected_at": "2026-11-13T10:00:00Z",
+    "connector": "fixture",
+    "discovery_method": "feed",
+    "requested_url": "http://town-b.example/wire/water-notice-copy",
+    "run_id": "run-test",
+    "source_policy": {
+     "policy_id": "synthetic-towns",
+     "version": "test-1"
+    }
+   },
+   "source_url": "http://town-b.example/wire/water-notice-copy",
+   "text": "Wire: Town A tap water safe, tests say\nSynthetic test page.\nSynthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.\nSyndicated copy.",
+   "text_digest": "sha256:522739c31619b81c4efe462ec67a861659235914236349b955f5d0635dee340f",
+   "title": "Wire: Town A tap water safe, tests say",
+   "version_id": "av_07bb56d82e3c56dc026ec20a5722b745"
+  },
+  {
+   "artifact_id": "art_491c96f662bb836c9fc6c4f77d09c18a",
+   "content_digest": "sha256:cdb3ef9bc2ec86629d0626ecd750263d50f01ed29781ff4b8d8a9b1709d70719",
+   "declared_published_at": {
+    "parsed": "2026-11-12T08:00:00Z",
+    "raw": "2026-11-12T08:00:00Z",
+    "source_field": "json-ld:datePublished"
+   },
+   "extraction": {
+    "name": "civiscope-html-text",
+    "version": "1"
+   },
+   "language": "en",
+   "passages": [
+    {
+     "end": 39,
+     "passage_id": "p0000",
+     "start": 0
+    },
+    {
+     "end": 60,
+     "passage_id": "p0001",
+     "start": 40
+    },
+    {
+     "end": 100,
+     "passage_id": "p0002",
+     "start": 61
+    }
+   ],
+   "provenance": {
+    "collected_at": "2026-11-13T10:00:00Z",
+    "connector": "fixture",
+    "discovery_method": "feed",
+    "requested_url": "http://town-a.example/news/water-test-results",
+    "run_id": "run-test",
+    "source_policy": {
+     "policy_id": "synthetic-towns",
+     "version": "test-1"
+    }
+   },
+   "source_url": "http://town-a.example/news/water-test-results",
+   "text": "Water test results published for Town A\nSynthetic test page.\nAll tap water samples met the standard.",
+   "text_digest": "sha256:6b6bf92ad5024b3459b0ef7e98b7b56d704f58e59fce5c87a1dc6c037c0408e4",
+   "title": "Water test results published for Town A",
+   "version_id": "av_d38d1693b6845e54df5aba8388658e22"
+  }
+ ],
+ "budget": {
+  "bytes_received": 3620,
+  "discovery_requests": 1,
+  "elapsed_seconds": 0.021,
+  "http_requests": 8,
+  "page_fetch_attempts": 5,
+  "retries": 0,
+  "robots_requests": 2
+ },
+ "connector": "fixture",
+ "contract_version": "0.2.0-draft",
+ "coverage_limitations": [
+  {
+   "code": "bounded_scope",
+   "detail": "Collection was limited to policy synthetic-towns (test-1): http://town-a.example/news, http://town-b.example/wire, depth 1. It is not an exhaustive search and finding nothing proves nothing."
+  },
+  {
+   "code": "out_of_policy_links",
+   "detail": "2 linked URL(s) are outside the source policy and were not fetched. They may hold relevant material."
+  },
+  {
+   "code": "bounded_scope",
+   "detail": "1 permitted URL(s) lie beyond the depth limit."
+  },
+  {
+   "code": "relevance_filter",
+   "detail": "1 feed or index item(s) shared too little vocabulary with the seed and were not fetched. The filter is lexical and can miss paraphrases and other languages."
+  },
+  {
+   "code": "fetch_failures",
+   "detail": "2 permitted URL(s) could not be fetched. A failed fetch does not show that the page does not exist."
+  },
+  {
+   "code": "missing_dates",
+   "detail": "2 document(s) declare no publication date and 0 declare one that is not an exact instant."
+  }
+ ],
+ "discovery_trace": [
+  {
+   "decision": "enqueued",
+   "depth": 0,
+   "hint": "",
+   "method": "seed",
+   "parent_url": null,
+   "relevance_score": null,
+   "sequence": 0,
+   "url": "http://town-a.example/news/water-notice"
+  },
+  {
+   "decision": "enqueued",
+   "depth": 1,
+   "hint": "council statement",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/water-notice",
+   "relevance_score": 1.0,
+   "sequence": 1,
+   "url": "http://town-a.example/news/council-statement"
+  },
+  {
+   "decision": "enqueued",
+   "depth": 1,
+   "hint": "archive of water test results",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/water-notice",
+   "relevance_score": 0.8,
+   "sequence": 2,
+   "url": "http://town-a.example/news/lab-results-archive"
+  },
+  {
+   "decision": "skipped_out_of_policy",
+   "depth": 1,
+   "hint": "an outside blog",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/water-notice",
+   "relevance_score": null,
+   "sequence": 3,
+   "url": "https://outside.example/blog"
+  },
+  {
+   "decision": "skipped_out_of_policy",
+   "depth": 1,
+   "hint": "staff login",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/water-notice",
+   "relevance_score": null,
+   "sequence": 4,
+   "url": "http://town-a.example/admin/login"
+  },
+  {
+   "decision": "enqueued",
+   "depth": 1,
+   "hint": "private memo about water",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/water-notice",
+   "relevance_score": 1.0,
+   "sequence": 5,
+   "url": "http://town-a.example/news/private/memo"
+  },
+  {
+   "decision": "enqueued",
+   "depth": 1,
+   "hint": "Water test results published for Town A Laboratory results for tap water tests.",
+   "method": "feed",
+   "parent_url": "http://town-a.example/news/feed.xml",
+   "relevance_score": 0.75,
+   "sequence": 6,
+   "url": "http://town-a.example/news/water-test-results"
+  },
+  {
+   "decision": "skipped_low_relevance",
+   "depth": 1,
+   "hint": "School sports day moved to Friday Football and running.",
+   "method": "feed",
+   "parent_url": "http://town-a.example/news/feed.xml",
+   "relevance_score": 0.0,
+   "sequence": 7,
+   "url": "http://town-a.example/news/sports-day"
+  },
+  {
+   "decision": "enqueued",
+   "depth": 1,
+   "hint": "Wire: Town A tap water safe, tests say",
+   "method": "feed",
+   "parent_url": "http://town-a.example/news/feed.xml",
+   "relevance_score": 0.8889,
+   "sequence": 8,
+   "url": "http://town-b.example/wire/water-notice-copy"
+  },
+  {
+   "decision": "skipped_depth",
+   "depth": 2,
+   "hint": "water test method",
+   "method": "hyperlink",
+   "parent_url": "http://town-a.example/news/council-statement",
+   "relevance_score": 0.6667,
+   "sequence": 9,
+   "url": "http://town-a.example/news/test-method"
+  }
+ ],
+ "finished_at": "2026-11-13T10:00:00Z",
+ "passage_structure": [
+  {
+   "content_digest": "sha256:5e1a5b4d5f5a94b36c355a5b330cc23804ec84f91cd6254fa06aff61ee12e284",
+   "meta_version": "1",
+   "passages": [
+    {
+     "block_tag": "h1",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.575
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.6849
+    }
+   ],
+   "version_id": "av_2b60699efe5d0b3b242b063e3654100c"
+  },
+  {
+   "content_digest": "sha256:d9e0f26f9c0d078f6312919a194c77cbba80500abeeca127b041cd248d234a32",
+   "meta_version": "1",
+   "passages": [
+    {
+     "block_tag": "h1",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.3696
+    }
+   ],
+   "version_id": "av_e3884b7d2687f7aaa5f12309b9948150"
+  },
+  {
+   "content_digest": "sha256:b92596afeab642e3a415e45d6c00e03329b4d6765b02a55c7e0beda96a0184c0",
+   "meta_version": "1",
+   "passages": [
+    {
+     "block_tag": "h1",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    }
+   ],
+   "version_id": "av_07bb56d82e3c56dc026ec20a5722b745"
+  },
+  {
+   "content_digest": "sha256:cdb3ef9bc2ec86629d0626ecd750263d50f01ed29781ff4b8d8a9b1709d70719",
+   "meta_version": "1",
+   "passages": [
+    {
+     "block_tag": "h1",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    },
+    {
+     "block_tag": "p",
+     "css_chrome_match": false,
+     "in_chrome_container": false,
+     "in_header": false,
+     "link_density": 0.0
+    }
+   ],
+   "version_id": "av_d38d1693b6845e54df5aba8388658e22"
+  }
+ ],
+ "relationships": [
+  {
+   "basis": "observed",
+   "limitations": [],
+   "method": {
+    "name": "civiscope-link-extractor",
+    "version": "1"
+   },
+   "relationship_type": "explicit_hyperlink",
+   "source_version_id": "av_2b60699efe5d0b3b242b063e3654100c",
+   "supporting_spans": [
+    {
+     "artifact_version_id": "av_2b60699efe5d0b3b242b063e3654100c",
+     "end": 214,
+     "quote": "council statement",
+     "start": 197
+    }
+   ],
+   "target_version_id": "av_e3884b7d2687f7aaa5f12309b9948150"
+  },
+  {
+   "basis": "observed",
+   "limitations": [
+    "Identical wording only. It does not show who wrote it first, that one page copied the other, or that the publishers acted together."
+   ],
+   "method": {
+    "name": "civiscope-exact-passage",
+    "version": "1"
+   },
+   "relationship_type": "shared_text",
+   "source_version_id": "av_07bb56d82e3c56dc026ec20a5722b745",
+   "supporting_spans": [
+    {
+     "artifact_version_id": "av_07bb56d82e3c56dc026ec20a5722b745",
+     "end": 218,
+     "quote": "Synthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.",
+     "start": 60
+    },
+    {
+     "artifact_version_id": "av_2b60699efe5d0b3b242b063e3654100c",
+     "end": 192,
+     "quote": "Synthetic wire copy: the Town A water service says routine tests on Tuesday found no contamination and that tap water remains safe to drink for all residents.",
+     "start": 34
+    }
+   ],
+   "target_version_id": "av_2b60699efe5d0b3b242b063e3654100c"
+  }
+ ],
+ "request": {
+  "budget": {
+   "max_concurrency": 3,
+   "max_discovery_requests": 5,
+   "max_elapsed_seconds": 120.0,
+   "max_page_fetches": 20,
+   "max_response_bytes": 2000000,
+   "max_retries_per_url": 1
+  },
+  "investigation_id": "case-test",
+  "max_depth": 1,
+  "run_id": "run-test",
+  "seed_url": "http://town-a.example/news/water-notice",
+  "source_policy": {
+   "policy_id": "synthetic-towns",
+   "version": "test-1"
+  }
+ },
+ "started_at": "2026-11-13T10:00:00Z",
+ "status": "partial",
+ "stop_reason": "frontier_exhausted"
+}

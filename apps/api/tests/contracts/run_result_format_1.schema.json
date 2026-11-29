@@ -1,0 +1,1334 @@
+{
+ "$defs": {
+  "AcquisitionBudget": {
+   "additionalProperties": false,
+   "description": "Finite limits for one run. Every network request counts against exactly one counter.",
+   "properties": {
+    "max_concurrency": {
+     "default": 3,
+     "maximum": 8,
+     "minimum": 1,
+     "title": "Max Concurrency",
+     "type": "integer"
+    },
+    "max_discovery_requests": {
+     "default": 5,
+     "description": "Feed and index requests.",
+     "maximum": 20,
+     "minimum": 0,
+     "title": "Max Discovery Requests",
+     "type": "integer"
+    },
+    "max_elapsed_seconds": {
+     "default": 120.0,
+     "exclusiveMinimum": 0,
+     "maximum": 600,
+     "title": "Max Elapsed Seconds",
+     "type": "number"
+    },
+    "max_page_fetches": {
+     "default": 20,
+     "description": "Document fetch attempts that reach the network, seed and retries included.",
+     "maximum": 50,
+     "minimum": 1,
+     "title": "Max Page Fetches",
+     "type": "integer"
+    },
+    "max_response_bytes": {
+     "default": 2000000,
+     "description": "Per response, after decompression.",
+     "maximum": 10000000,
+     "minimum": 1024,
+     "title": "Max Response Bytes",
+     "type": "integer"
+    },
+    "max_retries_per_url": {
+     "default": 1,
+     "maximum": 2,
+     "minimum": 0,
+     "title": "Max Retries Per Url",
+     "type": "integer"
+    }
+   },
+   "title": "AcquisitionBudget",
+   "type": "object"
+  },
+  "AcquisitionRequest": {
+   "additionalProperties": false,
+   "description": "Everything the collector needs to run one bounded acquisition.",
+   "properties": {
+    "budget": {
+     "$ref": "#/$defs/AcquisitionBudget",
+     "default": {
+      "max_concurrency": 3,
+      "max_discovery_requests": 5,
+      "max_elapsed_seconds": 120.0,
+      "max_page_fetches": 20,
+      "max_response_bytes": 2000000,
+      "max_retries_per_url": 1
+     }
+    },
+    "investigation_id": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Investigation Id"
+    },
+    "max_depth": {
+     "default": 2,
+     "description": "Link hops from the seed. Feed items are at depth 1.",
+     "maximum": 3,
+     "minimum": 0,
+     "title": "Max Depth",
+     "type": "integer"
+    },
+    "run_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Run Id",
+     "type": "string"
+    },
+    "seed_url": {
+     "title": "Seed Url",
+     "type": "string"
+    },
+    "source_policy": {
+     "$ref": "#/$defs/SourcePolicyRef",
+     "description": "Resolved against the trusted policy registry; unknown references are refused."
+    }
+   },
+   "required": [
+    "run_id",
+    "seed_url",
+    "source_policy"
+   ],
+   "title": "AcquisitionRequest",
+   "type": "object"
+  },
+  "AcquisitionResult": {
+   "additionalProperties": false,
+   "description": "The record of one URL the run tried to collect, successful or not.\n\nA failure is evidence about the collection, not about the world: an unreachable source does not\nshow that the source does not exist.",
+   "properties": {
+    "artifact_version_id": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The ArtifactVersion holding the full extracted text.",
+     "title": "Artifact Version Id"
+    },
+    "collected_at": {
+     "description": "When this run made the attempt. Observed by us.",
+     "format": "date-time",
+     "title": "Collected At",
+     "type": "string"
+    },
+    "connector": {
+     "$ref": "#/$defs/ConnectorKind"
+    },
+    "content_digest": {
+     "anyOf": [
+      {
+       "pattern": "^sha256:[0-9a-f]{64}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "SHA-256 of the response body as received, after decompression.",
+     "title": "Content Digest"
+    },
+    "declared_published_at": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DeclaredDate"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "depth": {
+     "minimum": 0,
+     "title": "Depth",
+     "type": "integer"
+    },
+    "discovery_method": {
+     "$ref": "#/$defs/DiscoveryMethod"
+    },
+    "discovery_parent_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Document or feed in which this URL was found. None for the seed.",
+     "title": "Discovery Parent Url"
+    },
+    "excerpt": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Opening of the extracted text, for trace display only.",
+     "title": "Excerpt"
+    },
+    "extraction_status": {
+     "$ref": "#/$defs/ExtractionStatus",
+     "default": "not_attempted"
+    },
+    "failure": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FailureDetail"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fetch_status": {
+     "$ref": "#/$defs/FetchStatus"
+    },
+    "final_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "URL that served the content, after validated redirects.",
+     "title": "Final Url"
+    },
+    "outgoing_links": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/OutgoingLink"
+     },
+     "title": "Outgoing Links",
+     "type": "array"
+    },
+    "requested_url": {
+     "title": "Requested Url",
+     "type": "string"
+    },
+    "response": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ResponseMetadata"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "source_policy": {
+     "$ref": "#/$defs/SourcePolicyRef"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    }
+   },
+   "required": [
+    "requested_url",
+    "fetch_status",
+    "discovery_method",
+    "depth",
+    "connector",
+    "source_policy",
+    "collected_at"
+   ],
+   "title": "AcquisitionResult",
+   "type": "object"
+  },
+  "ArtifactPassageStructure": {
+   "additionalProperties": false,
+   "description": "Run-scoped structural sidecar keyed by (version_id, content_digest, meta_version).",
+   "properties": {
+    "content_digest": {
+     "pattern": "^sha256:[0-9a-f]{64}$",
+     "title": "Content Digest",
+     "type": "string"
+    },
+    "meta_version": {
+     "default": "1",
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Meta Version",
+     "type": "string"
+    },
+    "passages": {
+     "items": {
+      "$ref": "#/$defs/ExtractedPassageMeta"
+     },
+     "minItems": 1,
+     "title": "Passages",
+     "type": "array"
+    },
+    "version_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Version Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "version_id",
+    "content_digest",
+    "passages"
+   ],
+   "title": "ArtifactPassageStructure",
+   "type": "object"
+  },
+  "ArtifactVersion": {
+   "additionalProperties": false,
+   "description": "The extracted text of one document as collected once. Never edited after creation.\n\nChanged content at the same URL gives a new version under the same artifact_id. Identical text\nat two URLs gives two artifacts: separate publications are separate observations.",
+   "properties": {
+    "artifact_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Artifact Id",
+     "type": "string"
+    },
+    "content_digest": {
+     "description": "Digest of the response body as received.",
+     "pattern": "^sha256:[0-9a-f]{64}$",
+     "title": "Content Digest",
+     "type": "string"
+    },
+    "declared_published_at": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DeclaredDate"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "extraction": {
+     "$ref": "#/$defs/MethodRef"
+    },
+    "language": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "As declared by the document.",
+     "title": "Language"
+    },
+    "passages": {
+     "items": {
+      "$ref": "#/$defs/Passage"
+     },
+     "minItems": 1,
+     "title": "Passages",
+     "type": "array"
+    },
+    "provenance": {
+     "$ref": "#/$defs/ProvenanceRef"
+    },
+    "source_url": {
+     "description": "Final URL that served the content.",
+     "title": "Source Url",
+     "type": "string"
+    },
+    "text": {
+     "description": "Plain text. It is untrusted data and must never be executed or obeyed.",
+     "minLength": 1,
+     "title": "Text",
+     "type": "string"
+    },
+    "text_digest": {
+     "description": "Digest of ``text`` encoded as UTF-8.",
+     "pattern": "^sha256:[0-9a-f]{64}$",
+     "title": "Text Digest",
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    },
+    "version_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Version Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "artifact_id",
+    "version_id",
+    "source_url",
+    "provenance",
+    "text",
+    "passages",
+    "extraction",
+    "content_digest",
+    "text_digest"
+   ],
+   "title": "ArtifactVersion",
+   "type": "object"
+  },
+  "BudgetConsumption": {
+   "additionalProperties": false,
+   "properties": {
+    "bytes_received": {
+     "minimum": 0,
+     "title": "Bytes Received",
+     "type": "integer"
+    },
+    "discovery_requests": {
+     "minimum": 0,
+     "title": "Discovery Requests",
+     "type": "integer"
+    },
+    "elapsed_seconds": {
+     "minimum": 0,
+     "title": "Elapsed Seconds",
+     "type": "number"
+    },
+    "http_requests": {
+     "default": 0,
+     "description": "Every request sent, redirect hops included.",
+     "minimum": 0,
+     "title": "Http Requests",
+     "type": "integer"
+    },
+    "page_fetch_attempts": {
+     "minimum": 0,
+     "title": "Page Fetch Attempts",
+     "type": "integer"
+    },
+    "retries": {
+     "minimum": 0,
+     "title": "Retries",
+     "type": "integer"
+    },
+    "robots_requests": {
+     "default": 0,
+     "description": "At most one per policy origin.",
+     "minimum": 0,
+     "title": "Robots Requests",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "page_fetch_attempts",
+    "discovery_requests",
+    "retries",
+    "bytes_received",
+    "elapsed_seconds"
+   ],
+   "title": "BudgetConsumption",
+   "type": "object"
+  },
+  "ConnectorKind": {
+   "description": "Which network boundary produced a result. Recorded on results; never accepted in requests.",
+   "enum": [
+    "public",
+    "fixture"
+   ],
+   "title": "ConnectorKind",
+   "type": "string"
+  },
+  "CoverageLimitation": {
+   "additionalProperties": false,
+   "properties": {
+    "code": {
+     "$ref": "#/$defs/CoverageLimitationCode"
+    },
+    "detail": {
+     "maxLength": 500,
+     "minLength": 1,
+     "title": "Detail",
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "detail"
+   ],
+   "title": "CoverageLimitation",
+   "type": "object"
+  },
+  "CoverageLimitationCode": {
+   "enum": [
+    "bounded_scope",
+    "budget_exhausted",
+    "out_of_policy_links",
+    "fetch_failures",
+    "extraction_failures",
+    "discovery_unavailable",
+    "missing_dates",
+    "relevance_filter",
+    "trace_truncated"
+   ],
+   "title": "CoverageLimitationCode",
+   "type": "string"
+  },
+  "DeclaredDate": {
+   "additionalProperties": false,
+   "description": "A date asserted by the source itself. It is a claim, and may be missing, wrong or forged.",
+   "properties": {
+    "parsed": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "None when the raw value could not be parsed unambiguously.",
+     "title": "Parsed"
+    },
+    "raw": {
+     "maxLength": 200,
+     "minLength": 1,
+     "title": "Raw",
+     "type": "string"
+    },
+    "source_field": {
+     "description": "Where it was read, e.g. 'meta:article:published_time' or 'feed:pubDate'.",
+     "maxLength": 500,
+     "minLength": 1,
+     "title": "Source Field",
+     "type": "string"
+    }
+   },
+   "required": [
+    "raw",
+    "source_field"
+   ],
+   "title": "DeclaredDate",
+   "type": "object"
+  },
+  "DiscoveryEvent": {
+   "additionalProperties": false,
+   "description": "One entry of the discovery trace: a URL the run learned about and what it did with it.",
+   "properties": {
+    "decision": {
+     "$ref": "#/$defs/FrontierDecision"
+    },
+    "depth": {
+     "minimum": 0,
+     "title": "Depth",
+     "type": "integer"
+    },
+    "hint": {
+     "default": "",
+     "description": "Anchor text or feed title that came with the URL.",
+     "maxLength": 300,
+     "title": "Hint",
+     "type": "string"
+    },
+    "method": {
+     "$ref": "#/$defs/DiscoveryMethod"
+    },
+    "parent_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Parent Url"
+    },
+    "relevance_score": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Deterministic ranking score. A ranking aid, not a finding.",
+     "title": "Relevance Score"
+    },
+    "sequence": {
+     "minimum": 0,
+     "title": "Sequence",
+     "type": "integer"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "sequence",
+    "url",
+    "method",
+    "depth",
+    "decision"
+   ],
+   "title": "DiscoveryEvent",
+   "type": "object"
+  },
+  "DiscoveryMethod": {
+   "description": "How a URL became known to the run.",
+   "enum": [
+    "seed",
+    "feed",
+    "hyperlink",
+    "search_index"
+   ],
+   "title": "DiscoveryMethod",
+   "type": "string"
+  },
+  "EvidenceSpan": {
+   "additionalProperties": false,
+   "description": "A citable quotation: a range in one artifact version plus the exact text found there.",
+   "properties": {
+    "artifact_version_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Artifact Version Id",
+     "type": "string"
+    },
+    "end": {
+     "exclusiveMinimum": 0,
+     "title": "End",
+     "type": "integer"
+    },
+    "quote": {
+     "maxLength": 2000,
+     "minLength": 1,
+     "title": "Quote",
+     "type": "string"
+    },
+    "start": {
+     "minimum": 0,
+     "title": "Start",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "start",
+    "end",
+    "artifact_version_id",
+    "quote"
+   ],
+   "title": "EvidenceSpan",
+   "type": "object"
+  },
+  "ExtractedPassageMeta": {
+   "additionalProperties": false,
+   "description": "Compact DOM structural signals for one extracted passage.",
+   "properties": {
+    "block_tag": {
+     "maxLength": 32,
+     "minLength": 1,
+     "title": "Block Tag",
+     "type": "string"
+    },
+    "css_chrome_match": {
+     "default": false,
+     "title": "Css Chrome Match",
+     "type": "boolean"
+    },
+    "in_chrome_container": {
+     "default": false,
+     "title": "In Chrome Container",
+     "type": "boolean"
+    },
+    "in_header": {
+     "default": false,
+     "title": "In Header",
+     "type": "boolean"
+    },
+    "link_density": {
+     "default": 0.0,
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Link Density",
+     "type": "number"
+    }
+   },
+   "required": [
+    "block_tag"
+   ],
+   "title": "ExtractedPassageMeta",
+   "type": "object"
+  },
+  "ExtractionStatus": {
+   "enum": [
+    "extracted",
+    "empty",
+    "failed",
+    "not_attempted"
+   ],
+   "title": "ExtractionStatus",
+   "type": "string"
+  },
+  "FailureDetail": {
+   "additionalProperties": false,
+   "properties": {
+    "message": {
+     "description": "Operator-readable reason. Never page content.",
+     "maxLength": 500,
+     "minLength": 1,
+     "title": "Message",
+     "type": "string"
+    },
+    "stage": {
+     "$ref": "#/$defs/FailureStage"
+    }
+   },
+   "required": [
+    "stage",
+    "message"
+   ],
+   "title": "FailureDetail",
+   "type": "object"
+  },
+  "FailureStage": {
+   "enum": [
+    "policy",
+    "fetch",
+    "extraction"
+   ],
+   "title": "FailureStage",
+   "type": "string"
+  },
+  "FetchStatus": {
+   "description": "Outcome of one fetch attempt. FETCHED says bytes arrived, not that the source is genuine.",
+   "enum": [
+    "fetched",
+    "blocked_by_policy",
+    "blocked_by_robots",
+    "blocked_destination",
+    "login_required",
+    "http_error",
+    "timeout",
+    "network_error",
+    "response_too_large",
+    "unsupported_content"
+   ],
+   "title": "FetchStatus",
+   "type": "string"
+  },
+  "FrontierDecision": {
+   "description": "What the run decided about a URL it came across.",
+   "enum": [
+    "enqueued",
+    "skipped_out_of_policy",
+    "skipped_depth",
+    "skipped_already_seen",
+    "skipped_low_relevance",
+    "skipped_budget",
+    "skipped_host_quota"
+   ],
+   "title": "FrontierDecision",
+   "type": "string"
+  },
+  "InferredRelationship": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "const": "machine_inferred",
+     "default": "machine_inferred",
+     "title": "Basis",
+     "type": "string"
+    },
+    "limitations": {
+     "description": "An inference always states at least one known limit.",
+     "items": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "minItems": 1,
+     "title": "Limitations",
+     "type": "array"
+    },
+    "method": {
+     "$ref": "#/$defs/MethodRef"
+    },
+    "relationship_type": {
+     "$ref": "#/$defs/RelationshipType"
+    },
+    "score": {
+     "title": "Score",
+     "type": "number"
+    },
+    "score_semantics": {
+     "$ref": "#/$defs/ScoreSemantics"
+    },
+    "source_version_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Source Version Id",
+     "type": "string"
+    },
+    "supporting_spans": {
+     "items": {
+      "$ref": "#/$defs/EvidenceSpan"
+     },
+     "minItems": 1,
+     "title": "Supporting Spans",
+     "type": "array"
+    },
+    "target_version_id": {
+     "description": "For symmetric types the order carries no meaning.",
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Target Version Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source_version_id",
+    "target_version_id",
+    "relationship_type",
+    "supporting_spans",
+    "method",
+    "limitations",
+    "score",
+    "score_semantics"
+   ],
+   "title": "InferredRelationship",
+   "type": "object"
+  },
+  "MethodRef": {
+   "additionalProperties": false,
+   "description": "The method or model that produced a value, so results stay comparable across versions.",
+   "properties": {
+    "name": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "version": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Version",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "version"
+   ],
+   "title": "MethodRef",
+   "type": "object"
+  },
+  "ObservedRelationship": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "const": "observed",
+     "default": "observed",
+     "title": "Basis",
+     "type": "string"
+    },
+    "limitations": {
+     "default": [],
+     "items": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "title": "Limitations",
+     "type": "array"
+    },
+    "method": {
+     "$ref": "#/$defs/MethodRef"
+    },
+    "relationship_type": {
+     "$ref": "#/$defs/RelationshipType"
+    },
+    "source_version_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Source Version Id",
+     "type": "string"
+    },
+    "supporting_spans": {
+     "items": {
+      "$ref": "#/$defs/EvidenceSpan"
+     },
+     "minItems": 1,
+     "title": "Supporting Spans",
+     "type": "array"
+    },
+    "target_version_id": {
+     "description": "For symmetric types the order carries no meaning.",
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Target Version Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source_version_id",
+    "target_version_id",
+    "relationship_type",
+    "supporting_spans",
+    "method"
+   ],
+   "title": "ObservedRelationship",
+   "type": "object"
+  },
+  "OutgoingLink": {
+   "additionalProperties": false,
+   "description": "A hyperlink that is really present in the fetched document: an observation.",
+   "properties": {
+    "anchor_text": {
+     "default": "",
+     "maxLength": 300,
+     "title": "Anchor Text",
+     "type": "string"
+    },
+    "in_policy": {
+     "description": "Whether the source policy would permit fetching it.",
+     "title": "In Policy",
+     "type": "boolean"
+    },
+    "span": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextSpan"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Where the anchor sits in the extracted text, when it does."
+    },
+    "url": {
+     "description": "Absolute, normalised target.",
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url",
+    "in_policy"
+   ],
+   "title": "OutgoingLink",
+   "type": "object"
+  },
+  "Passage": {
+   "additionalProperties": false,
+   "description": "A paragraph-level unit of the extracted text; the unit retrieval indexes.",
+   "properties": {
+    "end": {
+     "exclusiveMinimum": 0,
+     "title": "End",
+     "type": "integer"
+    },
+    "passage_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Passage Id",
+     "type": "string"
+    },
+    "start": {
+     "minimum": 0,
+     "title": "Start",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "start",
+    "end",
+    "passage_id"
+   ],
+   "title": "Passage",
+   "type": "object"
+  },
+  "ProvenanceRef": {
+   "additionalProperties": false,
+   "description": "How this version entered the system.",
+   "properties": {
+    "collected_at": {
+     "description": "Collection time observed by the collector.",
+     "format": "date-time",
+     "title": "Collected At",
+     "type": "string"
+    },
+    "connector": {
+     "$ref": "#/$defs/ConnectorKind"
+    },
+    "discovery_method": {
+     "$ref": "#/$defs/DiscoveryMethod"
+    },
+    "requested_url": {
+     "title": "Requested Url",
+     "type": "string"
+    },
+    "run_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Run Id",
+     "type": "string"
+    },
+    "source_policy": {
+     "$ref": "#/$defs/SourcePolicyRef"
+    }
+   },
+   "required": [
+    "run_id",
+    "requested_url",
+    "collected_at",
+    "connector",
+    "source_policy",
+    "discovery_method"
+   ],
+   "title": "ProvenanceRef",
+   "type": "object"
+  },
+  "RelationshipType": {
+   "enum": [
+    "explicit_hyperlink",
+    "shared_text",
+    "topical_similarity",
+    "same_assertion",
+    "opposing_stance"
+   ],
+   "title": "RelationshipType",
+   "type": "string"
+  },
+  "ResponseMetadata": {
+   "additionalProperties": false,
+   "description": "What the server said. Headers are assertions by the source.",
+   "properties": {
+    "attempts": {
+     "default": 1,
+     "minimum": 1,
+     "title": "Attempts",
+     "type": "integer"
+    },
+    "body_bytes": {
+     "description": "Length after decompression.",
+     "minimum": 0,
+     "title": "Body Bytes",
+     "type": "integer"
+    },
+    "content_encoding": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Content Encoding"
+    },
+    "content_type": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Content Type"
+    },
+    "etag": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Etag"
+    },
+    "http_status": {
+     "maximum": 599,
+     "minimum": 100,
+     "title": "Http Status",
+     "type": "integer"
+    },
+    "last_modified": {
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Last Modified"
+    },
+    "redirect_chain": {
+     "default": [],
+     "description": "Every URL requested before the final one, in order.",
+     "items": {
+      "type": "string"
+     },
+     "title": "Redirect Chain",
+     "type": "array"
+    }
+   },
+   "required": [
+    "http_status",
+    "body_bytes"
+   ],
+   "title": "ResponseMetadata",
+   "type": "object"
+  },
+  "RunStatus": {
+   "description": "How the scheduled work ended. None of these is a statement about truth or sufficiency.",
+   "enum": [
+    "complete",
+    "partial",
+    "blocked",
+    "failed"
+   ],
+   "title": "RunStatus",
+   "type": "string"
+  },
+  "ScoreSemantics": {
+   "description": "What a score measures. Scores with different semantics are not comparable.",
+   "enum": [
+    "cosine_similarity",
+    "lexical_bm25",
+    "token_overlap",
+    "calibrated_probability",
+    "uncalibrated_model_score"
+   ],
+   "title": "ScoreSemantics",
+   "type": "string"
+  },
+  "SourcePolicyRef": {
+   "additionalProperties": false,
+   "properties": {
+    "policy_id": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Policy Id",
+     "type": "string"
+    },
+    "version": {
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+     "title": "Version",
+     "type": "string"
+    }
+   },
+   "required": [
+    "policy_id",
+    "version"
+   ],
+   "title": "SourcePolicyRef",
+   "type": "object"
+  },
+  "StopReason": {
+   "enum": [
+    "frontier_exhausted",
+    "page_budget_exhausted",
+    "time_budget_exhausted",
+    "seed_not_permitted",
+    "unknown_source_policy",
+    "seed_unavailable",
+    "cancelled"
+   ],
+   "title": "StopReason",
+   "type": "string"
+  },
+  "TextSpan": {
+   "additionalProperties": false,
+   "description": "Half-open character range [start, end) in an artifact version's text.\n\nOffsets count Unicode code points (Python ``str`` indices), not bytes or UTF-16 units.",
+   "properties": {
+    "end": {
+     "exclusiveMinimum": 0,
+     "title": "End",
+     "type": "integer"
+    },
+    "start": {
+     "minimum": 0,
+     "title": "Start",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "start",
+    "end"
+   ],
+   "title": "TextSpan",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "Everything one run collected, how it got there and what it could not cover.\n\nMachine output only. It may be shown to an investigator without endorsement and can never set\nor change a human assessment.",
+ "properties": {
+  "acquisitions": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/AcquisitionResult"
+   },
+   "title": "Acquisitions",
+   "type": "array"
+  },
+  "artifacts": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/ArtifactVersion"
+   },
+   "title": "Artifacts",
+   "type": "array"
+  },
+  "budget": {
+   "$ref": "#/$defs/BudgetConsumption"
+  },
+  "connector": {
+   "$ref": "#/$defs/ConnectorKind"
+  },
+  "contract_version": {
+   "default": "0.2.0-draft",
+   "title": "Contract Version",
+   "type": "string"
+  },
+  "coverage_limitations": {
+   "description": "Never empty: every run is bounded by at least its source policy.",
+   "items": {
+    "$ref": "#/$defs/CoverageLimitation"
+   },
+   "minItems": 1,
+   "title": "Coverage Limitations",
+   "type": "array"
+  },
+  "discovery_trace": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/DiscoveryEvent"
+   },
+   "title": "Discovery Trace",
+   "type": "array"
+  },
+  "finished_at": {
+   "format": "date-time",
+   "title": "Finished At",
+   "type": "string"
+  },
+  "passage_structure": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/ArtifactPassageStructure"
+   },
+   "title": "Passage Structure",
+   "type": "array"
+  },
+  "relationships": {
+   "default": [],
+   "items": {
+    "discriminator": {
+     "mapping": {
+      "machine_inferred": "#/$defs/InferredRelationship",
+      "observed": "#/$defs/ObservedRelationship"
+     },
+     "propertyName": "basis"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/ObservedRelationship"
+     },
+     {
+      "$ref": "#/$defs/InferredRelationship"
+     }
+    ]
+   },
+   "title": "Relationships",
+   "type": "array"
+  },
+  "request": {
+   "$ref": "#/$defs/AcquisitionRequest"
+  },
+  "started_at": {
+   "format": "date-time",
+   "title": "Started At",
+   "type": "string"
+  },
+  "status": {
+   "$ref": "#/$defs/RunStatus"
+  },
+  "stop_reason": {
+   "$ref": "#/$defs/StopReason"
+  }
+ },
+ "required": [
+  "request",
+  "connector",
+  "status",
+  "stop_reason",
+  "started_at",
+  "finished_at",
+  "budget",
+  "coverage_limitations"
+ ],
+ "title": "InvestigationRunResult",
+ "type": "object"
+}

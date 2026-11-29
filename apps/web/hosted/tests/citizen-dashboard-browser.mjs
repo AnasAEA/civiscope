@@ -41,7 +41,9 @@ const REL_INFERRED_ID = "rel_inf_0000000000000000000000000002";
 const ERQ_ID = "erq_11111111111111111111111111111111";
 const NOW = "2026-12-02T10:00:00+00:00";
 
-function makeVersionPayload() {
+function makeVersionPayload(state = {}) {
+  const dropInferred = Boolean(state.dropInferred);
+  const analysisLimitations = state.analysisLimitations ?? [];
   return {
     version_record_id: UUID_VER,
     investigation_id: UUID_INV,
@@ -105,34 +107,40 @@ function makeVersionPayload() {
           method: { name: "html_link", version: "1.0" },
           limitations: [],
         },
-        {
-          relationship_type: "same_story",
-          basis: "machine_inferred",
-          source_version_id: ARTIFACT_ID,
-          target_version_id: ARTIFACT_ID_2,
-          supporting_spans: [
-            {
-              artifact_version_id: ARTIFACT_ID,
-              start: 0,
-              end: 16,
-              quote: "municipal tender",
-            },
-          ],
-          method: { name: "bm25_similarity", version: "1.0" },
-          limitations: ["Lexical overlap alone does not confirm shared authorship."],
-          score: 0.72,
-          score_semantics: "cosine_similarity",
-        },
+        ...(dropInferred
+          ? []
+          : [
+              {
+                relationship_type: "same_story",
+                basis: "machine_inferred",
+                source_version_id: ARTIFACT_ID,
+                target_version_id: ARTIFACT_ID_2,
+                supporting_spans: [
+                  {
+                    artifact_version_id: ARTIFACT_ID,
+                    start: 0,
+                    end: 16,
+                    quote: "municipal tender",
+                  },
+                ],
+                method: { name: "bm25_similarity", version: "1.0" },
+                limitations: ["Lexical overlap alone does not confirm shared authorship."],
+                score: 0.72,
+                score_semantics: "cosine_similarity",
+              },
+            ]),
       ],
       methods: [{ name: "html_link", version: "1.0" }],
       coverage_limitations: [],
-      analysis_limitations: [],
+      analysis_limitations: analysisLimitations,
       suppressed_by_correction: [],
       changes: null,
     },
     relationship_refs: [
       { relationship_id: REL_OBSERVED_ID, content_fingerprint: "b".repeat(64), relationship_index: 0 },
-      { relationship_id: REL_INFERRED_ID, content_fingerprint: "c".repeat(64), relationship_index: 1 },
+      ...(dropInferred
+        ? []
+        : [{ relationship_id: REL_INFERRED_ID, content_fingerprint: "c".repeat(64), relationship_index: 1 }]),
     ],
   };
 }
@@ -345,7 +353,7 @@ function startApiStub() {
             revision: state.revision,
             applied_revision: state.revision,
             update_pending: false,
-            current_version: makeVersionPayload(),
+            current_version: makeVersionPayload(state),
             active_correction_ids: state.rejectHidden ? [] : [UUID_CORR_REJECT],
             title: "Municipal contracts review",
             created_by: { handle: "citizen-author01" },
@@ -867,6 +875,8 @@ try {
   const inferredCard = dossier.locator("li.citizen-card", { hasText: REL_INFERRED_ID });
   await observedCard.getByText("Observed", { exact: true }).waitFor();
   await inferredCard.getByText("Machine suggestion", { exact: true }).waitFor();
+  await observedCard.getByText(/Method: html_link \(1\.0\)/).waitFor();
+  await inferredCard.getByText(/Method: bm25_similarity \(1\.0\)/).waitFor();
   assert.equal(await observedCard.getByRole("button", { name: "Reject suggestion" }).count(), 0);
   assert.equal(await inferredCard.getByRole("button", { name: "Reject suggestion" }).count(), 1);
 
@@ -935,6 +945,22 @@ try {
   await page.getByRole("tab", { name: /Explore/ }).click();
   await page.getByText("Newly added dossier").waitFor();
   assert(apiStub.state.investigationsListReads > invListReadsBefore, "Expected GET /investigations refresh on Explore tab switch");
+
+  // Transparency regression: timeout fallback renders visible citizen-facing analysis limitation notice.
+  apiStub.state.dropInferred = true;
+  apiStub.state.analysisLimitations = [
+    "Retrieval did not finish within its time limit and was stopped. Related material may exist that is not suggested here.",
+  ];
+  await page.getByRole("button", { name: "Inspect corrections & comments" }).first().click();
+  const timeoutNotice = page.locator('[data-analysis-status="timeout"]');
+  await timeoutNotice.waitFor();
+  await timeoutNotice.getByText("Automated analysis timed out").waitFor();
+  await timeoutNotice.getByText("Analysis timed out", { exact: true }).waitFor();
+  await timeoutNotice.getByText(/Retrieval did not finish within its time limit/).waitFor();
+  if (process.env.CIVISCOPE_SCREENSHOT_DIR) {
+    const outPath = `${process.env.CIVISCOPE_SCREENSHOT_DIR}/citizen-analysis-timeout-notice.png`;
+    await page.getByLabel("Assembled dossier").screenshot({ path: outPath });
+  }
 
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
   console.log("PASS: CitizenDashboard browser regression tests (all P0 citizen flows, M1-M4 form closure + refresh, tab refresh, no /workspace links)");

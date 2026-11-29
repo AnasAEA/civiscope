@@ -9,6 +9,7 @@ import { formatUtc } from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
 import type { ArtifactVersion } from "@/lib/receipt-types";
 import { parseHistory, parseVersion, type VersionRecord } from "@/lib/version-record";
+import { classifyAnalysisStatus } from "../../lib/analysis-transparency";
 import {
   createIdempotencyKey,
   mapCitizenApiError,
@@ -250,13 +251,50 @@ export function CitizenDossierView({
       {historicalError ? <p role="alert" className="form-alert">{historicalError}</p> : null}
       {rejectNotice ? <p role="status" className="hosted-subnote">{rejectNotice}</p> : null}
 
-      {activeRecord ? (
+      {activeRecord ? (() => {
+        const inferredCount = activeRecord.dossier.version.relationships.filter(
+          (rel) => rel.basis === "machine_inferred",
+        ).length;
+        const suppressedCount = activeRecord.dossier.version.suppressed_by_correction.length;
+        const analysisStatus = classifyAnalysisStatus(
+          activeRecord.dossier.version.analysis_limitations,
+          inferredCount,
+          suppressedCount,
+        );
+        return (
         <>
           <p className="hosted-subnote">
             Version {activeRecord.sequence} ·{" "}
             <time dateTime={activeRecord.publishedAt}>{formatUtc(activeRecord.publishedAt)}</time> ·{" "}
             {activeRecord.dossier.version.run_status} collection
           </p>
+
+          {analysisStatus.kind !== "ok" || analysisStatus.limitations.length > 0 ? (
+            <section
+              aria-label="Analysis limitations"
+              className={analysisStatus.degraded ? "hosted-panel form-alert" : "hosted-panel"}
+              role={analysisStatus.degraded ? "alert" : "status"}
+              data-analysis-status={analysisStatus.kind}
+            >
+              <div className="citizen-card-head">
+                <strong>{analysisStatus.heading}</strong>
+                <StatusBadge
+                  label={analysisStatus.badge}
+                  tone={analysisStatus.degraded ? "warn" : "neutral"}
+                />
+              </div>
+              {analysisStatus.detail ? (
+                <p className="hosted-subnote">{analysisStatus.detail}</p>
+              ) : null}
+              {analysisStatus.limitations.length > 0 ? (
+                <ul className="hosted-notes">
+                  {analysisStatus.limitations.map((limitation) => (
+                    <li key={limitation}>{limitation}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
 
           <section aria-label="Relationships">
             <h4>Relationships ({activeRecord.dossier.version.relationships.length})</h4>
@@ -280,7 +318,7 @@ export function CitizenDossierView({
                         <code>{relationshipId}</code>
                       </div>
                       <p className="hosted-subnote">
-                        Method: {rel.method.name} · {rel.source_version_id} → {rel.target_version_id}
+                        Method: {rel.method.name} ({rel.method.version}) · {rel.source_version_id} → {rel.target_version_id}
                       </p>
                       {isInferred && viewingCurrent && canReject && !detail.update_pending ? (
                         <div className="workspace-toolbar">
@@ -388,7 +426,8 @@ export function CitizenDossierView({
             </ul>
           </section>
         </>
-      ) : (
+        );
+      })() : (
         <p className="hosted-subnote">
           Assembled version payload is not available in this response.
         </p>

@@ -41,7 +41,7 @@ from test_citizen_update_loop_integration import (
 )
 
 from civiscope_api import checkpoint_corpus, checkpoint_store, worker
-from civiscope_api.contracts import ReportSubmission
+from civiscope_api.contracts import ReportSubmission, sha256_digest
 from civiscope_api.gaps import store as gaps_store
 from civiscope_api.review.access import MAX_CONTRIBUTIONS_PER_INVITATION
 
@@ -236,13 +236,22 @@ def test_p1_invitation_token_cannot_probe_open_or_closed_request_ids(demo):
     inacc = next(r for r in v2_reqs["requests"] if r["kind"] == "inaccessible_document")
     inacc_invite = invite_for(client, bundle, request_id=inacc["request_id"]).json()
 
-    # Unlock LOGIN_WALL and resolve the inaccessible_document request in V3.
+    # Unlock LOGIN_WALL and resolve the inaccessible_document request in V3. Unlocked, the URL
+    # serves a readable article: the wall's own markup is a password form, which the collector
+    # reports as a sign-in page even when it comes with HTTP 200.
     family = checkpoint_corpus.FIXTURE_FAMILIES[1]
     manifest = checkpoint_corpus.load_corpus(family)
+    readable = "dementi_officiel.html"
     unlocked = manifest.model_copy(
         update={
             "documents": tuple(
-                doc.model_copy(update={"fixture_http_status": None})
+                doc.model_copy(
+                    update={
+                        "fixture_http_status": None,
+                        "file": readable,
+                        "sha256": sha256_digest((family.directory / readable).read_bytes()),
+                    }
+                )
                 if doc.url == LOGIN_WALL
                 else doc
                 for doc in manifest.documents

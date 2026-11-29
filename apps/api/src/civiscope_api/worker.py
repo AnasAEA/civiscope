@@ -14,7 +14,7 @@ from civiscope_api.acquisition.govuk import (
     is_isolated_live_pilot_schema,
 )
 from civiscope_api.checkpoint_corpus import collect_corpus
-from civiscope_api.contracts import AcquisitionRequest, AnalysisResult
+from civiscope_api.contracts import AcquisitionRequest, AnalysisResult, RunResultFormat, in_format
 from civiscope_api.hosted import environment as database_environment
 from civiscope_api.hosted.config import check_mode
 from civiscope_api.hosted.sources import collect_hosted, profile_for_policy
@@ -143,42 +143,130 @@ async def _reassembled(
     return await _run_investigation(result, anchored, remaining_lease, previous, rejected)
 
 
-async def _prepare_analysis(provider: RetrievalProvider) -> None:
+async def _prepare_analysis(
+    provider: RetrievalProvider, *, retrieval_mode: str = "unknown"
+) -> tuple[float, str]:
+    """Ensure the analysis child is warm; returns ``(prepare_seconds, prepare_status)``."""
     if _ANALYSIS.ready:
-        return
+        return 0.0, "cached"
     started = time.monotonic()
     try:
         await _ANALYSIS.prepare(provider, timeout=PREPARE_TIMEOUT_SECONDS)
-    except (AnalysisTimeout, AnalysisFailed) as error:
+    except AnalysisTimeout:
+        elapsed = time.monotonic() - started
         # Jobs still run; each version will say retrieval failed.
-        logger.warning("Checkpoint analysis process not ready: %s", type(error).__name__)
-        return
-    logger.info("Checkpoint analysis process ready in %.2fs", time.monotonic() - started)
+        logger.warning(
+            "Checkpoint analysis process not ready: mode=%s prepare=%.3fs "
+            "prepare_status=timeout child_restarts=%d",
+            retrieval_mode,
+            elapsed,
+            _ANALYSIS.restarts,
+        )
+        return elapsed, "timeout"
+    except AnalysisFailed:
+        elapsed = time.monotonic() - started
+        logger.warning(
+            "Checkpoint analysis process not ready: mode=%s prepare=%.3fs "
+            "prepare_status=failed child_restarts=%d",
+            retrieval_mode,
+            elapsed,
+            _ANALYSIS.restarts,
+        )
+        return elapsed, "failed"
+    elapsed = time.monotonic() - started
+    logger.info(
+        "Checkpoint analysis process ready: mode=%s prepare=%.3fs "
+        "prepare_status=ready child_restarts=%d",
+        retrieval_mode,
+        elapsed,
+        _ANALYSIS.restarts,
+    )
+    return elapsed, "ready"
 
 
-def _log_metrics(job, result, investigation, timings: dict[str, float], fallback) -> None:
-    """One line per job, without URLs, text or tokens."""
+_ALLOWED_RETRIEVAL_MODES = frozenset({"disabled", "bm25", "e5", "verified", "claims"})
+_ALLOWED_JOB_KINDS = frozenset({"contribution", "reassemble"})
+_ALLOWED_RUN_STATUSES = frozenset({"complete", "partial", "failed", "blocked"})
+_ALLOWED_FALLBACKS = frozenset(
+    {"none", "skipped", "timeout", "process_failed", "provider_failed", "no_anchor"}
+)
+_ALLOWED_PREPARE_STATUSES = frozenset({"cached", "ready", "timeout", "failed"})
+
+
+def _bound_label(value: str | None, allowed: frozenset[str], *, default: str = "other") -> str:
+    return value if value in allowed else default
+
+
+def bounded_telemetry_labels(
+    *,
+    retrieval_mode: str,
+    job_kind: str,
+    run_status: str,
+    fallback: str | None,
+    prepare_status: str,
+) -> dict[str, str]:
+    """Low-cardinality label set enforced against fixed allowlists for metric backends.
+
+    Any unexpected value is normalized to ``"other"`` so UUIDs (job_id, investigation_id),
+    URLs, and method versions can never leak into metric labels.
+    """
+    return {
+        "retrieval_mode": _bound_label(retrieval_mode, _ALLOWED_RETRIEVAL_MODES),
+        "job_kind": _bound_label(job_kind, _ALLOWED_JOB_KINDS),
+        "run_status": _bound_label(run_status, _ALLOWED_RUN_STATUSES),
+        "fallback": _bound_label(fallback or "none", _ALLOWED_FALLBACKS),
+        "prepare_status": _bound_label(prepare_status, _ALLOWED_PREPARE_STATUSES),
+    }
+
+
+def _log_metrics(
+    job,
+    result,
+    investigation,
+    timings: dict[str, float],
+    fallback,
+    *,
+    retrieval_mode: str = "unknown",
+    prepare_seconds: float = 0.0,
+    prepare_status: str = "cached",
+    child_restarts: int = 0,
+) -> dict[str, str]:
+    """One line per job, without URLs, text or tokens. Returns bounded metric labels."""
     # One per stored page: a union can hold the same page from several contributions.
     pages = list(
         {a.artifact_version_id: a for a in result.acquisitions if a.artifact_version_id}.values()
     )
     relationships = investigation.relationships if investigation else ()
     inferred = sum(1 for r in relationships if r.basis == "machine_inferred")
+    labels = bounded_telemetry_labels(
+        retrieval_mode=retrieval_mode,
+        job_kind=str(job.get("kind") or "contribution"),
+        run_status=result.status.value,
+        fallback=fallback,
+        prepare_status=prepare_status,
+    )
     logger.info(
-        "Checkpoint job %s %s: pages=%d discovery=%s observed=%d inferred=%d "
+        "Checkpoint job %s %s: mode=%s kind=%s pages=%d discovery=%s observed=%d inferred=%d "
+        "prepare=%.3fs prepare_status=%s child_restarts=%d "
         "acquisition=%.3fs analysis=%.3fs total=%.3fs lease_left=%.1fs fallback=%s",
         job.get("id"),
-        result.status.value,
+        labels["run_status"],
+        labels["retrieval_mode"],
+        labels["job_kind"],
         len(pages),
         ",".join(sorted({a.discovery_method.value for a in pages})),
         len(relationships) - inferred,
         inferred,
+        prepare_seconds,
+        labels["prepare_status"],
+        child_restarts,
         timings["acquisition"],
         timings["analysis"],
         timings["total"],
         timings["lease_left"],
-        fallback or "none",
+        labels["fallback"],
     )
+    return labels
 
 
 async def _collect_job(request: AcquisitionRequest, settings: Settings):
@@ -212,7 +300,9 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
         settings.retrieval_mode,
         passage_filter=settings.retrieval_passage_filter,
     )
-    await _prepare_analysis(provider)
+    prepare_seconds, prepare_status = await _prepare_analysis(
+        provider, retrieval_mode=settings.retrieval_mode
+    )
     claimed_at = time.monotonic()
     job = checkpoint_store.claim(settings)
     if job is None:
@@ -226,6 +316,8 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
             request = AcquisitionRequest.model_validate(job["request"])
             # Keep collection + analysis + finish margin inside the job's database lease.
             result = await _collect_job(request, settings)
+            # Only a fresh run is put in the configured format; stored runs are never rewritten.
+            result = in_format(result, RunResultFormat(settings.run_result_format))
         collected_at = time.monotonic()
         lease_seconds = checkpoint_store.lease_seconds_for(job)
         remaining = lease_seconds - (collected_at - claimed_at)
@@ -243,7 +335,17 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
                 "total": finished_at - claimed_at,
                 "lease_left": lease_seconds - (finished_at - claimed_at),
             }
-            _log_metrics(job, result, investigation, timings, fallback)
+            _log_metrics(
+                job,
+                result,
+                investigation,
+                timings,
+                fallback,
+                retrieval_mode=settings.retrieval_mode,
+                prepare_seconds=prepare_seconds,
+                prepare_status=prepare_status,
+                child_restarts=_ANALYSIS.restarts,
+            )
         else:
             logger.warning("Checkpoint job not saved: lease expired or investigation changed")
     except Exception as error:

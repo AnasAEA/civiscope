@@ -22,6 +22,14 @@ from civiscope_api.contracts import (
     MachineInvestigationVersion,
 )
 from civiscope_api.contracts.common import HttpUrlStr
+from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION
+from civiscope_api.investigation.retrieval import NO_RETRIEVAL_LIMITATION
+from civiscope_api.reassembly import ANCHOR_MISSING_LIMITATION
+from civiscope_api.worker import (
+    RETRIEVAL_PROCESS_LIMITATION,
+    RETRIEVAL_SKIPPED_LIMITATION,
+    RETRIEVAL_TIMEOUT_LIMITATION,
+)
 
 MAX_CATALOG_BYTES = 512 * 1024
 # Rules versions whose reviewed responses can be exported. Version 2 changed roles and wording
@@ -60,6 +68,53 @@ LIMITATIONS = {
     "relevance_filter": "The discovery filter skipped pages with low vocabulary overlap.",
     "trace_truncated": "The discovery record reached its storage limit.",
 }
+
+# Explicit allowlist of user-facing analysis fallback limitations that may enter the public
+# catalog. Arbitrary or unknown strings in ``version.analysis_limitations`` are never exported.
+_SPECIFIC_ANALYSIS_LIMITATIONS: tuple[tuple[str, str], ...] = (
+    (
+        RETRIEVAL_TIMEOUT_LIMITATION,
+        "Automated suggestion analysis timed out before finishing; only directly observed links "
+        "and passages are shown for this version.",
+    ),
+    (
+        RETRIEVAL_SKIPPED_LIMITATION,
+        "Automated suggestion analysis was skipped because collection used most of the run's time "
+        "budget; only directly observed links and passages are shown.",
+    ),
+    (
+        RETRIEVAL_PROCESS_LIMITATION,
+        "Automated suggestion analysis stopped unexpectedly and was discarded; only directly "
+        "observed links and passages are shown.",
+    ),
+    (
+        ANCHOR_MISSING_LIMITATION,
+        "The investigation's seed page was not collected, so automated suggestion analysis did "
+        "not run for this version.",
+    ),
+    (
+        NO_RETRIEVAL_LIMITATION,
+        "Automated suggestion analysis was disabled for this run; only directly observed links "
+        "and passages are shown.",
+    ),
+)
+_GENERIC_ANALYSIS_FAILURE_NOTE = (
+    "Automated suggestion analysis could not complete for this version; only directly observed "
+    "links and passages are shown."
+)
+
+
+def public_analysis_limitations(raw_limitations: tuple[str, ...] | list[str]) -> list[str]:
+    """Project only allowlisted analysis degradation notices into safe public catalog text."""
+    present = set(raw_limitations)
+    projected = [
+        public_text
+        for source_text, public_text in _SPECIFIC_ANALYSIS_LIMITATIONS
+        if source_text in present
+    ]
+    if not projected and RETRIEVAL_FAILED_LIMITATION in present:
+        projected.append(_GENERIC_ANALYSIS_FAILURE_NOTE)
+    return projected
 
 
 class Approval(BaseModel):
@@ -513,6 +568,8 @@ def project_version(
         raise PublicationRefusal("approved relationship is absent from this version")
 
     codes = {"bounded_scope", *(entry.code.value for entry in version.coverage_limitations)}
+    limitations = [detail for code, detail in LIMITATIONS.items() if code in codes]
+    limitations.extend(public_analysis_limitations(version.analysis_limitations))
     return {
         "number": row["sequence"],
         "published_at": row["created_at"].isoformat(),
@@ -520,7 +577,7 @@ def project_version(
         "status": version.run_status.value,
         "sources": sources,
         "relationships": relationships,
-        "limitations": [detail for code, detail in LIMITATIONS.items() if code in codes],
+        "limitations": limitations,
         "corrections": correction_projection(conn, row, approval.corrections),
         # The fictional showcase never carries a public reference: the web contract refuses one.
         "requests": request_projection(
