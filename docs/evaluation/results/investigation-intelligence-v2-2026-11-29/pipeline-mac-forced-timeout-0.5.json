@@ -1,0 +1,332 @@
+{
+ "environment_note": "macOS arm64, budget forced to 0.5 s to exercise the timeout path",
+ "host": {
+  "platform": "Darwin arm64",
+  "python": "3.13.12",
+  "os_cpu_count": 10,
+  "cgroup_cpu_max": null,
+  "cgroup_memory_max": null,
+  "omp_num_threads": null,
+  "torch": "2.15.0",
+  "torch_threads_default": 8
+ },
+ "analysis_timeout_s": 0.5,
+ "modes": {
+  "claims": {
+   "mode": "claims",
+   "passage_filter": "conservative_dom",
+   "methods": [
+    "civiscope-claim-ranker 0.2-e5614241f6-bge953dc6f6fp32-rankonly-n20-k10-c4",
+    "civiscope-exact-passage 1",
+    "civiscope-html-text 1",
+    "civiscope-link-extractor 1"
+   ],
+   "families": {
+    "alpes_token": {
+     "pages": 7,
+     "collect_s": 0.043,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.571,
+     "reprepare_s": 6.936,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_10f6913065091e7b8de8473a25f0c791",
+        "av_1ea759b30f8a3fbe30cfd7e864691699",
+        "av_f4f758959206dc0ac212891952971cf1"
+       ]
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_10f6913065091e7b8de8473a25f0c791",
+        "av_1ea759b30f8a3fbe30cfd7e864691699",
+        "av_bab05d1de69e0afbe9c60363dc653cfa",
+        "av_d45137ab71ef21f4c8badf17d25e26b2",
+        "av_e396f09ede7a688e95e4b1bdb5a71c21",
+        "av_f4f758959206dc0ac212891952971cf1",
+        "av_ffa36597b4ba390652e2065147ab75cd"
+       ]
+      ]
+     ]
+    },
+    "badge_rh": {
+     "pages": 5,
+     "collect_s": 0.015,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.548,
+     "reprepare_s": 11.894,
+     "relationships": [],
+     "requests": [
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_364d8d55b02a64060956686a6ba222ff",
+        "av_44d554fba9d4936c6572713532054cc9",
+        "av_7dd6418f7ce2ab23fc9cbf86ea3bf171",
+        "av_91cd8b57acd0c732e2711669ed160d78",
+        "av_b44d6716f44b6d85616e1ec9c9a87aed"
+       ]
+      ],
+      [
+       "missing_primary_source",
+       [
+        "av_91cd8b57acd0c732e2711669ed160d78"
+       ]
+      ],
+      [
+       "missing_primary_source",
+       [
+        "av_b44d6716f44b6d85616e1ec9c9a87aed"
+       ]
+      ]
+     ]
+    },
+    "boue_bleue_toxique": {
+     "pages": 6,
+     "collect_s": 0.029,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.572,
+     "reprepare_s": 9.651,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+        "av_689f096158ca617f41e40035ea324ba7",
+        "av_8c44fdae1c9d972a83b820eddaf7ab7c"
+       ]
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_0be464ae527f54315943cd8cb4e8efd6",
+        "av_2eed1d6b2efac4cf21b96975ecec2fdf",
+        "av_443045c9b2ca3383241344d07851e359",
+        "av_689f096158ca617f41e40035ea324ba7",
+        "av_8c44fdae1c9d972a83b820eddaf7ab7c",
+        "av_a75d41bd4be05000c7014748960c7490"
+       ]
+      ]
+     ]
+    },
+    "ia_education": {
+     "pages": 5,
+     "collect_s": 0.031,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.566,
+     "reprepare_s": 8.267,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_a22a75fb1d56cf99b41afec14b13f83d",
+        "av_ae3e80cd60e468a31c2e1481f1787561",
+        "av_ca40cd721d1eaff290fb8eff160441f9"
+       ]
+      ],
+      [
+       "inaccessible_document",
+       [
+        "av_5f22ee0f4c27fb80bd04f644b99e1331"
+       ]
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_045eda664801db07d628a057c191a609",
+        "av_5f22ee0f4c27fb80bd04f644b99e1331",
+        "av_a22a75fb1d56cf99b41afec14b13f83d",
+        "av_ae3e80cd60e468a31c2e1481f1787561",
+        "av_ca40cd721d1eaff290fb8eff160441f9"
+       ]
+      ]
+     ]
+    },
+    "maxiburger_insectes": {
+     "pages": 6,
+     "collect_s": 0.019,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.541,
+     "reprepare_s": 6.197,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_3f17aa62a76d74de405a4b8b2b2a40e5",
+        "av_8d77d5b167834e3ea26e9084d2265379",
+        "av_9f36a60b76f8af4be124fd687abddfcb"
+       ]
+      ],
+      [
+       "inaccessible_document",
+       []
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_348a41b01fb360d8319a96b62329f4f6",
+        "av_3f17aa62a76d74de405a4b8b2b2a40e5",
+        "av_8d77d5b167834e3ea26e9084d2265379",
+        "av_9f36a60b76f8af4be124fd687abddfcb",
+        "av_a50a04f991045ae9a8a9675585a45bf8",
+        "av_efc86508d8892ddc95e2751ace4beda1"
+       ]
+      ]
+     ]
+    },
+    "montre_pulsex": {
+     "pages": 6,
+     "collect_s": 0.021,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.54,
+     "reprepare_s": 5.964,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_80101c270bb33a39e2b8726c10aea2d6",
+        "av_9460e0aed435a5aec462a214f57498bf",
+        "av_de6effcf07946593c0cc74c858d98d31"
+       ]
+      ],
+      [
+       "inaccessible_document",
+       []
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_80101c270bb33a39e2b8726c10aea2d6",
+        "av_90a65863d73c4647420b6d2e16da327d",
+        "av_9460e0aed435a5aec462a214f57498bf",
+        "av_9cd43133f5de30710114fa5d1e69c0a1",
+        "av_de6effcf07946593c0cc74c858d98d31",
+        "av_f8e60d12e0d1df526611e58da2823361"
+       ]
+      ]
+     ]
+    },
+    "pluie_oiseaux": {
+     "pages": 5,
+     "collect_s": 0.015,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.543,
+     "reprepare_s": 5.786,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_8294cb15a113057e97c9ac3a6cf1426b",
+        "av_cbcf5cea9944b85d40115d84e775f8a0",
+        "av_df558c700ef52882ea863cc7dc9eb2dc"
+       ]
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_04e1c121ac24d9b543fa4be907657d57",
+        "av_14c7220c299d462265d524da53a344a1",
+        "av_8294cb15a113057e97c9ac3a6cf1426b",
+        "av_cbcf5cea9944b85d40115d84e775f8a0",
+        "av_df558c700ef52882ea863cc7dc9eb2dc"
+       ]
+      ],
+      [
+       "missing_primary_source",
+       [
+        "av_04e1c121ac24d9b543fa4be907657d57"
+       ]
+      ]
+     ]
+    },
+    "satellite_pathogene": {
+     "pages": 4,
+     "collect_s": 0.014,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.544,
+     "reprepare_s": 5.857,
+     "relationships": [],
+     "requests": [
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_2d52895daaa5a2dc86aed9612fc89500",
+        "av_46d23bad49b0e0c92d9e3ff91907f12a",
+        "av_94aba4ddd03b52fd3e9228828771d6e7",
+        "av_de811c93be3cd974e33b2c1d0f47e666"
+       ]
+      ],
+      [
+       "missing_primary_source",
+       [
+        "av_94aba4ddd03b52fd3e9228828771d6e7"
+       ]
+      ]
+     ]
+    },
+    "tgv_sismique": {
+     "pages": 6,
+     "collect_s": 0.017,
+     "outcome": "timeout",
+     "fallback_says_why": true,
+     "fallback_inferred": 0,
+     "analysis_s": 0.541,
+     "reprepare_s": 5.826,
+     "relationships": [],
+     "requests": [
+      [
+       "conflicting_publication_date",
+       [
+        "av_282ca9151acbfcbf259fc28ab060fd88",
+        "av_5aac6018002aa349be0f502a95c2c9c8",
+        "av_e6a6074474307b9761b100b1702fc407"
+       ]
+      ],
+      [
+       "insufficient_independent_corroboration",
+       [
+        "av_282ca9151acbfcbf259fc28ab060fd88",
+        "av_5aac6018002aa349be0f502a95c2c9c8",
+        "av_9b565357dfd395836d396e839c9626ce",
+        "av_d55b4069ca8068c5c2168d2bb67647ab",
+        "av_e6a6074474307b9761b100b1702fc407",
+        "av_f02839dfa611658fa74892f918da07d5"
+       ]
+      ]
+     ]
+    }
+   },
+   "prepare_s": 9.669,
+   "child_rss_peak_mb": null,
+   "child_rss_max_sampled_mb": 2428.2,
+   "analysis_p50_s": 0.544,
+   "analysis_max_s": 0.572,
+   "timeouts": 9,
+   "failures": 0
+  }
+ }
+}

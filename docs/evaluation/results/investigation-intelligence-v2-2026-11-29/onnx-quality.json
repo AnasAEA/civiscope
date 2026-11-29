@@ -1,0 +1,70 @@
+{
+ "in_family ndcg5_pos: ort_int8 vs torch_fp32": {
+  "mean_a": 0.8038,
+  "mean_b": 0.8075,
+  "delta": -0.0037,
+  "ci95": [
+   -0.0279,
+   0.0181
+  ],
+  "p": 1.0,
+  "p_method": "Monte Carlo sign-flip (200,000)",
+  "better_ties_worse": [
+   2,
+   25,
+   2
+  ],
+  "n": 29
+ },
+ "in_family recall5_decision: ort_int8 vs torch_fp32": {
+  "mean_a": 0.8,
+  "mean_b": 0.8069,
+  "delta": -0.0069,
+  "ci95": [
+   -0.0207,
+   0.0
+  ],
+  "p": 1.0,
+  "p_method": "Monte Carlo sign-flip (200,000)",
+  "better_ties_worse": [
+   0,
+   28,
+   1
+  ],
+  "n": 29
+ },
+ "in_family contra_at5: ort_int8 vs torch_fp32": {
+  "mean_a": 0.9655,
+  "mean_b": 0.9655,
+  "delta": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ],
+  "p": 1.0,
+  "p_method": "Monte Carlo sign-flip (200,000)",
+  "better_ties_worse": [
+   0,
+   29,
+   0
+  ],
+  "n": 29
+ },
+ "in_family xl_at5: ort_int8 vs torch_fp32": {
+  "mean_a": 1.0,
+  "mean_b": 1.0,
+  "delta": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ],
+  "p": 1.0,
+  "p_method": "Monte Carlo sign-flip (200,000)",
+  "better_ties_worse": [
+   0,
+   29,
+   0
+  ],
+  "n": 29
+ }
+}
