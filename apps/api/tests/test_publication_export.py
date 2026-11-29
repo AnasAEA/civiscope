@@ -90,6 +90,21 @@ def test_resolving_page_must_be_released(request_response):
         request_projection(response, row, {"released-source"}, [request["request_id"]])
 
 
+@pytest.mark.parametrize("version", ["1", "2"])
+def test_responses_reviewed_under_either_rules_version_can_be_published(request_response, version):
+    response, row, request = request_response
+    response["rules"]["version"] = version
+    projected = request_projection(response, row, {"released-source"}, [request["request_id"]])
+    assert projected["items"][0]["sources"] == ["released-source"]
+
+
+def test_an_unknown_rules_version_is_refused(request_response):
+    response, row, request = request_response
+    response["rules"]["version"] = "3"
+    with pytest.raises(PublicationRefusal, match="matching evidence-request-1"):
+        request_projection(response, row, {"released-source"}, [request["request_id"]])
+
+
 def test_withheld_requests_and_wrong_versions_cannot_be_published(request_response):
     response, row, request = request_response
     selection = [request["request_id"]]

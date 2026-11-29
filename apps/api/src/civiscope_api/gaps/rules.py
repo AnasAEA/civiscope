@@ -28,6 +28,7 @@ from civiscope_api.contracts import (
 )
 from civiscope_api.contracts.common import text_digest
 from civiscope_api.gaps.contracts import (
+    DIRECT_CONNECTIONS,
     KIND_LABELS,
     KIND_ORDER,
     NO_CANDIDATE,
@@ -54,8 +55,13 @@ from civiscope_api.gaps.contracts import (
 )
 
 DATE_CONFLICT_MIN_GAP = timedelta(days=7)
-"""Same passage, declared dates further apart than this: a conflict. Ordinary syndication (the
-seed at 08:00 and its copy at 09:30) stays well below it; a 2024 copy of a 2026 report does not."""
+"""Same passage, declared dates further apart than this: a date request. Ordinary syndication (the
+seed at 08:00, the same text elsewhere at 09:30) stays well below it; a page dated 2024 holding a
+passage of a 2026 report does not."""
+IDENTICAL_WORDING = (
+    "Identical wording can come from a quotation or a common source as well as a copy, so it does "
+    "not show which page came first or that one copied the other."
+)
 MAX_DOCUMENT_REQUESTS = 25
 REPORTED_PAGE_LABEL = "Reported page"
 
@@ -507,7 +513,9 @@ def _document_wording(kind, host: str | None, entry: _Document, attempts) -> tup
 
 
 def _date_requests(ctx: _Context) -> list[EvidenceRequest]:
-    # Keyed by the passage itself, so a new copy of it joins the same request in a later version.
+    # Keyed by the passage itself, so a page holding it in a later version joins the same request.
+    # Every holder has the passage at its span: pages are grouped by identical text, never through
+    # a third page.
     holders: dict[str, dict[str, TextSpan]] = defaultdict(dict)
     for relationship in ctx.version.relationships:
         if relationship.relationship_type is not RelationshipType.SHARED_TEXT:
@@ -536,9 +544,9 @@ def _date_requests(ctx: _Context) -> list[EvidenceRequest]:
         request_id = request_id_for(ctx.version.investigation_id, "date_conflict", key)
         references = [
             EvidenceRef(
-                role=ReferenceRole.DATED_COPY
+                role=ReferenceRole.DATED_PAGE
                 if version_id in dated
-                else ReferenceRole.UNDATED_COPY,
+                else ReferenceRole.UNDATED_PAGE,
                 artifact_version_id=version_id,
                 label=ctx.label(version_id),
                 span=span,
@@ -547,23 +555,23 @@ def _date_requests(ctx: _Context) -> list[EvidenceRequest]:
             for version_id, span in holders[key].items()
         ]
         undated = len(holders[key]) - len(dated)
-        extra = (
-            f" {_count(undated, 'copy declares', 'copies declare')} no exact date."
-            if undated
-            else ""
-        )
+        extra = ""
+        if undated:
+            extra = f" {_count(undated, 'page declares', 'pages declare')} no exact date."
+        if ctx.anchors and not ctx.anchors & holders[key].keys():
+            extra += " The reported page does not hold it."
         requests.append(
             EvidenceRequest(
                 request_id=request_id,
                 kind=RequestKind.CONFLICTING_PUBLICATION_DATE,
                 type_label=KIND_LABELS[RequestKind.CONFLICTING_PUBLICATION_DATE],
-                title="Find where this passage was first published",
+                title="Check when this passage was published",
                 reason=f"The same passage appears in {len(holders[key])} stored pages whose "
                 f"declared publication dates range from {_day(earliest)} to {_day(latest)}."
-                f"{extra} A declared date is the page's own claim and can be missing, wrong or "
-                "changed.",
-                action="Submit the earliest publication of this passage you can find, or an "
-                "archived copy that shows when it appeared.",
+                f"{extra} {IDENTICAL_WORDING} A declared date is the page's own claim and can be "
+                "missing, wrong or changed.",
+                action="Submit a source that shows when this passage appeared: the earliest "
+                "publication of it you can find, or an archived capture of one of these pages.",
                 references=_references(references),
                 limitation_codes=ctx.limitation_codes([CoverageLimitationCode.MISSING_DATES]),
                 gap=Gap(
@@ -595,8 +603,9 @@ def _anchors(ctx: _Context) -> set[str]:
 
 
 def _connections(ctx: _Context, anchors: set[str]) -> dict[str, set[Connection]]:
-    """Observed reasons a page is NOT independent. Nothing here can make a page independent:
-    a different domain, a separate page or a lack of copied text proves nothing."""
+    """What was observed between each other stored page and the reported page. Nothing here makes
+    a page dependent or independent: identical wording can be a quotation as well as a copy, and a
+    different domain, a separate page or a lack of shared text proves nothing."""
     found: dict[str, set[Connection]] = {v: set() for v in ctx.artifacts if v not in anchors}
     neighbours: dict[str, set[str]] = defaultdict(set)
     for relationship in ctx.version.relationships:
@@ -604,12 +613,19 @@ def _connections(ctx: _Context, anchors: set[str]) -> dict[str, set[Connection]]
         if relationship.relationship_type is RelationshipType.SHARED_TEXT:
             neighbours[source].add(target)
             neighbours[target].add(source)
+            if source in anchors and target in found:
+                found[target].add(Connection.SHARED_TEXT)
+            if target in anchors and source in found:
+                found[source].add(Connection.SHARED_TEXT)
         elif relationship.relationship_type is RelationshipType.EXPLICIT_HYPERLINK:
             if source in anchors and target in found:
                 found[target].add(Connection.LINKED_FROM_REPORT)
             if target in anchors and source in found:
                 found[source].add(Connection.LINKS_TO_REPORT)
-    # A copy of a copy is still a copy.
+    # Pages reached only through passages that other pages share. A page holding one of the
+    # reported page's passages already has its own link to it (up to the collector's cap on
+    # holders of one passage), so these share no observed passage with it. A chain of quotations
+    # of one statement reaches them as easily as a chain of copies, so this is NOT shared wording.
     reached, queue = set(anchors), list(anchors)
     while queue:
         for other in sorted(neighbours[queue.pop()]):
@@ -618,12 +634,20 @@ def _connections(ctx: _Context, anchors: set[str]) -> dict[str, set[Connection]]
                 queue.append(other)
     anchor_hosts = {_host(ctx.artifacts[v].source_url) for v in anchors}
     for version_id, connections in found.items():
-        if version_id in reached:
-            connections.add(Connection.SHARED_TEXT)
+        if version_id in reached and Connection.SHARED_TEXT not in connections:
+            connections.add(Connection.INDIRECT_SHARED_TEXT)
         host = _host(ctx.artifacts[version_id].source_url)
         if any(_same_site(host, anchor_host) for anchor_host in anchor_hosts):
             connections.add(Connection.SAME_SITE)
     return found
+
+
+def _independence_role(found: set[Connection]) -> ReferenceRole:
+    if found & DIRECT_CONNECTIONS:
+        return ReferenceRole.CONNECTED_PAGE
+    if Connection.INDIRECT_SHARED_TEXT in found:
+        return ReferenceRole.INDIRECTLY_CONNECTED_PAGE
+    return ReferenceRole.UNCONNECTED_PAGE
 
 
 def _corroboration_request(ctx: _Context) -> EvidenceRequest:
@@ -660,23 +684,26 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
         )
         for v in anchors
     ]
+    roles = {version_id: _independence_role(found) for version_id, found in connections.items()}
     for version_id, found in connections.items():
         references.append(
             EvidenceRef(
-                role=ReferenceRole.CONNECTED_PAGE if found else ReferenceRole.UNCONNECTED_PAGE,
+                role=roles[version_id],
                 artifact_version_id=version_id,
                 label=ctx.label(version_id),
                 connections=tuple(sorted(found)),
             )
         )
-    unconnected = {v for v, found in connections.items() if not found}
+    unconnected = {v for v, role in roles.items() if role is ReferenceRole.UNCONNECTED_PAGE}
+    indirect = {v for v, role in roles.items() if role is ReferenceRole.INDIRECTLY_CONNECTED_PAGE}
     candidates = ctx.addressed(request_id)
     for relationship in ctx.version.relationships:
         if relationship.relationship_type is not RelationshipType.SAME_ASSERTION:
             continue
         ends = {relationship.source_version_id, relationship.target_version_id}
         other = next(iter(ends - anchors), None) if ends & anchors else None
-        if other in unconnected:
+        # Only a direct connection keeps a page out: an indirect one says nothing about it.
+        if other in unconnected | indirect:
             candidates.append(
                 Candidate(
                     basis=CandidateBasis.SAME_ASSERTION,
@@ -708,6 +735,15 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
             f"None of the {_count(others, 'other stored page', 'other stored pages')} is "
             f"established as independent of the reported page: {', '.join(parts)}."
         )
+        if shared:
+            reason += f" {IDENTICAL_WORDING}"
+        if indirect:
+            n = len(indirect)
+            reason += (
+                f" {n} {'is' if n == 1 else 'are'} connected to it only indirectly: "
+                f"{'it shares' if n == 1 else 'they share'} passages with other stored pages, "
+                "none with it."
+            )
         if unconnected:
             n = len(unconnected)
             reason += (

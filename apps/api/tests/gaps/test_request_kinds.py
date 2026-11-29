@@ -40,11 +40,11 @@ def test_v1_asks_for_the_date_and_for_corroboration_and_nothing_else(journey):
     assert journey.v1.requests.incomplete == ()
 
 
-def test_conflicting_dates_cite_the_same_passage_in_each_dated_copy(journey):
+def test_conflicting_dates_cite_the_same_passage_in_each_dated_page(journey):
     [request] = of_kind(journey.v1, RequestKind.CONFLICTING_PUBLICATION_DATE)
     copies = {url_of(journey.v1, r.artifact_version_id): r for r in request.references}
     assert set(copies) == {SEED, COPY, ARCHIVE}
-    assert {r.role for r in request.references} == {ReferenceRole.DATED_COPY}
+    assert {r.role for r in request.references} == {ReferenceRole.DATED_PAGE}
     assert {copies[ARCHIVE].declared_published_at.raw, copies[SEED].declared_published_at.raw} == {
         "2024-12-02T08:00:00Z",
         "2026-12-02T08:00:00Z",

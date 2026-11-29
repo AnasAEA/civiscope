@@ -24,6 +24,12 @@ from civiscope_api.contracts import (
 from civiscope_api.contracts.common import HttpUrlStr
 
 MAX_CATALOG_BYTES = 512 * 1024
+# Rules versions whose reviewed responses can be exported. Version 2 changed roles and wording
+# only; kinds, gap states, references, candidates and request IDs are read the same way.
+EVIDENCE_RULES = (
+    {"name": "civiscope-evidence-rules", "version": "1"},
+    {"name": "civiscope-evidence-rules", "version": "2"},
+)
 FICTIONAL_SEED = "http://eco-lanceur.example/scandale_boue_bleue.html"
 GOVUK_OGL_NAME = "Open Government Licence v3.0"
 GOVUK_OGL_URL = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
@@ -151,7 +157,7 @@ def request_projection(
         not isinstance(payload, dict)
         or payload.get("contract") != "evidence-request-1"
         or payload.get("generated_by") != "machine"
-        or payload.get("rules") != {"name": "civiscope-evidence-rules", "version": "1"}
+        or payload.get("rules") not in EVIDENCE_RULES
         or payload.get("state") != "available"
         or payload.get("version_record_id") != str(row["id"])
         or payload.get("investigation_id") != str(row["investigation_id"])
