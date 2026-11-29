@@ -1,0 +1,1205 @@
+{
+ "prepare_s": 22.88,
+ "totals": {
+  "B0_bm25_none": {
+   "duplicate_requests": 0,
+   "cited_spans": 177,
+   "invalid_spans": 0,
+   "copies_flagged": 0,
+   "candidate_hits": 0,
+   "false_corroboration_candidates": 0,
+   "eligible_collected": 2,
+   "contradictions_surfaced": 0,
+   "contradictions_collected": 18,
+   "false_opposing": 0,
+   "false_same_assertion": 0,
+   "analysis_s_median": 0.009
+  },
+  "V2_S6_no_gate": {
+   "duplicate_requests": 0,
+   "cited_spans": 202,
+   "invalid_spans": 0,
+   "copies_flagged": 16,
+   "candidate_hits": 0,
+   "false_corroboration_candidates": 0,
+   "eligible_collected": 2,
+   "contradictions_surfaced": 7,
+   "contradictions_collected": 18,
+   "false_opposing": 2,
+   "false_same_assertion": 6,
+   "analysis_s_median": 12.565
+  },
+  "V2_S7_relevance_gate": {
+   "duplicate_requests": 0,
+   "cited_spans": 184,
+   "invalid_spans": 0,
+   "copies_flagged": 16,
+   "candidate_hits": 0,
+   "false_corroboration_candidates": 0,
+   "eligible_collected": 2,
+   "contradictions_surfaced": 1,
+   "contradictions_collected": 18,
+   "false_opposing": 0,
+   "false_same_assertion": 3,
+   "analysis_s_median": 8.565
+  },
+  "V2_S9_gates_both_relevance_on_support": {
+   "duplicate_requests": 0,
+   "cited_spans": 202,
+   "invalid_spans": 0,
+   "copies_flagged": 16,
+   "candidate_hits": 0,
+   "false_corroboration_candidates": 0,
+   "eligible_collected": 2,
+   "contradictions_surfaced": 6,
+   "contradictions_collected": 18,
+   "false_opposing": 0,
+   "false_same_assertion": 3,
+   "analysis_s_median": 10.341
+  }
+ },
+ "per_family": {
+  "alpes_token": {
+   "collected": {
+    "seed": 1,
+    "temporal_conflict": 1,
+    "multilingual_paraphrase": 1,
+    "syndication": 1,
+    "denial": 1,
+    "opposing_cause": 1,
+    "multilingual_different_place": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.011,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 6
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 23,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 14.986,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 3,
+     "opposing_stance": 3
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 27,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause",
+     "denial",
+     "multilingual_different_place"
+    ],
+    "contradictions_surfaced": 2,
+    "contradictions_collected": 2,
+    "false_opposing": 1,
+    "false_same_assertion": 0
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 13.934,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 6
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 17.992,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 4,
+     "opposing_stance": 2
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 27,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "contradictions_surfaced": 2,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "badge_rh": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "denial": 1,
+    "multilingual_paraphrase": 1,
+    "opposing_cause": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.006,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 1,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 16,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 14.594,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 1,
+     "topical_similarity": 2,
+     "opposing_stance": 2
+    },
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 19,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "contradictions_surfaced": 2,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 8.809,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 1,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 17,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 16.363,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 1,
+     "topical_similarity": 2,
+     "opposing_stance": 2
+    },
+    "requests": {
+     "missing_primary_source": 2,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 19,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 1,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "contradictions_surfaced": 2,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "boue_bleue_toxique": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "temporal_conflict": 1,
+    "denial": 1,
+    "opposing_cause": 1,
+    "multilingual_different_place": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.015,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 12.565,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 4,
+     "same_assertion": 1
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "denial"
+    ],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 6.872,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 10.73,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "ia_education": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "opposing_cause": 1,
+    "temporal_conflict": 1,
+    "denial": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.008,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 7,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 9.167,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 7,
+     "shared_text": 3,
+     "topical_similarity": 2,
+     "same_assertion": 1,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 23,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause"
+    ],
+    "opposing_roles": [
+     "denial"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 5.921,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 7,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 4.068,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 7,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 23,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "maxiburger_insectes": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "temporal_conflict": 1,
+    "denial": 1,
+    "opposing_cause": 1,
+    "multilingual_different_place": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.009,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 8.036,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 4,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "multilingual_different_place"
+    ],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 1,
+    "false_same_assertion": 0
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 8.565,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 22,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 16.824,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "montre_pulsex": {
+   "collected": {
+    "seed": 1,
+    "denial": 1,
+    "opposing_cause": 1,
+    "syndication": 1,
+    "temporal_conflict": 1,
+    "multilingual_different_place": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.012,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 13.15,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 3,
+     "same_assertion": 1,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause"
+    ],
+    "opposing_roles": [
+     "denial"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 15.009,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 3,
+     "same_assertion": 1,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 23,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause"
+    ],
+    "opposing_roles": [
+     "denial"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 10.341,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 3,
+     "same_assertion": 1,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "inaccessible_document": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause"
+    ],
+    "opposing_roles": [
+     "denial"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   }
+  },
+  "pluie_oiseaux": {
+   "collected": {
+    "seed": 1,
+    "temporal_conflict": 1,
+    "syndication": 1,
+    "denial": 1,
+    "opposing_cause": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.009,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 20,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 6.633,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 3,
+     "topical_similarity": 3,
+     "same_assertion": 1
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 22,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause"
+    ],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 1
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 4.416,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 20,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 6.123,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 6,
+     "shared_text": 3,
+     "topical_similarity": 4
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 22,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  },
+  "satellite_pathogene": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "denial": 1,
+    "opposing_cause": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.004,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 1,
+     "topical_similarity": 3
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 13,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 9.387,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 1,
+     "topical_similarity": 1,
+     "same_assertion": 2
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 15,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 2
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 13.09,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 1,
+     "topical_similarity": 1,
+     "same_assertion": 2
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 15,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 2
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 9.566,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 1,
+     "topical_similarity": 1,
+     "same_assertion": 2
+    },
+    "requests": {
+     "missing_primary_source": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 15,
+    "invalid_spans": 0,
+    "copies_flagged": 1,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [
+     "opposing_cause",
+     "denial"
+    ],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 2
+   }
+  },
+  "tgv_sismique": {
+   "collected": {
+    "seed": 1,
+    "syndication": 1,
+    "temporal_conflict": 1,
+    "multilingual_different_place": 1,
+    "opposing_cause": 1,
+    "denial": 1
+   },
+   "B0_bm25_none": {
+    "analysis_s": 0.011,
+    "method": "bm25s-lucene 1.0-k1.2-b0.75-c1200-o200-tall",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 0,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S6_no_gate": {
+    "analysis_s": 17.009,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 4,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S7_relevance_gate": {
+    "analysis_s": 6.173,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 5
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 21,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [],
+    "contradictions_surfaced": 0,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   },
+   "V2_S9_gates_both_relevance_on_support": {
+    "analysis_s": 5.537,
+    "method": "civiscope-claim-assessor 0.2-e5614241f6-bge953dc6f6fp32-xnlib5113eb3-n20-k10-c4",
+    "relationship_types": {
+     "explicit_hyperlink": 5,
+     "shared_text": 3,
+     "topical_similarity": 4,
+     "opposing_stance": 1
+    },
+    "requests": {
+     "conflicting_publication_date": 1,
+     "insufficient_independent_corroboration": 1
+    },
+    "duplicate_requests": 0,
+    "cited_spans": 24,
+    "invalid_spans": 0,
+    "copies_flagged": 2,
+    "corroboration_candidates": [],
+    "candidate_hits": 0,
+    "false_corroboration_candidates": 0,
+    "eligible_collected": 0,
+    "same_assertion_roles": [],
+    "opposing_roles": [
+     "opposing_cause"
+    ],
+    "contradictions_surfaced": 1,
+    "contradictions_collected": 2,
+    "false_opposing": 0,
+    "false_same_assertion": 0
+   }
+  }
+ }
+}

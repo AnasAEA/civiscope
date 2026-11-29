@@ -1,0 +1,8 @@
+# Benchmark-only overlay for the investigation_intelligence_v2 harnesses. Never a project
+# dependency: use it with `uv run --with-requirements`, which builds a separate cached
+# environment and leaves pyproject.toml, uv.lock and the app image untouched.
+# The ML stack every V2 result was produced with. On linux/amd64, take the CPU-only torch wheel:
+#   --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+torch==2.15.0
+transformers==5.23.0
+sentence-transformers==6.3.0

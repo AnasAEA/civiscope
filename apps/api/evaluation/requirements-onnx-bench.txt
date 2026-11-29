@@ -1,0 +1,8 @@
+# Benchmark-only overlay for investigation_intelligence_v2_onnx.py, on top of the V2 ML stack.
+# Never a project dependency (same rules as requirements-v2-bench.txt).
+# Direct pins resolved on 2026-11-29 with `uv pip compile --exclude-newer 2026-11-15`, so every
+# release is at least two weeks old. Transitive versions come from the project's own lock.
+-r requirements-v2-bench.txt
+onnxruntime==1.32.0
+onnx==1.23.2
+onnxscript==0.7.2
