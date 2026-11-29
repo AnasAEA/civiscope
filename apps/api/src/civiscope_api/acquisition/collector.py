@@ -62,6 +62,7 @@ from civiscope_api.contracts import (
     text_digest,
 )
 from civiscope_api.contracts.artifacts import MAX_QUOTE_LENGTH
+from civiscope_api.contracts.runs import resolve_passage_structure
 
 ROBOTS_AGENT = "CiviscopeCollector"
 MIN_DISCOVERY_RELEVANCE = 0.2
@@ -71,6 +72,8 @@ MAX_TRACE_EVENTS = 1000
 MAX_SHARED_HOLDERS = 8
 LINK_METHOD = MethodRef(name="civiscope-link-extractor", version="1")
 SHARED_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="1")
+# Same rule over content passages only (content_only=True). Not used by default yet.
+SHARED_CONTENT_TEXT_METHOD = MethodRef(name="civiscope-exact-passage", version="2-content")
 SHARED_TEXT_LIMITATION = (
     "Identical wording only. It does not show who wrote it first, that one page copied the other, "
     "or that the publishers acted together."
@@ -580,12 +583,21 @@ class _Run:
 
 
 def observed_relationships(
-    acquisitions: Sequence[AcquisitionResult], artifacts: Mapping[str, ArtifactVersion]
+    acquisitions: Sequence[AcquisitionResult],
+    artifacts: Mapping[str, ArtifactVersion],
+    *,
+    passage_structure: Sequence[ArtifactPassageStructure] | None = None,
+    content_only: bool = False,
 ) -> list[ObservedRelationship]:
     """Hyperlinks and identical passages between collected pages: observations, not inferences.
 
     A pure function of what was collected, so the same rule can be applied to a union of runs
     (#38 reassembly) as to one run.
+
+    ``content_only`` leaves out passages that the ``conservative_dom`` rule classifies as page
+    chrome (a cookie banner, a newsletter box, navigation), so a shared site template never
+    links two pages as identical text. A page without a matching structure sidecar keeps every
+    passage, as before. It is off by default: the collector and reassembly do not pass it yet.
     """
     relationships: dict[str, ObservedRelationship] = {}
     by_url: dict[str, str] = {}
@@ -615,13 +627,21 @@ def observed_relationships(
             )
             relationships.setdefault(relationship.relationship_id, relationship)
 
+    keep = None
+    if content_only:
+        # Imported here: the collector does not otherwise depend on the retrieval package.
+        from civiscope_api.retrieval.chunking import keep_passage_conservative_dom as keep
+
     shared: dict[str, list[tuple[ArtifactVersion, Passage]]] = defaultdict(list)
     for version in artifacts.values():
         own: set[str] = set()
-        for passage in version.passages:
+        meta = resolve_passage_structure(version, passage_structure) if keep else None
+        for index, passage in enumerate(version.passages):
             if passage.end - passage.start < MIN_SHARED_PASSAGE_CHARS:
                 continue
             text = version.passage_text(passage)
+            if meta is not None and not keep(text, meta[index]):
+                continue
             # One holder per document and a cap per text keep the pairing below linear in
             # passages, however repetitive the pages are.
             if text not in own and len(shared[text]) < MAX_SHARED_HOLDERS:
@@ -651,7 +671,7 @@ def observed_relationships(
                             a.span(pa.start, pa.start + length),
                             b.span(pb.start, pb.start + length),
                         ),
-                        method=SHARED_TEXT_METHOD,
+                        method=SHARED_CONTENT_TEXT_METHOD if content_only else SHARED_TEXT_METHOD,
                         limitations=(SHARED_TEXT_LIMITATION,),
                     ),
                 )
