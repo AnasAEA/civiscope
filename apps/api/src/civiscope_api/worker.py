@@ -184,6 +184,19 @@ async def _prepare_analysis(
     return elapsed, "ready"
 
 
+_ALLOWED_RETRIEVAL_MODES = frozenset({"disabled", "bm25", "e5", "verified", "claims"})
+_ALLOWED_JOB_KINDS = frozenset({"contribution", "reassemble"})
+_ALLOWED_RUN_STATUSES = frozenset({"complete", "partial", "failed", "blocked"})
+_ALLOWED_FALLBACKS = frozenset(
+    {"none", "skipped", "timeout", "process_failed", "provider_failed", "no_anchor"}
+)
+_ALLOWED_PREPARE_STATUSES = frozenset({"cached", "ready", "timeout", "failed"})
+
+
+def _bound_label(value: str | None, allowed: frozenset[str], *, default: str = "other") -> str:
+    return value if value in allowed else default
+
+
 def bounded_telemetry_labels(
     *,
     retrieval_mode: str,
@@ -192,16 +205,17 @@ def bounded_telemetry_labels(
     fallback: str | None,
     prepare_status: str,
 ) -> dict[str, str]:
-    """Low-cardinality label set safe for metric backends.
+    """Low-cardinality label set enforced against fixed allowlists for metric backends.
 
-    Never includes UUIDs (job_id, investigation_id), URLs, or method versions.
+    Any unexpected value is normalized to ``"other"`` so UUIDs (job_id, investigation_id),
+    URLs, and method versions can never leak into metric labels.
     """
     return {
-        "retrieval_mode": retrieval_mode,
-        "job_kind": job_kind,
-        "run_status": run_status,
-        "fallback": fallback or "none",
-        "prepare_status": prepare_status,
+        "retrieval_mode": _bound_label(retrieval_mode, _ALLOWED_RETRIEVAL_MODES),
+        "job_kind": _bound_label(job_kind, _ALLOWED_JOB_KINDS),
+        "run_status": _bound_label(run_status, _ALLOWED_RUN_STATUSES),
+        "fallback": _bound_label(fallback or "none", _ALLOWED_FALLBACKS),
+        "prepare_status": _bound_label(prepare_status, _ALLOWED_PREPARE_STATUSES),
     }
 
 

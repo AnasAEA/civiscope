@@ -269,7 +269,7 @@ def test_project_version_preserves_allowlisted_timeout_limitation_and_distinguis
     )
 
 
-def test_bounded_telemetry_labels_exclude_high_cardinality_fields():
+def test_bounded_telemetry_labels_enforces_allowlisted_values():
     labels = worker.bounded_telemetry_labels(
         retrieval_mode="bm25",
         job_kind="reassemble",
@@ -277,13 +277,6 @@ def test_bounded_telemetry_labels_exclude_high_cardinality_fields():
         fallback="timeout",
         prepare_status="ready",
     )
-    assert set(labels.keys()) == {
-        "retrieval_mode",
-        "job_kind",
-        "run_status",
-        "fallback",
-        "prepare_status",
-    }
     assert labels == {
         "retrieval_mode": "bm25",
         "job_kind": "reassemble",
@@ -291,6 +284,41 @@ def test_bounded_telemetry_labels_exclude_high_cardinality_fields():
         "fallback": "timeout",
         "prepare_status": "ready",
     }
+
+    # Unexpected / high-cardinality inputs (UUIDs, URLs, method versions, raw errors) are bounded.
+    unbounded = worker.bounded_telemetry_labels(
+        retrieval_mode="0.2-e5614241f6-bge953dc6f6fp32-rankonly-n20-k10-c4",
+        job_kind=str(uuid4()),
+        run_status="https://example.invalid/secret",
+        fallback="RuntimeError: /var/lib/civiscope/secret",
+        prepare_status="custom-prepare-state",
+    )
+    assert unbounded == {
+        "retrieval_mode": "other",
+        "job_kind": "other",
+        "run_status": "other",
+        "fallback": "other",
+        "prepare_status": "other",
+    }
+
+
+def test_frontend_analysis_transparency_matches_exact_backend_constants():
+    from pathlib import Path
+
+    ts_file = Path(__file__).resolve().parents[3] / "apps/web/hosted/lib/analysis-transparency.ts"
+    source = ts_file.read_text(encoding="utf-8")
+    for constant in (
+        BASE_ANALYSIS_LIMITATION,
+        BM25_LIMITATION,
+        BM25_SCORE_LIMITATION,
+        worker.RETRIEVAL_TIMEOUT_LIMITATION,
+        worker.RETRIEVAL_SKIPPED_LIMITATION,
+        worker.RETRIEVAL_PROCESS_LIMITATION,
+        RETRIEVAL_FAILED_LIMITATION,
+        ANCHOR_MISSING_LIMITATION,
+        NO_RETRIEVAL_LIMITATION,
+    ):
+        assert constant in source, f"missing exact backend limitation in TS: {constant!r}"
 
 
 @pytest.mark.anyio

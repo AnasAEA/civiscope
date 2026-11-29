@@ -255,9 +255,11 @@ export function CitizenDossierView({
         const inferredCount = activeRecord.dossier.version.relationships.filter(
           (rel) => rel.basis === "machine_inferred",
         ).length;
+        const suppressedCount = activeRecord.dossier.version.suppressed_by_correction.length;
         const analysisStatus = classifyAnalysisStatus(
           activeRecord.dossier.version.analysis_limitations,
           inferredCount,
+          suppressedCount,
         );
         return (
         <>
