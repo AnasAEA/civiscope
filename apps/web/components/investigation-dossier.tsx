@@ -473,7 +473,7 @@ export function InvestigationDossier({
                   <p className="relationship-header">
                     <strong className="relationship-title">
                       {isSharedText
-                        ? "Identical passage in both pages"
+                        ? "Identical text in both pages"
                         : `Observed: ${item.relationship.relationship_type}`}
                     </strong>
                     <span className="basis-chip basis-chip-observed">Observed</span>
