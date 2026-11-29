@@ -28,6 +28,7 @@ from civiscope_api.investigation.pipeline import RETRIEVAL_FAILED_LIMITATION, _s
 from civiscope_api.investigation.retrieval import (
     check_mode_available,
     provider_for_mode,
+    refuse_research_stance,
     with_anchor,
 )
 from civiscope_api.settings import Settings, get_settings
@@ -212,6 +213,7 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
         settings.retrieval_mode,
         passage_filter=settings.retrieval_passage_filter,
     )
+    refuse_research_stance(provider)
     await _prepare_analysis(provider)
     claimed_at = time.monotonic()
     job = checkpoint_store.claim(settings)

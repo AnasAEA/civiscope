@@ -4,6 +4,10 @@
 * ``bm25``: Salah's ``BM25Baseline`` (bm25s, Lucene variant). Fast and reproducible; the default.
 * ``e5``: multilingual-e5-small dense retrieval. Opt-in; needs the pinned weights cached locally.
 * ``verified``: e5 plus the mDeBERTa XNLI stance classifier. Opt-in; needs both models cached.
+* ``claims``: the report's claims as e5 queries, reranked by bge-reranker-v2-m3; ranking only,
+  every relationship ``topical_similarity`` citing the claim it matched. Research prototype from
+  docs/research/investigation-intelligence-v2-2026-11-29.md (stance stays off: not ready). Opt-in;
+  needs both pinned models cached and ``RETRIEVAL_PASSAGE_FILTER=conservative_dom``.
 
 Providers here are small picklable objects: the worker sends them to its analysis process, and
 neural models are loaded there, never in the API or worker process.
@@ -189,7 +193,25 @@ def provider_for_mode(
         return SeedAnchoredBM25(passage_filter=passage_filter)
     if mode in ("e5", "verified"):
         return NeuralRetrieval(mode, passage_filter=passage_filter)
+    if mode == "claims":
+        if passage_filter != "conservative_dom":
+            raise ValueError(
+                "RETRIEVAL_MODE=claims only reads conservative_dom content; set "
+                "RETRIEVAL_PASSAGE_FILTER=conservative_dom"
+            )
+        from civiscope_api.assessment.assessor import ClaimEvidenceAssessor
+
+        return ClaimEvidenceAssessor()
     raise ValueError(f"unknown retrieval mode {mode!r}; expected one of {RETRIEVAL_MODES}")
+
+
+def refuse_research_stance(provider: RetrievalProvider) -> None:
+    """The claim assessor's stance labels are research-only, so the worker never runs them."""
+    if getattr(provider, "stance", "off") != "off":
+        raise ValueError(
+            "claim stance is research-only (docs/research/investigation-intelligence-v2-2026-11-29"
+            ".md); the worker only runs the claim ranker with stance='off'"
+        )
 
 
 def default_retrieval_provider() -> RetrievalProvider:
@@ -208,7 +230,7 @@ def check_mode_available(mode: RetrievalMode) -> None:
     if mode in ("disabled", "bm25"):
         return
     needed = ["sentence_transformers", "huggingface_hub"]
-    if mode == "verified":
+    if mode in ("verified", "claims"):
         needed += ["transformers", "torch"]
     missing = [name for name in needed if importlib.util.find_spec(name) is None]
     if missing:
@@ -218,6 +240,7 @@ def check_mode_available(mode: RetrievalMode) -> None:
         )
     from huggingface_hub import try_to_load_from_cache
 
+    from civiscope_api.assessment.reranker import BGE_RERANKER_ID, BGE_RERANKER_REVISION
     from civiscope_api.retrieval import E5_SMALL_MODEL_ID, E5_SMALL_REVISION, XNLI_MODEL_ID
 
     # The files the loaders read. A full snapshot check would also demand ONNX and other variants
@@ -225,6 +248,8 @@ def check_mode_available(mode: RetrievalMode) -> None:
     models = [(E5_SMALL_MODEL_ID, E5_SMALL_REVISION, ("modules.json", "config.json"))]
     if mode == "verified":
         models.append((XNLI_MODEL_ID, None, ("config.json",)))
+    if mode == "claims":
+        models.append((BGE_RERANKER_ID, BGE_RERANKER_REVISION, ("config.json", "tokenizer.json")))
     for model_id, revision, required in models:
 
         def cached(filename: str, model_id=model_id, revision=revision) -> bool:
