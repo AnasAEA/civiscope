@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check</title>
+<style>body{font-family:sans-serif}</style>
+</head>
+<body>
+<div class="wrapper">
+<main class="main">
+<header style="display:none;"><img src="/static/mark.svg" alt=""></header>
+<div id="cookie-message" style="display:none;width:100%;margin:auto">
+<div class="content">
+<h2>Cookies are switched off</h2>
+<p class="text">This page needs cookies to finish loading. Turn them on in your browser settings, then reload the page to carry on to the site you asked for.</p>
+</div>
+</div>
+<noscript><style type="text/css">#loading-content{display:none}</style></noscript>
+<noscript style="display:none;width:100%;margin:auto">
+<div class="content">
+<h2>JavaScript is switched off</h2>
+<p class="text">This page needs JavaScript to finish loading. Turn it on in your browser settings, then reload the page to carry on to the site you asked for.</p>
+</div>
+</noscript>
+<div class="content loader" id="loading-content">
+<h2>Checking your browser first</h2>
+<p class="text">Loading <span class="domain">www.site.example</span></p>
+</div>
+<div class="reference">
+<div class="reference-item"><div class="label">Your address</div><div class="value">2001:db8::1</div></div>
+<div class="reference-item"><div class="label">Reference</div><div class="value">0000-0000-0000</div></div>
+<div class="reference-item"><div class="label">Checked at</div><div class="value">2026-11-29 10:00:00 UTC</div></div>
+</div>
+<script type="text/javascript">window.__check = {started: Date.now()};</script>
+<div id="probe-a" style="display:none"></div>
+<script type="text/javascript">window.__probe = 1;</script>
+<div id="probe-b" style="position:absolute;top:-10px;left:30px"></div>
+<script type="text/javascript">window.__probe = 2;</script>
+</main>
+</div>
+</body>
+</html>

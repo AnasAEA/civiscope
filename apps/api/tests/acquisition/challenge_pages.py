@@ -129,8 +129,14 @@ SHORT_NOTICE_BODY = (
 
 
 CAPTURED = Path(__file__).parent / "captured"
+STRUCTURAL = Path(__file__).parent / "structural"
 
 
 def captured(name: str) -> bytes:
-    """A real page from ``captured/`` (see its README for provenance and redactions)."""
+    """A real page from ``captured/`` (see its README for provenance, licence and redactions)."""
     return (CAPTURED / name).read_bytes()
+
+
+def structural(name: str) -> bytes:
+    """A hand-written page from ``structural/`` that reproduces a real page's structure."""
+    return (STRUCTURAL / name).read_bytes()

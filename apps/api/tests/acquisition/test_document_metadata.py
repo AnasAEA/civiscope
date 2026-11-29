@@ -1,5 +1,6 @@
 """The document side-car: canonical URL, duplicates, languages, dates with confidence, and the
-opt-in v2 main-content extraction. Real captured pages are the reference."""
+opt-in v2 main-content extraction. The reference pages are licensed captures (``captured/``) and
+hand-written copies of the structure of real pages (``structural/``)."""
 
 import asyncio
 from datetime import date
@@ -7,7 +8,7 @@ from datetime import date
 import pytest
 from acq_support import NOW, SEED, A, Site, collect_once, default_routes, page, policy
 from acq_support import request as build_request
-from challenge_pages import captured
+from challenge_pages import captured, structural
 from pydantic import ValidationError
 
 from civiscope_api.acquisition import AcquisitionOptions, FeedSource, collect
@@ -28,22 +29,24 @@ from civiscope_api.contracts import (
     artifact_version_id_for,
 )
 
-JUSTICE = "https://www.justice.gouv.fr/actualites/actualite/creation-direction-victimes-usagers"
+NEWS = "https://www.ministere.example/actualites/guichet-unique-usagers"
 SERVICE_PUBLIC = "https://www.service-public.gouv.fr/particuliers/actualites/A17882"
-ELYSEE = (
-    "https://www.elysee.fr/emmanuel-macron/2026/11/25/"
-    "compte-rendu-du-conseil-des-ministres-du-25-novembre-2026"
-)
+REPORT = "https://www.gouvernement.example/comptes-rendus/2026-11-25"
 GOVUK = "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services"
-LINC_EN = "https://linc.cnil.fr/en/article-33-prevent-web-data-extraction-blocking-access-website"
-LINC_FR = (
-    "https://linc.cnil.fr/article-33-sopposer-au-moissonnage-en-bloquant-lacces-au-site-internet"
-)
+ARTICLE_EN = "https://observatoire.example/en/blocking-automated-collection"
+ARTICLE_FR = "https://observatoire.example/bloquer-la-collecte-automatisee"
+STRUCTURAL = {
+    "news-share-bar-fr.html",
+    "report-hidden-copy-fr.html",
+    "article-collection-en.html",
+    "article-collection-fr.html",
+}
 UTF8 = "text/html; charset=utf-8"
 
 
 def extracted(name: str, url: str, **options):
-    return extract_html(captured(name), base_url=url, content_type=UTF8, **options)
+    body = structural(name) if name in STRUCTURAL else captured(name)
+    return extract_html(body, base_url=url, content_type=UTF8, **options)
 
 
 def confidence(document):
@@ -54,11 +57,11 @@ def candidates(document, source_field: str):
     return [c for c in document.declarations.date_candidates if c.source_field == source_field]
 
 
-# --- dates on real pages -----------------------------------------------------------------------
+# --- dates on reference pages ------------------------------------------------------------------
 
 
-def test_justice_date_is_high_confidence_with_its_update_kept_apart() -> None:
-    document = extracted("justice-actualite.html", JUSTICE)
+def test_a_confirmed_date_is_high_confidence_with_its_update_kept_apart() -> None:
+    document = extracted("news-share-bar-fr.html", NEWS)
     assert document.declared_published_at.source_field == "meta:article:published_time"
     level, notes = confidence(document)
     assert level is DateConfidence.HIGH and notes == ()
@@ -87,7 +90,7 @@ def test_later_dates_of_related_items_do_not_count_as_disagreement() -> None:
 @pytest.mark.parametrize(
     ("name", "url", "field"),
     [
-        ("elysee-conseil-des-ministres.html", ELYSEE, "meta:og:article:published_time"),
+        ("report-hidden-copy-fr.html", REPORT, "meta:og:article:published_time"),
         ("govuk-news-short.html", GOVUK, "json-ld:datePublished"),
     ],
 )
@@ -98,7 +101,7 @@ def test_structured_dates_confirmed_by_another_field_are_high(name, url, field) 
 
 
 def test_a_page_with_only_a_visible_date_has_a_candidate_but_no_declared_date() -> None:
-    document = extracted("linc-cnil-anti-bot-en.html", LINC_EN)
+    document = extracted("article-collection-en.html", ARTICLE_EN)
     assert document.declared_published_at is None
     assert confidence(document) == (None, ())
     [byline] = candidates(document, "text:date")
@@ -148,9 +151,9 @@ def test_languages_and_translations_are_recorded_with_their_source() -> None:
 
 
 def test_the_french_and_english_versions_point_at_each_other() -> None:
-    english = extracted("linc-cnil-anti-bot-en.html", LINC_EN).declarations
-    french = extracted("linc-cnil-anti-bot-fr.html", LINC_FR).declarations
-    assert ("fr", LINC_FR) in english.alternates and ("en", LINC_EN) in french.alternates
+    english = extracted("article-collection-en.html", ARTICLE_EN).declarations
+    french = extracted("article-collection-fr.html", ARTICLE_FR).declarations
+    assert ("fr", ARTICLE_FR) in english.alternates and ("en", ARTICLE_EN) in french.alternates
     assert english.language_evidence[0][0] == "en" and french.language_evidence[0][0] == "fr"
 
 
@@ -204,10 +207,10 @@ def test_undeclared_encodings_are_read_correctly() -> None:
     ("name", "url", "chrome", "kept"),
     [
         (
-            "justice-actualite.html",
-            JUSTICE,
+            "news-share-bar-fr.html",
+            NEWS,
             ["Partager la page", "Haut de page", "Typologie de contenus"],
-            "Création de la direction des victimes et des usagers",
+            "Ouverture d'un guichet unique pour les usagers",
         ),
         (
             "service-public-actualite.html",
@@ -228,16 +231,16 @@ def test_v2_leaves_out_share_bars_and_hidden_labels(name, url, chrome, kept) -> 
 
 
 def test_v2_drops_a_hidden_copy_of_the_article() -> None:
-    # The elysee page carries a second, full copy of the article in an aria-hidden modal.
-    needle = "Mme Virginie BRUNNER"
-    v1 = extracted("elysee-conseil-des-ministres.html", ELYSEE)
-    v2 = extracted("elysee-conseil-des-ministres.html", ELYSEE, method=EXTRACTION_METHOD_V2)
+    # Like the page it copies, the report carries a full second copy in an aria-hidden modal.
+    needle = "M. Paul Exemple"
+    v1 = extracted("report-hidden-copy-fr.html", REPORT)
+    v2 = extracted("report-hidden-copy-fr.html", REPORT, method=EXTRACTION_METHOD_V2)
     assert v1.text.count(needle) == 2 and v2.text.count(needle) == 1
 
 
 @pytest.mark.parametrize(
     ("name", "url"),
-    [("linc-cnil-anti-bot-en.html", LINC_EN), ("govuk-speech.html", "https://www.gov.uk/x")],
+    [("article-collection-en.html", ARTICLE_EN), ("govuk-speech.html", "https://www.gov.uk/x")],
 )
 def test_v2_keeps_pages_without_chrome_unchanged(name, url) -> None:
     assert extracted(name, url).text == extracted(name, url, method=EXTRACTION_METHOD_V2).text

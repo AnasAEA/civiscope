@@ -1,84 +1,5 @@
 [
  {
-  "file": "gcore-sgdsn-home.html",
-  "kind": "access_check",
-  "url": "https://www.sgdsn.gouv.fr/",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "server": "nginx",
-   "content-type": "text/html; charset=UTF-8",
-   "set-cookie": [
-    "SPSI=<redacted>",
-    "SPSE=<redacted>",
-    "spcsrf=<redacted>",
-    "adOtr=<redacted>",
-    "UTGv2=<redacted>"
-   ],
-   "cache-control": "no-store, no-cache, max-age=0, must-revalidate, private, max-stale=0, post-check=0, pre-check=0"
-  },
-  "licence": "vendor page served in place of the document",
-  "notes": "HTTP 200 browser validation page with text inside <main>, hidden blocks and the client IP",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 12830,
-  "bytes_stored": 2933
- },
- {
-  "file": "script-redirect-defense-home.html",
-  "kind": "access_check",
-  "url": "https://www.defense.gouv.fr/",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "set-cookie": [
-    "bot_mitigation_cookie=<redacted>",
-    "SESSIONID=<redacted>"
-   ],
-   "content-type": "text/html"
-  },
-  "licence": "vendor page served in place of the document",
-  "notes": "HTTP 200, a script redirect to a token URL and a noscript notice, nothing visible",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 222,
-  "bytes_stored": 173
- },
- {
-  "file": "incapsula-cyber-home.html",
-  "kind": "access_check",
-  "url": "https://cyber.gouv.fr/",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-type": "text/html",
-   "cache-control": "no-cache, no-store",
-   "set-cookie": [
-    "visid_incap_3305489=<redacted>",
-    "incap_ses_978_3305489=<redacted>"
-   ]
-  },
-  "licence": "vendor page served in place of the document",
-  "notes": "HTTP 200, a noindex meta and a script resource, empty body",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 212,
-  "bytes_stored": 144
- },
- {
-  "file": "cloudflare-interieur-home.html",
-  "kind": "access_check",
-  "url": "https://www.interieur.gouv.fr/",
-  "captured_on": "2026-11-29",
-  "http_status": 403,
-  "headers": {
-   "content-type": "text/html; charset=UTF-8",
-   "server": "cloudflare"
-  },
-  "licence": "vendor page served in place of the document",
-  "notes": "HTTP 403 interstitial",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 5636,
-  "bytes_stored": 1271
- },
- {
   "file": "crowdsec-captcha-template.html",
   "kind": "access_check",
   "url": "https://raw.githubusercontent.com/crowdsecurity/lua-cs-bouncer/main/templates/captcha.html",
@@ -111,70 +32,6 @@
   "bytes_stored": 6870
  },
  {
-  "file": "linc-cnil-anti-bot-en.html",
-  "kind": "genuine",
-  "url": "https://linc.cnil.fr/en/article-33-prevent-web-data-extraction-blocking-access-website",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-type": "text/html; charset=UTF-8",
-   "server": "cloudflare",
-   "cache-control": "private",
-   "content-language": "en",
-   "set-cookie": [
-    "SERVERID=<redacted>"
-   ]
-  },
-  "licence": "linc.cnil.fr, reuse terms of the site to confirm before any publication",
-  "notes": "article about blocking bots: CAPTCHAs, IP rotation, rate limits",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 62791,
-  "bytes_stored": 39235
- },
- {
-  "file": "linc-cnil-anti-bot-fr.html",
-  "kind": "genuine",
-  "url": "https://linc.cnil.fr/article-33-sopposer-au-moissonnage-en-bloquant-lacces-au-site-internet",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-type": "text/html; charset=UTF-8",
-   "server": "cloudflare",
-   "cache-control": "private",
-   "content-language": "fr",
-   "set-cookie": [
-    "SERVERID=<redacted>"
-   ]
-  },
-  "licence": "linc.cnil.fr, reuse terms of the site to confirm before any publication",
-  "notes": "French version of the same article (hreflang pair)",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 65818,
-  "bytes_stored": 42040
- },
- {
-  "file": "justice-actualite.html",
-  "kind": "genuine",
-  "url": "https://www.justice.gouv.fr/actualites/actualite/creation-direction-victimes-usagers",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-language": "fr",
-   "content-type": "text/html; charset=utf-8",
-   "cache-control": "max-age=120, public",
-   "set-cookie": [
-    "ROUTEID=<redacted>",
-    "mj_rsid=<redacted>",
-    "TS010468b1=<redacted>"
-   ]
-  },
-  "licence": "justice.gouv.fr, Licence Ouverte to confirm",
-  "notes": "DSFR page, share bar, visually hidden labels, dates in meta, JSON-LD and visible text",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 63790,
-  "bytes_stored": 62685
- },
- {
   "file": "service-public-actualite.html",
   "kind": "genuine",
   "url": "https://www.service-public.gouv.fr/particuliers/actualites/A17882",
@@ -195,23 +52,6 @@
   "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
   "bytes_as_captured": 54926,
   "bytes_stored": 51964
- },
- {
-  "file": "elysee-conseil-des-ministres.html",
-  "kind": "genuine",
-  "url": "https://www.elysee.fr/emmanuel-macron/2026/11/25/compte-rendu-du-conseil-des-ministres-du-25-novembre-2026",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-type": "text/html; charset=UTF-8",
-   "cache-control": "public, max-age=300, must-revalidate, s-maxage=300, stale-while-revalidate=600",
-   "server": "cloudflare"
-  },
-  "licence": "elysee.fr, reuse terms to confirm",
-  "notes": "long page with a related-news list carrying other dates",
-  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
-  "bytes_as_captured": 234014,
-  "bytes_stored": 212960
  },
  {
   "file": "govuk-news-short.html",
@@ -246,22 +86,5 @@
   "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
   "bytes_as_captured": 87705,
   "bytes_stored": 87206
- },
- {
-  "file": "cnil-flyer-cyber-reflexes.pdf",
-  "kind": "genuine",
-  "url": "https://www.cnil.fr/sites/default/files/2025-03/flyer_cyber_reflexes.pdf",
-  "captured_on": "2026-11-29",
-  "http_status": 200,
-  "headers": {
-   "content-type": "application/pdf",
-   "server": "cloudflare",
-   "cache-control": "max-age=7200"
-  },
-  "licence": "cnil.fr, reuse terms to confirm",
-  "notes": "two-page PDF flyer",
-  "redactions": "none",
-  "bytes_as_captured": 453318,
-  "bytes_stored": 453318
  }
 ]

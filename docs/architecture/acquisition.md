@@ -102,6 +102,7 @@ Limits of that evidence:
 | `CIVISCOPE_ENVIRONMENT` | `hosted` | `development` or `test` are the only values that permit fixtures |
 | `CIVISCOPE_ACQUISITION_CONNECTOR` | `public` | `fixture` selects the fixture boundary |
 | `CIVISCOPE_FIXTURE_HOSTS` | empty | JSON map, e.g. `{"town-a.example": "127.0.0.1:8901"}` |
+| `RUN_RESULT_FORMAT` | `1` | Stored run result format; `2` only after the staged rollout in the [reliability contract](acquisition-reliability-contract.md#stored-run-results-rollout-and-rollback) |
 
 Tests: `cd apps/api && uv run pytest tests/acquisition`. The synthetic site in
 `tests/acquisition/acq_support.py` is a development fixture and does not replace the authored corpus (#3).

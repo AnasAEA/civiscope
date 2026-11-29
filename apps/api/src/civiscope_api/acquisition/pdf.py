@@ -7,6 +7,7 @@ and a capped or partly unreadable one as partial.
 """
 
 import asyncio
+import contextlib
 import json
 import re
 import sys
@@ -25,10 +26,12 @@ PDF_TYPES = frozenset({"application/pdf"})
 PDF_METHOD = MethodRef(name="civiscope-pdf-text", version="1")
 MAX_PDF_TEXT_CHARS = 400_000
 MAX_PASSAGE_CHARS = 1_200
+"""A longer paragraph is split at the end of a sentence that closes a line."""
 SHORT_LINE_SHARE = 0.7
 """A line shorter than this share of the page's longest line closes its paragraph."""
-"""A longer paragraph is split at the end of a sentence that closes a line."""
 _MAX_OUTPUT_BYTES = 8_000_000
+"""Most the worker may write; more is killed, not buffered."""
+_READ_CHUNK_BYTES = 65_536
 WORKER = ("-I", "-m", "civiscope_api.acquisition.pdf_worker")
 """Isolated mode: no environment variables, user site or current directory on the path."""
 _SENTENCE_END = re.compile(r"[.!?:;»\"”)]$")
@@ -111,20 +114,65 @@ async def extract_pdf(body: bytes, limits: PdfLimits | None = None) -> Extracted
     except OSError as error:
         return ExtractedPdf(PdfOutcome.FAILED, f"PDF extraction could not start: {error.errno}")
     try:
-        output, _ = await asyncio.wait_for(process.communicate(body), timeout=timeout)
+        output = await asyncio.wait_for(_exchange(process, body), timeout=timeout)
     except TimeoutError:
-        process.kill()
-        await process.wait()
+        await _stop(process)
         return ExtractedPdf(
             PdfOutcome.FAILED, f"PDF text extraction did not finish within {timeout:.1f}s"
         )
-    if process.returncode != 0 or len(output) > _MAX_OUTPUT_BYTES:
+    if output is None:
+        await _stop(process)
+        return ExtractedPdf(
+            PdfOutcome.FAILED,
+            f"PDF text extraction wrote more than {_MAX_OUTPUT_BYTES} bytes; it was stopped",
+        )
+    if process.returncode != 0:
         return ExtractedPdf(PdfOutcome.FAILED, "PDF text extraction stopped with an error")
     try:
         result = json.loads(output)
     except ValueError:
         return ExtractedPdf(PdfOutcome.FAILED, "PDF text extraction returned no result")
     return _assemble(result, limits)
+
+
+async def _exchange(process: asyncio.subprocess.Process, body: bytes) -> bytes | None:
+    """Send ``body`` and read the answer, or None as soon as it passes ``_MAX_OUTPUT_BYTES``.
+
+    Read in chunks so the parent never holds more than the limit plus one chunk: communicate()
+    would buffer everything the child writes before we could look at its size.
+    """
+
+    async def feed() -> None:
+        try:
+            process.stdin.write(body)
+            await process.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the child stopped reading; its exit status says why
+        finally:
+            process.stdin.close()
+
+    feeder = asyncio.create_task(feed())
+    chunks: list[bytes] = []
+    size = 0
+    try:
+        while chunk := await process.stdout.read(_READ_CHUNK_BYTES):
+            size += len(chunk)
+            if size > _MAX_OUTPUT_BYTES:
+                return None
+            chunks.append(chunk)
+        await process.wait()
+    finally:
+        feeder.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await feeder
+    return b"".join(chunks)
+
+
+async def _stop(process: asyncio.subprocess.Process) -> None:
+    if process.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
 
 
 def _assemble(result: dict, limits: PdfLimits) -> ExtractedPdf:

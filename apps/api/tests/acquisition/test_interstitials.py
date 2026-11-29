@@ -1,8 +1,10 @@
 """Interstitials are reported as what they are and never stored as documents.
 
-Positives are real captured access checks (see ``captured/README.md``) and synthetic ones with
-unrelated wording. Negative controls are real publisher pages, two of them articles about bot
-blocking and CAPTCHAs, plus every HTML page of the authored corpora shipped with the API.
+Positives are licensed vendor templates (``captured/``), pages that reproduce the structure of
+real checks we captured (``structural/``) and synthetic ones with unrelated wording. Negative
+controls are licensed publisher pages, structural copies of real ones (two of them articles about
+blocking scrapers that quote a check page) and every HTML page of the authored corpora shipped with
+the API.
 """
 
 import json
@@ -16,12 +18,14 @@ from challenge_pages import (
     CAPTURED,
     SHORT_NOTICE_BODY,
     SHORT_NOTICE_TITLE,
+    STRUCTURAL,
     captcha_check,
     captured,
     interstitial,
     js_check,
     publisher_page,
     script_only_check,
+    structural,
     unbranded_check,
 )
 
@@ -43,11 +47,17 @@ from civiscope_api.gaps.rules import WHY
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
 TARGET = f"{A}/news/council-statement"
-MANIFEST = json.loads((CAPTURED / "manifest.json").read_text())
-CAPTURED_CHECKS = sorted(m["file"] for m in MANIFEST if m["kind"] == "access_check")
-CAPTURED_GENUINE = sorted(
-    m["file"] for m in MANIFEST if m["kind"] == "genuine" and m["file"].endswith(".html")
-)
+
+
+def _listed(directory: Path, kind: str) -> list[Path]:
+    manifest = json.loads((directory / "manifest.json").read_text())
+    return sorted(
+        directory / m["file"] for m in manifest if m["kind"] == kind and m["file"].endswith(".html")
+    )
+
+
+REAL_CHECKS = _listed(CAPTURED, "access_check") + _listed(STRUCTURAL, "access_check")
+REAL_GENUINE = _listed(CAPTURED, "genuine") + _listed(STRUCTURAL, "genuine")
 CORPUS_PAGES = sorted((Path(civiscope_api.__file__).parent / "fixtures").glob("*/*.html"))
 JS_TEXT = "Nous vérifions que votre navigateur peut accéder au site en toute sécurité."
 
@@ -67,16 +77,24 @@ def served(body: bytes | str, status: int = 200):
 # --- the classifier on real pages --------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", CAPTURED_CHECKS)
-def test_captured_access_checks_are_recognised(name: str) -> None:
-    found = classify_interstitial(captured(name))
+def _ids(path: Path) -> str:
+    return f"{path.parent.name}/{path.name}"
+
+
+def test_both_fixture_sets_are_present() -> None:
+    assert len(REAL_CHECKS) == 6 and len(REAL_GENUINE) == 7
+
+
+@pytest.mark.parametrize("path", REAL_CHECKS, ids=_ids)
+def test_real_access_checks_are_recognised(path: Path) -> None:
+    found = classify_interstitial(path.read_bytes())
     assert found is not None and found.kind is InterstitialKind.ACCESS_CHECK, found
 
 
-@pytest.mark.parametrize("name", CAPTURED_GENUINE)
-def test_captured_publisher_pages_are_not_interstitials(name: str) -> None:
-    # Includes two CNIL articles on blocking scrapers with CAPTCHAs and rate limits.
-    assert classify_interstitial(captured(name)) is None
+@pytest.mark.parametrize("path", REAL_GENUINE, ids=_ids)
+def test_publisher_pages_are_not_interstitials(path: Path) -> None:
+    # Includes two articles on blocking scrapers that quote a check page.
+    assert classify_interstitial(path.read_bytes()) is None
 
 
 @pytest.mark.parametrize("path", CORPUS_PAGES, ids=lambda p: f"{p.parent.name}/{p.name}")
@@ -144,10 +162,10 @@ def test_json_data_blocks_are_not_scripts() -> None:
         interstitial(js_check),
         interstitial(captcha_check),
         interstitial(unbranded_check),
-        served(captured("gcore-sgdsn-home.html")),
+        served(structural("check-js-validation.html")),
         served(captured("crowdsec-captcha-template.html")),
     ],
-    ids=["js", "captcha", "unbranded", "captured-gcore", "captured-crowdsec"],
+    ids=["js", "captcha", "unbranded", "structural-js-validation", "captured-crowdsec"],
 )
 def test_http_200_access_checks_are_reported_and_not_stored(route) -> None:
     routes = default_routes()
@@ -207,7 +225,7 @@ def test_a_checked_seed_fails_the_run_without_artifacts() -> None:
 
 def test_a_403_access_check_is_not_reported_as_a_sign_in() -> None:
     routes = default_routes()
-    routes[TARGET] = served(captured("cloudflare-interieur-home.html"), status=403)
+    routes[TARGET] = served(structural("check-403-refresh.html"), status=403)
     routes[f"{A}/news/test-method"] = (403, HTML, "<html><body><h1>Forbidden</h1></body></html>")
     routes[SEED] = page(
         "Water notice",
@@ -242,8 +260,8 @@ def test_a_sign_in_wall_served_with_200_is_reported_as_login_required() -> None:
 
 @pytest.mark.parametrize(
     "body",
-    [script_only_check(3), captured("incapsula-cyber-home.html")],
-    ids=["synthetic", "captured-incapsula"],
+    [script_only_check(3), structural("check-external-script.html")],
+    ids=["synthetic", "structural-external-script"],
 )
 def test_a_script_only_200_page_stays_empty_and_says_why(body) -> None:
     # It could be a check or a page built by JavaScript; we cannot tell, so we do not guess.
@@ -262,10 +280,10 @@ def test_a_script_only_200_page_stays_empty_and_says_why(body) -> None:
     "robots",
     [
         interstitial(js_check),
-        served(captured("gcore-sgdsn-home.html")),
-        served(captured("cloudflare-interieur-home.html"), status=403),
+        served(structural("check-js-validation.html")),
+        served(structural("check-403-refresh.html"), status=403),
     ],
-    ids=["synthetic-200", "captured-200", "captured-403"],
+    ids=["synthetic-200", "structural-200", "structural-403"],
 )
 def test_robots_txt_answered_with_a_check_keeps_the_collector_out(robots) -> None:
     routes = default_routes()
@@ -299,11 +317,11 @@ def test_a_feed_answered_with_a_check_is_noted_as_an_access_check() -> None:
     [
         publisher_page(TARGET, ANTI_BOT_ARTICLE_TITLE, ANTI_BOT_ARTICLE_BODY),
         publisher_page(TARGET, SHORT_NOTICE_TITLE, SHORT_NOTICE_BODY),
-        captured("linc-cnil-anti-bot-en.html"),
-        captured("linc-cnil-anti-bot-fr.html"),
+        structural("article-collection-en.html"),
+        structural("article-collection-fr.html"),
         captured("govuk-news-short.html"),
     ],
-    ids=["anti-bot-article", "short-notice", "linc-en", "linc-fr", "govuk-short"],
+    ids=["anti-bot-article", "short-notice", "article-en", "article-fr", "govuk-short"],
 )
 def test_genuine_pages_about_checks_or_very_short_ones_are_stored(body) -> None:
     routes = default_routes()

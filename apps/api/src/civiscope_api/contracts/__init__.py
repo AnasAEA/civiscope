@@ -53,6 +53,13 @@ from civiscope_api.contracts.relationships import (
     ScoreSemantics,
 )
 from civiscope_api.contracts.reports import ContributorContext, ReportSubmission
+from civiscope_api.contracts.run_format import (
+    IncompatibleRunResult,
+    RunResultFormat,
+    in_format,
+    stored_format,
+    stored_payload,
+)
 from civiscope_api.contracts.runs import (
     DOCUMENT_METADATA_VERSION,
     PASSAGE_STRUCTURE_META_VERSION,
@@ -77,6 +84,11 @@ from civiscope_api.contracts.runs import (
 )
 
 __all__ = [
+    "IncompatibleRunResult",
+    "RunResultFormat",
+    "in_format",
+    "stored_format",
+    "stored_payload",
     "CONTRACT_VERSION",
     "PASSAGE_STRUCTURE_META_VERSION",
     "AcquisitionBudget",

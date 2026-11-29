@@ -32,6 +32,7 @@ from civiscope_api.contracts import (
     MachineInvestigationVersion,
     ReportSubmission,
     SourcePolicyRef,
+    stored_payload,
 )
 from civiscope_api.hosted import environment as database_environment
 from civiscope_api.hosted.sources import HostedProfile, profile_for_policy
@@ -1074,7 +1075,7 @@ def _store_outcome(
            AND lease_until > clock_timestamp() RETURNING id""",
             (
                 status,
-                Jsonb(result.model_dump(mode="json")),
+                Jsonb(stored_payload(result)),
                 investigation.machine_version_id if investigation else None,
                 Jsonb(investigation.model_dump(mode="json")) if investigation else None,
                 result.stop_reason.value if status in ("failed", "blocked") else None,

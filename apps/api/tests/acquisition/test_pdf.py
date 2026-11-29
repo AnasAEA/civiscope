@@ -1,6 +1,7 @@
 """Opt-in PDF acquisition: bounded, isolated, page-aware, and explicit about what it misses."""
 
 import asyncio
+import time
 
 import pytest
 from acq_support import NOW, SEED, A, Site, page, policy
@@ -98,6 +99,46 @@ def test_a_slow_extraction_is_stopped(monkeypatch) -> None:
     result = extract(REPORT, timeout_seconds=0.5)
     assert result.outcome is PdfOutcome.FAILED
     assert result.message == "PDF text extraction did not finish within 0.5s"
+
+
+ENDLESS_WRITER = (
+    "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n    sys.stdout.flush()"
+)
+
+
+def test_endless_output_is_stopped_at_the_limit_not_buffered(monkeypatch) -> None:
+    # With communicate() this filled memory until the timeout; now it stops at the size limit.
+    monkeypatch.setattr(pdf, "_MAX_OUTPUT_BYTES", 300_000)
+    monkeypatch.setattr(pdf, "WORKER", ("-I", "-c", ENDLESS_WRITER))
+    started = time.monotonic()
+    result = extract(REPORT, timeout_seconds=20)
+    assert time.monotonic() - started < 10
+    assert result.outcome is PdfOutcome.FAILED
+    assert result.message == "PDF text extraction wrote more than 300000 bytes; it was stopped"
+
+
+def test_the_parent_never_reads_more_than_the_limit_and_one_chunk(monkeypatch) -> None:
+    monkeypatch.setattr(pdf, "_MAX_OUTPUT_BYTES", 300_000)
+    monkeypatch.setattr(pdf, "WORKER", ("-I", "-c", ENDLESS_WRITER))
+    reads = []
+    original = asyncio.StreamReader.read
+
+    async def read(self, n=-1):
+        chunk = await original(self, n)
+        reads.append(len(chunk))
+        return chunk
+
+    monkeypatch.setattr(asyncio.StreamReader, "read", read)
+    extract(REPORT, timeout_seconds=20)
+    assert all(size <= pdf._READ_CHUNK_BYTES for size in reads)
+    assert sum(reads) <= 300_000 + pdf._READ_CHUNK_BYTES
+
+
+def test_output_that_is_not_json_fails_cleanly(monkeypatch) -> None:
+    monkeypatch.setattr(pdf, "WORKER", ("-I", "-c", "print('not json')"))
+    result = extract(REPORT, timeout_seconds=5)
+    assert result.outcome is PdfOutcome.FAILED
+    assert result.message == "PDF text extraction returned no result"
 
 
 # --- in a run ----------------------------------------------------------------------------------

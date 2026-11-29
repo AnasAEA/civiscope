@@ -2,7 +2,8 @@
 
 **Draft, November 29, 2026.** This page is for whoever owns source policies, profiles and
 publication (G at the time of writing). It lists what the acquisition reliability change does to
-every run, what stays off until a profile asks for it, and which decisions are yours.
+every run, what stays off until a profile asks for it, what was agreed with G, and how stored
+run results move from one format to the next.
 
 ## Who owns what
 
@@ -29,7 +30,7 @@ machine version IDs built from them), so no artifact ID, source or catalog value
    client to act (a script, a form or a refresh) is recorded as `FetchStatus.ACCESS_CHECK`.
    Nothing about it is stored: no artifact, passage, relationship or receipt title.
    - The test never looks at wording or vendor names, so an article about CAPTCHAs is not a check.
-     Two real CNIL articles on bot blocking are in the negative controls.
+     Two articles about blocking scrapers that quote a check page are in the negative controls.
    - It runs on 200 HTML answers, and on 403, 429 and 503 HTML answers up to 256 KB, so a
      Cloudflare 403 is no longer reported as "requires sign-in".
    - After one check, the run sends no more requests to that host. Those URLs are still recorded
@@ -70,7 +71,9 @@ machine version IDs built from them), so no artifact ID, source or catalog value
 6. **A new side-car on the run.** `InvestigationRunResult.document_metadata` holds one
    `DocumentMetadata` per stored version, keyed by `(version_id, content_digest, meta_version)`
    like `passage_structure`. It never changes an artifact or its ID, and reassembly keeps it.
-   Read it with `run.document_metadata_for(artifact)`.
+   Read it with `run.document_metadata_for(artifact)`. It is stored only once the worker
+   writes run result format 2; until then the new values and the side-car stay out of stored
+   rows (see "Stored run results: rollout and rollback").
 
 | Field | What it is |
 |---|---|
@@ -113,15 +116,19 @@ result = await collect(request, sources=..., boundary=..., options=options)
   - screen-reader-only labels;
   - share bars, skip links, back-to-top links, breadcrumbs and cookie banners.
 
-  On our captures it removes "Partager la page", "Haut de page" and "Typologie de contenus" from
-  justice.gouv.fr, and a full hidden second copy of the article from elysee.fr. The method is
-  part of the version ID, so turning v2 on for a profile gives every page a new version ID: pins
-  for that profile have to be refreshed. Responsive classes (`hidden-xs`) and Drupal's
+  On the real pages we captured it removed "Partager la page", "Haut de page" and "Typologie de
+  contenus" from a justice.gouv.fr news item, and a full hidden second copy of the article from an
+  elysee.fr report. The tests check the same on `structural/` copies of those pages. The method
+  is part of the version ID, so turning v2 on for a profile gives every page a new version ID:
+  pins for that profile have to be refreshed. Responsive classes (`hidden-xs`) and Drupal's
   `field--label-hidden` are deliberately kept.
 - **PDF** (`civiscope-pdf-text` version 1) accepts `application/pdf` or a body starting with
   `%PDF-`. Without the option a PDF stays `unsupported_content`, as today.
   - pypdf 7.1.0 (BSD-3) parses the file in a separate `python -I` process with a CPU limit and a
     wall-clock timeout, and is killed when it runs over.
+  - The parent reads the worker's answer in 64 KB chunks and stops it as soon as the answer passes
+    8 MB ("wrote more than 8000000 bytes; it was stopped"), so a broken or hostile file cannot
+    make the parent buffer an unbounded answer.
   - Outcomes:
     - no text layer: `empty`, "OCR was not attempted";
     - fonts without a Unicode mapping: `empty`, "glyph codes with no Unicode mapping" (the real
@@ -130,93 +137,160 @@ result = await collect(request, sources=..., boundary=..., options=options)
     - past the page cap or with blank pages: `partial`.
   - A PDF gives no links and no `declared_published_at`. `/CreationDate` is a candidate only,
     because a file's creation is not its publication.
+  - Page spans live in the side-car, which only run result format 2 stores. A worker writing
+    format 1 refuses a PDF run instead of dropping its page provenance, so PDF can only be turned
+    on after stage 2 below.
 
-## Decisions that are yours
+## Agreed decisions
 
-1. Which profiles turn on v2 and PDF, and when to refresh their pins.
-2. Whether publication shows `published_confidence`, date candidates or the date notes.
-3. Whether hreflang alternates should count as one source when you judge independent
-   corroboration. Today two translations on one site are two artifacts.
-4. Whether a per-source positive template test is worth adding to `SourcePolicy`, for example an
-   XPath that every real article of that site matches. The classifier takes no policy input
-   today, so this would be a policy field plus a small hook, and I can add the hook if you want
-   it.
-5. Encrypted PDFs that only carry an owner password open in any viewer. We do not decrypt them at
-   all, to stay on the side of "never work around an access control". Say if you want that
-   relaxed.
+G answered the five open questions on #119 (comment 7257339070, with #118 at `e7ab079`):
 
-## Living with #118
+1. **Profiles.** `govuk-news` and `rehearsal-fixture` stay on HTML v1 with `pdf=False`, so their
+   pins do not move. `external-public-web` may opt into `EXTRACTION_METHOD_V2` and `pdf=True`
+   (with bounded `PdfLimits`) once #118 and #119 are both merged, before it is approved for hosted
+   release. Because of the PDF page spans, that opt-in comes after stage 2 of the rollout.
+2. **Publication.** `declared_at` in `civiscope-publication-1` stays as it is, so existing
+   catalogs and the web reader keep working. `published_confidence` or the date notes may come
+   later as optional additive fields, if editorial review wants them shown.
+3. **Translations.** Translations on the same host are not independent corroboration in editorial
+   review. Both artifacts stay distinct in storage; `alternates` in the side-car gives reviewers
+   the signal without changing artifact identity.
+4. **Template rules.** No per-source positive template rules (XPath) in `SourcePolicy` for now.
+   They would need per-domain upkeep; revisit only if one important publisher keeps being
+   misclassified.
+5. **Encrypted PDFs.** No decryption, even with an owner password only: `failed`, "the PDF is
+   encrypted; it was not decrypted".
 
-Draft #118 (external evidence) adds its own `detect_access_challenge` in `acquisition/external.py`,
-called in the collector after extraction. It matches known titles, phrases and two Cloudflare
-markers on pages under 1,500 characters, and records a hit as `fetched` plus extraction `failed`.
-The two detectors do not exclude each other:
+## #118
 
-| Page | This branch | #118 | Both merged |
-|---|---|---|---|
-| Real check with a script, form or refresh (our 6 captures) | `access_check`, host held back | 1 of 6 (Gcore, by title) | `access_check`, caught at fetch, before #118's check |
-| Short page with check wording but no action (#118's fixtures) | not caught (known limit) | `failed` | `failed`, #118's tests keep passing |
-| Genuine pages (our 7 captures, citizen corpus) | not flagged | not flagged | not flagged |
-| Short genuine article quoting a check page (our `anti-bot-article` control) | stored | `failed` | `failed`: our control test fails |
+At `e7ab079`, #118 no longer has its own keyword detector: `detect_access_challenge` is gone from
+`acquisition/external.py`, and #118 has no diff in `collector.py`, `extract.py`, `fetch.py` or
+`reassembly.py`. `acquisition/interstitial.py` (`FetchStatus.ACCESS_CHECK`) is the only
+interstitial detector, so the earlier problem (a short genuine article quoting a check page being
+refused) cannot happen any more, and the follow-up proposed for it is dropped. The two branches
+merge without conflict; the combined check is in "Evidence".
 
-We merged the two heads (`89f15e9` and `66a3772`) in a scratch copy. `git merge-tree` reports one
-conflict in `collector.py` (an import and the block after the empty-text check). With the plain
-resolution, 430 tests pass and one fails: the control above, a 700-character article that quotes
-"Nous vérifions que votre navigateur…", which is one of #118's phrases. Long articles pass only
-because of the 1,500-character limit.
+## Stored run results: rollout and rollback
 
-Applying #118's title and phrase rules only to pages without publisher metadata (no canonical,
-`og:*` or JSON-LD, as in our classifier) fixes it: with that guard, #118's test file, our
-acquisition suite and the persistence test all pass (398). It was a trial in the scratch copy
-only, not part of either branch.
+Run results are stored as JSON in `investigation_jobs.result`. `checkpoint_store.finish` writes
+them; the receipt, gap, review-request and publication export code reads them back, always through
+`InvestigationRunResult.model_validate`. Every contract model forbids unknown fields, so a reader
+fails on any field or enum value it does not know.
 
-After both are in, I would like to:
+- **Format 1** is what e2427b8 reads.
+- **Format 2** adds the `document_metadata` side-car and the values `access_check` (fetch) and
+  `partial` (extraction).
 
-1. guard #118's rules with the publisher-metadata test, as above;
-2. record its hits as `FetchStatus.ACCESS_CHECK` too, so the gap wording and the host pause
-   apply to them;
-3. drop the bare title `"accès"`, which would also refuse a short genuine page called "Accès" (a
-   directions page, for example);
-4. keep its phrase list as the second signal for checks that ask for nothing.
+This change reads both. It writes what `RUN_RESULT_FORMAT` says, and the default is 1
+(`contracts/run_format.py`). An empty side-car is never written as a key, so a run with nothing
+new is the same row in both formats. What format 1 records instead:
 
-That would be a follow-up PR, after your OK, since the list is in your file.
+| In format 2 | In format 1 | Kept in format 1 |
+|---|---|---|
+| `fetch_status: access_check` | `login_required` | the failure detail ("HTTP 200 access check instead of the document (...)"); nothing stored, host still held back |
+| `extraction_status: partial` | `extracted` | the failure detail saying what is missing, and the `extraction_failures` limitation |
+| `document_metadata` | not written | nothing: the side-car is new, older rows never had it |
+| PDF page spans | refused, the job fails with "PDF page spans need run result format 2" | n/a |
 
-## Rollback
+Stages:
 
-Contracts use `extra="forbid"`. Code from before this change cannot read a run row written after
-it: the `document_metadata` key, `access_check` and `partial` are unknown to it. Rolling back after
-such rows exist means re-running those jobs or stripping the field and mapping the two values. No
-database migration is involved. Job rows for runs that met checks now end `partial` where they
-used to end `succeeded`.
+1. **Merge and deploy with `RUN_RESULT_FORMAT` unset.** The behaviour fixes apply at once
+   (checks are not stored, retries follow the server, charsets are read correctly). Every row
+   stays format 1. Rolling back to the previous revision needs nothing on the data side.
+2. **Switch the worker to `RUN_RESULT_FORMAT=2`** once every service that reads run results (API,
+   worker, publication export, review) runs stage 1 or later. From then on rows may be format 2.
+   - Rolling back the setting: unset it. New rows are format 1 again; format-2 rows stay as they
+     are and stage-1 code reads them.
+   - Rolling back the code: to stage 1 or later only. Before going further back, run the check
+     below. If it finds rows, the older revision cannot read them: stay on stage 1 or fix forward.
+3. **Turn on opt-ins** (v2 and PDF for `external-public-web`), per decision 1.
+
+Stored rows are never rewritten, stripped or mapped back to make an older reader work. They are
+the record of what a run saw. Reassembly only merges stored runs, so it never adds format-2
+content to an investigation whose runs are all format 1, and it keeps the format-2 content it is
+given. Machine versions, receipts and catalogs gain no field in either format.
+
+Pre-rollback check (read-only). It counts the rows only format 2 can read;
+`stored_format()` makes the same decision in Python, and the Postgres test checks that both agree:
+
+```sql
+SELECT count(*) FROM investigation_jobs
+WHERE result ? 'document_metadata'
+   OR jsonb_path_exists(result, '$.acquisitions[*] ? (@.fetch_status == "access_check"
+                                                    || @.extraction_status == "partial")');
+```
+
+How the formats are checked:
+
+- `tests/contracts/run_result_format_1.schema.json` is e2427b8's own JSON Schema of
+  `InvestigationRunResult`. Format-1 output passes it; format-2 output is refused on the unknown
+  field and both new enum values, which shows the check would catch a regression.
+- `tests/contracts/run_result_written_by_e2427b8.json` is a run that e2427b8 wrote. This code
+  reads it and writes back the same JSON.
+- `tests/test_interstitial_persistence.py` runs the access-check scenario against Postgres in both
+  formats.
+- Once, outside CI: e2427b8's own code (a worktree at that commit) read a format-1 payload of the
+  same run and refused the format-2 one with 5 errors, all unknown field or enum value.
+
+Job rows for runs that met checks end `partial` where they used to end `succeeded`. That status
+already existed, so it needs no transition.
 
 Two existing tests changed: `test_evidence_requests_integration.py` and
 `test_public_request_refs.py` "unlocked" the login wall by serving the wall's own password page
 with HTTP 200 as the readable copy. That page is now correctly a sign-in page, so both tests serve
 a readable article from the same family instead.
 
+## Fixture history
+
+Eight captured pages whose reuse terms we could not confirm were committed in `01dc037` (the first
+commit of #119, pushed on 2026-11-29) and removed in the next commit: the Gcore, script-redirect,
+Incapsula and Cloudflare check pages, the two linc.cnil.fr articles, the justice.gouv.fr news item
+and the elysee.fr report. `structural/` reproduces their structure with our own text.
+
+They are still reachable through:
+
+- the history of `feat/acquisition-reliability`, and GitHub's `refs/pull/119/head`, which GitHub
+  keeps after a branch is deleted;
+- any clone that fetched the branch, including CI checkouts.
+
+The repository is private (checked on 2026-11-29), so only collaborators can see them. We did not
+rewrite history: the branch is shared and has an open PR, and force-pushing is not allowed. A
+squash merge keeps them out of main's history. If the repository is ever made public, or a
+publisher asks, removing them from history is the owner's decision: it means rewriting the
+branch and asking GitHub to drop the cached PR refs. The raw captures stay in the kit outside the
+repository.
+
 ## Known limits
 
 - A check with no script, no form and no refresh, served with 200, reads as a short page. Nobody
   could pass such a check, so we have not seen one, but the classifier would not catch it.
 - A genuine page with at most 2 links, no publisher metadata, a script and under 1,000 visible
-  characters would be reported as an access check. None of the 40 corpus pages or our real
-  captures is like that.
-- v2 drops `aria-hidden` content. On elysee.fr it was a duplicate. A site that hides unique text
-  that way would lose it under v2.
+  characters would be reported as an access check. None of the 40 corpus pages or the real pages
+  we captured is like that.
+- v2 drops `aria-hidden` content. On the elysee.fr report it was a duplicate. A site that hides
+  unique text that way would lose it under v2.
 - PDF paragraphs come from layout lines, so passage boundaries are approximate and exact
   `shared_text` with an HTML page only works when a paragraph survives intact. No OCR.
 - Pacing does not carry over between runs or between workers.
+- Format 1 has no side-car, so runs written in stage 1 have no date candidates, languages or
+  canonical URLs recorded. Collecting the page again in stage 2 records them.
 
 ## Evidence
 
-Real captures are in `apps/api/tests/acquisition/captured/`, with provenance and redactions in
-its README. The interstitials come from sgdsn.gouv.fr (Gcore), defense.gouv.fr, cyber.gouv.fr
-(Incapsula) and interieur.gouv.fr (Cloudflare 403), plus the CrowdSec templates. The genuine pages
-come from justice.gouv.fr, service-public.gouv.fr, elysee.fr, linc.cnil.fr (French and English)
-and gov.uk.
+Fixtures, in `apps/api/tests/acquisition/`:
+
+- `captured/`: real pages whose terms allow reuse, with licence and attribution in its README:
+  two gov.uk pages (Open Government Licence v3.0), a service-public.gouv.fr page (Licence Ouverte
+  2.0) and the two CrowdSec templates (MIT).
+- `structural/`: hand-written pages that reproduce the structure of the real pages we could not
+  keep: four check pages (one served with 403) and four publisher pages, two of them articles
+  about blocking scrapers that quote a check page.
+
+On the 13 real pages before the swap, the classifier flagged 6 of 6 checks and 0 of 7 publisher
+pages. The same verdicts hold on the licensed and structural set, 6 of 6 and 0 of 7.
 
 ```sh
 cd apps/api
-uv run pytest tests/acquisition                     # 388 tests, no network
-CIVISCOPE_TEST_DATABASE_URL=... uv run pytest        # full suite with Postgres
+uv run pytest tests/acquisition tests/contracts      # no network
+CIVISCOPE_TEST_DATABASE_URL=... uv run --extra hosted pytest   # full suite with Postgres
 ```

@@ -18,7 +18,12 @@ from fastapi.testclient import TestClient
 from test_checkpoint import SEED_URL, submission
 
 from civiscope_api import checkpoint_corpus, checkpoint_store, worker
-from civiscope_api.contracts import FetchStatus, InvestigationRunResult
+from civiscope_api.contracts import (
+    FetchStatus,
+    InvestigationRunResult,
+    RunResultFormat,
+    stored_format,
+)
 from civiscope_api.investigation.retrieval import SeedAnchoredBM25
 from civiscope_api.main import create_app
 
@@ -29,6 +34,13 @@ pytestmark = pytest.mark.integration
 
 JS_TEXT = "Nous vérifions que votre navigateur peut accéder au site en toute sécurité."
 JS_TITLE = "Un instant, s'il vous plaît"
+NEEDS_FORMAT_2 = """
+    SELECT count(*) AS n FROM investigation_jobs
+    WHERE result ? 'document_metadata'
+       OR jsonb_path_exists(result, '$.acquisitions[*] ? (@.fetch_status == "access_check"
+                                                        || @.extraction_status == "partial")')
+"""
+"""The pre-rollback check of the contract doc: rows only format 2 can read."""
 
 
 @asynccontextmanager
@@ -62,14 +74,18 @@ async def checking_corpus_server(requested=None, family=checkpoint_corpus.INTERN
         await runner.cleanup()
 
 
-def test_access_checks_are_recorded_but_never_stored_published_or_shown(database, monkeypatch):
+@pytest.mark.parametrize("written", list(RunResultFormat))
+def test_access_checks_are_recorded_but_never_stored_published_or_shown(
+    database, monkeypatch, written
+):
     monkeypatch.setattr(checkpoint_corpus, "corpus_server", checking_corpus_server)
-    client = TestClient(create_app(database))
+    settings = database.model_copy(update={"run_result_format": int(written)})
+    client = TestClient(create_app(settings))
     accepted = client.post("/reports", json=submission()).json()
 
     provider = SeedAnchoredBM25()
-    assert asyncio.run(worker.run_once(database, retrieval=provider)) is True  # contribution
-    assert asyncio.run(worker.run_once(database, retrieval=provider)) is True  # reassembly
+    assert asyncio.run(worker.run_once(settings, retrieval=provider)) is True  # contribution
+    assert asyncio.run(worker.run_once(settings, retrieval=provider)) is True  # reassembly
 
     with checkpoint_store.connection(database) as conn:
         stored = conn.execute(
@@ -85,6 +101,8 @@ def test_access_checks_are_recorded_but_never_stored_published_or_shown(database
         contribution = conn.execute(
             "SELECT result FROM investigation_jobs WHERE kind = 'contribution'"
         ).fetchone()["result"]
+        rows = [row["result"] for row in conn.execute("SELECT result FROM investigation_jobs")]
+        needs_format_2 = conn.execute(NEEDS_FORMAT_2).fetchone()["n"]
 
     assert stored == 0
     # Not "succeeded" any more: the checked pages are failed fetches, so the run is partial.
@@ -104,8 +122,21 @@ def test_access_checks_are_recorded_but_never_stored_published_or_shown(database
     ).json()
     assert JS_TITLE not in receipt["machine_version"]["titles"]
 
-    # The run still says what happened, so the gap is visible instead of silent.
+    # Both rows are in the format the worker was told to write, and the SQL check agrees.
+    assert [stored_format(row) for row in rows] == [written, written]
+    assert needs_format_2 == (2 if written is RunResultFormat.CURRENT else 0)
+
+    # The run still says what happened, so the gap is visible instead of silent. Format 1 has no
+    # access_check value: the same records say "access check" in their failure detail.
     run = InvestigationRunResult.model_validate(contribution)
-    checked = [a for a in run.acquisitions if a.fetch_status is FetchStatus.ACCESS_CHECK]
+    if written is RunResultFormat.CURRENT:
+        checked = [a for a in run.acquisitions if a.fetch_status is FetchStatus.ACCESS_CHECK]
+    else:
+        assert not [a for a in run.acquisitions if a.fetch_status is FetchStatus.ACCESS_CHECK]
+        checked = [
+            a
+            for a in run.acquisitions
+            if a.fetch_status is FetchStatus.LOGIN_REQUIRED and "access check" in a.failure.message
+        ]
     assert checked, "the access checks are missing from the run record"
     assert all(a.artifact_version_id is None for a in checked)
