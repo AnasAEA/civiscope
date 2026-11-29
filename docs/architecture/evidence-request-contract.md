@@ -18,10 +18,10 @@ supersedes that proposal. The historical field mappings remain below.
 A request says what an investigation is missing and points at the stored evidence that shows it.
 It never says that a report is true or false, and it never asks anyone to confirm a conclusion.
 
-Requests are machine output computed on read from one stored publication. They are not part of
-`machine_version_id`, so adding or changing a rule never changes a published version. The rules
-are pure functions with no database, network or model. The same publication gives the same JSON
-on every machine.
+Requests are machine output computed on read from one stored publication. The deployed rules
+are identified in the response's `rules` field. A historical publication gives the same JSON
+for the same rules version and stored inputs. Its `machine_version_id` identifies the stored
+publication independently of the derived requests.
 
 The rules read only what is already stored for a publication:
 
@@ -30,7 +30,7 @@ The rules read only what is already stored for a publication:
 | The version | `machine_versions.version` |
 | The run it was assembled from (artifacts with text, every acquisition with its failures and links) | `investigation_jobs.result` of the publishing job (`machine_versions.job_id`) |
 | The runs of the contributions it includes, for their discovery traces and depth limits | `investigation_jobs.result` of each contribution in the job's `assembly_manifest` |
-| Contributions that named a request (optional, see [integration](#integration-requirements)) | not stored yet |
+| Contributions that named a request | Immutable `contributions.evidence_request_id` and the publishing job's assembly manifest |
 
 ```python
 from civiscope_api.gaps import Publication, derive_requests, compare_request_status
@@ -146,14 +146,14 @@ These are two separate fields on purpose. Supplying a source is not proof that a
 | `unknown` | `reported_page_missing` | Corroboration when the reported page itself was never collected |
 | `unknown` | `evidence_withdrawn` | Only in a comparison: the evidence behind an earlier request is gone |
 
-The only closure rule in v1 is "the requested document is now stored". A failed attempt never
-closes anything; it stays `open` and the attempt is counted.
+The closure rule for document requests is "the requested document is now stored". A failed
+attempt leaves the request `open` and adds to the attempt count.
 
 `candidate.state` is `none` or `received`, with items:
 
 | `basis` | When |
 |---|---|
-| `addressed` | The contribution named this request when it was submitted (needs the new optional field below) |
+| `addressed` | The contribution was stored with this request's ID, including when the ID was inherited from an invitation |
 | `same_document` | A contribution submitted the requested page's own URL (stored or not) |
 | `same_assertion` | The verifier (opt-in `verified` mode) suggests a page with no direct connection (`unconnected_page` or `indirectly_connected_page`) makes the reported page's assertion |
 
@@ -323,25 +323,12 @@ Two things in issue #41 change with this contract:
 
 ## Integration requirements
 
-For the API route (review routes and authorization, not part of this change):
-
-1. Serve the set for one publication under the existing investigation read grant, next to
-   `GET /investigations/{id}/versions/{record_id}`: either a new
-   `GET /investigations/{id}/versions/{record_id}/evidence-requests`, or a field on the version
-   record. A receipt or invitation token must not read it.
-2. Call `gaps.store.read_requests(conn, investigation_id, version_record_id)` on the same
-   connection, after `authorize_scope(conn, token, investigation_id)`. It reads the version row,
-   the publishing job's `result` and the stored `result` of each contribution in that job's
-   `assembly_manifest` (the rows `checkpoint_store.union_for` reads), and never writes. It
-   returns None for an unknown record (answer 404 like the other reads), and an `unavailable` set,
-   not an exception, when the stored rows can't be used. It does no authorization itself.
-3. For "what changed", API routes must use the provenance-validated helpers in `civiscope_api.review.requests` (`read_evidence_requests` / `read_current_evidence_requests`), which validate both the target publication and its parent baseline (`previous_version_record_id`) against their publishing jobs before calling `compare_request_status(parent, current)`. Do not compare unvalidated `gaps.store` reads directly in API code.
-4. Optional, for `addressed` candidates: add `evidence_request_id` (optional, `erq_` pattern) to
-   `ContributionRequest`, refuse an ID that is not in the current publication's set (422), store
-   it on the contribution, and carry it in the assembly manifest; `store.py` then passes it to the
-   rules as `Publication.addressed`. Until then candidates come from
-   `same_document` and `same_assertion` only. Without the field, the boue V2 has no candidate
-   (`test_an_unaddressed_contribution_is_not_a_candidate`).
+The API routes use `read_evidence_requests` and `read_current_evidence_requests` in
+`civiscope_api.review.requests`. These helpers authorize the caller and validate the provenance
+of the target and parent before comparing their requests. The store reads the publishing job
+and its manifest for historical reads. It uses the latest applied job for the current read.
+The stored contribution association supplies `Publication.addressed`. Endpoint details,
+invitation binding and historical read behavior are in the [Evidence-request API](evidence-request-api.md).
 
 For #65: replace `readEvidenceRequests` with the mapping above. Remove the lab-report and
 company-statement fixtures, which no rule produces, or label them as UI-only. Link the contribute
