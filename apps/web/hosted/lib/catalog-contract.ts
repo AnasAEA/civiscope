@@ -7,22 +7,75 @@ const artifactId = z.string().regex(/^av_[a-f0-9]{20,64}$/);
 const relationId = z.string().regex(/^rel_[a-f0-9]{20,64}$/);
 const strict = z.strictObject;
 
-const sourceUrl = z.string().max(300).refine((value) => {
+const RESERVED_DOMAINS = [
+  "localhost",
+  "local",
+  "internal",
+  "invalid",
+  "example",
+  "test",
+  "home.arpa",
+  "example.com",
+  "example.net",
+  "example.org",
+];
+
+function isIpLiteral(host: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
+}
+
+function isReservedHost(host: string): boolean {
+  const clean = host.replace(/\.+$/, "");
+  return RESERVED_DOMAINS.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
+}
+
+function isPublicHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.origin === "https://www.gov.uk" && !url.username && !url.password &&
-      !url.search && !url.hash && url.pathname.startsWith("/government/") &&
-      url.href === value;
+    const host = url.hostname.toLowerCase();
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      url.search !== "" ||
+      url.hash !== "" ||
+      url.port !== "" ||
+      !host ||
+      host.endsWith(".") ||
+      host.includes("..") ||
+      !host.includes(".") ||
+      isIpLiteral(host) ||
+      isReservedHost(host) ||
+      url.href !== value
+    ) {
+      return false;
+    }
+    const labels = host.split(".");
+    if (labels.some((label) => !label || label.startsWith("-") || label.endsWith("-"))) {
+      return false;
+    }
+    return /[a-z]/.test(labels[labels.length - 1]);
   } catch {
     return false;
   }
-});
+}
+
+const sourceUrl = z.string().max(300).refine(isPublicHttpsUrl);
+const licenseUrl = z.string().max(300).refine(isPublicHttpsUrl);
 
 const source = strict({
   id: artifactId,
   url: sourceUrl,
   title: text(250),
   publisher: text(80),
+  source_type: z.enum([
+    "institutional", "journalistic", "scientific", "open_data",
+    "civil_society", "legal_record", "other",
+  ]).optional(),
+  jurisdiction: text(60).optional(),
+  license_name: text(120).nullable().optional(),
+  license_url: licenseUrl.nullable().optional(),
+  redistribution: z.enum(["excerpts_allowed", "link_only"]).optional(),
   collected_at: date,
   declared_at: date.nullable(),
   discovery: z.enum(["seed", "hyperlink", "feed", "search_index"]),
@@ -94,16 +147,21 @@ function publication(sourceSchema: typeof source, requestSchema: typeof liveRequ
     }).nullable(),
   }).refine((version) => {
     const ids = new Set(version.sources.map(({ id }) => id));
+    const linkOnlyIds = new Set(
+      version.sources.filter(({ redistribution }) => redistribution === "link_only").map(({ id }) => id)
+    );
     const relationIds = new Set(version.relationships.map(({ id }) => id));
     return ids.size === version.sources.length && relationIds.size === version.relationships.length &&
       version.relationships.every((relation) =>
         ids.has(relation.from) && ids.has(relation.to) && relation.from !== relation.to &&
         (relation.basis === "observed") === ["explicit_hyperlink", "shared_text"].includes(relation.kind) &&
-        relation.citations.every(({ source }) => source === relation.from || source === relation.to)
+        relation.citations.every(({ source }) =>
+          (source === relation.from || source === relation.to) && !linkOnlyIds.has(source)
+        )
       ) && (version.requests?.items ?? []).every(({ sources, candidates }) =>
         [...sources, ...candidates].every((id) => ids.has(id))
       );
-  }, "References must resolve within the same public version");
+  }, "References must resolve within the same public version and never quote link_only sources");
 }
 
 const liveRequest = request.extend({ ref: z.string().regex(PUBLIC_REQUEST_REF).optional() });

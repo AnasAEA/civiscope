@@ -18,6 +18,13 @@ from urllib.parse import urlsplit
 
 from civiscope_api import checkpoint_corpus
 from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.external import (
+    EXTERNAL_WEB_BUDGET,
+    EXTERNAL_WEB_MAX_DEPTH,
+    EXTERNAL_WEB_POLICY_VERSION,
+    external_url_policy,
+    is_public_external_url,
+)
 from civiscope_api.acquisition.govuk import GOVUK_FEED, GOVUK_INDEX, GOVUK_POLICY
 from civiscope_api.acquisition.network import (
     NetworkBoundary,
@@ -63,6 +70,8 @@ class HostedProfile:
     approval: str | None = None
     # Set only for the rehearsal fixture: the packaged corpus it serves instead of the network.
     fixture: FixtureFamily | None = None
+    # True for bounded general external public-URL acquisition (single-origin policy built per URL).
+    dynamic_external: bool = False
 
     @property
     def contribution_budget(self) -> AcquisitionBudget:
@@ -74,6 +83,8 @@ class HostedProfile:
         fixture: a registered in-policy HTML document of its corpus, nothing else."""
         if self.fixture is not None:
             return contributable(self.fixture, url)
+        if self.dynamic_external:
+            return is_public_external_url(url)
         if not url or normalize_url(url) != url:
             return False
         parts = urlsplit(url)
@@ -214,8 +225,26 @@ CITIZEN_FIXTURE = HostedProfile(
     fixture=CITIZEN_FIXTURE_FAMILY,
 )
 
+EXTERNAL_PUBLIC_WEB_POLICY = external_url_policy(
+    "https://digital-strategy.ec.europa.eu/en/news",
+    policy_id="external-public-web",
+    version=EXTERNAL_WEB_POLICY_VERSION,
+)
+
+EXTERNAL_PUBLIC_WEB = HostedProfile(
+    name="external-public-web",
+    policy=EXTERNAL_PUBLIC_WEB_POLICY,
+    page_prefixes=(),
+    max_depth=EXTERNAL_WEB_MAX_DEPTH,
+    budget=EXTERNAL_WEB_BUDGET,
+    source=lambda _planner: FeedSource(EXTERNAL_PUBLIC_WEB_POLICY),
+    approval=None,
+    dynamic_external=True,
+)
+
 PROFILES: dict[str, HostedProfile] = {
-    profile.name: profile for profile in (GOVUK_NEWS, REHEARSAL_FIXTURE, CITIZEN_FIXTURE)
+    profile.name: profile
+    for profile in (GOVUK_NEWS, EXTERNAL_PUBLIC_WEB, REHEARSAL_FIXTURE, CITIZEN_FIXTURE)
 }
 
 
@@ -287,6 +316,17 @@ async def collect_hosted(
     active = boundary or public_boundary()
     if active.kind is not ConnectorKind.PUBLIC:
         raise ValueError("hosted collection requires the public network boundary")
+    if profile.dynamic_external:
+        dynamic_policy = external_url_policy(
+            request.seed_url,
+            policy_id=profile.policy.policy_id,
+            version=profile.policy.version,
+        )
+        return await collect(
+            request,
+            sources={dynamic_policy.policy_id: FeedSource(dynamic_policy)},
+            boundary=active,
+        )
     return await collect(
         request, sources={profile.policy.policy_id: profile.source(planner)}, boundary=active
     )
