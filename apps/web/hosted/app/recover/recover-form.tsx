@@ -104,7 +104,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
             </div>
             <p role="status">{RESET_NEUTRAL_MESSAGE}</p>
             <p className="hosted-subnote">
-              Reset links open <code>/account/action</code> on this origin. Google-only accounts manage passwords
+              Use the link in your email, then sign in with your new password. Google-only accounts manage passwords
               through Google.
             </p>
             <Link href="/login" className="button-secondary">

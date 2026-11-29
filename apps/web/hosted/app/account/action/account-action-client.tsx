@@ -8,8 +8,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import {
   applyCitizenEmailVerification,
   citizenAuth,
+  citizenPasswordError,
   confirmCitizenPasswordReset,
-  evaluatePassword,
   mapFirebaseAuthError,
   reloadAndRefreshCitizenToken,
   verifyCitizenPasswordResetCode,
@@ -29,8 +29,6 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
   const [confirmPassword, setConfirmPassword] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const strength = evaluatePassword(newPassword);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -87,16 +85,17 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     if (state.kind !== "reset_form") return;
     event.preventDefault();
     setFormError("");
-    if (strength.score < 5) {
-      setFormError("Use a password that meets all five security requirements.");
-      return;
-    }
     if (newPassword !== confirmPassword) {
       setFormError("Password confirmation does not match.");
       return;
     }
     setBusy(true);
     try {
+      const passwordError = await citizenPasswordError(config, newPassword);
+      if (passwordError) {
+        setFormError(passwordError);
+        return;
+      }
       await confirmCitizenPasswordReset(config, state.oobCode, newPassword);
       setState({ kind: "reset_ok" });
     } catch (err) {
@@ -178,29 +177,6 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
           />
-          <div className="password-meter" aria-live="polite">
-            <div className="password-meter-head">
-              <span>Password strength</span>
-              <strong>{newPassword ? strength.strengthLabel : "Enter a password"}</strong>
-            </div>
-            <div className="password-meter-bars" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((index) => (
-                <span
-                  key={index}
-                  className="password-meter-bar"
-                  data-active={index < strength.score && strength.score >= 3}
-                  data-weak={index < strength.score && strength.score < 3}
-                />
-              ))}
-            </div>
-            <ul className="password-checklist">
-              {strength.checks.map((item) => (
-                <li key={item.id} data-passed={item.passed}>
-                  {item.passed ? "✓" : "·"} {item.label}
-                </li>
-              ))}
-            </ul>
-          </div>
         </div>
 
         <div className="field-group">

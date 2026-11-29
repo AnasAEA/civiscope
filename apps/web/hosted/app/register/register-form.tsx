@@ -12,7 +12,7 @@ import {
   type CitizenLocale,
 } from "../../lib/citizen-api";
 import {
-  evaluatePassword,
+  citizenPasswordError,
   mapFirebaseAuthError,
   registerCitizenWithEmail,
   reloadAndRefreshCitizenToken,
@@ -33,8 +33,6 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [pendingUser, setPendingUser] = useState<User | null>(null);
-
-  const strength = evaluatePassword(password);
 
   async function completeBackendRegistration(user: User) {
     if (!config.apiConfigured) {
@@ -82,10 +80,6 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       setError("Enter a valid email address.");
       return;
     }
-    if (strength.score < 5) {
-      setError("Use a password that meets all five security requirements.");
-      return;
-    }
     if (password !== confirm) {
       setError("Password confirmation does not match.");
       return;
@@ -97,9 +91,14 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
 
     setBusy("email");
     try {
+      const passwordError = await citizenPasswordError(config, password);
+      if (passwordError) {
+        setError(passwordError);
+        return;
+      }
       const user = await registerCitizenWithEmail(config, trimmedEmail, password, rememberMe);
       setPendingUser(user);
-      setStatusMessage("Verification link sent. Open the link in your inbox, then continue below.");
+      setStatusMessage("Verification link sent.");
     } catch (err) {
       setError(mapFirebaseAuthError(err));
     } finally {
@@ -148,8 +147,8 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           <StatusBadge label="Verification required" tone="warn" />
         </div>
         <p className="hosted-subnote">
-          We sent a verification link to <code>{pendingUser.email ?? email}</code>. Open the link on{" "}
-          <code>/account/action</code> to verify your address, then continue here to finish registration.
+          Open the verification link sent to <code>{pendingUser.email ?? email}</code>. Finish registration in your
+          dashboard or return here after verifying.
         </p>
         {statusMessage ? (
           <p role="status" className="hosted-subnote">
@@ -279,29 +278,6 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <div className="password-meter" aria-live="polite">
-            <div className="password-meter-head">
-              <span>Password strength</span>
-              <strong>{password ? strength.strengthLabel : "Enter a password"}</strong>
-            </div>
-            <div className="password-meter-bars" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((index) => (
-                <span
-                  key={index}
-                  className="password-meter-bar"
-                  data-active={index < strength.score && strength.score >= 3}
-                  data-weak={index < strength.score && strength.score < 3}
-                />
-              ))}
-            </div>
-            <ul className="password-checklist">
-              {strength.checks.map((item) => (
-                <li key={item.id} data-passed={item.passed}>
-                  {item.passed ? "✓" : "·"} {item.label}
-                </li>
-              ))}
-            </ul>
-          </div>
         </div>
 
         <div className="field-group">
