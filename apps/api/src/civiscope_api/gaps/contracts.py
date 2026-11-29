@@ -108,8 +108,7 @@ class ReferenceRole(StrEnum):
     CONNECTED_PAGE = "connected_page"
     """At least one direct connection to the reported page."""
     INDIRECTLY_CONNECTED_PAGE = "indirectly_connected_page"
-    """No direct connection: it shares wording only with other stored pages that lead to the
-    reported page. Neither dependent nor independent."""
+    """Reached through recorded shared-text relationships, with no observed direct connection."""
     UNCONNECTED_PAGE = "unconnected_page"
     """No observed connection to the reported page. That does NOT make it independent."""
 
@@ -125,8 +124,8 @@ class Connection(StrEnum):
     """An observed identical passage with the reported page itself. Identical wording only: a
     quotation of the same source gives it as well as a copy."""
     INDIRECT_SHARED_TEXT = "indirect_shared_text"
-    """Identical passages with other stored pages that lead to the reported page, none with the
-    reported page itself. Connectivity, not shared wording with the reported page."""
+    """A path of recorded shared-text relationships to the reported page, with no direct
+    shared-text relationship recorded between the two pages."""
     LINKS_TO_REPORT = "links_to_report"
     LINKED_FROM_REPORT = "linked_from_report"
     SAME_SITE = "same_site"

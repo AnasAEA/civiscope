@@ -559,19 +559,19 @@ def _date_requests(ctx: _Context) -> list[EvidenceRequest]:
         if undated:
             extra = f" {_count(undated, 'page declares', 'pages declare')} no exact date."
         if ctx.anchors and not ctx.anchors & holders[key].keys():
-            extra += " The reported page does not hold it."
+            extra += " The reported page is not among the pages cited for this passage."
         requests.append(
             EvidenceRequest(
                 request_id=request_id,
                 kind=RequestKind.CONFLICTING_PUBLICATION_DATE,
                 type_label=KIND_LABELS[RequestKind.CONFLICTING_PUBLICATION_DATE],
                 title="Check when this passage was published",
-                reason=f"The same passage appears in {len(holders[key])} stored pages whose "
+                reason=f"Among the {len(holders[key])} stored pages cited for this passage, "
                 f"declared publication dates range from {_day(earliest)} to {_day(latest)}."
                 f"{extra} {IDENTICAL_WORDING} A declared date is the page's own claim and can be "
                 "missing, wrong or changed.",
-                action="Submit a source that shows when this passage appeared: the earliest "
-                "publication of it you can find, or an archived capture of one of these pages.",
+                action="Submit a dated source or an archived capture that shows when this "
+                "passage appeared.",
                 references=_references(references),
                 limitation_codes=ctx.limitation_codes([CoverageLimitationCode.MISSING_DATES]),
                 gap=Gap(
@@ -604,8 +604,8 @@ def _anchors(ctx: _Context) -> set[str]:
 
 def _connections(ctx: _Context, anchors: set[str]) -> dict[str, set[Connection]]:
     """What was observed between each other stored page and the reported page. Nothing here makes
-    a page dependent or independent: identical wording can be a quotation as well as a copy, and a
-    different domain, a separate page or a lack of shared text proves nothing."""
+    a page dependent or independent. A missing shared-text relationship can reflect collection
+    limits, including the cap on holders of a passage."""
     found: dict[str, set[Connection]] = {v: set() for v in ctx.artifacts if v not in anchors}
     neighbours: dict[str, set[str]] = defaultdict(set)
     for relationship in ctx.version.relationships:
@@ -622,10 +622,8 @@ def _connections(ctx: _Context, anchors: set[str]) -> dict[str, set[Connection]]
                 found[target].add(Connection.LINKED_FROM_REPORT)
             if target in anchors and source in found:
                 found[source].add(Connection.LINKS_TO_REPORT)
-    # Pages reached only through passages that other pages share. A page holding one of the
-    # reported page's passages already has its own link to it (up to the collector's cap on
-    # holders of one passage), so these share no observed passage with it. A chain of quotations
-    # of one statement reaches them as easily as a chain of copies, so this is NOT shared wording.
+    # Follow the recorded shared-text edges. The holder cap can omit a direct edge even when
+    # both pages contain the same passage.
     reached, queue = set(anchors), list(anchors)
     while queue:
         for other in sorted(neighbours[queue.pop()]):
@@ -659,9 +657,7 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
         "kind": kind,
         "type_label": KIND_LABELS[kind],
         "title": "Find an independently sourced account",
-        "action": "Submit an account based on its own records, measurements or reporting, for "
-        "example an official notice or another organisation's report that does not repeat "
-        "this text.",
+        "action": "Submit an account based on its own records, measurements or reporting.",
         "limitation_codes": ctx.limitation_codes(CORROBORATION_CODES),
     }
     if not anchors:
@@ -727,7 +723,8 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
         )
         shared, same_site = having(Connection.SHARED_TEXT), having(Connection.SAME_SITE)
         parts = [
-            f"{shared} {'shares' if shared == 1 else 'share'} identical text with it",
+            f"{shared} {'has' if shared == 1 else 'have'} a recorded shared-text relationship "
+            "with it",
             f"{linked} {'is' if linked == 1 else 'are'} linked to or from it",
             f"{same_site} {'is' if same_site == 1 else 'are'} on the same site",
         ]
@@ -740,9 +737,8 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
         if indirect:
             n = len(indirect)
             reason += (
-                f" {n} {'is' if n == 1 else 'are'} connected to it only indirectly: "
-                f"{'it shares' if n == 1 else 'they share'} passages with other stored pages, "
-                "none with it."
+                f" {n} {'has' if n == 1 else 'have'} an indirect shared-text connection through "
+                "other stored pages, with no direct shared-text relationship recorded."
             )
         if unconnected:
             n = len(unconnected)

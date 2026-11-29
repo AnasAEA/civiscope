@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const guidance = {
   missing_primary_source: "Look for the original document, statement or record behind the saved sources.",
   inaccessible_document: "Look for an accessible copy of the document from its publisher or a trusted archive.",
-  conflicting_publication_date: "Look for a source that records when the material was first published.",
+  conflicting_publication_date: "Look for a dated source or an archived capture that shows when this passage appeared.",
   insufficient_independent_corroboration: "Look for a source with independent reporting or primary evidence.",
 };
 

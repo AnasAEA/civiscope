@@ -14,6 +14,7 @@ import pytest
 from acq_support import SEED as REPORT
 from acq_support import A, B, collect_once, page
 
+from civiscope_api.acquisition.collector import MAX_SHARED_HOLDERS, observed_relationships
 from civiscope_api.contracts import (
     ArtifactVersion,
     InferredRelationship,
@@ -263,7 +264,7 @@ def test_an_independent_article_quoting_the_same_statement_shares_wording_with_t
     assert pages[INDEPENDENT].role is ReferenceRole.CONNECTED_PAGE
     assert pages[INDEPENDENT].connections == (Connection.SHARED_TEXT,)
     assert pages[OFFICIAL].connections == (Connection.SHARED_TEXT,)
-    assert "2 share identical text with it" in request.reason
+    assert "2 have a recorded shared-text relationship with it" in request.reason
     assert "can come from a quotation or a common source as well as a copy" in request.reason
     assert request.gap.state is GapState.OPEN and request.gap.rule is GapRule.NEEDS_REVIEW
 
@@ -278,7 +279,8 @@ def test_a_page_quoting_another_sentence_of_the_statement_is_only_indirectly_con
     assert other.role is ReferenceRole.INDIRECTLY_CONNECTED_PAGE
     assert other.connections == (Connection.INDIRECT_SHARED_TEXT,)
     assert Connection.SHARED_TEXT not in other.connections
-    assert "1 is connected to it only indirectly" in request.reason
+    assert "1 has an indirect shared-text connection" in request.reason
+    assert "no direct shared-text relationship recorded" in request.reason
 
 
 def test_only_a_direct_connection_keeps_a_page_out_of_same_assertion_candidates(quotation_run):
@@ -289,7 +291,9 @@ def test_only_a_direct_connection_keeps_a_page_out_of_same_assertion_candidates(
     assert request.gap.state is GapState.OPEN
 
 
-def test_a_genuine_copy_shares_text_and_a_page_quoting_only_the_copy_does_not(copy_chain_run):
+def test_a_copy_has_a_direct_connection_and_a_page_quoting_its_note_has_an_indirect_one(
+    copy_chain_run,
+):
     derived = derive(copy_chain_run)
     request = derived.corroboration()
     pages = derived.by_url(request)
@@ -297,12 +301,12 @@ def test_a_genuine_copy_shares_text_and_a_page_quoting_only_the_copy_does_not(co
     assert pages[COPY].connections == (Connection.SHARED_TEXT,)
     assert pages[QUOTES_THE_COPY].role is ReferenceRole.INDIRECTLY_CONNECTED_PAGE
     assert pages[QUOTES_THE_COPY].connections == (Connection.INDIRECT_SHARED_TEXT,)
-    assert "1 shares identical text with it" in request.reason
+    assert "1 has a recorded shared-text relationship with it" in request.reason
     # The copy and the report are from the same morning, the note two days later.
     assert not derived.of_kind(RequestKind.CONFLICTING_PUBLICATION_DATE)
 
 
-def test_a_genuine_copy_is_never_suggested_as_corroboration(copy_chain_run):
+def test_a_recorded_direct_connection_keeps_the_copy_out_of_candidates(copy_chain_run):
     derived = derive(copy_chain_run, SameAssertion())
     request = derived.corroboration()
     assert {derived.url(c.artifact_version_id) for c in request.candidate.items} == {
@@ -324,7 +328,7 @@ def test_the_same_paragraph_dated_two_years_earlier_is_a_date_request(date_confl
     assert quotes == {D1}  # one identical passage, cited at its exact span in each page
     assert "12 November 2024 to 12 November 2026" in request.reason
     assert "1 page declares no exact date." in request.reason
-    assert "The reported page does not hold it." not in request.reason
+    assert "The reported page is not among the pages cited" not in request.reason
     assert request.title == "Check when this passage was published"
     assert request.gap.state is GapState.OPEN and request.gap.rule is GapRule.NEEDS_REVIEW
 
@@ -341,14 +345,51 @@ def test_date_requests_use_no_copy_roles_or_titles(quotation_run, date_conflict_
             }
 
 
-def test_a_date_request_says_when_the_reported_page_does_not_hold_the_passage(quotation_run):
+def test_a_date_request_says_when_the_reported_page_is_missing_from_the_citations(quotation_run):
     derived = derive(quotation_run)
     with_report = derived.date_request_for(Q2)
     without_report = derived.date_request_for(Q3)
     assert REPORT in derived.by_url(with_report)
-    assert "The reported page does not hold it." not in with_report.reason
+    assert "The reported page is not among the pages cited" not in with_report.reason
     assert set(derived.by_url(without_report)) == {OFFICIAL, OTHER_SENTENCE}
-    assert "The reported page does not hold it." in without_report.reason
+    assert (
+        "The reported page is not among the pages cited for this passage." in without_report.reason
+    )
+
+
+def test_the_holder_cap_can_omit_a_page_that_contains_the_passage():
+    bridge = f"{B}/wire/bulletin-0"
+    others = {
+        f"{B}/wire/bulletin-{index}": (
+            f"Tap water tests bulletin {index}",
+            f"<p>{Q2}</p>" + (f"<p>{NOTE}</p>" if index == 0 else ""),
+            dated(f"{2019 + index}-03-04T10:00:00+01:00"),
+        )
+        for index in range(MAX_SHARED_HOLDERS)
+    }
+    run, _ = collect_once(site(f"<p>{Q2}</p><p>{NOTE}</p>", "2026-11-12T07:00:00+01:00", others))
+    report = next(artifact for artifact in run.artifacts if artifact.source_url == REPORT)
+    assert len(run.artifacts) == MAX_SHARED_HOLDERS + 1
+    assert all(Q2 in artifact.text for artifact in run.artifacts)
+
+    # Reassembly can see the report after other holders. Only the bridge also shares its note.
+    artifacts = {artifact.version_id: artifact for artifact in run.artifacts if artifact != report}
+    artifacts[report.version_id] = report
+    relationships = observed_relationships(run.acquisitions, artifacts)
+    derived = derive(run.model_copy(update={"relationships": tuple(relationships)}))
+
+    date_request = derived.date_request_for(Q2)
+    assert set(derived.by_url(date_request)) == set(others)
+    assert "The reported page is not among the pages cited for this passage." in date_request.reason
+
+    corroboration = derived.corroboration()
+    pages = derived.by_url(corroboration)
+    assert pages[bridge].connections == (Connection.SHARED_TEXT,)
+    for url in others.keys() - {bridge}:
+        assert pages[url].role is ReferenceRole.INDIRECTLY_CONNECTED_PAGE
+        assert pages[url].connections == (Connection.INDIRECT_SHARED_TEXT,)
+    assert "1 has a recorded shared-text relationship with it" in corroboration.reason
+    assert "no direct shared-text relationship recorded" in corroboration.reason
 
 
 def test_request_ids_are_the_ones_rules_version_1_gave(quotation_run, date_conflict_run):

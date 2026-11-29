@@ -84,13 +84,14 @@ Identical wording can come from a quotation or a common source as well as a copy
 quoting a 2019 statement is expected to be newer than it, and nothing stored tells that apart
 from a recycled page without a calibrated rule. So the request stays (it only asks), but it says
 "Check when this passage was published" and never calls the pages copies or asks where the
-passage was "first published". When the reported page does not hold the passage, the reason says
-so.
+passage was "first published". The reason tells the reader when the reported page is absent from
+the cited pages. The holder cap and the choice of one passage per pair can leave out pages that
+contain the same text.
 
 ### `insufficient_independent_corroboration`
 
 One per investigation, about the reported page (the investigation's seed URL). For every other
-stored page we list the observed reasons it is *not* independent:
+stored page we list the connections recorded with the reported page:
 
 - `shared_text`: an observed identical passage with the reported page itself;
 - `links_to_report`, `linked_from_report`: an explicit hyperlink;
@@ -100,17 +101,17 @@ These are the direct connections, and a page with one is `connected_page`. Ident
 an observation, not dependence: the reported page and an article written independently can quote
 the same official statement. The reason says so whenever a page shares text.
 
-`indirect_shared_text` is connectivity only: the page shares passages with other stored pages that
-lead to the reported page, and none with the reported page. For example the report quotes one
-sentence of a statement and another paper quotes a different sentence of it. A page whose only
-connection is this one is `indirectly_connected_page` and is not counted as sharing text.
-(A page holding one of the reported page's passages has its own `shared_text` link, unless it
-comes after the first 8 pages holding that passage, the collector's cap.)
+`indirect_shared_text` means a path through other pages' recorded shared-text relationships,
+with no direct shared-text relationship recorded. For example, the report might quote one
+sentence of a statement and another paper might quote a different sentence of it. The same
+result is possible when both pages contain identical wording but one falls outside the collector's
+cap of eight holders per passage. A page whose only connection is this one gets
+`indirectly_connected_page`. Only recorded direct relationships count towards the direct shared-text
+total.
 
-A page with no observed connection is `unconnected_page`. That does not make it independent: a
-different domain, a separate page or the absence of copied text proves nothing (the English
-paraphrase in boue is exactly that case). So no rule in `evidence-request-1` can close this
-request. It is `open` whenever the reported page is stored, and `unknown` when it is not.
+A page with no observed connection is `unconnected_page`. The English paraphrase in boue is
+an example. Confirming independent sourcing still requires review. This request is `open` whenever
+the reported page is stored, and `unknown` when it is not.
 
 ## Request identity
 
@@ -274,12 +275,10 @@ attempts and limitation codes. There is no numeric dependence rule: telling a qu
 copy needs one that is calibrated (see #123's review), so `shared_text` stays the exact
 observation and a direct one still keeps a page out of the machine's suggestions.
 
-Requests are derived on read, so after deploying, older publications are read with version 2
-too. Nothing stored changes: versions, runs, contributions, `evidence_request_id` values and
-public `prq_` references keep working because the IDs are the same. The export accepts reviewed
-responses saved under either version. [`evidence-request-api.md`](evidence-request-api.md)
-suggests a dispatcher that would keep version 1 for older publications; it is not added here,
-because version 1's output for them is what this change corrects.
+Historical and current reads use the deployed rules and disclose them in `rules`. The stored
+evidence and contribution associations remain immutable. Rules v1 and v2 use the same IDs for
+stored `evidence_request_id` associations and public `prq_` references. See the API policy
+for historical reads, reviewed exports and code rollback. [Evidence-request API](evidence-request-api.md)
 
 ## Example: boue_bleue_toxique, V1 to V3
 
@@ -288,7 +287,7 @@ anchored on the seed, `assemble_investigation`), without the database.
 
 | Publication | What changed | Requests |
 |---|---|---|
-| [V1](evidence-request-examples/boue-v1.json) | The report's run: 6 pages | `erq_11f4…` date conflict, open (2024 archive vs 2026 report and copy, one passage, exact span in each). `erq_b10c…` corroboration, open: 2 share text, 3 are linked, 1 is on the same site |
+| [V1](evidence-request-examples/boue-v1.json) | The report's run: 6 pages | `erq_11f4…` date conflict, open (2024 archive vs 2026 report and copy, one passage, exact span in each). `erq_b10c…` corroboration, open: 2 recorded direct shared-text relationships, 3 linked pages, 1 on the same site |
 | [V2](evidence-request-examples/boue-v2.json) | Contribution of the English paraphrase, naming `erq_b10c…` (the proposed field, passed directly in the test) | Same two IDs. Corroboration: candidate `received` (addressed, stored), gap still `open`, the article listed as `unconnected_page`. Date conflict byte-identical |
 | [V3](evidence-request-examples/boue-v3.json) | Contribution of the login-walled page: HTTP 401 | New `erq_da70…` inaccessible document, open, `login_required` 401 by a contribution. The URL is shown because the collector had already seen it in the publisher's feed. The other two unchanged |
 

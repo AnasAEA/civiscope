@@ -6,9 +6,9 @@ Stacked on PR #69 (`1aa8dc5385eed5e4727e71c5e4ebda59d70233b7`, `evidence-request
 
 ### Read endpoints
 
-1. **Immutable publication read**: `GET /investigations/{investigation_id}/versions/{version_record_id}/evidence-requests`
+1. **Historical publication read**: `GET /investigations/{investigation_id}/versions/{version_record_id}/evidence-requests`
    - Strictly bound to the requested `machine_versions` row (`version_record_id`) and its publishing `job_id`.
-   - Never changes when later contributions, unchanged reruns, or later versions are processed.
+   - Uses the deployed rules version. Later contributions, unchanged reruns, and later versions do not change the inputs to this read.
    - `comparison` compares the requested publication against `previous_version_record_id` (`None` for V1).
 2. **Current applied state read**: `GET /investigations/{investigation_id}/evidence-requests`
    - Reads from the investigation's `current_version_record_id` + latest `applied_job_id`.
@@ -53,17 +53,22 @@ To eliminate any request-state oracle on invitation tokens, request eligibility 
   - **Guarded destructive downgrade**: `alembic downgrade 0007_investigation_access` drops `contributions.evidence_request_id` and `invitation_capabilities.evidence_request_id`. To prevent silent data loss, `downgrade()` refuses to run when any non-null `evidence_request_id` exists in either table unless `CIVISCOPE_ALLOW_DESTRUCTIVE_DOWNGRADE=0008_evidence_request_id` is explicitly set. Back up before setting the override. Existing invitations, contributions, versions, and receipts survive.
   - Note for Abdel's portal proposal: if `portal_listings` becomes a migration, it should take `0009` after `0008_evidence_request_id`.
 
-## 3. Historical stability audit (on-read derivation)
+## 3. Rules version and historical reads
 
-Because requests are recomputed on read from immutable stored inputs (`machine_versions.version`, `investigation_jobs.result`, `assembly_manifest`, and included contribution runs), there are two distinct stability boundaries:
+Both endpoints derive requests on read using the currently deployed rules. The response's
+`rules.name` and `rules.version` disclose the rules used for the request set and its comparison.
+For example, under rules version 2, a historical publication created under version 1 gets the
+corrected wording and roles. Within one deployment, a historical read is deterministic for its
+frozen publishing inputs, even after later publications or corrections.
 
-1. **Within one deployed rules version (`civiscope-evidence-rules` v1)**:
-   - Historical publication reads (`GET .../versions/{version_record_id}/evidence-requests`) are **strictly version-bound and deterministic**. Publishing V2, V3, an unchanged rerun, or a reviewer correction never alters V1's frozen publishing job inputs, so reading V1 always returns byte-identical JSON.
-2. **Across future rules-engine upgrades (e.g. `civiscope-evidence-rules` v2)**:
-   - On-read derivation does **not** freeze derived request JSON across code upgrades.
-   - Editing v1 rules in place would retroactively change what historical publications return and could orphan durably persisted `contributions.evidence_request_id` values.
+The stored machine version, publishing job result, assembly manifest, and included contribution
+runs remain immutable. The stored `contributions.evidence_request_id` association, invitation
+binding and public `prq_` mapping continue to identify the same request across v1 and v2 because
+both use the same `evidence-request-1` keys. Eligibility and state are evaluated on read, so a
+stable ID alone does not guarantee a request is currently listed or available to contribute to.
 
-### Recommendation & follow-ups
-
-- **Rules versioning**: Keep `civiscope-evidence-rules` v1 frozen once shipped; ship future rule changes as `v2` behind a versioned dispatcher with `evidence_rules_version` on `machine_versions` (defaulting pre-column rows to `"1"`), or materialize derived `EvidenceRequestSet` snapshots in a separate append-only table keyed by `(version_record_id, rules_version)`.
-- **PR #69 follow-up (truncated requests in `compare.py`)**: In PR #69's `gaps/compare.py`, if a publication hits `MAX_DOCUMENT_REQUESTS` (`Incomplete.REQUESTS_TRUNCATED`), a previously listed document request pushed past position 25 is currently reported as `RequestChange.WITHDRAWN` instead of `NOT_COMPARABLE` / truncated. Recommend fixing that in PR #69 (without modifying Agent A's branch from PR #70).
+The v2 exporter accepts reviewed v1 and v2 responses that match the publication. A saved catalog
+remains as exported until replaced through the publication workflow. A code rollback to v1
+returns v1 derivations on later API reads, including the original wording and grouping. The v1
+exporter refuses a saved v2 response. Re-exporting with v1 needs a matching reviewed v1 response.
+Keep the saved response and its rules version when exact historical request output is needed.

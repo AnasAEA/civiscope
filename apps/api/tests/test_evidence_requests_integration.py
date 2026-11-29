@@ -460,6 +460,7 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     v1_requests = get(client, v1_req_path, reviewer)
 
     assert v1_requests["state"] == "available"
+    assert v1_requests["rules"] == {"name": "civiscope-evidence-rules", "version": "2"}
     assert v1_requests["version_record_id"] == v1_id
     assert v1_requests["machine_version_id"] == v1["machine_version_id"]
     assert [r["kind"] for r in v1_requests["requests"]] == [
@@ -525,6 +526,7 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     v2_requests = get(client, v2_req_path, reviewer)
 
     assert v2_requests["state"] == "available"
+    assert v2_requests["rules"] == v1_requests["rules"]
     assert [r["kind"] for r in v2_requests["requests"]] == [
         "conflicting_publication_date",
         "insufficient_independent_corroboration",
@@ -572,6 +574,7 @@ def test_real_v1_v2_v3_api_sequence_without_fixtures(demo):
     assert v3["sequence"] == 3
     v3_req_path = f"{path}/versions/{v3_id}/evidence-requests"
     v3_requests = get(client, v3_req_path, reviewer)
+    assert v3_requests["rules"] == v1_requests["rules"]
     assert [r["kind"] for r in v3_requests["requests"]] == [
         "inaccessible_document",
         "conflicting_publication_date",

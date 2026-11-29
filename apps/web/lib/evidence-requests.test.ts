@@ -92,7 +92,7 @@ function makeAvailableBody(overrides: Record<string, unknown> = {}) {
         type_label: "Conflicting publication date",
         title: "Check when this passage was published",
         reason: "The same passage appears in 2 stored pages.",
-        action: "Submit the earliest publication of this passage you can find.",
+        action: "Submit a dated source or an archived capture that shows when this passage appeared.",
         target: null,
         references: [
           {
