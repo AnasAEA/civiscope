@@ -1,0 +1,90 @@
+[
+ {
+  "file": "crowdsec-captcha-template.html",
+  "kind": "access_check",
+  "url": "https://raw.githubusercontent.com/crowdsecurity/lua-cs-bouncer/main/templates/captcha.html",
+  "captured_on": "2026-11-29",
+  "http_status": 200,
+  "headers": {
+   "cache-control": "max-age=300",
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "licence": "MIT, crowdsecurity/lua-cs-bouncer templates/captcha.html",
+  "notes": "vendor template as published, placeholders filled with dummy values; not captured from a site",
+  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
+  "bytes_as_captured": 13896,
+  "bytes_stored": 6832
+ },
+ {
+  "file": "crowdsec-ban-template.html",
+  "kind": "access_check",
+  "url": "https://raw.githubusercontent.com/crowdsecurity/lua-cs-bouncer/main/templates/ban.html",
+  "captured_on": "2026-11-29",
+  "http_status": 200,
+  "headers": {
+   "cache-control": "max-age=300",
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "licence": "MIT, crowdsecurity/lua-cs-bouncer templates/ban.html",
+  "notes": "vendor template as published; not captured from a site",
+  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
+  "bytes_as_captured": 13868,
+  "bytes_stored": 6870
+ },
+ {
+  "file": "service-public-actualite.html",
+  "kind": "genuine",
+  "url": "https://www.service-public.gouv.fr/particuliers/actualites/A17882",
+  "captured_on": "2026-11-29",
+  "http_status": 200,
+  "headers": {
+   "content-type": "text/html;charset=UTF-8",
+   "cache-control": "max-age=0, s-maxage=28800, public",
+   "content-language": "fr-FR",
+   "set-cookie": [
+    "SP_SESSION=<redacted>",
+    "TS01ad993f=<redacted>",
+    "TS015ce0c6=<redacted>"
+   ]
+  },
+  "licence": "service-public.gouv.fr, Licence Ouverte 2.0",
+  "notes": "JSON-LD datePublished at midnight with a +02:00 offset in November",
+  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
+  "bytes_as_captured": 54926,
+  "bytes_stored": 51964
+ },
+ {
+  "file": "govuk-news-short.html",
+  "kind": "genuine",
+  "url": "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
+  "captured_on": "2026-11-29",
+  "http_status": 200,
+  "headers": {
+   "content-type": "text/html; charset=utf-8",
+   "server": "nginx",
+   "cache-control": "max-age=300, public"
+  },
+  "licence": "GOV.UK, Open Government Licence v3.0",
+  "notes": "short genuine notice",
+  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
+  "bytes_as_captured": 68562,
+  "bytes_stored": 68063
+ },
+ {
+  "file": "govuk-speech.html",
+  "kind": "genuine",
+  "url": "https://www.gov.uk/government/speeches/european-relations-ministers-speech-at-pontignano-conference",
+  "captured_on": "2026-11-29",
+  "http_status": 200,
+  "headers": {
+   "content-type": "text/html; charset=utf-8",
+   "server": "nginx",
+   "cache-control": "max-age=0, private, must-revalidate"
+  },
+  "licence": "GOV.UK, Open Government Licence v3.0",
+  "notes": "long genuine speech",
+  "redactions": "client IP replaced by a documentation address, reference IDs, cookie values and challenge tokens removed, script and style bodies emptied",
+  "bytes_as_captured": 87705,
+  "bytes_stored": 87206
+ }
+]

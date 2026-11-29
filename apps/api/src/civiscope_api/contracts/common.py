@@ -57,6 +57,7 @@ def _check_http_url(value: str) -> str:
     return value
 
 
+check_http_url = _check_http_url
 HttpUrlStr = Annotated[str, AfterValidator(_check_http_url)]
 """An absolute http(s) URL kept exactly as received.
 

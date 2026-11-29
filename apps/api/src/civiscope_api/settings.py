@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     hosted_fixture_collection: bool = False
     # 'release' refuses to start until every release gate has a recorded decision.
     hosted_release_stage: Literal["rehearsal", "release"] = "rehearsal"
+    # Run results written by the worker. 1 stays readable by e2427b8; set 2 only once every API,
+    # worker and export job runs a version that reads it (acquisition-reliability-contract.md).
+    run_result_format: int = Field(default=1, ge=1, le=2)
     hosted_retention_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
     hosted_egress_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
     # Event defaults, deliberately small. Raise them only after the quota race tests on staging.
