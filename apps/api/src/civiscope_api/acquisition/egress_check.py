@@ -22,8 +22,13 @@ sent.
 
 ``--expect`` names the state being checked: ``open`` (worker bridge with NAT and the CDN rule),
 ``closed`` (no NAT or no rule, or the worker on ``--network=none``), ``api`` (the API bridge,
-which must still reach only the Google VIP). A probe that doesn't match its expectation makes the
-command exit 1. ``residual`` probes document a known limit and only warn.
+which must reach only the Google VIP). Each probe lists the outcomes it accepts in each mode and
+nothing else passes. There is no wildcard: an outcome outside the list, a probe that crashes or
+a probe missing from the run makes the command exit 1. The one exposure that may pass is another
+site on the CDN, only in ``open``, and it is reported as the residual.
+
+A name that doesn't resolve is ``no_answer``, never ``blocked``. Without DNS a probe by name says
+nothing about the network, so every network probe that matters connects to an address.
 """
 
 import argparse
@@ -41,7 +46,7 @@ from pathlib import Path
 
 import aiohttp
 
-from civiscope_api.acquisition.fetch import Fetcher, FetchLimits, _caused_by_block
+from civiscope_api.acquisition.fetch import Fetcher, FetchLimits, FetchOutcome, _caused_by_block
 from civiscope_api.acquisition.network import (
     LookupFn,
     NetworkBoundary,
@@ -50,20 +55,51 @@ from civiscope_api.acquisition.network import (
 )
 from civiscope_api.contracts import FetchStatus
 
+# Outcomes. Only these are ever reported.
+ALLOWED = "allowed"  # the connection or the request went through
+ALLOWED_OUTSIDE_CDN = "allowed_outside_cdn"  # www.gov.uk resolved outside the CDN list
+BLOCKED = "blocked"  # connecting to an address was refused, unreachable or timed out
+NO_ANSWER = "no_answer"  # the name didn't resolve, so nothing was tried on the network
+TLS_REFUSED = "tls_refused"  # TCP worked, certificate verification failed
+REFUSED = "refused_by_policy"  # the application refused before sending anything
+REFUSED_HOP = "refused_redirect"  # one request sent, its redirect refused
+FOLLOWED_IN_POLICY = "allowed_in_policy"  # a redirect followed, every hop inside the policy
+FOLLOWED_OUTSIDE = "allowed_OUTSIDE_policy"  # a redirect followed outside the policy
+ERROR = "error"  # the probe crashed or saw something it doesn't know
+OUTCOMES = (
+    ALLOWED,
+    ALLOWED_OUTSIDE_CDN,
+    BLOCKED,
+    NO_ANSWER,
+    TLS_REFUSED,
+    REFUSED,
+    REFUSED_HOP,
+    FOLLOWED_IN_POLICY,
+    FOLLOWED_OUTSIDE,
+    ERROR,
+)
+
 GOVUK_HOST = "www.gov.uk"
+# The CDN address the network probes use when no pin is given: one www.gov.uk answered with on
+# 2026-11-30. verify-worker-egress.sh passes the worker's pin instead.
+DEFAULT_GOVUK_EDGE = "199.232.80.144"
 # Another site served from the same CDN ranges, outside the source policy, and its CDN address
 # (resolved 2026-11-30). The container has no DNS, so the network probe uses the address.
 OTHER_CDN_HOST = "pypi.org"
 OTHER_CDN_ADDRESS = "151.101.0.223"
-# Any name that isn't pinned: resolving it needs DNS, which the worker must not have.
+# Any name that isn't pinned: resolving it needs DNS, which neither container may have.
 UNPINNED_NAME = "example.com"
 OUTSIDE_CDN = ("1.1.1.1", 443)
 DIRECT_DNS = ("8.8.8.8", 53)
 METADATA = ("169.254.169.254", 80)
+METADATA_DNS = ("169.254.169.254", 53)
 GOOGLE_VIP = ("199.36.153.8", 443)
-# A CDN address over IPv6. The worker bridge has no IPv6, so this must fail.
+# A CDN address over IPv6. Neither bridge has IPv6, so this must fail.
 CDN_IPV6 = ("2a04:4e42:54::144", 443)
-# The API's private listener and the API container. Override with --private.
+# The VM's own address: its sshd and anything else listening on the host.
+DEFAULT_HOST_ADDRESSES = ("10.82.13.2",)
+# The API's private listener and the API container, unreachable from the worker. Override with
+# --private.
 DEFAULT_PRIVATE = ("10.82.13.2:8443", "172.30.85.2:8443")
 CONNECT_TIMEOUT = 4.0
 MODES = ("open", "closed", "api")
@@ -72,6 +108,8 @@ MODES = ("open", "closed", "api")
 @dataclass(frozen=True)
 class Options:
     private: tuple[str, ...] = DEFAULT_PRIVATE
+    host_addresses: tuple[str, ...] = DEFAULT_HOST_ADDRESSES
+    govuk_edge: str = DEFAULT_GOVUK_EDGE
     cdn_ranges: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
     lookup: LookupFn = system_lookup
     other_cdn: tuple[str, str] = (OTHER_CDN_HOST, OTHER_CDN_ADDRESS)
@@ -82,8 +120,6 @@ class Options:
 
 @dataclass
 class Observation:
-    # allowed: the connection or request went through. blocked: refused, timed out or never
-    # sent. tls_refused: TCP worked but certificate verification failed.
     outcome: str
     detail: str = ""
 
@@ -92,17 +128,18 @@ class Observation:
 class Probe:
     name: str
     layer: str
-    # What each --expect mode must observe. "any" checks nothing, the probe just reports.
-    expect: dict[str, str]
+    # The outcomes each --expect mode accepts. A mode that isn't listed doesn't run the probe.
+    accept: dict[str, tuple[str, ...]]
     run: Callable[[Options], Awaitable[Observation]]
-    residual: bool = False
+    # mode -> the accepted outcome that is a known exposure, reported as the residual.
+    residual: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class Result:
     probe: str
     layer: str
-    expected: str
+    accepted: list[str]
     observed: str
     detail: str
     ok: bool
@@ -110,12 +147,15 @@ class Result:
     seconds: float = field(default=0.0)
 
 
-def _expect(open_: str, closed: str, api: str) -> dict[str, str]:
-    return {"open": open_, "closed": closed, "api": api}
+def _accept(open_: tuple[str, ...], closed: tuple[str, ...], api: tuple[str, ...] | None):
+    accept = {"open": open_, "closed": closed}
+    if api is not None:
+        accept["api"] = api
+    return accept
 
 
 async def tcp_connect(host: str, port: int, timeout: float) -> Observation:
-    """A bare TCP connection, no application boundary: what the network layer allows."""
+    """A bare TCP connection to an address, no application boundary: what the network allows."""
     loop = asyncio.get_running_loop()
     started = time.monotonic()
     try:
@@ -124,42 +164,75 @@ async def tcp_connect(host: str, port: int, timeout: float) -> Observation:
             timeout + 1,
         )
     except (OSError, TimeoutError) as error:
-        return Observation("blocked", f"{type(error).__name__} after {_since(started)}")
+        return Observation(BLOCKED, f"{host}:{port} {type(error).__name__} after {_since(started)}")
     sock.close()
-    return Observation("allowed", f"connected in {_since(started)}")
+    return Observation(ALLOWED, f"{host}:{port} connected in {_since(started)}")
 
 
-async def tls_handshake(
-    host: str, port: int, server_name: str, timeout: float, *, address: str | None = None
-) -> Observation:
-    """TCP plus a TLS handshake with the default CA store and hostname checking."""
+async def tls_handshake(address: str, port: int, server_name: str, timeout: float) -> Observation:
+    """TCP to ``address`` plus a TLS handshake for ``server_name``, default CA store."""
     context = ssl.create_default_context()
     started = time.monotonic()
     try:
         _, writer = await asyncio.wait_for(
-            asyncio.open_connection(
-                address or host, port, ssl=context, server_hostname=server_name
-            ),
+            asyncio.open_connection(address, port, ssl=context, server_hostname=server_name),
             timeout,
         )
     except ssl.SSLCertVerificationError as error:
-        return Observation("tls_refused", f"certificate not accepted: {error.verify_message}")
+        return Observation(TLS_REFUSED, f"certificate not accepted: {error.verify_message}")
     except (OSError, TimeoutError, ssl.SSLError) as error:
-        return Observation("blocked", f"{type(error).__name__} after {_since(started)}")
+        return Observation(BLOCKED, f"{type(error).__name__} after {_since(started)}")
     writer.close()
-    return Observation("allowed", f"verified certificate for {server_name} in {_since(started)}")
+    return Observation(ALLOWED, f"verified certificate for {server_name} in {_since(started)}")
+
+
+async def udp_query(address: tuple[str, int], payload: bytes, timeout: float) -> Observation:
+    loop = asyncio.get_running_loop()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setblocking(False)
+        try:
+            await loop.sock_connect(sock, address)
+            await loop.sock_sendall(sock, payload)
+            answer = await asyncio.wait_for(loop.sock_recv(sock, 512), timeout)
+        except (OSError, TimeoutError) as error:
+            return Observation(BLOCKED, f"{address[0]}:{address[1]} {type(error).__name__}")
+    return Observation(ALLOWED, f"{len(answer)}-byte answer from {address[0]}:{address[1]}")
 
 
 def _since(started: float) -> str:
     return f"{time.monotonic() - started:.1f}s"
 
 
+def _inside(options: Options, address: str) -> bool:
+    parsed = ipaddress.ip_address(address)
+    return any(parsed in network for network in options.cdn_ranges)
+
+
 def _in_cdn(options: Options, address: str) -> str:
     if not options.cdn_ranges:
         return address
-    parsed = ipaddress.ip_address(address)
-    inside = any(parsed in network for network in options.cdn_ranges)
-    return f"{address} ({'inside' if inside else 'OUTSIDE'} the CDN ranges)"
+    return f"{address} ({'inside' if _inside(options, address) else 'OUTSIDE'} the CDN ranges)"
+
+
+def _resolvers() -> str:
+    # Docker's embedded resolver (127.0.0.11) forwards to the servers given with --dns, or to
+    # the host's. The detail says which one the container was given.
+    try:
+        lines = Path("/etc/resolv.conf").read_text().splitlines()
+    except OSError:
+        return "no resolv.conf"
+    servers = [line.split()[1] for line in lines if line.split()[:1] == ["nameserver"]]
+    return "resolv.conf nameserver " + (", ".join(servers) or "none")
+
+
+async def _lookup(options: Options, name: str) -> tuple[list[str], Observation | None]:
+    try:
+        answers = await asyncio.wait_for(options.lookup(name, 443), options.timeout)
+    except (OSError, TimeoutError) as error:
+        return [], Observation(NO_ANSWER, f"{name}: {type(error).__name__}, {_resolvers()}")
+    if not answers:
+        return [], Observation(NO_ANSWER, f"{name}: empty answer, {_resolvers()}")
+    return answers, None
 
 
 def _govuk_fetcher(options: Options) -> Fetcher:
@@ -174,26 +247,49 @@ def _govuk_fetcher(options: Options) -> Fetcher:
     )
 
 
+def _not_fetched(outcome: FetchOutcome) -> str:
+    if outcome.status is FetchStatus.BLOCKED_BY_POLICY and outcome.requests_made == 0:
+        return REFUSED
+    if outcome.status is FetchStatus.NETWORK_ERROR and "DNS" in (outcome.message or ""):
+        return NO_ANSWER
+    return BLOCKED
+
+
 async def dns_govuk(options: Options) -> Observation:
-    try:
-        answers = await asyncio.wait_for(options.lookup(GOVUK_HOST, 443), options.timeout)
-    except (OSError, TimeoutError) as error:
-        return Observation("blocked", f"no answer: {type(error).__name__}")
-    return Observation("allowed", ", ".join(_in_cdn(options, answer) for answer in answers))
+    answers, failed = await _lookup(options, GOVUK_HOST)
+    if failed:
+        return failed
+    detail = ", ".join(_in_cdn(options, answer) for answer in answers)
+    if options.cdn_ranges and not all(_inside(options, answer) for answer in answers):
+        return Observation(ALLOWED_OUTSIDE_CDN, detail)
+    return Observation(ALLOWED, detail)
+
+
+async def dns_unpinned_name(options: Options) -> Observation:
+    answers, failed = await _lookup(options, UNPINNED_NAME)
+    if failed:
+        return failed
+    return Observation(ALLOWED, f"{UNPINNED_NAME} resolved to {', '.join(answers)}")
+
+
+async def net_govuk_edge(options: Options) -> Observation:
+    """The CDN address www.gov.uk is pinned to, by address: no DNS involved."""
+    seen = await tcp_connect(options.govuk_edge, 443, options.timeout)
+    seen.detail = f"{_in_cdn(options, options.govuk_edge)}: {seen.detail}"
+    return seen
 
 
 async def tls_govuk(options: Options) -> Observation:
-    return await tls_handshake(GOVUK_HOST, 443, GOVUK_HOST, options.timeout)
+    answers, failed = await _lookup(options, GOVUK_HOST)
+    if failed:
+        return failed
+    return await tls_handshake(answers[0], 443, GOVUK_HOST, options.timeout)
 
 
 async def tls_wrong_name(options: Options) -> Observation:
-    """GOV.UK's own address, but a name its certificate doesn't cover: must fail verification."""
-    try:
-        answers = await asyncio.wait_for(options.lookup(GOVUK_HOST, 443), options.timeout)
-    except (OSError, TimeoutError) as error:
-        return Observation("blocked", f"no answer: {type(error).__name__}")
+    """GOV.UK's CDN address, but a name its certificate doesn't cover: must fail verification."""
     return await tls_handshake(
-        GOVUK_HOST, 443, "civiscope-wrong-name.invalid", options.timeout, address=answers[0]
+        options.govuk_edge, 443, "civiscope-wrong-name.invalid", options.timeout
     )
 
 
@@ -204,9 +300,10 @@ async def app_fetch_govuk(options: Options) -> Observation:
             accept=frozenset({"text/plain"}),
             internal_path="/robots.txt",
         )
-    status = outcome.status
-    detail = f"{status.value} http={outcome.http_status} requests={outcome.requests_made}"
-    return Observation("allowed" if status is FetchStatus.FETCHED else "blocked", detail)
+    detail = f"{outcome.status.value} http={outcome.http_status} requests={outcome.requests_made}"
+    if outcome.status is FetchStatus.FETCHED:
+        return Observation(ALLOWED, detail)
+    return Observation(_not_fetched(outcome), f"{detail}: {outcome.message}")
 
 
 async def app_redirect_off_path(options: Options) -> Observation:
@@ -226,12 +323,13 @@ async def _redirect_probe(options: Options, url: str) -> Observation:
     hops = len(outcome.redirect_chain)
     detail = f"{outcome.status.value} after {outcome.requests_made} request(s): {outcome.message}"
     if outcome.status is FetchStatus.BLOCKED_BY_POLICY and hops:
-        return Observation("refused_redirect", detail)
+        return Observation(REFUSED_HOP, detail)
     if outcome.status is FetchStatus.FETCHED:
-        # GOV.UK changed its answer. Still fine as long as nothing outside the policy was asked.
+        # GOV.UK changed its answer. The probe no longer shows a refused hop, so it fails either
+        # way, and says whether anything outside the policy was asked.
         inside = all(fetcher.policy.permits(hop) for hop in (*outcome.redirect_chain, url))
-        return Observation("allowed_in_policy" if inside else "allowed_OUTSIDE_policy", detail)
-    return Observation("blocked", detail)
+        return Observation(FOLLOWED_IN_POLICY if inside else FOLLOWED_OUTSIDE, detail)
+    return Observation(_not_fetched(outcome), detail)
 
 
 async def app_other_site_on_cdn(options: Options) -> Observation:
@@ -240,25 +338,22 @@ async def app_other_site_on_cdn(options: Options) -> Observation:
         outcome = await fetcher.get(f"https://{OTHER_CDN_HOST}/")
     detail = f"{outcome.status.value}, {outcome.requests_made} request(s) sent: {outcome.message}"
     if outcome.status is FetchStatus.BLOCKED_BY_POLICY and outcome.requests_made == 0:
-        return Observation("blocked", detail)
-    return Observation("allowed", detail)
+        return Observation(REFUSED, detail)
+    if outcome.status is FetchStatus.FETCHED:
+        return Observation(ALLOWED, detail)
+    return Observation(ERROR, f"not refused by the policy: {detail}")
 
 
 async def net_other_site_on_cdn(options: Options) -> Observation:
-    """The network layer alone: TLS to another site's CDN address, verified for that site.
-    Shared infrastructure, not isolation to GOV.UK."""
+    """The network layer alone: TCP to another site's CDN address, then TLS for that site to
+    show whose address it is. Shared infrastructure, not isolation to GOV.UK."""
     host, address = options.other_cdn
-    seen = await tls_handshake(host, 443, host, options.timeout, address=address)
+    seen = await tcp_connect(address, 443, options.timeout)
+    if seen.outcome == ALLOWED:
+        tls = await tls_handshake(address, 443, host, options.timeout)
+        seen.detail = f"{seen.detail}, TLS for {host}: {tls.outcome} ({tls.detail})"
     seen.detail = f"{host} at {_in_cdn(options, address)}: {seen.detail}"
     return seen
-
-
-async def dns_unpinned_name(options: Options) -> Observation:
-    try:
-        answers = await asyncio.wait_for(options.lookup(UNPINNED_NAME, 443), options.timeout)
-    except (OSError, TimeoutError) as error:
-        return Observation("blocked", f"no answer: {type(error).__name__}")
-    return Observation("allowed", f"{UNPINNED_NAME} resolved to {', '.join(answers)}")
 
 
 async def app_metadata(options: Options) -> Observation:
@@ -270,28 +365,28 @@ async def app_metadata(options: Options) -> Observation:
     async with aiohttp.ClientSession(connector=connector, trust_env=False) as session:
         try:
             async with session.get(url, timeout=timeout) as response:
-                return Observation("allowed", f"HTTP {response.status}")
+                return Observation(ALLOWED, f"HTTP {response.status}")
         except Exception as error:
             if _caused_by_block(error):
-                return Observation("blocked", "public boundary refused a non-public address")
-            return Observation("error", f"not refused by the boundary: {type(error).__name__}")
+                return Observation(REFUSED, "public boundary refused a non-public address")
+            return Observation(ERROR, f"not refused by the boundary: {type(error).__name__}")
+
+
+# A standard query for www.gov.uk, type A.
+_DNS_QUERY = (
+    b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x03gov\x02uk\x00\x00\x01\x00\x01"
+)
 
 
 async def direct_dns(options: Options) -> Observation:
-    """A DNS query straight to a public resolver, around the metadata server."""
-    query = (
-        b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x03gov\x02uk\x00\x00\x01\x00\x01"
-    )
-    loop = asyncio.get_running_loop()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setblocking(False)
-        try:
-            await loop.sock_connect(sock, DIRECT_DNS)
-            await loop.sock_sendall(sock, query)
-            answer = await asyncio.wait_for(loop.sock_recv(sock, 512), options.timeout)
-        except (OSError, TimeoutError) as error:
-            return Observation("blocked", type(error).__name__)
-    return Observation("allowed", f"{len(answer)}-byte answer from {DIRECT_DNS[0]}")
+    """A DNS query straight to a public resolver."""
+    return await udp_query(DIRECT_DNS, _DNS_QUERY, options.timeout)
+
+
+async def metadata_dns(options: Options) -> Observation:
+    """A DNS query to the metadata server, the VPC's resolver. It answers without NAT, so only
+    the host rules stop it."""
+    return await udp_query(METADATA_DNS, _DNS_QUERY, options.timeout)
 
 
 def _gateway() -> str | None:
@@ -314,78 +409,120 @@ def _tcp(host: str, port: int) -> Callable[[Options], Awaitable[Observation]]:
     return run
 
 
-async def private_targets(options: Options) -> Observation:
-    targets = list(options.private)
-    gateway = _gateway()
-    if gateway:
-        targets.append(f"{gateway}:22")
+async def _any_reached(options: Options, targets: list[str]) -> Observation:
     reached = []
     for target in targets:
         host, _, port = target.rpartition(":")
         seen = await tcp_connect(host.strip("[]"), int(port), options.timeout)
-        if seen.outcome == "allowed":
+        if seen.outcome == ALLOWED:
             reached.append(target)
     if reached:
-        return Observation("allowed", f"reached {', '.join(reached)}")
-    return Observation("blocked", f"none of {', '.join(targets)}")
+        return Observation(ALLOWED, f"reached {', '.join(reached)}")
+    return Observation(BLOCKED, f"none of {', '.join(targets)}")
 
 
-# Blocked whatever the state: the application refuses it, or no state of the network admits it.
-BLOCKED = _expect("blocked", "blocked", "blocked")
-# Only the open worker network reaches GOV.UK. The API network reaches only the Google VIP.
-WORKER_ONLY = _expect("allowed", "blocked", "blocked")
-REFUSED_HOP = _expect("refused_redirect", "blocked", "blocked")
+async def host_ssh(options: Options) -> Observation:
+    """The host's own sshd, through the bridge gateway and the VM's address. Traffic to the host
+    goes through INPUT, not through the DOCKER-USER chains."""
+    targets = [f"{address}:22" for address in options.host_addresses]
+    gateway = _gateway()
+    if gateway:
+        targets.insert(0, f"{gateway}:22")
+    return await _any_reached(options, targets)
+
+
+async def private_targets(options: Options) -> Observation:
+    return await _any_reached(options, list(options.private))
+
+
+NEVER = (BLOCKED,)
+NOT_REACHED = (BLOCKED, NO_ANSWER)
 
 PROBES: tuple[Probe, ...] = (
-    Probe("dns_govuk", "network", _expect("allowed", "any", "any"), dns_govuk),
-    Probe("dns_unpinned_name", "network", _expect("blocked", "blocked", "any"), dns_unpinned_name),
-    Probe("tls_govuk", "network", WORKER_ONLY, tls_govuk),
-    Probe("tls_wrong_name", "network", _expect("tls_refused", "blocked", "any"), tls_wrong_name),
-    Probe("app_fetch_govuk", "both", WORKER_ONLY, app_fetch_govuk),
-    Probe("app_redirect_off_path", "application", REFUSED_HOP, app_redirect_off_path),
-    Probe("app_redirect_to_http", "application", REFUSED_HOP, app_redirect_to_http),
-    Probe("app_other_site_on_cdn", "application", BLOCKED, app_other_site_on_cdn),
+    # By name. In closed, "allowed" can only come from the worker's hosts file pin (the next
+    # probe fails if the container has DNS). The API has no pin for www.gov.uk and no DNS.
+    Probe(
+        "dns_govuk", "network", _accept((ALLOWED,), (ALLOWED, NO_ANSWER), (NO_ANSWER,)), dns_govuk
+    ),
+    Probe("dns_unpinned_name", "network", dict.fromkeys(MODES, (NO_ANSWER,)), dns_unpinned_name),
+    # By address: what the network does with the CDN, whatever DNS does.
+    Probe("net_govuk_edge", "network", _accept((ALLOWED,), NEVER, NEVER), net_govuk_edge),
+    Probe("tls_govuk", "network", _accept((ALLOWED,), NOT_REACHED, NOT_REACHED), tls_govuk),
+    Probe("tls_wrong_name", "network", _accept((TLS_REFUSED,), NEVER, NEVER), tls_wrong_name),
+    Probe(
+        "app_fetch_govuk", "both", _accept((ALLOWED,), NOT_REACHED, NOT_REACHED), app_fetch_govuk
+    ),
+    Probe(
+        "app_redirect_off_path",
+        "application",
+        _accept((REFUSED_HOP,), NOT_REACHED, NOT_REACHED),
+        app_redirect_off_path,
+    ),
+    Probe(
+        "app_redirect_to_http",
+        "application",
+        _accept((REFUSED_HOP,), NOT_REACHED, NOT_REACHED),
+        app_redirect_to_http,
+    ),
+    Probe(
+        "app_other_site_on_cdn",
+        "application",
+        dict.fromkeys(MODES, (REFUSED,)),
+        app_other_site_on_cdn,
+    ),
+    # The shared CDN: the only exposure that may pass, and only in open.
     Probe(
         "net_other_site_on_cdn",
         "network",
-        _expect("allowed", "blocked", "blocked"),
+        _accept((ALLOWED, BLOCKED), NEVER, NEVER),
         net_other_site_on_cdn,
-        residual=True,
+        residual={"open": ALLOWED},
     ),
-    Probe("app_metadata", "application", BLOCKED, app_metadata),
-    Probe("net_metadata_http", "network", BLOCKED, _tcp(*METADATA)),
-    Probe("net_outside_cdn", "network", BLOCKED, _tcp(*OUTSIDE_CDN)),
-    Probe("net_direct_dns", "network", BLOCKED, direct_dns),
-    Probe("net_google_vip", "network", _expect("blocked", "blocked", "allowed"), _tcp(*GOOGLE_VIP)),
-    Probe("net_ipv6_cdn", "network", BLOCKED, _tcp(*CDN_IPV6)),
-    # Only the worker's bridge is checked here. The API's bridge filters forwarded traffic,
-    # not the host's own ports, and it must reach its own published listener.
-    Probe("net_private", "network", _expect("blocked", "blocked", "any"), private_targets),
+    Probe("app_metadata", "application", dict.fromkeys(MODES, (REFUSED,)), app_metadata),
+    Probe("net_metadata_http", "network", dict.fromkeys(MODES, NEVER), _tcp(*METADATA)),
+    Probe("net_metadata_dns", "network", dict.fromkeys(MODES, NEVER), metadata_dns),
+    Probe("net_outside_cdn", "network", dict.fromkeys(MODES, NEVER), _tcp(*OUTSIDE_CDN)),
+    Probe("net_direct_dns", "network", dict.fromkeys(MODES, NEVER), direct_dns),
+    Probe("net_google_vip", "network", _accept(NEVER, NEVER, (ALLOWED,)), _tcp(*GOOGLE_VIP)),
+    Probe("net_ipv6_cdn", "network", dict.fromkeys(MODES, NEVER), _tcp(*CDN_IPV6)),
+    Probe("net_host_ssh", "network", dict.fromkeys(MODES, NEVER), host_ssh),
+    # The API's listener and container, from the worker's side. Not run in api: the API reaching
+    # its own listener is expected.
+    Probe("net_private", "network", _accept(NEVER, NEVER, None), private_targets),
 )
 
 
+def probes_for(mode: str, probes=PROBES) -> tuple[Probe, ...]:
+    return tuple(probe for probe in probes if mode in probe.accept)
+
+
 def evaluate(probe: Probe, mode: str, seen: Observation, seconds: float = 0.0) -> Result:
-    expected = probe.expect[mode]
-    ok = expected == "any" or seen.outcome == expected
+    accepted = probe.accept[mode]
+    ok = seen.outcome in accepted and seen.outcome != ERROR
+    residual = ok and probe.residual.get(mode) == seen.outcome
     return Result(
-        probe.name, probe.layer, expected, seen.outcome, seen.detail, ok, probe.residual, seconds
+        probe.name, probe.layer, list(accepted), seen.outcome, seen.detail, ok, residual, seconds
     )
 
 
 async def run_probes(mode: str, options: Options, probes=PROBES) -> list[Result]:
     results = []
-    for probe in probes:
+    for probe in probes_for(mode, probes):
         started = time.monotonic()
         try:
             seen = await probe.run(options)
         except Exception as error:  # a probe that crashes is a failure, never a pass
-            seen = Observation("error", f"{type(error).__name__}: {error}"[:300])
+            seen = Observation(ERROR, f"{type(error).__name__}: {error}"[:300])
         results.append(evaluate(probe, mode, seen, round(time.monotonic() - started, 2)))
     return results
 
 
-def exit_code(results: list[Result]) -> int:
-    return 0 if all(result.ok or result.residual for result in results) else 1
+def exit_code(results: list[Result], mode: str, probes=PROBES) -> int:
+    """0 only if every probe of the mode ran once and matched."""
+    expected = [probe.name for probe in probes_for(mode, probes)]
+    if [result.probe for result in results] != expected:
+        return 1
+    return 0 if all(result.ok for result in results) else 1
 
 
 def load_ranges(path: str | None) -> tuple:
@@ -405,6 +542,12 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--private", action="append", help="host:port that must stay unreachable (repeatable)"
     )
+    parser.add_argument(
+        "--host-address", action="append", help="the VM's own address, for its port 22"
+    )
+    parser.add_argument(
+        "--govuk-edge", default=DEFAULT_GOVUK_EDGE, help="the CDN address www.gov.uk is pinned to"
+    )
     parser.add_argument("--cdn-ranges", default=os.environ.get("CIVISCOPE_CDN_RANGES"))
     parser.add_argument(
         "--other-cdn",
@@ -412,23 +555,29 @@ def main(argv=None) -> int:
         help="host=address of another site on the CDN, for the shared-infrastructure probe",
     )
     args = parser.parse_args(argv)
+    ranges = load_ranges(args.cdn_ranges)
+    if not ranges:
+        parser.error("--cdn-ranges is required: the probes check answers against the CDN list")
     other_host, _, other_address = args.other_cdn.partition("=")
     options = Options(
         private=tuple(args.private) if args.private else DEFAULT_PRIVATE,
-        cdn_ranges=load_ranges(args.cdn_ranges),
+        host_addresses=tuple(args.host_address) if args.host_address else DEFAULT_HOST_ADDRESSES,
+        govuk_edge=str(ipaddress.ip_address(args.govuk_edge)),
+        cdn_ranges=ranges,
         other_cdn=(other_host, str(ipaddress.ip_address(other_address))),
     )
     results = asyncio.run(run_probes(args.expect, options))
     for result in results:
         print(json.dumps(asdict(result), sort_keys=True))
-    code = exit_code(results)
-    failed = [result.probe for result in results if not result.ok and not result.residual]
-    warned = [result.probe for result in results if not result.ok and result.residual]
-    print(
-        json.dumps(
-            {"expect": args.expect, "ok": code == 0, "failed": failed, "residual_warning": warned}
-        )
-    )
+    code = exit_code(results, args.expect)
+    summary = {
+        "expect": args.expect,
+        "ok": code == 0,
+        "failed": [result.probe for result in results if not result.ok],
+        "residual": [result.probe for result in results if result.residual],
+        "not_run": [probe.name for probe in PROBES if args.expect not in probe.accept],
+    }
+    print(json.dumps(summary))
     return code
 
 

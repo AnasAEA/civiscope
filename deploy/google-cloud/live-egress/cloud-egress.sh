@@ -1,9 +1,9 @@
 #!/bin/bash
-# Cloud side of live collection for the citizen VM, from an operator workstation with gcloud.
-# Changes nothing unless asked, and applying needs the project id twice:
+# Cloud side of live collection for the citizen VM, from an operator workstation with gcloud and
+# python3. Changes nothing unless asked, and changing anything needs the project id twice:
 #
-#   bash cloud-egress.sh plan <project>                   the commands apply and remove would run
-#   bash cloud-egress.sh status <project>                 what exists now (read-only)
+#   bash cloud-egress.sh plan <project>                   the commands apply, close, remove run
+#   bash cloud-egress.sh status <project>                 read-only: state and every problem
 #   bash cloud-egress.sh apply <project> --confirm <project>
 #   bash cloud-egress.sh close <project> --confirm <project>    delete the firewall rule only
 #   bash cloud-egress.sh remove <project> --confirm <project>   rule, then NAT, then router
@@ -12,9 +12,18 @@
 # egress rule (priority 1000) stays; one allow rule at priority 900 admits TCP 443 to the CDN
 # ranges in fastly-ipv4.txt and nothing else. The rule covers the whole VM, so the API container
 # stays limited by its own host chain to the Google VIP (citizen-api-network.sh), and the worker
-# by its chain (worker-egress-rules.sh).
+# by its chains (worker-egress-rules.sh).
 #
-# close is the fast way back: without the rule, NAT has nothing it may carry.
+# Every command first reads the project (instances, subnet, firewall rules, the VM's effective
+# firewalls and policies, routers) and cloud_state.py compares it with what we expect. apply
+# refuses unless the project is in a known state with no problem: a resource of ours that exists
+# but differs, another egress allow rule or policy rule reaching the VM, another router on the
+# VPC, another instance under the tag or in the subnet. apply only creates what is missing, then
+# reads again and must find exactly the applied state, or it deletes the rule again.
+#
+# close is the fast way back: without the rule, NAT has nothing it may carry. It doesn't end
+# connections that are already open (the VPC firewall tracks them): stop the worker or run
+# live-egress.sh contain on the VM for that.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +31,7 @@ region=europe-west9
 vpc=civiscope-citizen
 subnet=citizen-vm
 tag=citizen-vm
+vm=civiscope-citizen-api
 router=citizen-egress-router
 nat=citizen-egress-nat
 rule=citizen-worker-cdn-https
@@ -97,43 +107,38 @@ delete_router() {
   "$1" compute routers delete "$router" --region="$region"
 }
 
-exists() {
-  gc "$@" >/dev/null 2>&1
+state_dir=$(mktemp -d)
+trap 'rm -rf "$state_dir"' EXIT
+
+# Read-only. A failed read stops everything: no decision on a partial picture.
+read_project() {
+  local zone
+  gc compute instances list --format=json >"$state_dir/instances.json"
+  gc compute networks subnets describe "$subnet" --region="$region" --format=json \
+    >"$state_dir/subnet.json"
+  gc compute firewall-rules list --format=json >"$state_dir/firewalls.json"
+  gc compute routers list --format=json >"$state_dir/routers.json"
+  zone=$(gc compute instances list --filter="name=$vm" --format='value(zone.basename())')
+  if [[ -z "$zone" ]]; then
+    echo "instance $vm not found" >&2
+    exit 1
+  fi
+  gc compute instances network-interfaces get-effective-firewalls "$vm" --zone="$zone" \
+    --network-interface=nic0 --format=json >"$state_dir/effective.json"
+}
+
+check() {
+  read_project
+  python3 "$here/cloud_state.py" "$state_dir" "$here/fastly-ipv4.txt" "$@"
 }
 
 present() {
-  if exists "$@"; then echo present; else echo absent; fi
-}
-
-status() {
-  echo "router $router: $(present compute routers describe "$router" --region="$region")"
-  echo "nat $nat: $(present compute routers nats describe "$nat" --router="$router" \
-    --region="$region")"
-  echo "rule $rule: $(present compute firewall-rules describe "$rule")"
-  if exists compute firewall-rules describe "$rule"; then
-    gc compute firewall-rules describe "$rule" \
-      --format='value(direction,priority,disabled,targetTags.list(),destinationRanges.len())'
-  fi
-  echo "deny-all egress, must stay:"
-  gc compute firewall-rules describe citizen-vm-egress-deny \
-    --format='value(priority,disabled,destinationRanges.list())'
-}
-
-rule_present() {
-  exists compute firewall-rules describe "$rule"
-}
-
-nat_present() {
-  exists compute routers nats describe "$nat" --router="$router" --region="$region"
-}
-
-router_present() {
-  exists compute routers describe "$router" --region="$region"
+  grep -q "$1 present" <<<"$2"
 }
 
 case "$action" in
   plan)
-    echo "# apply"
+    echo "# apply (only what is missing, after the checks)"
     create_router show
     create_nat show
     create_rule show
@@ -144,25 +149,37 @@ case "$action" in
     delete_nat show
     delete_router show
     ;;
-  status) status ;;
+  status) check ;;
   apply)
-    if ! exists compute firewall-rules describe citizen-vm-egress-deny; then
-      echo "citizen-vm-egress-deny is missing, refusing to add NAT" >&2
+    if ! report=$(check); then
+      echo "$report"
+      echo "refusing to apply: the project isn't in a known state without problems" >&2
       exit 1
     fi
-    router_present || create_router run
-    nat_present || create_nat run
-    rule_present || create_rule run
-    status
+    echo "$report"
+    present "router" "$report" || create_router run
+    present "nat" "$report" || create_nat run
+    present "rule" "$report" || create_rule run
+    if ! check applied; then
+      echo "the project isn't exactly in the applied state after apply, deleting the rule" >&2
+      delete_rule run || true
+      exit 1
+    fi
     ;;
   close)
-    if rule_present; then delete_rule run; fi
-    status
+    # Deleting an allow rule only narrows egress, so it never waits for the checks.
+    if gc compute firewall-rules describe "$rule" >/dev/null 2>&1; then delete_rule run; fi
+    check
     ;;
   remove)
-    if rule_present; then delete_rule run; fi
-    if nat_present; then delete_nat run; fi
-    if router_present; then delete_router run; fi
-    status
+    if gc compute firewall-rules describe "$rule" >/dev/null 2>&1; then delete_rule run; fi
+    if gc compute routers nats describe "$nat" --router="$router" --region="$region" \
+      >/dev/null 2>&1; then
+      delete_nat run
+    fi
+    if gc compute routers describe "$router" --region="$region" >/dev/null 2>&1; then
+      delete_router run
+    fi
+    check baseline
     ;;
 esac

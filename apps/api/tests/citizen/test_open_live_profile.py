@@ -13,6 +13,7 @@ from citizen_platform import OPEN
 
 from civiscope_api.hosted import sources
 from civiscope_api.hosted.approval import (
+    MANIFEST_VERSION,
     ProfileApproval,
     approval_problem,
     profile_fingerprint,
@@ -56,9 +57,10 @@ def settings(**overrides) -> Settings:
 
 
 def approved(profile: HostedProfile) -> HostedProfile:
-    return replace(
-        profile, approval=ProfileApproval(TEST_ONLY_RECORD, profile_fingerprint(profile))
+    approval = ProfileApproval(
+        TEST_ONLY_RECORD, profile_fingerprint(profile), MANIFEST_VERSION, profile.policy.version
     )
+    return replace(profile, approval=approval)
 
 
 @pytest.fixture
@@ -207,7 +209,7 @@ def test_an_approval_covers_only_the_profile_it_fingerprinted(monkeypatch, chang
 )
 def test_an_approval_is_a_review_record_and_a_fingerprint(record, fingerprint):
     with pytest.raises(ValueError, match="approval (record|fingerprint) must be"):
-        ProfileApproval(record, fingerprint)
+        ProfileApproval(record, fingerprint, MANIFEST_VERSION, GOVUK_NEWS.policy.version)
 
 
 def test_retrieval_and_storage_defaults_are_unchanged_by_the_live_switch():
