@@ -151,7 +151,7 @@ export function StatedDates({ version, compact = false }: { version: Publication
     <figure aria-labelledby="stated-dates-title">
       <p className="eyebrow">When does each page say it was published?</p>
       <h2 id="stated-dates-title" className={compact ? "mt-2 text-[22px] font-medium leading-tight tracking-[-0.015em]" : "mt-2 text-h3"}>{title}</h2>
-      <div className="mt-6" role="img" aria-label={`${title}. Each date is the one the page states about itself.`}>
+      <div className="mt-6 min-w-0 overflow-hidden" role="img" aria-label={`${title}. Each date is the one the page states about itself.`}>
         <StatedDatesPlot rows={rows} />
       </div>
       {pair ? (
@@ -160,7 +160,8 @@ export function StatedDates({ version, compact = false }: { version: Publication
         </p>
       ) : null}
       <figcaption className="mt-2 text-[15px] text-fg-2">Each date is the one the page states about itself. Civiscope does not decide which is right.</figcaption>
-      <table className="sr-only">
+      <div className="sr-only">
+      <table>
         <caption>Dates stated by each saved page</caption>
         <thead><tr><th scope="col">Page</th><th scope="col">Date it states</th><th scope="col">Saved</th></tr></thead>
         <tbody>
@@ -169,6 +170,7 @@ export function StatedDates({ version, compact = false }: { version: Publication
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

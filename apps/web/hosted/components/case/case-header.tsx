@@ -85,12 +85,12 @@ export function CaseHeader({ investigation, version, tab, base }: {
         <dl className="mt-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map(({ label, value, note, Icon, tint, tile }) => (
             <Card key={label} className={cn("gap-2 bg-linear-to-b to-card px-4 py-4 sm:px-5 sm:py-5", tint)}>
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+              <dt className="flex items-start justify-between gap-3 text-sm font-medium text-muted-foreground">
+                {label}
                 <span className={cn("inline-flex size-9 shrink-0 items-center justify-center rounded-lg max-sm:hidden", tile)}>
                   <Icon aria-hidden className="size-4.5" />
                 </span>
-              </div>
+              </dt>
               <dd className="font-display text-[30px] font-semibold leading-none tracking-[-0.02em] tabular-nums sm:text-[36px]">{value}</dd>
               <dd className="text-[13px] leading-snug text-muted-foreground sm:text-sm">{note}</dd>
             </Card>

@@ -62,7 +62,7 @@ export function StatedDatesPlot({ rows }: { rows: PlotRow[] }) {
   if (!hydrated || rows.length === 0) return <div aria-hidden className="h-[260px]" />;
 
   return (
-    <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
+    <ChartContainer config={config} className="aspect-auto h-[260px] w-full min-w-0">
       <BarChart accessibilityLayer data={data} margin={{ top: 28, left: 4, right: 4 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="when" tickLine={false} axisLine={false} tickMargin={10} minTickGap={28} interval="preserveStartEnd" />

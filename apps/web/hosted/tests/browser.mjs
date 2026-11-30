@@ -62,6 +62,16 @@ async function waitForCatalog(origin, path, status, content = "") {
   throw new Error(`Catalog change did not reach ${path}`);
 }
 
+/** Fails with the elements that stick out when the page is wider than the window. */
+async function assertNoOverflow(page, label) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] :
+    [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(".sr-only"))
+      .filter((e) => !e.parentElement || e.parentElement.getBoundingClientRect().right <= innerWidth + 1)
+      .slice(0, 3).map((e) => `${e.tagName}.${String(e.className?.baseVal ?? e.className).slice(0, 80)}`));
+  assert.equal(wide.length, 0, `${label} overflows: ${wide.join(", ")}`);
+}
+
 async function homeLayout(page) {
   await page.getByRole("heading", { level: 1, name: headline, exact: true }).waitFor();
   return page.evaluate(async () => {
@@ -71,6 +81,12 @@ async function homeLayout(page) {
       sans: Boolean(root.getPropertyValue("--font-inter")),
       display: Boolean(root.getPropertyValue("--font-google-sans-flex")),
       noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+      // Names what sticks out when the page is wider than the window, so a failure says where to look.
+      wide: [...document.querySelectorAll("body *")]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+        .filter((e) => !e.parentElement || e.parentElement.getBoundingClientRect().right <= window.innerWidth + 1)
+        .filter((e) => !e.closest(".sr-only"))
+        .slice(0, 3).map((e) => `${e.tagName}.${String(e.className?.baseVal ?? e.className).slice(0, 80)}`),
     };
   });
 }
@@ -149,7 +165,7 @@ try {
   await page.locator("#team").scrollIntoViewIfNeeded();
   await capture("11-team-desktop.png");
   await page.setViewportSize({ width: 320, height: 844 });
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await assertNoOverflow(page, page.url());
 
   // Mobile menu: one-row header, keyboard open and close, navigation closes it.
   await page.setViewportSize(narrow);
@@ -173,12 +189,12 @@ try {
   assert.equal(await menu.getAttribute("aria-expanded"), "false");
   await page.getByRole("heading", { level: 1, name: "Published investigations" }).waitFor();
   await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await assertNoOverflow(page, page.url());
   await page.goto(origin);
-  assert((await homeLayout(page)).noOverflow);
+  { const layout = await homeLayout(page); assert(layout.noOverflow, `Home overflows: ${layout.wide.join(", ")}`); }
   await capture("05-home-320.png");
   await page.setViewportSize(mobile);
-  assert((await homeLayout(page)).noOverflow);
+  { const layout = await homeLayout(page); assert(layout.noOverflow, `Home overflows: ${layout.wide.join(", ")}`); }
   await capture("05-home-mobile.png");
 
   // Case page: header, tabs, findings, then the connections tab down to a highlighted passage.
@@ -197,8 +213,8 @@ try {
   await page.goto(origin + casePath + "?tab=evidence");
   await page.getByText("Evidence requests are unavailable for this publication.").waitFor();
   await page.goto(origin + casePath + "?tab=connections");
-  await page.getByRole("heading", { name: "Observed connections" }).waitFor();
-  await page.getByRole("heading", { name: "Model suggestions" }).waitFor();
+  await page.getByRole("heading", { name: "Observed connections", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Model suggestions", exact: true }).waitFor();
   const observed = page.getByRole("region", { name: "Observed connections" });
   await observed.locator("details > summary").first().click();
   await observed.getByRole("link", { name: "Open highlighted evidence" }).first().click();
@@ -226,7 +242,7 @@ try {
 
   await page.setViewportSize(mobile);
   await page.goto(origin + casePath);
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await assertNoOverflow(page, page.url());
   const minTouchHeight = await page.evaluate(() => {
     const targets = document.querySelectorAll(
       'nav[aria-label="Breadcrumb"] a, nav[aria-label="Case sections"] a, .cs-header a[aria-label="Civiscope"], .cs-header button',
@@ -237,7 +253,7 @@ try {
   assert(minTouchHeight >= 43.5, `Expected mobile primary touch targets >= 44px, got ${minTouchHeight}`);
   await capture("06-case-mobile.png");
   await page.setViewportSize(narrow);
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await assertNoOverflow(page, page.url());
   await capture("06-case-320.png");
 
   // A missing saved page under a valid case and version gets a 404 that leads back to that version.
@@ -329,7 +345,7 @@ try {
       await page.getByText("Demo case, fictional sites", { exact: true }).first().waitFor();
       await page.getByRole("link", { name: fictional.title, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: fictional.title }).waitFor();
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await assertNoOverflow(page, page.url());
       await page.goto(page.url() + "?tab=evidence");
       await page.getByText("Candidate evidence received", { exact: true }).first().waitFor();
       await page.goBack();

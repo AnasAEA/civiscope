@@ -95,9 +95,9 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
               {suggestions.map(({ relationship, rank }) => {
                 const other = byId.get(relationship.to);
                 return (
-                  <li key={relationship.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed bg-card px-3 py-2">
+                  <li key={relationship.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed bg-card px-3 py-2">
                     <Badge variant="outline" className="border-dashed tabular-nums">#{rank}</Badge>
-                    <span className="min-w-0 truncate text-[14px] font-medium">{other ? name(other) : null}</span>
+                    <span className="min-w-0 max-w-full truncate text-[14px] font-medium">{other ? name(other) : null}</span>
                     <span className="ml-auto text-[13px] text-muted-foreground max-sm:hidden">{RELATIONSHIP_LABELS[relationship.kind]}</span>
                   </li>
                 );

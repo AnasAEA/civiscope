@@ -142,9 +142,10 @@ export function ConnectionList({ version, evidenceHref }: { version: Publication
                               <blockquote lang={byId.get(citation.source)?.jurisdiction === "FR" ? "fr" : undefined} className={cn("border-l-2 pl-4 font-serif text-[16px] leading-[1.6] text-fg-2", observed ? "border-accent-strong" : "border-dashed border-suggest")}>
                                 {citation.quote}
                               </blockquote>
-                              <Link href={`${evidenceHref(citation.source)}#${excerptAnchor(citation.start, citation.end)}`} className="link w-fit text-sm">
+                              {/* A full page load, so the passage becomes the :target and gets its highlight. */}
+                              <a href={`${evidenceHref(citation.source)}#${excerptAnchor(citation.start, citation.end)}`} className="link w-fit text-sm">
                                 Open highlighted evidence
-                              </Link>
+                              </a>
                             </figure>
                           ))}
                           <p className="text-[13px] text-fg-3">Method: {relationship.method}</p>

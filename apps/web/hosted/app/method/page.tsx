@@ -221,7 +221,7 @@ export default async function MethodPage() {
         <div className="frame section-y-sm">
           <h2 id="kinds-title" className="text-h2">The three kinds of statement</h2>
           <p className="mt-4 max-w-[60ch] text-lead text-fg-2">Every line on a case is one of three things, and each is drawn its own way.</p>
-          <div className="mt-10 overflow-x-auto">
+          <div className="mt-10 overflow-x-auto" role="region" aria-label="The three kinds of statement" tabIndex={0}>
             <table className="data-table min-w-[640px] text-[15px]">
               <thead>
                 <tr><th scope="col">Label</th><th scope="col">Line</th><th scope="col">What it means</th><th scope="col">What it does not mean</th></tr>
