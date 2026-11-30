@@ -14,6 +14,7 @@ import {
   type CitizenLocale,
 } from "../../lib/citizen-api";
 import {
+  citizenIdToken,
   citizenPasswordError,
   citizenPasswordHint,
   mapFirebaseAuthError,
@@ -56,7 +57,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       router.push("/dashboard");
       return;
     }
-    const api = createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
+    const api = createCitizenApiClient((forceRefresh) => citizenIdToken(config, user, forceRefresh));
     try {
       await api.register({ terms_version: config.termsVersion, locale });
       router.push("/dashboard");
@@ -131,7 +132,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     setStatusMessage("");
     setBusy("verify");
     try {
-      const { emailVerified } = await reloadAndRefreshCitizenToken(pendingUser);
+      const { emailVerified } = await reloadAndRefreshCitizenToken(config, pendingUser);
       if (!emailVerified) {
         setError("Your email is not verified yet. Open the verification link first, then try again.");
         return;

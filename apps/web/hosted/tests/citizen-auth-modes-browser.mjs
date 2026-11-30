@@ -28,6 +28,16 @@ import { chromium } from "playwright";
  *    the pages go by the token's sign_in_provider, not by the linked providers. The same linked
  *    account signed in with Google is accepted (positive control), and a Google session whose
  *    token can't be refreshed is refused (fail closed).
+ * 6. Google-only with writes and registration on (D2): every request checks the token it sends.
+ *    H's two-tab case first: a page signed in with Google gets the same account's password
+ *    session copied in from another tab (same uid, so Firebase only fires onIdTokenChanged) and
+ *    must not send it. Then a password token handed to the request itself, after the page
+ *    loaded, on a forced refresh before closure, on the "Email verification required" retry, on
+ *    registration and on the admin console's recent-sign-in retry. The admin retry also runs once
+ *    with a valid Google session.
+ *
+ * The API stub reads the sign_in_provider of every bearer token it gets, and the Google-only
+ * cases check that only Google tokens reached it.
  *
  * Case 1 also covers an unverified Google address (no inbox or resend copy) and case 2 the
  * Google reauthentication that has to happen before POST /me/close.
@@ -121,6 +131,10 @@ function startAuthStub() {
     googleUid: "uid-google-1",
     // Seconds Firebase says each ID token lasts. Below 30 the SDK treats it as expired at once.
     expiresIn: "3600",
+    // When set, a refresh answers with an ID token of this sign-in method, same refresh token.
+    // Stands for the User holding a password token without a new session showing up as one, so
+    // only the request's own check can see it.
+    refreshProvider: null,
     requests: [],
   };
 
@@ -278,7 +292,7 @@ function startAuthStub() {
           firebaseError(res, "INVALID_REFRESH_TOKEN");
           return;
         }
-        const token = tokenFor(uid, provider);
+        const token = tokenFor(uid, state.refreshProvider ?? provider);
         json(res, 200, {
           access_token: token,
           id_token: token,
@@ -297,13 +311,13 @@ function startAuthStub() {
   return { server, state };
 }
 
-function meBody(handle) {
+function meBody(handle, accountType = "citizen", adminPermissions = []) {
   return {
     principal_id: PRINCIPAL_ID,
     handle,
     locale: "fr",
-    account_type: "citizen",
-    admin_permissions: [],
+    account_type: accountType,
+    admin_permissions: adminPermissions,
     status: "active",
     restriction: null,
     trust: "new",
@@ -328,6 +342,12 @@ function startApiStub() {
     // What POST /me/registration answers for a new identity.
     registration: "closed",
     accessMode: "read_write",
+    accountType: "citizen",
+    adminPermissions: [],
+    controls: { registration: true, investigations: true, contributions: true, corrections: true, comments: true },
+    // One "Email verification required" on GET /me, and one "Recent sign-in required" on an admin write.
+    verificationRequiredOnce: false,
+    recentSignInOnce: false,
     registrations: [],
     requests: [],
   };
@@ -337,14 +357,41 @@ function startApiStub() {
     req.on("end", () => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const raw = Buffer.concat(chunks).toString("utf8");
-      state.requests.push({ method: req.method, path: url.pathname, seq: ++sequence });
+      // How the session that sent this signed in, from its bearer token.
+      const bearer = (req.headers.authorization ?? "").replace(/^Bearer /i, "");
+      const provider = decodeJwt(bearer)?.firebase?.sign_in_provider ?? null;
+      state.requests.push({ method: req.method, path: url.pathname, seq: ++sequence, provider });
 
       if (req.method === "GET" && url.pathname === "/me") {
         if (!state.registered) {
           json(res, 403, { detail: "Registration required" });
           return;
         }
-        json(res, 200, { ...meBody(state.handle), access_mode: state.accessMode });
+        if (state.verificationRequiredOnce) {
+          state.verificationRequiredOnce = false;
+          json(res, 403, { detail: "Email verification required" });
+          return;
+        }
+        json(res, 200, {
+          ...meBody(state.handle, state.accountType, state.adminPermissions),
+          access_mode: state.accessMode,
+          controls: state.controls,
+        });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/admin/controls") {
+        json(res, 200, state.controls);
+        return;
+      }
+      if (req.method === "PUT" && url.pathname.startsWith("/admin/controls/")) {
+        if (state.recentSignInOnce) {
+          state.recentSignInOnce = false;
+          json(res, 403, { detail: "Recent sign-in required" });
+          return;
+        }
+        state.controls[url.pathname.split("/").at(-1)] = JSON.parse(raw || "{}").enabled;
+        res.writeHead(204);
+        res.end();
         return;
       }
       if (req.method === "POST" && (url.pathname === "/me/close" || url.pathname === "/me/sessions/revoke")) {
@@ -515,12 +562,57 @@ function countAuth(authStub, suffix) {
   return authStub.state.requests.filter((r) => r.path.endsWith(suffix)).length;
 }
 
+// Every API request since `from` carried a Google token, whatever the pages showed.
+function assertGoogleTokensOnly(apiStub, from, where) {
+  const others = apiStub.state.requests.slice(from).filter((r) => r.provider !== "google.com");
+  assert.deepEqual(
+    others.map((r) => `${r.method} ${r.path} (${r.provider})`),
+    [],
+    `Only Google tokens may reach the API (${where})`,
+  );
+}
+
+async function waitUntil(check, what, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await delay(50);
+  }
+}
+
+// A Google sign-in on /login that lands on the dashboard, the account's handle in view and the
+// first load's requests done.
+async function signInWithGoogleToDashboard(page, authUrl, handle, keepSignedIn = false) {
+  await page.goto(`${WEB_URL}/login`);
+  if (keepSignedIn) await page.getByRole("checkbox", { name: /Keep me signed in/ }).check();
+  await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+  await page.waitForURL("**/dashboard");
+  await page.getByRole("heading", { name: `@${handle}` }).waitFor();
+  await page.waitForLoadState("networkidle");
+}
+
+// The page dropped the session with the Google-only notice and shows its sign-in gate.
+async function assertSessionRefused(page, gate, what) {
+  await page
+    .getByRole("status")
+    .filter({ hasText: PASSWORD_SESSION_ENDED })
+    .waitFor()
+    .catch((err) => {
+      throw new Error(`Session not refused (${what}): ${err.message}`);
+    });
+  await page.getByRole("heading", { name: gate }).waitFor();
+}
+
 const authStub = startAuthStub();
 const apiStub = startApiStub();
 let webProc;
 let browser;
 // Password sessions signed in under case 3 and reopened under case 5.
 const retained = {};
+// Tab B of case 6: a /login page loaded while password sign-in was offered (case 4).
+let staleLogin;
+// Where the API requests of the current Google-only case start.
+let apiFrom = 0;
 
 try {
   const authUrl = await listen(authStub.server);
@@ -528,6 +620,7 @@ try {
   browser = await chromium.launch();
 
   // 1. Google-only, registration closed (matches the read-only Gate C web revision)
+  apiFrom = apiStub.state.requests.length;
   webProc = await startWeb(authUrl, apiUrl, { HOSTED_WORKSPACE_WRITES_ENABLED: "false" });
   {
     const { context, page, pageErrors } = await newPage(browser);
@@ -622,11 +715,13 @@ try {
     assert.equal(apiStub.state.registrations.length, 0, "No registration attempt while registration is closed");
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
     await context.close();
+    assertGoogleTokensOnly(apiStub, apiFrom, "case 1");
     console.log("PASS: Google-only with closed registration");
   }
   await stopWeb(webProc);
 
   // 2. Google-only, registration open (Gate D web configuration)
+  apiFrom = apiStub.state.requests.length;
   webProc = await startWeb(authUrl, apiUrl, {
     HOSTED_WORKSPACE_WRITES_ENABLED: "true",
     HOSTED_REGISTRATION_ENABLED: "true",
@@ -728,6 +823,7 @@ try {
     assert.deepEqual(fresh.pageErrors, [], `Unexpected page errors: ${fresh.pageErrors.join("; ")}`);
     await fresh.context.close();
     await context.close();
+    assertGoogleTokensOnly(apiStub, apiFrom, "case 2");
     console.log("PASS: Google-only with open registration");
   }
   await stopWeb(webProc);
@@ -827,11 +923,16 @@ try {
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
     await context.close();
+    // Left open for case 6 (tab B of the two-tab check), with the password form on it.
+    staleLogin = await newPage(browser);
+    await staleLogin.page.goto(`${WEB_URL}/login`);
+    await staleLogin.page.locator("#login-password").waitFor();
     console.log("PASS: full provider with closed registration");
   }
   await stopWeb(webProc);
 
   // 5. Google-only, the registration mirror on but web writes off
+  apiFrom = apiStub.state.requests.length;
   webProc = await startWeb(authUrl, apiUrl, {
     HOSTED_WORKSPACE_WRITES_ENABLED: "false",
     HOSTED_REGISTRATION_ENABLED: "true",
@@ -955,7 +1056,236 @@ try {
     assert.deepEqual(writes, [], "No write reaches the API with web writes off");
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
     await context.close();
+    assertGoogleTokensOnly(apiStub, apiFrom, "case 5");
     console.log("PASS: Google-only with the registration mirror on and writes off");
+  }
+
+  await stopWeb(webProc);
+
+  // 6. Google-only with writes and registration on (D2): every request checks its own token
+  apiFrom = apiStub.state.requests.length;
+  webProc = await startWeb(authUrl, apiUrl, {
+    HOSTED_WORKSPACE_WRITES_ENABLED: "true",
+    HOSTED_REGISTRATION_ENABLED: "true",
+  });
+  {
+    authStub.state.idp = "existing";
+    authStub.state.googleUid = "uid-linked-1";
+    apiStub.state.registered = true;
+    apiStub.state.handle = "citizen-linked01";
+    apiStub.state.accessMode = "read_write";
+    const gate = "Sign in to open your citizen dashboard";
+
+    // 6a. H's two-tab case. Tab A signs the linked account in with Google and keeps the session,
+    // then opens the dashboard again (the SDK now follows the kept session in IndexedDB, as after
+    // a restart). Tab B, the /login page left open from case 4, signs the same account in with its
+    // password. Firebase copies that session into tab A's User: same uid, so only
+    // onIdTokenChanged fires.
+    {
+      const { context, page: tabB } = staleLogin;
+      const tabA = await context.newPage();
+      const tabAErrors = [];
+      tabA.on("pageerror", (err) => tabAErrors.push(err.message));
+      await signInWithGoogleToDashboard(tabA, authUrl, "citizen-linked01", true);
+      await tabA.reload();
+      await tabA.getByRole("heading", { name: "@citizen-linked01" }).waitFor();
+      await tabA.waitForLoadState("networkidle");
+      await tabA.getByRole("tab", { name: /Settings|Account/ }).first().click();
+      await tabA.getByRole("button", { name: "Sign out everywhere" }).waitFor();
+      const beforeSync = apiStub.state.requests.length;
+
+      // Tab B stays on /login. A dashboard there would sign the session out for both tabs and
+      // hide what tab A does with it.
+      await tabB.route((url) => url.pathname.startsWith("/dashboard"), (route) => route.abort());
+      const passwordBefore = countAuth(authStub, "/accounts:signInWithPassword");
+      await tabB.fill("#login-email", testAddress("citizen-linked"));
+      await tabB.fill("#login-password", "Civiscope#2026A");
+      await tabB.getByRole("checkbox", { name: /Keep me signed in/ }).check();
+      await tabB.getByRole("button", { name: "Sign in with email" }).click();
+      await waitUntil(
+        () => countAuth(authStub, "/accounts:signInWithPassword") === passwordBefore + 1,
+        "tab B's password sign-in",
+      );
+
+      // Tab A's SDK reads IndexedDB every 800 ms. Either tab A refuses the copied session by
+      // itself, or it kept it and gets used the way a person would.
+      const refused = await tabA
+        .getByRole("status")
+        .filter({ hasText: PASSWORD_SESSION_ENDED })
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!refused) {
+        await tabA.getByRole("button", { name: "Sign out everywhere" }).click();
+        await delay(1000);
+      }
+      assertGoogleTokensOnly(apiStub, beforeSync, "tab A after tab B's password sign-in");
+      assert(refused, "Tab A must refuse the password session copied in from tab B");
+      await tabA.getByRole("heading", { name: gate }).waitFor();
+      assert.equal(apiStub.state.requests.length, beforeSync, "Nothing is sent with the copied session");
+      await tabA.reload();
+      await tabA.getByRole("heading", { name: gate }).waitFor();
+      assert.deepEqual(tabAErrors, [], `Unexpected page errors: ${tabAErrors.join("; ")}`);
+      await context.close();
+    }
+
+    // 6b. A password token handed to a request after the page loaded, on a token refresh.
+    // Short-lived tokens make every read refresh. The refresh then answers with a password token
+    // under the same refresh token, so nothing changes for the page's listener.
+    {
+      const { context, page, pageErrors } = await newPage(browser);
+      authStub.state.expiresIn = "20";
+      await signInWithGoogleToDashboard(page, authUrl, "citizen-linked01");
+      await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
+      await page.getByRole("button", { name: "Sign out everywhere" }).waitFor();
+      const from = apiStub.state.requests.length;
+      authStub.state.refreshProvider = "password";
+      await page.getByRole("button", { name: "Sign out everywhere" }).click();
+      await assertSessionRefused(page, gate, "password token on a refresh after page load");
+      assert.equal(apiStub.state.requests.length, from, "No request with the refreshed password token");
+      authStub.state.refreshProvider = null;
+      authStub.state.expiresIn = "3600";
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+      await context.close();
+    }
+
+    // 6c. Closure: the Google reauthentication goes through, then the forced refresh before
+    // POST /me/close returns a password token. Nothing is closed or deleted.
+    {
+      const { context, page, pageErrors } = await newPage(browser);
+      await signInWithGoogleToDashboard(page, authUrl, "citizen-linked01");
+      await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
+      await page.fill("#close-confirm", "close");
+      const from = apiStub.state.requests.length;
+      const deleteBefore = countAuth(authStub, "/accounts:delete");
+      const deliverReauth = await openGooglePopup(
+        page,
+        () => page.getByRole("button", { name: "Reauthenticate & close account" }).click(),
+        authUrl,
+        "reauthViaPopup",
+      );
+      authStub.state.refreshProvider = "password";
+      await deliverReauth();
+      await assertSessionRefused(page, gate, "password token on the refresh before closure");
+      assert.equal(apiStub.state.requests.length, from, "POST /me/close must not be sent");
+      assert.equal(countAuth(authStub, "/accounts:delete"), deleteBefore, "The Firebase account must not be deleted");
+      authStub.state.refreshProvider = null;
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+      await context.close();
+    }
+
+    // 6d. The "Email verification required" retry forces a refresh, and that refresh is a
+    // password token: no second GET /me. (The sign-in's own tokens come from signInWithIdp, not
+    // from a refresh.)
+    {
+      const { context, page, pageErrors } = await newPage(browser);
+      apiStub.state.verificationRequiredOnce = true;
+      authStub.state.refreshProvider = "password";
+      const meBefore = apiCount(apiStub, "GET", "/me");
+      const from = apiStub.state.requests.length;
+      await page.goto(`${WEB_URL}/login`);
+      await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+      await page.waitForURL("**/dashboard");
+      await assertSessionRefused(page, gate, "password token on the verification retry");
+      assert.equal(apiStub.state.verificationRequiredOnce, false, "The first GET /me was answered");
+      assert.equal(apiCount(apiStub, "GET", "/me"), meBefore + 1, "Only the first GET /me, with the Google token");
+      assertGoogleTokensOnly(apiStub, from, "verification retry");
+      authStub.state.refreshProvider = null;
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+      await context.close();
+    }
+
+    // 6e. Registration forces a refresh before POST /me/registration. A password token there is
+    // refused and nothing is registered.
+    {
+      const { context, page, pageErrors } = await newPage(browser);
+      apiStub.state.registered = false;
+      apiStub.state.registration = "open";
+      authStub.state.idp = "new";
+      authStub.state.googleUid = "uid-google-1";
+      const registrationsBefore = apiStub.state.registrations.length;
+      const from = apiStub.state.requests.length;
+      await page.goto(`${WEB_URL}/register`);
+      await page.locator("#reg-locale").selectOption("en");
+      await page.getByRole("checkbox", { name: /I accept the Civiscope citizen participation terms/ }).check();
+      authStub.state.refreshProvider = "password";
+      await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+      await page.getByRole("alert").filter({ hasText: "Your session ended. Sign in again." }).waitFor();
+      assert.equal(apiStub.state.registrations.length, registrationsBefore, "Nothing registered with a password token");
+      assert.equal(apiStub.state.requests.length, from);
+      assert.equal(new URL(page.url()).pathname, "/register");
+      authStub.state.refreshProvider = null;
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+      await context.close();
+    }
+
+    // 6f. Admin console: its requests, and the recent-sign-in retry, first with a valid Google
+    // session, then with a password token on the refresh after the reauthentication.
+    {
+      apiStub.state.registered = true;
+      apiStub.state.handle = "citizen-admin001";
+      apiStub.state.accountType = "administrator";
+      apiStub.state.adminPermissions = ["admin:config"];
+      authStub.state.idp = "existing";
+      authStub.state.googleUid = "uid-linked-1";
+      const { context, page, pageErrors } = await newPage(browser);
+      const from = apiStub.state.requests.length;
+      await page.goto(`${WEB_URL}/login`);
+      await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+      await page.waitForURL("**/dashboard");
+      await page.goto(`${WEB_URL}/admin`);
+      await page.getByRole("tab", { name: "Platform pauses" }).click();
+      const commentsRow = page.locator(".citizen-toggle-item", { hasText: "comments" });
+      const reauthPanel = page.getByRole("alert", { name: "Recent sign-in required" });
+      const puts = () => apiStub.state.requests.filter((r) => r.method === "PUT").length;
+      assert(apiCount(apiStub, "GET", "/admin/controls") > 0, "The admin console loaded its controls");
+
+      apiStub.state.recentSignInOnce = true;
+      await commentsRow.getByRole("button", { name: "Pause" }).click();
+      await page.getByRole("button", { name: "Confirm pause" }).click();
+      await reauthPanel.waitFor();
+      const putsBefore = puts();
+      const deliver = await openGooglePopup(
+        page,
+        () => reauthPanel.getByRole("button", { name: "Reauthenticate and retry" }).click(),
+        authUrl,
+        "reauthViaPopup",
+      );
+      await deliver();
+      await page.getByText('Control "comments" set to paused.').waitFor();
+      assert.equal(puts(), putsBefore + 1, "The retry went through with the Google session");
+      assert.equal(apiStub.state.controls.comments, false);
+
+      apiStub.state.recentSignInOnce = true;
+      await commentsRow.getByRole("button", { name: "Resume" }).click();
+      await page.getByRole("button", { name: "Confirm resume" }).click();
+      await reauthPanel.waitFor();
+      const putsBeforeRetry = puts();
+      const deliverAgain = await openGooglePopup(
+        page,
+        () => reauthPanel.getByRole("button", { name: "Reauthenticate and retry" }).click(),
+        authUrl,
+        "reauthViaPopup",
+      );
+      authStub.state.refreshProvider = "password";
+      await deliverAgain();
+      await assertSessionRefused(page, "Administrator sign-in required", "password token on the admin retry");
+      assert.equal(puts(), putsBeforeRetry, "The retry must not be sent with a password token");
+      assert.equal(apiStub.state.controls.comments, false);
+      assertGoogleTokensOnly(apiStub, from, "admin console");
+      authStub.state.refreshProvider = null;
+      apiStub.state.accountType = "citizen";
+      apiStub.state.adminPermissions = [];
+      apiStub.state.controls.comments = true;
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+      await context.close();
+    }
+    authStub.state.googleUid = "uid-google-1";
+
+    assertGoogleTokensOnly(apiStub, apiFrom, "case 6");
+    console.log("PASS: Google-only, every request checks its own token");
   }
 
   console.log("PASS: citizen sign-in modes browser regression");

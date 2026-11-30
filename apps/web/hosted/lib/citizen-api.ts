@@ -577,6 +577,11 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
       token = await getToken(options?.forceRefresh);
     } catch (err) {
       const code = err && typeof err === "object" && "code" in err ? err.code : null;
+      // A session refused by the Google-only check (session-provider.ts): it is signed out
+      // already, and its message says why.
+      if (code === "civiscope/session-not-allowed" && err instanceof Error) {
+        throw new CitizenApiError(401, err.message);
+      }
       if (code === "auth/user-disabled") throw new CitizenApiError(403, "Account suspended");
       if (code === "auth/user-token-expired" || code === "auth/invalid-user-token") {
         throw new CitizenApiError(401, "Valid sign-in required");

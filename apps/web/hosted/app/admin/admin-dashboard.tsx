@@ -48,11 +48,12 @@ import {
   type PlatformControls,
 } from "../../lib/citizen-api";
 import {
+  citizenIdToken,
   mapFirebaseAuthError,
   primarySignInProvider,
   reauthenticateCitizen,
   signOutCitizen,
-  subscribeModeCheckedAuth,
+  subscribeCitizenSession,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 
@@ -233,7 +234,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeModeCheckedAuth(
+    return subscribeCitizenSession(
       config,
       (nextUser) => {
         setUser(nextUser);
@@ -246,15 +247,15 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const getToken = useCallback(
     (forceRefresh?: boolean) => {
       if (!user) return Promise.reject(new Error("Sign in required"));
-      return user.getIdToken(forceRefresh);
+      return citizenIdToken(config, user, forceRefresh);
     },
-    [user],
+    [config, user],
   );
 
   const api = useMemo(() => {
     if (!user) return null;
-    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
-  }, [user]);
+    return createCitizenApiClient((forceRefresh) => citizenIdToken(config, user, forceRefresh));
+  }, [config, user]);
 
   const loadMe = useCallback(async () => {
     if (!user || !api) {
@@ -478,7 +479,8 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     setReauthBusy(true);
     try {
       await reauthenticateCitizen(user, reauthPassword || undefined);
-      await user.getIdToken(true);
+      // The retry below forces no refresh of its own, so the fresh token is checked here.
+      await citizenIdToken(config, user, true);
       const retry = pendingReauth;
       setReauthPassword("");
       setNeedsReauth(false);

@@ -35,6 +35,7 @@ import {
   type MyModerationRequestItem,
 } from "../../lib/citizen-api";
 import {
+  citizenIdToken,
   executeAccountClosure,
   GOOGLE_UNVERIFIED_MESSAGE,
   mapFirebaseAuthError,
@@ -42,7 +43,7 @@ import {
   reloadAndRefreshCitizenToken,
   resendCitizenVerification,
   signOutCitizen,
-  subscribeModeCheckedAuth,
+  subscribeCitizenSession,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import type {
@@ -186,7 +187,7 @@ export function CitizenDashboard({
   const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeModeCheckedAuth(
+    return subscribeCitizenSession(
       config,
       (nextUser) => {
         setUser(nextUser);
@@ -198,14 +199,14 @@ export function CitizenDashboard({
 
   const api = useMemo(() => {
     if (!user) return null;
-    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
-  }, [user]);
+    return createCitizenApiClient((forceRefresh) => citizenIdToken(config, user, forceRefresh));
+  }, [config, user]);
 
   const loadAccount = useCallback(async () => {
     if (!user || !api) return;
     if (!user.emailVerified) {
       try {
-        const refreshed = await reloadAndRefreshCitizenToken(user);
+        const refreshed = await reloadAndRefreshCitizenToken(config, user);
         if (!refreshed.emailVerified) {
           setAccountState({ kind: "unverified" });
           return;
@@ -316,7 +317,7 @@ export function CitizenDashboard({
     setVerifyNotice("");
     setRegError("");
     try {
-      const { emailVerified } = await reloadAndRefreshCitizenToken(user);
+      const { emailVerified } = await reloadAndRefreshCitizenToken(config, user);
       if (!emailVerified) {
         setVerifyNotice(
           config.passwordAuthEnabled

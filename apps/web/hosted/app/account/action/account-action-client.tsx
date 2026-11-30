@@ -81,7 +81,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
           const auth = citizenAuth(config);
           await auth.authStateReady();
           if (auth.currentUser) {
-            await reloadAndRefreshCitizenToken(auth.currentUser).catch(() => {});
+            await reloadAndRefreshCitizenToken(config, auth.currentUser).catch(() => {});
           }
           if (!cancelled) setState({ kind: "verify_ok" });
           return;
