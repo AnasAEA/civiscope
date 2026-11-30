@@ -29,6 +29,7 @@ import {
 
 import type { CitizenClientConfig } from "./citizen-config";
 import { passwordPolicyError, passwordPolicyHint } from "./citizen-password";
+import { checkSessionProvider } from "./session-provider";
 
 const CITIZEN_APP_NAME = "civiscope-citizen";
 const connectedEmulators = new WeakSet<Auth>();
@@ -42,6 +43,8 @@ export const SIGN_UP_CLOSED_MESSAGE =
   "Registration is closed right now, so no new account can be created. If you already have a Civiscope account, sign in with the one you registered with.";
 export const PASSWORD_SESSION_ENDED_MESSAGE =
   "Password sign-in is turned off on Civiscope, so this browser's earlier password session was signed out. Sign in with Google to continue.";
+export const SESSION_CHECK_FAILED_MESSAGE =
+  "Civiscope couldn't confirm how this browser signed in, so the session was signed out. Sign in with Google to continue.";
 export const GOOGLE_UNVERIFIED_MESSAGE =
   "Google still reports this address as unverified. Verify it in your Google Account, then check again.";
 
@@ -85,6 +88,44 @@ export function subscribeCitizenAuth(
   callback: (user: User | null) => void,
 ): () => void {
   return onAuthStateChanged(citizenAuth(config), callback);
+}
+
+/**
+ * subscribeCitizenAuth for the pages that call the API (dashboard, admin console).
+ *
+ * In Google-only mode a session reaches `onUser` only once its ID token says it signed in with
+ * Google. Any other session, or one whose token can't be read, is signed out and reported through
+ * `onRejected` instead, so no API request is made with it. The API and Firebase revocation still
+ * decide whether an old token works; this only keeps the pages from using it.
+ */
+export function subscribeModeCheckedAuth(
+  config: CitizenClientConfig,
+  onUser: (user: User | null) => void,
+  onRejected: (message: string) => void,
+): () => void {
+  let latest = 0;
+  const unsubscribe = subscribeCitizenAuth(config, (nextUser) => {
+    const check = ++latest;
+    if (!nextUser) {
+      onUser(null);
+      return;
+    }
+    void checkSessionProvider(config.passwordAuthEnabled, nextUser).then((verdict) => {
+      // A newer auth state (or unmount) replaced this one while the token was read.
+      if (check !== latest) return;
+      if (verdict === "allowed") {
+        onUser(nextUser);
+        return;
+      }
+      onRejected(verdict === "not_google" ? PASSWORD_SESSION_ENDED_MESSAGE : SESSION_CHECK_FAILED_MESSAGE);
+      onUser(null);
+      void signOutCitizen(config).catch(() => {});
+    });
+  });
+  return () => {
+    latest += 1;
+    unsubscribe();
+  };
 }
 
 export async function applyCitizenPersistence(auth: Auth, rememberMe: boolean): Promise<void> {
@@ -186,16 +227,6 @@ export function primarySignInProvider(user: User): "google.com" | "password" | "
   if (providers.includes("google.com")) return "google.com";
   if (providers.includes("password")) return "password";
   return "unknown";
-}
-
-/**
- * A browser can still hold a password session from before password sign-in was turned off
- * (local persistence keeps it across visits). In Google-only mode the pages don't use it: they
- * sign it out before any API call, since its reauthentication would need the password provider.
- * The API and Firebase revocation still decide whether the old token works.
- */
-export function sessionAllowedInMode(config: CitizenClientConfig, user: User): boolean {
-  return config.passwordAuthEnabled || primarySignInProvider(user) === "google.com";
 }
 
 export async function reauthenticateCitizen(user: User, password?: string): Promise<void> {

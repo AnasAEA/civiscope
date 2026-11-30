@@ -22,8 +22,12 @@ import { chromium } from "playwright";
  *    password accounts can still sign in and recover.
  * 5. Google-only with the registration mirror on but web writes off (D1 with a mis-set mirror, or
  *    emergency read-only containment): registration stays closed, nothing invites account
- *    creation, account writes (sign out everywhere, closure) aren't offered, and a password
- *    session kept from case 3 is signed out of /dashboard and /admin before any API call.
+ *    creation, account writes (sign out everywhere, closure) aren't offered, and password
+ *    sessions kept from case 3 are signed out of /dashboard and /admin before any API call.
+ *    That includes an account with Google and password linked that signed in with its password:
+ *    the pages go by the token's sign_in_provider, not by the linked providers. The same linked
+ *    account signed in with Google is accepted (positive control), and a Google session whose
+ *    token can't be refreshed is refused (fail closed).
  *
  * Case 1 also covers an unverified Google address (no inbox or resend copy) and case 2 the
  * Google reauthentication that has to happen before POST /me/close.
@@ -47,6 +51,7 @@ const SIGN_UP_CLOSED = /Registration is closed right now, so no new account can 
 const REGISTRATION_CLOSED = /Registration is closed right now, so Civiscope can't create new citizen accounts/;
 const GOOGLE_RECOVERY_URL = "https://accounts.google.com/signin/recovery";
 const PASSWORD_SESSION_ENDED = /Password sign-in is turned off on Civiscope, so this browser's earlier password session/;
+const SESSION_CHECK_FAILED = /Civiscope couldn't confirm how this browser signed in/;
 const GOOGLE_UNVERIFIED = /Google still reports this address as unverified/;
 
 // One counter for both stubs, so the test can tell which request came first.
@@ -112,14 +117,24 @@ function startAuthStub() {
     idp: "admin_only",
     signUp: "admin_only",
     googleVerified: true,
+    // Which account a Google sign-in lands on.
+    googleUid: "uid-google-1",
+    // Seconds Firebase says each ID token lasts. Below 30 the SDK treats it as expired at once.
+    expiresIn: "3600",
     requests: [],
   };
 
-  function addUser(uid, email, provider, verified = true) {
-    users.set(uid, { uid, email, provider, verified });
+  function addUser(uid, email, providers, verified = true) {
+    users.set(uid, { uid, email, providers, verified });
   }
 
-  function tokenFor(uid) {
+  // The refresh token remembers how the session signed in, like Firebase keeps
+  // sign_in_provider across refreshes.
+  function refreshTokenFor(uid, provider) {
+    return `refresh~${provider}~${uid}`;
+  }
+
+  function tokenFor(uid, provider) {
     const user = users.get(uid);
     const now = Math.floor(Date.now() / 1000);
     return makeUnsignedJwt({
@@ -132,23 +147,25 @@ function startAuthStub() {
       auth_time: now,
       iat: now,
       exp: now + 3600,
-      firebase: { sign_in_provider: user.provider, identities: {} },
+      firebase: { sign_in_provider: provider, identities: {} },
     });
   }
 
-  function signInResponse(uid, extra = {}) {
+  function signInResponse(uid, provider, extra = {}) {
     const user = users.get(uid);
     return {
       localId: uid,
       email: user.email,
-      idToken: tokenFor(uid),
-      refreshToken: `refresh-${uid}`,
-      expiresIn: "3600",
+      idToken: tokenFor(uid, provider),
+      refreshToken: refreshTokenFor(uid, provider),
+      expiresIn: state.expiresIn,
       ...extra,
     };
   }
 
-  addUser("uid-password-1", testAddress("citizen-password"), "password");
+  addUser("uid-password-1", testAddress("citizen-password"), ["password"]);
+  // One account with both methods linked, so providerData always lists google.com.
+  addUser("uid-linked-1", testAddress("citizen-linked"), ["google.com", "password"]);
 
   const server = createServer((req, res) => {
     const chunks = [];
@@ -185,12 +202,13 @@ function startAuthStub() {
           firebaseError(res, "ADMIN_ONLY_OPERATION");
           return;
         }
-        const uid = "uid-google-1";
-        addUser(uid, testAddress("citizen-google"), "google.com", state.googleVerified);
+        const uid = state.googleUid;
+        if (!users.has(uid)) addUser(uid, testAddress("citizen-google"), ["google.com"]);
+        users.get(uid).verified = state.googleVerified;
         json(
           res,
           200,
-          signInResponse(uid, {
+          signInResponse(uid, "google.com", {
             providerId: "google.com",
             federatedId: "https://accounts.google.com/google-subject-1",
             emailVerified: state.googleVerified,
@@ -211,12 +229,12 @@ function startAuthStub() {
       }
 
       if (url.pathname.endsWith("/accounts:signInWithPassword")) {
-        const user = [...users.values()].find((u) => u.email === body.email && u.provider === "password");
+        const user = [...users.values()].find((u) => u.email === body.email && u.providers.includes("password"));
         if (!user) {
           firebaseError(res, "INVALID_LOGIN_CREDENTIALS");
           return;
         }
-        json(res, 200, signInResponse(user.uid, { registered: true }));
+        json(res, 200, signInResponse(user.uid, "password", { registered: true }));
         return;
       }
 
@@ -227,10 +245,11 @@ function startAuthStub() {
           firebaseError(res, "USER_NOT_FOUND");
           return;
         }
-        const providerUserInfo =
-          user.provider === "google.com"
-            ? [{ providerId: "google.com", email: user.email, rawId: "google-subject-1", federatedId: "https://accounts.google.com/google-subject-1" }]
-            : [{ providerId: "password", email: user.email, rawId: user.email }];
+        const providerUserInfo = user.providers.map((providerId) =>
+          providerId === "google.com"
+            ? { providerId, email: user.email, rawId: `google-${uid}`, federatedId: `https://accounts.google.com/google-${uid}` }
+            : { providerId, email: user.email, rawId: user.email },
+        );
         json(res, 200, { users: [{ localId: uid, email: user.email, emailVerified: user.verified, providerUserInfo }] });
         return;
       }
@@ -254,17 +273,17 @@ function startAuthStub() {
 
       if (url.pathname.endsWith("/token")) {
         const refresh = new URLSearchParams(raw).get("refresh_token") ?? "";
-        const uid = refresh.replace(/^refresh-/, "");
+        const [, provider, uid] = refresh.split("~");
         if (!users.has(uid)) {
           firebaseError(res, "INVALID_REFRESH_TOKEN");
           return;
         }
-        const token = tokenFor(uid);
+        const token = tokenFor(uid, provider);
         json(res, 200, {
           access_token: token,
           id_token: token,
           refresh_token: refresh,
-          expires_in: "3600",
+          expires_in: state.expiresIn,
           user_id: uid,
           project_id: PROJECT_ID,
         });
@@ -483,9 +502,9 @@ function apiCount(apiStub, method, path) {
   return apiStub.state.requests.filter((r) => r.method === method && r.path === path).length;
 }
 
-async function signInWithPassword(page, keepSignedIn) {
+async function signInWithPassword(page, keepSignedIn, account = "citizen-password") {
   await page.goto(`${WEB_URL}/login`);
-  await page.fill("#login-email", testAddress("citizen-password"));
+  await page.fill("#login-email", testAddress(account));
   await page.fill("#login-password", "Civiscope#2026A");
   if (keepSignedIn) await page.getByRole("checkbox", { name: /Keep me signed in/ }).check();
   await page.getByRole("button", { name: "Sign in with email" }).click();
@@ -768,14 +787,21 @@ try {
     await page.getByRole("link", { name: "Reset password" }).waitFor();
     await page.locator("#close-password").waitFor();
 
-    // A second browser that kept its password session on this device, for the admin console
-    const admin = await newPage(browser);
-    await signInWithPassword(admin.page, true);
-    await admin.page.getByRole("heading", { name: "@citizen-pass0001" }).waitFor();
+    // The account with Google and password linked, signed in with its password in two more
+    // browsers (one keeps the session on the device), for the dashboard and the admin console
+    const linkedDashboard = await newPage(browser);
+    await signInWithPassword(linkedDashboard.page, false, "citizen-linked");
+    await linkedDashboard.page.getByRole("heading", { name: "@citizen-pass0001" }).waitFor();
+    const linkedAdmin = await newPage(browser);
+    await signInWithPassword(linkedAdmin.page, true, "citizen-linked");
+    await linkedAdmin.page.getByRole("heading", { name: "@citizen-pass0001" }).waitFor();
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
-    retained.dashboard = { context, page, pageErrors };
-    retained.admin = admin;
+    retained.sessions = [
+      { ...{ context, page, pageErrors }, name: "password-only on /dashboard", route: "/dashboard", gate: "Sign in to open your citizen dashboard" },
+      { ...linkedDashboard, name: "linked via password on /dashboard", route: "/dashboard", gate: "Sign in to open your citizen dashboard" },
+      { ...linkedAdmin, name: "linked via password on /admin", route: "/admin", gate: "Administrator sign-in required" },
+    ];
     console.log("PASS: full provider with open registration");
   }
   await stopWeb(webProc);
@@ -811,25 +837,79 @@ try {
     HOSTED_REGISTRATION_ENABLED: "true",
   });
   {
-    // Password sessions kept from case 3 are signed out before the pages call the API
+    // Password sessions kept from case 3, the linked Google + password account included, are
+    // signed out before the pages call the API
     const apiBefore = apiStub.state.requests.length;
-    await retained.dashboard.page.goto(`${WEB_URL}/dashboard`);
-    await retained.dashboard.page.getByRole("status").filter({ hasText: PASSWORD_SESSION_ENDED }).waitFor();
-    await retained.dashboard.page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
-    await retained.admin.page.goto(`${WEB_URL}/admin`);
-    await retained.admin.page.getByRole("status").filter({ hasText: PASSWORD_SESSION_ENDED }).waitFor();
-    await retained.admin.page.getByRole("heading", { name: "Administrator sign-in required" }).waitFor();
+    for (const kept of retained.sessions) {
+      await kept.page.goto(`${WEB_URL}${kept.route}`);
+      await kept.page
+        .getByRole("status")
+        .filter({ hasText: PASSWORD_SESSION_ENDED })
+        .waitFor()
+        .catch((err) => {
+          throw new Error(`Retained session not refused (${kept.name}): ${err.message}`);
+        });
+      await kept.page.getByRole("heading", { name: kept.gate }).waitFor();
+    }
     assert.equal(apiStub.state.requests.length, apiBefore, "A retained password session must not reach the API");
-    for (const { page } of [retained.dashboard, retained.admin]) {
-      await page.reload();
-      await page.getByRole("link", { name: "Sign in" }).first().waitFor();
-      assert.equal(await page.getByText(PASSWORD_SESSION_ENDED).count(), 0, "The session must be gone after a reload");
-      assert.equal(await page.locator('input[type="password"]').count(), 0);
+    for (const kept of retained.sessions) {
+      await kept.page.reload();
+      await kept.page.getByRole("heading", { name: kept.gate }).waitFor();
+      assert.equal(await kept.page.getByText(PASSWORD_SESSION_ENDED).count(), 0, "The session must be gone after a reload");
+      assert.equal(await kept.page.locator('input[type="password"]').count(), 0);
     }
     assert.equal(apiStub.state.requests.length, apiBefore);
-    for (const kept of [retained.dashboard, retained.admin]) {
+    for (const kept of retained.sessions) {
       assert.deepEqual(kept.pageErrors, [], `Unexpected page errors: ${kept.pageErrors.join("; ")}`);
       await kept.context.close();
+    }
+
+    // Positive control: the same linked account signed in with Google is used normally
+    authStub.state.idp = "existing";
+    authStub.state.googleUid = "uid-linked-1";
+    apiStub.state.registered = true;
+    apiStub.state.handle = "citizen-linked01";
+    {
+      const linked = await newPage(browser);
+      const meBefore = apiCount(apiStub, "GET", "/me");
+      await linked.page.goto(`${WEB_URL}/login`);
+      await signInThroughGooglePopup(linked.page, "Continue with Google", authUrl);
+      await linked.page.waitForURL("**/dashboard");
+      await linked.page
+        .getByRole("heading", { name: "@citizen-linked01" })
+        .waitFor()
+        .catch((err) => {
+          throw new Error(`Linked account signed in with Google was not accepted: ${err.message}`);
+        });
+      await linked.page.goto(`${WEB_URL}/admin`);
+      await linked.page.getByRole("heading", { name: "Administrator access required" }).waitFor();
+      assert(apiCount(apiStub, "GET", "/me") >= meBefore + 2, "Dashboard and admin console both used the Google session");
+      assert.equal(await linked.page.getByText(PASSWORD_SESSION_ENDED).count(), 0);
+      assert.deepEqual(linked.pageErrors, [], `Unexpected page errors: ${linked.pageErrors.join("; ")}`);
+      await linked.context.close();
+    }
+    authStub.state.googleUid = "uid-google-1";
+
+    // Fail closed: a Google session whose token can't be read again is not used. Short-lived
+    // tokens make the SDK refresh on every read, and the refresh is then cut off.
+    apiStub.state.handle = "citizen-google01";
+    {
+      const unreadable = await newPage(browser);
+      authStub.state.expiresIn = "20";
+      await unreadable.page.goto(`${WEB_URL}/login`);
+      await signInThroughGooglePopup(unreadable.page, "Continue with Google", authUrl);
+      await unreadable.page.waitForURL("**/dashboard");
+      await unreadable.page.getByRole("heading", { name: "@citizen-google01" }).waitFor();
+      // Let the first load's list requests finish so the count below only sees the reload.
+      await unreadable.page.waitForLoadState("networkidle");
+      await unreadable.context.route("**/securetoken.googleapis.com/**", (route) => route.abort());
+      const beforeReload = apiStub.state.requests.length;
+      await unreadable.page.reload();
+      await unreadable.page.getByRole("status").filter({ hasText: SESSION_CHECK_FAILED }).waitFor();
+      await unreadable.page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
+      assert.equal(apiStub.state.requests.length, beforeReload, "An unverified session must not reach the API");
+      authStub.state.expiresIn = "3600";
+      await unreadable.context.close();
     }
 
     const { context, page, pageErrors } = await newPage(browser);

@@ -38,13 +38,11 @@ import {
   executeAccountClosure,
   GOOGLE_UNVERIFIED_MESSAGE,
   mapFirebaseAuthError,
-  PASSWORD_SESSION_ENDED_MESSAGE,
   primarySignInProvider,
   reloadAndRefreshCitizenToken,
   resendCitizenVerification,
-  sessionAllowedInMode,
   signOutCitizen,
-  subscribeCitizenAuth,
+  subscribeModeCheckedAuth,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import type {
@@ -188,18 +186,14 @@ export function CitizenDashboard({
   const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeCitizenAuth(config, (nextUser) => {
-      if (nextUser && !sessionAllowedInMode(config, nextUser)) {
-        // Signed out before the dashboard asks the API anything with it.
-        setProviderNotice(PASSWORD_SESSION_ENDED_MESSAGE);
-        setUser(null);
+    return subscribeModeCheckedAuth(
+      config,
+      (nextUser) => {
+        setUser(nextUser);
         setAuthReady(true);
-        void signOutCitizen(config).catch(() => {});
-        return;
-      }
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+      },
+      setProviderNotice,
+    );
   }, [config]);
 
   const api = useMemo(() => {

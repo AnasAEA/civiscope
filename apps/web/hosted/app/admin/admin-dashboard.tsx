@@ -49,12 +49,10 @@ import {
 } from "../../lib/citizen-api";
 import {
   mapFirebaseAuthError,
-  PASSWORD_SESSION_ENDED_MESSAGE,
   primarySignInProvider,
   reauthenticateCitizen,
-  sessionAllowedInMode,
   signOutCitizen,
-  subscribeCitizenAuth,
+  subscribeModeCheckedAuth,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 
@@ -235,17 +233,14 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeCitizenAuth(config, (nextUser) => {
-      if (nextUser && !sessionAllowedInMode(config, nextUser)) {
-        setProviderNotice(PASSWORD_SESSION_ENDED_MESSAGE);
-        setUser(null);
+    return subscribeModeCheckedAuth(
+      config,
+      (nextUser) => {
+        setUser(nextUser);
         setAuthReady(true);
-        void signOutCitizen(config).catch(() => {});
-        return;
-      }
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+      },
+      setProviderNotice,
+    );
   }, [config]);
 
   const getToken = useCallback(
