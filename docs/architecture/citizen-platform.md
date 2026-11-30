@@ -237,10 +237,19 @@ Google sign-in starts at step 4. The account pages are ours, Firebase sends the 
 Step 1 only works while Firebase client sign-up is open. The deployment keeps it closed
 (**Enable create (sign-up)** off, `disabledUserSignup: true`) except during the staffed
 registration window, so a new password account or a first Google sign-in gets
-`ADMIN_ONLY_OPERATION`, and the web app shows its generic error. Existing accounts sign in
-normally. Civiscope's own switch, `HOSTED_REGISTRATION_ENABLED` and the registration pause,
-is separate, and both have to be open for someone new to register
+`ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation` in the SDK), and the web app says
+registration is closed. Existing accounts sign in normally. Civiscope's own switch,
+`HOSTED_REGISTRATION_ENABLED` and the registration pause, is separate, and both have to be open
+for someone new to register
 ([runbook](citizen-deployment.md#verify-closed-signup-in-stage-c-and-at-d-closeout)).
+
+For the hackathon, e-mail/password sign-up and account e-mail are deferred: the web runs with
+`HOSTED_PASSWORD_AUTH_ENABLED` unset, so the account pages offer Google only, `/recover` points to
+Google Account recovery and `/account/action` drops its code without using it. Steps 1 to 3 above
+then don't happen, and a Google sign-in starts at step 4. The web also hides registration unless
+its write switch and its copy of `HOSTED_REGISTRATION_ENABLED` are on. These are page choices,
+not checks: Firebase and the API still decide, and setting the web flag to `true` brings the
+password pages back as they were.
 
 - A replay by an already registered identity gets `200` with the existing
   `{principal_id, handle}`. `locale` is ignored and `terms_version` is only checked for new

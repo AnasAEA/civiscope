@@ -20,6 +20,7 @@ import { PASSWORD_HINT_FALLBACK } from "../../../lib/citizen-password";
 
 type ActionState =
   | { kind: "loading" }
+  | { kind: "links_disabled" }
   | { kind: "verify_ok" }
   | { kind: "reset_form"; email: string; oobCode: string }
   | { kind: "reset_ok" }
@@ -59,6 +60,12 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     let cancelled = false;
     async function run() {
       await Promise.resolve();
+      // Google-only: Civiscope sends no account mail, so whatever code arrived is never sent
+      // to Firebase, and the answer is the same with or without one.
+      if (!config.passwordAuthEnabled) {
+        if (!cancelled) setState({ kind: "links_disabled" });
+        return;
+      }
       if (!mode || !oobCode) {
         if (!cancelled) {
           setState({
@@ -130,6 +137,29 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
         title="Checking account link"
         description="Validating your one-time action code."
       />
+    );
+  }
+
+  if (state.kind === "links_disabled") {
+    return (
+      <div className="citizen-card">
+        <div className="citizen-card-head">
+          <h2>Email links are not in use</h2>
+          <StatusBadge label="Google sign-in" tone="info" />
+        </div>
+        <p role="status" className="hosted-subnote">
+          Civiscope signs you in with Google and doesn&apos;t send account emails right now, so this link was not
+          used. Sign in with your Google Account to continue.
+        </p>
+        <div className="workspace-toolbar">
+          <Link href="/login" className="button-primary">
+            Sign in with Google
+          </Link>
+          <Link href="/cases" className="button-secondary">
+            Browse public dossiers
+          </Link>
+        </div>
+      </div>
     );
   }
 

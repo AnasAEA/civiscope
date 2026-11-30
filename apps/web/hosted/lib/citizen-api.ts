@@ -468,6 +468,11 @@ export function createIdempotencyKey(prefix = "civ"): string {
   return `${prefix}_${hex}`;
 }
 
+// The API answers "Registration is closed" for both its deployment switch and the
+// administrators' pause, so the copy doesn't say which one it was.
+export const REGISTRATION_CLOSED_MESSAGE =
+  "Registration is closed right now, so Civiscope can't create new citizen accounts. Public investigations stay readable without an account.";
+
 export function mapCitizenApiError(error: unknown): string {
   if (!(error instanceof CitizenApiError)) {
     return "The platform could not complete this request. Try again shortly.";
@@ -485,7 +490,7 @@ export function mapCitizenApiError(error: unknown): string {
     case "Registration required":
       return "Complete your citizen registration before using this feature.";
     case "Registration is closed":
-      return "New citizen registrations are currently paused by administrators.";
+      return REGISTRATION_CLOSED_MESSAGE;
     case "Sign-in methods need review":
       return "Your sign-in methods need operator review. Please contact us; do not link accounts manually.";
     case "Account suspended":

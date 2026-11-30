@@ -17,6 +17,7 @@ import {
   formatCorrectionAction,
   investigationLockDisputableAction,
   mapCitizenApiError,
+  REGISTRATION_CLOSED_MESSAGE,
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
@@ -719,9 +720,13 @@ export function CitizenDashboard({
           {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
         </div>
         <p className="hosted-subnote">
-          Public catalog investigations remain readable without an account. Sign in with Google or email and password
-          to access citizen participation, follows, private receipts, and account controls.
+          Public catalog investigations remain readable without an account. Sign in with{" "}
+          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation,
+          follows, private receipts, and account controls.
         </p>
+        {config.registrationOpen ? null : (
+          <p className="hosted-subnote">New citizen registrations are closed right now.</p>
+        )}
         {closeNotice ? (
           <p role="status" className="hosted-panel">
             {closeNotice}
@@ -736,9 +741,11 @@ export function CitizenDashboard({
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
-          <Link href="/register" className="button-secondary">
-            Create citizen account
-          </Link>
+          {config.registrationOpen ? (
+            <Link href="/register" className="button-secondary">
+              Create citizen account
+            </Link>
+          ) : null}
           <Link href="/cases" className="button-secondary">
             Browse public dossiers
           </Link>
@@ -767,22 +774,63 @@ export function CitizenDashboard({
           </div>
           <StatusBadge label="Unverified" tone="warn" />
         </div>
-        <p className="hosted-subnote">
-          Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
-          session below.
-        </p>
+        {config.passwordAuthEnabled ? (
+          <p className="hosted-subnote">
+            Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
+            session below.
+          </p>
+        ) : (
+          <p className="hosted-subnote">
+            Signed in as <code>{user.email}</code>, but your Google Account reports this address as unverified.
+            Civiscope doesn&apos;t send verification emails, so verify the address in your Google Account, then check
+            again.
+          </p>
+        )}
         {verifyNotice ? <p role="status" className="hosted-subnote">{verifyNotice}</p> : null}
         {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
         <div className="workspace-toolbar">
           <button type="button" className="button-primary" onClick={handleRefreshVerification}>
             I have verified my email
           </button>
-          <button type="button" className="button-secondary" onClick={handleResendVerification}>
-            Resend verification email
-          </button>
+          {config.passwordAuthEnabled ? (
+            <button type="button" className="button-secondary" onClick={handleResendVerification}>
+              Resend verification email
+            </button>
+          ) : null}
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
             Sign out
           </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (accountState.kind === "registration_required" && !config.registrationOpen) {
+    // Signed in to Firebase but no Civiscope account, and the deployment doesn't offer
+    // registration. Nothing is sent: the API would refuse it anyway.
+    return (
+      <section className="hosted-panel citizen-card" aria-labelledby="registration-closed-title">
+        <div className="citizen-card-head">
+          <div>
+            <p className="hosted-kicker">Registration closed</p>
+            <h1 id="registration-closed-title">No Civiscope account for this sign-in</h1>
+          </div>
+          <StatusBadge label="Registration closed" tone="warn" />
+        </div>
+        <p role="status" className="hosted-subnote">
+          {REGISTRATION_CLOSED_MESSAGE}
+        </p>
+        <p className="hosted-subnote">
+          Signed in as <code>{user.email}</code>. If you registered with another account, sign out and sign in with
+          that one.
+        </p>
+        <div className="workspace-toolbar">
+          <button type="button" className="button-primary" onClick={() => void signOutCitizen(config)}>
+            Sign out
+          </button>
+          <Link href="/cases" className="button-secondary">
+            Browse public dossiers
+          </Link>
         </div>
       </section>
     );
@@ -1985,9 +2033,11 @@ export function CitizenDashboard({
                 </div>
 
                 <div className="workspace-toolbar">
-                  <Link href="/recover" className="button-secondary">
-                    Reset password
-                  </Link>
+                  {config.passwordAuthEnabled ? (
+                    <Link href="/recover" className="button-secondary">
+                      Reset password
+                    </Link>
+                  ) : null}
                   <button
                     type="button"
                     className="button-secondary"

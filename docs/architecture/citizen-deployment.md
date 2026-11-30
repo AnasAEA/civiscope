@@ -478,9 +478,13 @@ HOSTED_FIREBASE_WEB_API_KEY: "<restricted browser key>"
 HOSTED_FIREBASE_AUTH_DOMAIN: "<AUTH_DOMAIN>"
 HOSTED_FIREBASE_PROJECT_ID: "<PROJECT>"
 HOSTED_CITIZEN_TERMS_VERSION: "<TERMS_VERSION>"
+HOSTED_PASSWORD_AUTH_ENABLED: "false"
+HOSTED_REGISTRATION_ENABLED: "false"
 HOSTED_SYNTHETIC_AUTH_ORIGINS: '{"frame":"https://<AUTH_DOMAIN>","script":["https://apis.google.com"],"connect":["https://identitytoolkit.googleapis.com","https://securetoken.googleapis.com","https://<AUTH_DOMAIN>"]}'
 NODE_EXTRA_CA_CERTS: "/var/run/citizen-ca/ca.pem"
 ```
+
+`HOSTED_PASSWORD_AUTH_ENABLED` and the web's `HOSTED_REGISTRATION_ENABLED` only choose what the account pages show, and both are off unless set to exactly `true`. With password sign-in off, `/login` and `/register` offer Google only, `/recover` points to Google Account recovery and `/account/action` removes the code from the URL without sending it to Firebase. Registration is offered only when `HOSTED_WORKSPACE_WRITES_ENABLED` and the web's `HOSTED_REGISTRATION_ENABLED` are both `true`; set the latter to the same value as the API's switch. Neither flag protects anything: Firebase's provider and **Enable create (sign-up)** settings and the API's `HOSTED_REGISTRATION_ENABLED` and registration pause do. When they disagree with the web, the pages show the refusal as closed registration (`auth/admin-restricted-operation` from Firebase, `Registration is closed` from the API).
 
 Start `HOSTED_SYNTHETIC_AUTH_ORIGINS` with `frame` equal to `https://$AUTH_DOMAIN`, `script` containing `https://apis.google.com`, and `connect` containing `https://identitytoolkit.googleapis.com`, `https://securetoken.googleapis.com` and `https://$AUTH_DOMAIN`. Confirm the exact required origins with a sanitized browser trace. Verify `HOSTED_NONCE_BUILD` is pinned by the synthetic build profile and leave emulator and local identity settings unset.
 
@@ -526,7 +530,7 @@ test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$WEB_ORIGIN
 
 ## Hosted acceptance and go/no-go
 
-After D approval, leave both providers enabled and keep client signup closed until the staffed registration window begins. For that window only, turn on **Enable create (sign-up)**, confirm the flag is false in the project config and set `HOSTED_REGISTRATION_ENABLED=true` in the protected API write profile. Keep both registration gates closed during write checks restricted to pre-seeded testers. Confirm terms on both sides. Start the worker with its separate env file and the pinned API digest. Route the canonical origin to the write-enabled web revision only after `/ready` shows `read_write` and the worker is active. Record both the initial and write-enabled revisions. Keep collection on the packaged fixture profile and leave Firebase emulator settings unset.
+After D approval, leave both providers enabled and keep client signup closed until the staffed registration window begins. For that window only, turn on **Enable create (sign-up)**, confirm the flag is false in the project config and set `HOSTED_REGISTRATION_ENABLED=true` in the protected API write profile and on the write-enabled web revision. Keep both registration gates closed during write checks restricted to pre-seeded testers. Confirm terms on both sides. Start the worker with its separate env file and the pinned API digest. Route the canonical origin to the write-enabled web revision only after `/ready` shows `read_write` and the worker is active. Record both the initial and write-enabled revisions. Keep collection on the packaged fixture profile and leave Firebase emulator settings unset.
 
 ```bash
 # On the VM under D, after preparing the protected profile.

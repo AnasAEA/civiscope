@@ -12,6 +12,7 @@ import {
   investigationLockDisputableAction,
   mapCitizenApiError,
   moderationRequestCreatedSchema,
+  REGISTRATION_CLOSED_MESSAGE,
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
@@ -1068,4 +1069,16 @@ test("typed client parses private receipts, correction submission 202, and full 
   const detail = await client.getInvestigation(UUID2);
   assert.equal(detail.current_version?.machine_version_id, "mv_abc123");
   assert.ok(detail.current_version?.version);
+});
+
+test("closed registration reads the same for the deployment switch and the administrators' pause", () => {
+  const message = mapCitizenApiError(new CitizenApiError(403, "Registration is closed"));
+  assert.equal(message, REGISTRATION_CLOSED_MESSAGE);
+  assert.doesNotMatch(message, /administrators/i);
+  // Still passed through by the same-origin handler, so the page can show it.
+  assert.deepEqual(resolveCitizenProxyError(403, "Registration is closed"), {
+    status: 403,
+    detail: "Registration is closed",
+    retryAfter: undefined,
+  });
 });

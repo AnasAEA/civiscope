@@ -125,7 +125,45 @@ try {
   assert.equal(unsignedToken.status, 401);
   assert.equal(JSON.parse(unsignedToken.text).detail, "Valid sign-in required");
 
-  console.log("Hosted citizen CSP, Host, Origin, COOP, Referrer-Policy, and token checks PASSED.");
+  // Hosted default: Google-only pages, and registration closed without HOSTED_REGISTRATION_ENABLED
+  const page = async (route) => (await sendRequest(route, { headers: { Host: "citizen.example" } })).text;
+  const login = await page("/login");
+  assert(login.includes("Continue with Google"), "Google sign-in on /login");
+  assert(!/type="password"|type="email"|Forgot password/.test(login), "No password form on hosted /login by default");
+  const register = await page("/register");
+  assert(register.includes("No new accounts right now"), "Closed registration on hosted /register");
+  assert(!/type="password"|type="email"|Continue with Google/.test(register), "No sign-up controls while closed");
+  const recover = await page("/recover");
+  assert(recover.includes('href="https://accounts.google.com/signin/recovery"'), "Google Account recovery link");
+  assert(!/type="password"|type="email"|Send password reset link/.test(recover), "No reset form on hosted /recover");
+
+  console.log("Hosted citizen CSP, Host, Origin, COOP, Referrer-Policy, token and Google-only checks PASSED.");
+} finally {
+  server.kill("SIGTERM");
+  await delay(500);
+}
+
+// 1b. Same hosted service with password sign-in and registration switched on: the full forms
+// come back under the same nonce CSP.
+server = startServer({
+  ...hostedEnv,
+  HOSTED_PASSWORD_AUTH_ENABLED: "true",
+  HOSTED_REGISTRATION_ENABLED: "true",
+});
+try {
+  await waitForHealth();
+  const expectations = {
+    "/login": ['id="login-password"', "Continue with Google"],
+    "/register": ['id="reg-password"', "Continue with Google (recommended)"],
+    "/recover": ['id="recover-email"'],
+  };
+  for (const [route, needles] of Object.entries(expectations)) {
+    const res = await sendRequest(route, { headers: { Host: "citizen.example" } });
+    assert.equal(res.status, 200, `Expected 200 on ${route}`);
+    assert(/'nonce-[^']+'/.test(String(res.headers["content-security-policy"] ?? "")), `Nonce CSP on ${route}`);
+    for (const needle of needles) assert(res.text.includes(needle), `Expected ${needle} on ${route}`);
+  }
+  console.log("Hosted citizen full-provider pages under nonce CSP PASSED.");
 } finally {
   server.kill("SIGTERM");
   await delay(500);

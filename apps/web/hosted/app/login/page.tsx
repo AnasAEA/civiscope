@@ -5,10 +5,16 @@ import { citizenConfig, toCitizenClientConfig } from "../../lib/citizen-config";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Sign in",
-  description: "Sign in to your Civiscope citizen dashboard with Google or email and password.",
-};
+
+export function generateMetadata() {
+  const passwordAuth = citizenConfig()?.passwordAuth ?? false;
+  return {
+    title: "Sign in",
+    description: passwordAuth
+      ? "Sign in to your Civiscope citizen dashboard with Google or email and password."
+      : "Sign in to your Civiscope citizen dashboard with Google.",
+  };
+}
 
 export default function LoginPage() {
   const runtime = citizenConfig();

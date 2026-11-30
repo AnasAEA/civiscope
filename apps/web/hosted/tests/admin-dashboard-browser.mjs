@@ -607,6 +607,7 @@ try {
       env: {
         ...process.env,
         HOSTED_CITIZEN_ENABLED: "true",
+        HOSTED_PASSWORD_AUTH_ENABLED: "true",
         HOSTED_FIREBASE_AUTH_EMULATOR_URL: authUrl,
         HOSTED_CITIZEN_DEV_API_ORIGIN: apiUrl,
         HOSTED_WEB_ORIGIN: WEB_URL,

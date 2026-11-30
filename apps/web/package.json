@@ -19,7 +19,8 @@
     "test:hosted:browser": "node hosted/tests/browser.mjs",
     "test:hosted:licence-browser": "node hosted/tests/licence-browser.mjs",
     "test:hosted:citizen-browser": "node hosted/tests/citizen-dashboard-browser.mjs",
-    "test:hosted:admin-browser": "node hosted/tests/admin-dashboard-browser.mjs"
+    "test:hosted:admin-browser": "node hosted/tests/admin-dashboard-browser.mjs",
+    "test:hosted:auth-modes-browser": "node hosted/tests/citizen-auth-modes-browser.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

@@ -36,6 +36,10 @@ const connectedEmulators = new WeakSet<Auth>();
 export const RESET_NEUTRAL_MESSAGE = "If an account exists for this address, we sent a link";
 export const CLOSE_DELETE_RECOVERY_MESSAGE =
   "Your Civiscope account is closed. To free your address for a new account, contact us";
+// Firebase answers ADMIN_ONLY_OPERATION when client sign-up is off (disabledUserSignup) and
+// the person has no Firebase account yet, for a first Google sign-in as well as a password sign-up.
+export const SIGN_UP_CLOSED_MESSAGE =
+  "Registration is closed right now, so no new account can be created. If you already have a Civiscope account, sign in with the one you registered with.";
 
 export function citizenAuth(config: CitizenClientConfig): Auth {
   const existing = getApps().find((app) => app.name === CITIZEN_APP_NAME);
@@ -257,6 +261,10 @@ export function mapFirebaseAuthError(error: unknown): string {
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements":
       return "Password does not meet the minimum security requirements.";
+    case "auth/admin-restricted-operation":
+      return SIGN_UP_CLOSED_MESSAGE;
+    case "auth/operation-not-allowed":
+      return "This sign-in method isn't available on Civiscope right now.";
     case "auth/user-disabled":
       return "This account has been disabled. Contact the platform operator if you need help.";
     case "auth/too-many-requests":

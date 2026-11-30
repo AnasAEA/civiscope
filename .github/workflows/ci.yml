@@ -133,6 +133,7 @@ jobs:
       - run: corepack pnpm test:hosted:licence-browser
       - run: corepack pnpm test:hosted:citizen-browser
       - run: corepack pnpm test:hosted:admin-browser
+      - run: corepack pnpm test:hosted:auth-modes-browser
       # Hosted citizen mode only starts from the synthetic (nonce CSP) build, which CI didn't
       # build before. It reuses the reader build's cache and replaces it in hosted/.next.
       - run: HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted
