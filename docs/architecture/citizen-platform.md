@@ -235,13 +235,13 @@ Package 2 lists those fields as its first commit and A reviews the list.
 Google sign-in starts at step 4. The account pages are ours, Firebase sends the mail.
 
 Step 1 only works while Firebase client sign-up is open. The deployment keeps it closed
-(**Enable create (sign-up)** off, `disabledUserSignup: true`) except during the staffed
-registration window, so a new password account or a first Google sign-in gets
+(**Enable create (sign-up)** off, `disabledUserSignup: true`) through C and again for
+containment and after the cutoff, so a new password account or a first Google sign-in gets
 `ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation` in the SDK), and the web app says
-registration is closed. Existing accounts sign in normally. Civiscope's own switch,
-`HOSTED_REGISTRATION_ENABLED` and the registration pause, is separate, and both have to be open
-for someone new to register
-([runbook](citizen-deployment.md#verify-closed-signup-in-stage-c-and-at-d-closeout)).
+registration is closed. Existing accounts sign in normally. From D1 until the 5 December
+cutoff it is open for Google only. Civiscope's own switch, `HOSTED_REGISTRATION_ENABLED` and
+the registration pause, is separate, and both have to be open for someone new to register
+([runbook](citizen-deployment.md#hosted-acceptance-and-gono-go)).
 
 For the hackathon, e-mail/password sign-up and account e-mail are deferred: the web runs with
 `HOSTED_PASSWORD_AUTH_ENABLED` unset, so the account pages offer Google only, `/recover` points to
@@ -760,8 +760,8 @@ Firebase settings, done at provisioning: e-mail/password and Google only; one ac
 e-mail and enumeration protection on (helpful, not relied on); authorized domains limited to
 the platform origin and the auth domain; browser API key restricted to the origin and the
 Identity Toolkit and Secure Token APIs; verification and reset templates in French and English
-pointing at `/account/action`; client sign-up off outside the staffed registration window
-([Registration](#registration)); Blaze plan, no Identity Platform upgrade in P0 unless the
+pointing at `/account/action`; client sign-up off except from D1 to the cutoff, and
+Email/Password off from D1 ([Registration](#registration)); Blaze plan, no Identity Platform upgrade in P0 unless the
 sign-up setting needs it, which is a separate approval. Mail comes from
 the project's `firebaseapp.com` sender, which university and company mailboxes may put in spam,
 hence Google sign-in first at the venue.
