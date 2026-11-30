@@ -271,7 +271,11 @@ Today `verify_id_token(check_revoked=True)` does one account lookup per request.
 lookup and do the checks ourselves, in the auth dependency, before the database:
 
 1. Signature, project, issuer, audience, `auth_time`, no tenant (as today).
-2. `sign_in_provider` is `password` or `google.com`.
+2. `sign_in_provider` is one the deployment allows in `HOSTED_SIGN_IN_PROVIDERS`: `google.com`
+   only by default and for the hackathon, `google.com` and `password` once password sign-in
+   comes back. Otherwise `401 Valid sign-in required`, before any lookup. This is about how the
+   session signed in: a Google session of an account that also has a password linked passes,
+   and check 5 still applies to it.
 3. `email_verified` is true in the token, otherwise `403 Email verification required`.
 4. `get_user(uid)`: disabled is `403` (today's detail), a token issued before the account's
    valid-since time is `401` (firebase-admin's own rule).
