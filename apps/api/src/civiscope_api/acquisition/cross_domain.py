@@ -1,0 +1,210 @@
+"""Discovery across a fixed set of publisher paths and keyword indexes."""
+
+import re
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from urllib.parse import urlsplit
+
+from civiscope_api.acquisition.declarations import calendar_day
+from civiscope_api.acquisition.external import is_public_external_url
+from civiscope_api.acquisition.fetch import JSON_TYPES
+from civiscope_api.acquisition.planner import JsonSearchIndex
+from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, terms, url_words
+from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
+from civiscope_api.acquisition.urls import normalize_url, origin_of
+from civiscope_api.contracts import (
+    DeclaredDate,
+    InvestigationRunResult,
+    OriginRule,
+    RelationshipType,
+    SourcePolicy,
+)
+
+MAX_INDEXES = 2
+MAX_RESULTS_PER_INDEX = 12
+MAX_PUBLISHER_ORIGINS = 8
+_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+
+# Available to a reviewed profile. This is an index definition, not a source approval.
+FEDERAL_REGISTER_INDEX = JsonSearchIndex(
+    endpoint="https://www.federalregister.gov/api/v1/documents.json",
+    query_param="conditions[term]",
+    fixed_params=(("per_page", "10"),),
+    link_key="html_url",
+    summary_key="abstract",
+    date_key="publication_date",
+    max_results=10,
+)
+
+
+def _day(declared: DeclaredDate | None) -> date | None:
+    if declared is None:
+        return None
+    return calendar_day(declared.raw) or (declared.parsed.date() if declared.parsed else None)
+
+
+@dataclass(frozen=True)
+class PublisherOrigin:
+    publisher: str
+    rule: OriginRule
+
+
+@dataclass(frozen=True)
+class CrossDomainSource:
+    policy: SourcePolicy
+    publishers: tuple[PublisherOrigin, ...]
+    indexes: tuple[JsonSearchIndex, ...]
+
+    def __post_init__(self) -> None:
+        if not self.policy.respect_robots_txt or self.policy.discovery_endpoints:
+            raise ValueError("cross-domain discovery requires robots.txt and fixed search indexes")
+        if not 1 <= len(self.indexes) <= MAX_INDEXES:
+            raise ValueError(f"configure between 1 and {MAX_INDEXES} search indexes")
+        if not 2 <= len(self.publishers) <= MAX_PUBLISHER_ORIGINS:
+            raise ValueError(f"configure between 2 and {MAX_PUBLISHER_ORIGINS} publisher origins")
+        if len({item.publisher for item in self.publishers}) < 2:
+            raise ValueError("configure at least two publishers")
+        hosts = {(item.rule.scheme, item.rule.host) for item in self.publishers}
+        if len(hosts) != len(self.publishers):
+            raise ValueError("configure one publisher entry per origin")
+        for item in self.publishers:
+            if not item.publisher.strip() or item.rule not in self.policy.allowed_origins:
+                raise ValueError("each publisher needs a name and a rule in the source policy")
+        for index in self.indexes:
+            if (
+                normalize_url(index.endpoint) != index.endpoint
+                or urlsplit(index.endpoint).query
+                or not self.policy.permits(index.endpoint)
+                or self.publisher_for(index.endpoint) is not None
+                or not 1 <= index.max_results <= MAX_RESULTS_PER_INDEX
+            ):
+                raise ValueError(
+                    "index must be in policy, outside publisher paths, with bounded results"
+                )
+
+    def validate_public(self) -> None:
+        urls = [index.endpoint for index in self.indexes]
+        for item in self.publishers:
+            rule = item.rule
+            if rule.port is not None:
+                raise ValueError("public publisher rules must use the default HTTPS port")
+            urls.append(f"{rule.scheme}://{rule.host}/")
+        if not all(is_public_external_url(url) for url in urls):
+            raise ValueError("public cross-domain origins must be normalized public HTTPS URLs")
+
+    def publisher_for(self, url: str) -> str | None:
+        if urlsplit(url).query:
+            return None
+        return next((item.publisher for item in self.publishers if item.rule.permits(url)), None)
+
+    def permits_search(self, url: str) -> bool:
+        return any(url.partition("?")[0] == index.endpoint for index in self.indexes)
+
+    async def discover(self, context: DiscoveryContext) -> list[Candidate]:
+        seed = context.seed
+        title = seed.title or ""
+        lead = seed.text[:400]
+        headline_terms = list(dict.fromkeys(word for word in terms(title) if len(word) <= 20))
+        lead_terms = list(dict.fromkeys(word for word in terms(lead) if len(word) <= 20))
+        year = _YEAR.search(title) or _YEAR.search(lead)
+        first = list(dict.fromkeys([*headline_terms, *lead_terms]))[:5]
+        if len(first) < 2:
+            return []
+        anchors = list(dict.fromkeys([*first[:2], (headline_terms[:5] or first)[-1]]))
+        specific_lead_terms = sorted(lead_terms, key=len, reverse=True)
+        follow_up = [
+            *anchors,
+            *(word for word in specific_lead_terms if word not in first and word not in anchors),
+        ][:5]
+        candidates: list[Candidate] = []
+        seen = {seed.source_url}
+        seed_publisher = self.publisher_for(seed.source_url)
+        seed_date = _day(seed.declared_published_at)
+        queries = [" ".join([*first, *([year[0]] if year else [])])]
+        if len(follow_up) > len(anchors) or year:
+            # The year in the seed can itself be wrong. Try without it when coverage is thin.
+            queries.append(" ".join(follow_up if len(follow_up) > len(anchors) else first))
+        for query in queries:
+            for index in self.indexes:
+                url = index.url(query)
+                body = await context.fetch(url, accept=JSON_TYPES)
+                if body is None:
+                    continue
+                try:
+                    found = index.parse(body, url, strict=True)
+                except ValueError:
+                    context.note_unavailable(
+                        url, "search index returned an unexpected result format"
+                    )
+                    continue
+                for candidate in found:
+                    if candidate.url not in seen:
+                        seen.add(candidate.url)
+                        candidates.append(candidate)
+            outside = [
+                candidate
+                for candidate in candidates
+                if (publisher := self.publisher_for(candidate.url))
+                and publisher != seed_publisher
+                and relevance(context.vocabulary, f"{candidate.hint} {url_words(candidate.url)}")
+                >= MIN_DISCOVERY_RELEVANCE
+            ]
+            # Index dates are only search hints. The collector reads the publisher's declaration.
+            earlier = seed_date is None or any(
+                (day := _day(candidate.declared_published_at)) is not None and day < seed_date
+                for candidate in outside
+            )
+            if outside and earlier:
+                break
+        return candidates
+
+
+@dataclass(frozen=True)
+class SourceOverlap:
+    kind: str
+    version_ids: tuple[str, ...]
+    url: str | None = None
+
+
+def source_overlap(run: InvestigationRunResult) -> tuple[SourceOverlap, ...]:
+    """Review leads from observed text and links. Absence of a match says nothing about origin."""
+    text: dict[str, set[str]] = defaultdict(set)
+    canonical: dict[str, set[str]] = defaultdict(set)
+    cited: dict[str, set[str]] = defaultdict(set)
+    for artifact in run.artifacts:
+        text[artifact.text_digest].add(artifact.version_id)
+        canonical[artifact.source_url].add(artifact.version_id)
+        metadata = run.document_metadata_for(artifact)
+        if metadata and metadata.canonical_url:
+            canonical[metadata.canonical_url].add(artifact.version_id)
+    for acquisition in run.acquisitions:
+        if acquisition.artifact_version_id is None or acquisition.final_url is None:
+            continue
+        for link in acquisition.outgoing_links:
+            if (
+                link.span is not None
+                and origin_of(link.url) != origin_of(acquisition.final_url)
+                and urlsplit(link.url).path not in ("", "/")
+            ):
+                cited[link.url].add(acquisition.artifact_version_id)
+
+    def groups(kind: str, matches: dict[str, set[str]]) -> Iterable[SourceOverlap]:
+        return (
+            SourceOverlap(kind, tuple(sorted(ids)), None if kind == "identical_text" else key)
+            for key, ids in sorted(matches.items())
+            if len(ids) > 1
+        )
+
+    shared = (
+        SourceOverlap("shared_passage", (rel.source_version_id, rel.target_version_id))
+        for rel in run.relationships
+        if rel.relationship_type is RelationshipType.SHARED_TEXT
+    )
+    return (
+        *groups("identical_text", text),
+        *groups("canonical_target", canonical),
+        *groups("common_outbound_link", cited),
+        *shared,
+    )

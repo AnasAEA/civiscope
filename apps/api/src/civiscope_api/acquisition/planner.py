@@ -137,13 +137,17 @@ class JsonSearchIndex:
     def url(self, query: str) -> str:
         return f"{self.endpoint}?{urlencode([(self.query_param, query), *self.fixed_params])}"
 
-    def parse(self, body: bytes, search_url: str) -> list[Candidate]:
+    def parse(self, body: bytes, search_url: str, *, strict: bool = False) -> list[Candidate]:
         try:
-            results = json.loads(body).get(self.results_key, [])
+            results = json.loads(body).get(self.results_key)
         except (ValueError, AttributeError, RecursionError):
+            results = None
+        if not isinstance(results, list):
+            if strict:
+                raise ValueError("search index did not return a result list")
             return []
         candidates = []
-        for item in results[: self.max_results] if isinstance(results, list) else []:
+        for item in results[: self.max_results]:
             if not isinstance(item, dict):
                 continue
             link = item.get(self.link_key)

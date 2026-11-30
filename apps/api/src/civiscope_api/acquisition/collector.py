@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib import robotparser
 
+from civiscope_api.acquisition.cross_domain import CrossDomainSource
 from civiscope_api.acquisition.declarations import calendar_day, date_confidence
 from civiscope_api.acquisition.extract import (
     EXTRACTION_METHOD,
@@ -38,7 +39,12 @@ from civiscope_api.acquisition.pdf import (
     looks_like_pdf,
     pdf_document,
 )
-from civiscope_api.acquisition.rank import relevance, seed_vocabulary, url_words
+from civiscope_api.acquisition.rank import (
+    MIN_DISCOVERY_RELEVANCE,
+    relevance,
+    seed_vocabulary,
+    url_words,
+)
 from civiscope_api.acquisition.sources import Candidate, SourceAdapter
 from civiscope_api.acquisition.urls import host_of, normalize_url, origin_of
 from civiscope_api.contracts import (
@@ -50,6 +56,7 @@ from civiscope_api.contracts import (
     ArtifactPassageStructure,
     ArtifactVersion,
     BudgetConsumption,
+    ConnectorKind,
     CoverageLimitation,
     CoverageLimitationCode,
     DateCandidate,
@@ -83,8 +90,6 @@ from civiscope_api.contracts import (
 from civiscope_api.contracts.artifacts import MAX_QUOTE_LENGTH
 
 ROBOTS_AGENT = "CiviscopeCollector"
-MIN_DISCOVERY_RELEVANCE = 0.2
-"""Feed and index items below this share of seed vocabulary are not fetched."""
 MIN_SHARED_PASSAGE_CHARS = 80
 MAX_TRACE_EVENTS = 1000
 MAX_SHARED_HOLDERS = 8
@@ -141,6 +146,7 @@ class _Run:
         self.request = request
         self.budget = request.budget
         self.policy = adapter.policy
+        self.cross_domain = adapter if isinstance(adapter, CrossDomainSource) else None
         self.adapter = adapter
         self.boundary = boundary
         self.fetcher = fetcher
@@ -194,7 +200,11 @@ class _Run:
 
     async def fetch(self, url: str, *, accept: frozenset[str]) -> bytes | None:
         normal = normalize_url(url)
-        if normal is None or not self.policy.permits(normal):
+        if (
+            normal is None
+            or not self.policy.permits(normal)
+            or (self.cross_domain is not None and not self.cross_domain.permits_search(normal))
+        ):
             self.note_unavailable(url, "outside the source policy")
             return None
         if self.discovery_requests >= self.budget.max_discovery_requests:
@@ -208,7 +218,11 @@ class _Run:
             return None
         self.discovery_requests += 1
         outcome = await self.fetcher.get(
-            normal, accept=accept, deadline=self.deadline, hop_allowed=self._robots_allow
+            normal,
+            accept=accept,
+            deadline=self.deadline,
+            hop_allowed=self._robots_allow,
+            redirect_allowed=(lambda _: False) if self.cross_domain else None,
         )
         self._account(outcome)
         if not outcome.ok:
@@ -217,6 +231,8 @@ class _Run:
         return outcome.body
 
     def note_unavailable(self, url: str, reason: str) -> None:
+        if self.cross_domain:
+            url = url.partition("?")[0]
         self.unavailable.append(f"{url}: {reason}"[:300])
 
     # --- robots.txt ----------------------------------------------------------------------------
@@ -241,6 +257,7 @@ class _Run:
             deadline=self.deadline,
             internal_path="/robots.txt",
             gated=False,  # may be asked for by a request that already holds the gate
+            redirect_allowed=(lambda _: False) if self.cross_domain else None,
         )
         self._account(outcome)
         if outcome.ok and outcome.body is not None:
@@ -250,6 +267,11 @@ class _Run:
         if outcome.status is FetchStatus.ACCESS_CHECK:
             # The site is checking clients before it shows anything, robots.txt included: its
             # rules are unknown and it is not asking to be read, so stay out.
+            self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
+            return False
+        if self.cross_domain:
+            if outcome.http_status in (404, 410) and outcome.status is FetchStatus.HTTP_ERROR:
+                return None
             self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
             return False
         missing = outcome.http_status is not None and 400 <= outcome.http_status < 500
@@ -278,7 +300,9 @@ class _Run:
                 depth=depth,
                 decision=decision,
                 relevance_score=score,
-                hint=candidate.hint[:300],
+                hint=""
+                if self.cross_domain and candidate.method is DiscoveryMethod.SEARCH_INDEX
+                else candidate.hint[:300],
             )
         )
 
@@ -289,7 +313,7 @@ class _Run:
             return
         self.seen.add(url)
         candidate = replace(candidate, url=url)
-        if not self.policy.permits(url):
+        if not self.permits_document(url):
             self.out_of_policy += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_OUT_OF_POLICY, None)
             return
@@ -305,6 +329,28 @@ class _Run:
         self._record(candidate, depth, FrontierDecision.ENQUEUED, score)
         self.levels[depth].append(_Pending(candidate, depth, score, self.sequence))
         self.sequence += 1
+
+    def permits_document(self, url: str) -> bool:
+        if self.cross_domain:
+            return self.cross_domain.publisher_for(url) is not None
+        return self.policy.permits(url)
+
+    def order_level(self, depth: int) -> list[_Pending]:
+        items = sorted(self.levels.pop(depth, []), key=lambda p: (-p.score, p.sequence))
+        if self.cross_domain is None:
+            return items
+        # Give each publisher one slot per pass, with the seed publisher last on a tie.
+        assert self.seed is not None
+        seed_publisher = self.cross_domain.publisher_for(self.seed.source_url)
+        publisher_counts: dict[str | None, int] = defaultdict(int)
+
+        def order(pending: _Pending) -> tuple[int, bool]:
+            publisher = self.cross_domain.publisher_for(pending.candidate.url)
+            slot = publisher_counts[publisher]
+            publisher_counts[publisher] += 1
+            return slot, publisher == seed_publisher
+
+        return sorted(items, key=order)
 
     def consider_links(self, result: AcquisitionResult, depth: int) -> None:
         parent = result.final_url or result.requested_url
@@ -356,10 +402,19 @@ class _Run:
             ), None
 
         attempts = 0
+        origin = origin_of(url)
+
+        def document_redirect(target: str) -> bool:
+            return origin_of(target) == origin and self.permits_document(target)
+
         while True:
             accept = HTML_TYPES | PDF_TYPES if self.options.pdf else HTML_TYPES
             outcome = await self.fetcher.get(
-                url, accept=accept, deadline=self.deadline, hop_allowed=self._robots_allow
+                url,
+                accept=accept,
+                deadline=self.deadline,
+                hop_allowed=self._robots_allow,
+                redirect_allowed=document_redirect if self.cross_domain else None,
             )
             self._account(outcome)
             attempts += 1
@@ -507,7 +562,7 @@ class _Run:
                 url=link.url,
                 anchor_text=link.anchor_text,
                 span=None if link.start is None else TextSpan(start=link.start, end=link.end),
-                in_policy=self.policy.permits(link.url),
+                in_policy=self.permits_document(link.url),
             )
             for link in document.links
         )
@@ -883,6 +938,8 @@ async def collect(
             ),
         )
 
+    if isinstance(adapter, CrossDomainSource) and boundary.kind is ConnectorKind.PUBLIC:
+        adapter.validate_public()
     limits = replace(
         fetch_limits or FetchLimits(), max_response_bytes=request.budget.max_response_bytes
     )
@@ -905,7 +962,7 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     request = run.request
     seed_url = normalize_url(request.seed_url)
     seed = Candidate(url=seed_url or request.seed_url, method=DiscoveryMethod.SEED, parent_url="")
-    if seed_url is None or not run.policy.permits(seed_url):
+    if seed_url is None or not run.permits_document(seed_url):
         run.acquisitions.append(
             AcquisitionResult(
                 requested_url=request.seed_url,
@@ -939,7 +996,8 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     run.seen.add(run.seed.source_url)
 
     if request.max_depth >= 1:
-        run.consider_links(seed_result, 1)
+        if not run.cross_domain:
+            run.consider_links(seed_result, 1)
         try:
             discovered = await run.adapter.discover(run)
         except Exception as error:  # discovery input is untrusted too
@@ -947,12 +1005,14 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
             discovered = []
         for candidate in discovered:
             run.consider(candidate, 1)
+        if run.cross_domain:
+            run.consider_links(seed_result, 1)
     else:
         run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)
 
     stop_reason = StopReason.FRONTIER_EXHAUSTED
     for depth in range(1, request.max_depth + 1):
-        level = sorted(run.levels.pop(depth, []), key=lambda p: (-p.score, p.sequence))
+        level = run.order_level(depth)
         position = 0
         while position < len(level):
             if run.time_left() <= 0:
