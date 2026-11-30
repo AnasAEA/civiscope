@@ -33,8 +33,7 @@ SEED = "http://citizen.test/report/seed"
 INDEX = "http://catalog.test/search"
 SECOND_INDEX = "http://other-catalog.test/search"
 SHARED_OZONE = (
-    "The gradual improvement we’ve seen in the past two decades shows that international "
-    "efforts that curbed ozone-destroying chemicals are working."
+    "shows that international efforts that curbed ozone-destroying chemicals are working."
 )
 
 
@@ -46,6 +45,7 @@ class Evidence:
     title: str
     quote: str
     reading: str
+    shared_passage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,24 +108,18 @@ CASES = (
                 "https://www.nasa.gov/earth/climate-change/ozone-layer/nasa-noaa-rank-2024-ozone-hole-as-7th-smallest-since-recovery-began/",
                 "2024-10-30",
                 "2024 Antarctic ozone hole joint NASA and NOAA release",
+                "ranked the seventh smallest since recovery began in 1992",
+                "Seventh in the recovery era beginning in 1992.",
                 SHARED_OZONE,
-                "Identical quote from the NASA scientist in the joint report.",
             ),
             Evidence(
                 "NOAA",
                 "https://www.noaa.gov/news-release/2024-antarctic-ozone-hole-ranks-7th-smallest-since-recovery-began",
                 "2024-10-30",
                 "2024 Antarctic ozone hole joint NOAA and NASA release",
+                "this year's hole ranked 20th-smallest in area across 45 years of observations.",
+                "The joint report gives 20th for the full satellite record beginning in 1979.",
                 SHARED_OZONE,
-                "The other publisher of the joint report. Same measurements and quotation.",
-            ),
-            Evidence(
-                "NASA",
-                "https://science.nasa.gov/earth/nasa-noaa-2024-ozone-hole-update/",
-                "2024-10-30",
-                "2024 Antarctic ozone hole full satellite record",
-                "was the 20th smallest since scientists began recording the ozone hole in 1979.",
-                "20th in the full record. Seventh refers to the recovery-era window.",
             ),
             Evidence(
                 "Australian Bureau of Meteorology",
@@ -194,9 +188,10 @@ CASES = (
 )
 
 
-def html(title: str, text: str, date: str | None) -> str:
+def html(title: str, text: str, date: str | None, shared_passage: str | None = None) -> str:
     meta = f'<meta property="article:published_time" content="{date}">' if date else ""
-    return f"<title>{escape(title)}</title>{meta}<main><p>{escape(text)}</p></main>"
+    shared = f"<p>{escape(shared_passage)}</p>" if shared_passage else ""
+    return f"<title>{escape(title)}</title>{meta}<main><p>{escape(text)}</p>{shared}</main>"
 
 
 async def replay(case: Investigation) -> dict:
@@ -268,7 +263,8 @@ async def replay(case: Investigation) -> dict:
             )
         if evidence := documents.get(url):
             return web.Response(
-                text=html(evidence.title, evidence.quote, evidence.date), content_type="text/html"
+                text=html(evidence.title, evidence.quote, evidence.date, evidence.shared_passage),
+                content_type="text/html",
             )
         return web.Response(status=404)
 

@@ -8,6 +8,7 @@ through the same policy, boundary and discovery budget as every other discovery 
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlencode
@@ -155,18 +156,22 @@ class JsonSearchIndex:
             if url is None:
                 continue
             title, summary = item.get(self.title_key), item.get(self.summary_key)
-            date = item.get(self.date_key)
+            raw_stamp = item.get(self.date_key)
+            stamp = None
+            if isinstance(raw_stamp, str) and raw_stamp.isprintable():
+                try:
+                    datetime.fromisoformat(raw_stamp.strip())
+                except ValueError:
+                    pass
+                else:
+                    stamp = parse_declared_date(raw_stamp, f"index:{self.date_key}")
             candidates.append(
                 Candidate(
                     url=url,
                     method=DiscoveryMethod.SEARCH_INDEX,
                     parent_url=search_url,
                     hint=" ".join(str(v)[:300] for v in (title, summary) if isinstance(v, str)),
-                    declared_published_at=(
-                        parse_declared_date(date, f"index:{self.date_key}")
-                        if isinstance(date, str)
-                        else None
-                    ),
+                    index_timestamp=stamp,
                 )
             )
         return candidates

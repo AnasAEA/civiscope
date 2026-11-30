@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib import robotparser
 
-from civiscope_api.acquisition.cross_domain import CrossDomainSource
+from civiscope_api.acquisition.cross_domain import FOLLOW_UP_PAGE_RESERVE, CrossDomainSource
 from civiscope_api.acquisition.declarations import calendar_day, date_confidence
 from civiscope_api.acquisition.extract import (
     EXTRACTION_METHOD,
@@ -166,6 +166,7 @@ class _Run:
         self.levels: dict[int, list[_Pending]] = defaultdict(list)
         self.sequence = 0
         self.page_attempts = 0
+        self.page_attempt_limit = self.budget.max_page_fetches
         self.discovery_requests = 0
         self.robots_requests = 0
         self.retries = 0
@@ -187,7 +188,7 @@ class _Run:
         return self.deadline - self.monotonic()
 
     def _reserve_page_attempt(self) -> bool:
-        if self.page_attempts >= self.budget.max_page_fetches:
+        if self.page_attempts >= self.page_attempt_limit:
             return False
         self.page_attempts += 1
         return True
@@ -198,6 +199,10 @@ class _Run:
 
     # --- discovery context given to adapters ---------------------------------------------------
 
+    @property
+    def discovery_requests_left(self) -> int:
+        return self.budget.max_discovery_requests - self.discovery_requests
+
     async def fetch(self, url: str, *, accept: frozenset[str]) -> bytes | None:
         normal = normalize_url(url)
         if (
@@ -207,7 +212,7 @@ class _Run:
         ):
             self.note_unavailable(url, "outside the source policy")
             return None
-        if self.discovery_requests >= self.budget.max_discovery_requests:
+        if self.discovery_requests_left <= 0:
             self.note_unavailable(normal, "discovery request budget exhausted")
             return None
         if self.time_left() <= 0:
@@ -289,6 +294,11 @@ class _Run:
         if len(self.trace) >= MAX_TRACE_EVENTS:
             self.trace_dropped += 1
             return
+        hint = candidate.hint
+        if self.cross_domain and candidate.method is DiscoveryMethod.SEARCH_INDEX:
+            hint = ""
+        if (stamp := candidate.index_timestamp) is not None:
+            hint = f"Search index timestamp ({stamp.source_field}): {stamp.raw}"
         self.trace.append(
             DiscoveryEvent(
                 sequence=len(self.trace),
@@ -300,9 +310,7 @@ class _Run:
                 depth=depth,
                 decision=decision,
                 relevance_score=score,
-                hint=""
-                if self.cross_domain and candidate.method is DiscoveryMethod.SEARCH_INDEX
-                else candidate.hint[:300],
+                hint=hint[:300],
             )
         )
 
@@ -325,6 +333,10 @@ class _Run:
         if candidate.method is not DiscoveryMethod.HYPERLINK and score < MIN_DISCOVERY_RELEVANCE:
             self.low_relevance += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_LOW_RELEVANCE, score)
+            if self.cross_domain:
+                # Search runs first to preserve its provenance. A weak hint must not suppress
+                # an in-scope hyperlink to the same document.
+                self.seen.discard(url)
             return
         self._record(candidate, depth, FrontierDecision.ENQUEUED, score)
         self.levels[depth].append(_Pending(candidate, depth, score, self.sequence))
@@ -364,6 +376,62 @@ class _Run:
                 ),
                 depth,
             )
+
+    async def discover_candidates(self, discovery: Awaitable[list[Candidate]]) -> None:
+        try:
+            discovered = await discovery
+        except Exception as error:  # discovery input is untrusted too
+            self.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
+            return
+        for candidate in discovered:
+            self.consider(candidate, 1)
+
+    async def acquire_level(
+        self, level: list[_Pending], depth: int, *, reserve_pages: int = 0
+    ) -> tuple[int, StopReason]:
+        position = 0
+        self.page_attempt_limit = self.budget.max_page_fetches - reserve_pages
+        try:
+            while position < len(level):
+                if self.time_left() <= 0:
+                    return position, StopReason.TIME_BUDGET_EXHAUSTED
+                room = self.page_attempt_limit - self.page_attempts
+                if room <= 0:
+                    return position, StopReason.PAGE_BUDGET_EXHAUSTED
+                batch = level[position : position + min(self.budget.max_concurrency, room)]
+                position += len(batch)
+                for _ in batch:
+                    self._reserve_page_attempt()
+                outcomes = await asyncio.gather(
+                    *(self.fetch_document(pending.candidate, depth) for pending in batch)
+                )
+                for result, _document in outcomes:
+                    self.acquisitions.append(result)
+                    if result.final_url:
+                        self.seen.add(result.final_url)
+                    if result.artifact_version_id is not None:
+                        self.consider_links(result, depth + 1)
+            return position, StopReason.FRONTIER_EXHAUSTED
+        finally:
+            self.page_attempt_limit = self.budget.max_page_fetches
+
+    async def stage_follow_up(self, level: list[_Pending], started_at: datetime) -> list[_Pending]:
+        assert self.cross_domain is not None and self.seed is not None
+        queries = self.cross_domain.queries(self.seed)
+        room = self.budget.max_page_fetches - self.page_attempts
+        if len(queries) < 2 or self.discovery_requests_left <= 0 or room <= 0:
+            return level
+        reserve = FOLLOW_UP_PAGE_RESERVE if room > FOLLOW_UP_PAGE_RESERVE else 0
+        position, stop_reason = await self.acquire_level(level, 1, reserve_pages=reserve)
+        pending = level[position:]
+        if self.time_left() <= 0 or self.page_attempts >= self.budget.max_page_fetches:
+            return pending
+        coverage = self.result(RunStatus.COMPLETE, stop_reason, started_at)
+        if self.cross_domain.has_coverage(coverage, self.vocabulary):
+            return pending
+        await self.discover_candidates(self.cross_domain.search(self, queries[1]))
+        self.levels[1].extend(pending)
+        return self.order_level(1)
 
     # --- one document --------------------------------------------------------------------------
 
@@ -505,7 +573,10 @@ class _Run:
                 message += f"; {outcome.note}, which is not executed (it may be an access check)"
             return unextracted(ExtractionStatus.EMPTY, message[:500]), None
 
-        declared = document.declared_published_at or candidate.declared_published_at
+        feed_date = (
+            candidate.declared_published_at if candidate.method is DiscoveryMethod.FEED else None
+        )
+        declared = document.declared_published_at or feed_date
         artifact_id = artifact_id_for(outcome.final_url)
         digest = text_digest(document.text)
         artifact = ArtifactVersion(
@@ -604,7 +675,9 @@ class _Run:
     ) -> DocumentMetadata:
         declared = document.declarations
         dates = list(declared.date_candidates)
-        feed_date = candidate.declared_published_at
+        feed_date = (
+            candidate.declared_published_at if candidate.method is DiscoveryMethod.FEED else None
+        )
         if feed_date is not None:
             dates.append(
                 DateCandidate(
@@ -998,13 +1071,7 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     if request.max_depth >= 1:
         if not run.cross_domain:
             run.consider_links(seed_result, 1)
-        try:
-            discovered = await run.adapter.discover(run)
-        except Exception as error:  # discovery input is untrusted too
-            run.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
-            discovered = []
-        for candidate in discovered:
-            run.consider(candidate, 1)
+        await run.discover_candidates(run.adapter.discover(run))
         if run.cross_domain:
             run.consider_links(seed_result, 1)
     else:
@@ -1013,28 +1080,9 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     stop_reason = StopReason.FRONTIER_EXHAUSTED
     for depth in range(1, request.max_depth + 1):
         level = run.order_level(depth)
-        position = 0
-        while position < len(level):
-            if run.time_left() <= 0:
-                stop_reason = StopReason.TIME_BUDGET_EXHAUSTED
-                break
-            room = request.budget.max_page_fetches - run.page_attempts
-            if room <= 0:
-                stop_reason = StopReason.PAGE_BUDGET_EXHAUSTED
-                break
-            batch = level[position : position + min(request.budget.max_concurrency, room)]
-            position += len(batch)
-            for _ in batch:
-                run._reserve_page_attempt()
-            outcomes = await asyncio.gather(
-                *(run.fetch_document(pending.candidate, depth) for pending in batch)
-            )
-            for result, _document in outcomes:
-                run.acquisitions.append(result)
-                if result.final_url:
-                    run.seen.add(result.final_url)
-                if result.artifact_version_id is not None:
-                    run.consider_links(result, depth + 1)
+        if depth == 1 and run.cross_domain:
+            level = await run.stage_follow_up(level, started_at)
+        position, stop_reason = await run.acquire_level(level, depth)
         if stop_reason is not StopReason.FRONTIER_EXHAUSTED:
             leftovers = level[position:] + [p for rest in run.levels.values() for p in rest]
             for pending in leftovers:

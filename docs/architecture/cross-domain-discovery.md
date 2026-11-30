@@ -49,14 +49,21 @@ hosting and page fetches. Those prices are estimates. The replay spent $0 on pro
 
 ## Collection and provenance
 
-- The first query uses up to five unique title and lead terms plus an optional year. When the first
-  round has no relevant candidate from another publisher or no earlier candidate for a dated seed,
-  the follow-up keeps topic terms, adds terms from the first 400 characters, and drops the year.
-  Earlier dates from the index are planning hints. The collector prefers the document's own date.
+- The first query uses up to five unique title and lead terms plus an optional year. The collector
+  fetches first-round candidates before deciding whether to search again. If at least two page
+  attempts remain, it reserves one for a possible follow-up. Stopping after one round requires an
+  extracted, topically relevant passage from another publisher. The passage must differ from the
+  seed's text, and exact copies and shared canonical targets with the seed do not count. A dated seed
+  also requires an earlier date declared by the evidence publisher. Otherwise, room in the page,
+  discovery and time budgets allows a follow-up that keeps topic terms, adds terms from the first
+  400 characters, and drops the year. This test guides collection. Factual relevance and shared
+  origin still require review.
 - A run uses at most two rounds, two fixed indexes and 12 results per index response. The request
-  still caps discovery calls, pages, duration, response bytes, concurrency and retries. At each
-  depth a publisher gets one slot per pass. Aliases in the same publisher group share those slots.
-  This gives other publishers a chance before one publisher fills the frontier.
+  still caps discovery calls, pages, duration, response bytes, concurrency and retries. When both
+  indexes return the same normalized URL, the stronger topical match supplies the candidate and
+  its search provenance. Ties keep the first result. A weak search hit leaves the URL eligible for
+  discovery through a hyperlink. At each depth a publisher gets one slot per pass. Aliases in the
+  same publisher group share those slots.
 - Public origins must use normalized public HTTPS and the default port. The collector uses the
   existing public DNS resolver, socket address checks, TLS verification, robots and host pacing.
   Index and robots redirects stop at the first response. Page redirects must stay inside approved
@@ -65,9 +72,11 @@ hosting and page fetches. Those prices are estimates. The replay spent $0 on pro
 - Format 1 already carries requested and final URLs, policy/version, collection time, connector,
   search-parent URL, content and text digests, date declarations and exact character spans. The
   versioned publisher map resolves organization names from final URLs. Keep that map with the
-  approved policy version so stored runs stay attributable. Search titles and snippets are used
-  in memory for filtering. The trace keeps the candidate URL and search-parent URL. The latter
-  contains the query and must be covered by the retention and access decision.
+  approved policy version so stored runs stay attributable. Cross-domain search titles and
+  snippets are used in memory for filtering. The trace keeps the candidate URL, search-parent URL
+  and any timestamp labelled as coming from the index. The artifact and acquisition publication
+  date come from publisher declarations. Query URLs must be covered by the retention and access
+  decision.
 - `source_overlap()` reports identical extracted text, exact shared passages, declared canonical
   targets and common outbound document links as leads for a reviewer. A link may be incidental.
   The canonical signal requires the in-memory metadata sidecar or format 2. The other signals can
@@ -91,11 +100,11 @@ Uniper's old unit-closure notice returned 403 even though the notice was indexed
 | Claim | Evidence acquired in the replay | Independence and misleading matches |
 | --- | --- | --- |
 | Every 2024 global temperature dataset crossed 1.5°C above pre-industrial levels. | Copernicus ERA5 was 1.60°C, WMO's synthesis was 1.55 ± 0.13°C, and NASA's GISTEMP estimate was 1.47°C. NASA's point estimate gives a counterexample to “every”. | WMO pools six series, including ERA5 and GISTEMP. The three publishing organizations do not supply three independent measurements. [Copernicus](https://climate.copernicus.eu/copernicus-2024-first-year-exceed-15degc-above-pre-industrial-level) · [WMO](https://public.wmo.int/media/news/wmo-confirms-2024-warmest-year-record-about-155degc-above-pre-industrial-level) · [NASA](https://science.nasa.gov/earth/earth-observatory/2024-was-the-warmest-year-on-record-153806/) |
-| The 2024 Antarctic ozone hole was seventh smallest across the whole satellite record. | NASA reported 20th since measurements began in 1979. The joint NOAA/NASA release used seventh for the recovery period starting in 1992. | The replay links identical wording in the NOAA and NASA releases. Australia's Bureau of Meteorology uses NASA satellite measurements and a different starting year. NOAA's 2023 release also ranked as topical despite the wrong year and statistic. [NASA update](https://science.nasa.gov/earth/nasa-noaa-2024-ozone-hole-update/) · [Joint release](https://noaa.gov/news-release/2024-antarctic-ozone-hole-ranks-7th-smallest-since-recovery-began) · [BoM](https://www.bom.gov.au/climate/current/annual/aus/2024/) · [NOAA 2023](https://www.noaa.gov/news-release/2023-ozone-hole-ranks-12th-largest-on-record) |
+| The 2024 Antarctic ozone hole was seventh smallest across the whole satellite record. | The NASA edition of the joint release gives seventh since recovery began in 1992. The NOAA edition gives 20th across the longer record beginning in 1979. The replay anchors each rank in its source. | The editions share exact wording in a separate passage and report the same measurements. Australia's Bureau of Meteorology uses NASA satellite measurements and a different starting year. NOAA's 2023 release also ranked as topical despite the wrong year and statistic. [NASA release](https://www.nasa.gov/earth/climate-change/ozone-layer/nasa-noaa-rank-2024-ozone-hole-as-7th-smallest-since-recovery-began/) · [NOAA release](https://www.noaa.gov/news-release/2024-antarctic-ozone-hole-ranks-7th-smallest-since-recovery-began) · [BoM](https://www.bom.gov.au/climate/current/annual/aus/2024/) · [NOAA 2023](https://www.noaa.gov/news-release/2023-ozone-hole-ranks-12th-largest-on-record) |
 | Britain's last coal-fired station closed in 2025. | Uniper gives 30 September 2024. A ministerial statement in Parliament separately records the September 2024 closure. Removing the seed's year exposed both in the replay. | The operator is a firsthand source. Whether the minister relied on that same operator record is unknown. Uniper's plan for one unit in 2022 also ranked as topical. The simulated council robots refusal and second-index 503 were visible in the run. [Operator](https://www.uniper.energy/united-kingdom/power-plants-united-kingdom/ratcliffe-soar) · [Parliament](https://questions-statements.parliament.uk/written-statements/detail/2024-11-14/hlws215) · [Unit notice](https://www.uniper.energy/news/uniper-accelerates-coal-phase-out-in-the-uk-one-unit-of-the-coal-fired-power-plant-in-ratcliffe-on-soar-will-be-shut-down-early) |
 
-One local run used 2, 2 and 4 index requests respectively and 12, 16 and 15 total HTTP requests.
-Acquisition took about 15 ms, 20 ms and 1.03 s on loopback. The failed index caused a 1 s
+One local run used 2, 2 and 4 index requests respectively and 12, 14 and 15 total HTTP requests.
+Acquisition took about 16 ms, 20 ms and 1.02 s on loopback. The failed index caused a 1 s
 backoff in the coal replay. BM25 took tens of milliseconds cold, then 1–2 ms for the other two cases in
 the same process. The JSON prints timings, useful spans, negative matches, publisher identities,
 provenance, and failure details. All stored outputs used format 1.
@@ -112,10 +121,15 @@ uv run --locked --offline pytest -q tests/acquisition tests/contracts/test_run_f
 1. Record acquisition approval for a specific profile version. Review eligible seed paths,
    publisher and alias mappings, search endpoints, rate limits, and the query transformation. Review
    what citizen data reaches each index and what query URLs and documents the service retains.
-2. Coordinate registration with #129. Its approval fingerprint currently covers one `index`.
-   A new profile needs the fingerprint to bind all indexes, publisher mappings and planner limits.
-   Its current worker egress is designed for GOV.UK. Each additional origin would need its own
-   verified egress path and DNS, TLS, robots and redirect acceptance. Gate D still applies.
+2. Extend the approval summary from #129 when registering a cross-domain profile. Keep the existing
+   profile fields for seed admission, request and contribution budgets, depth, and participation.
+   For a `CrossDomainSource` only, add `summary["cross_domain"] = source.approval_scope()`
+   before hashing the sorted JSON. The scope includes the ordered index endpoint and response
+   mappings, every publisher name and origin rule, the policy, planner version and bounds, and
+   redirect scopes. Bump the planner version when its discovery or coverage behavior changes.
+   Existing single-index profiles keep their current fingerprint. The worker's current egress
+   is designed for GOV.UK. Each additional origin needs verified egress, DNS, TLS, robots and
+   redirect handling. Gate D still applies.
    [G1 activation draft](https://github.com/AnasAEA/civiscope/pull/129)
 3. Run an approved pilot on public, uncurated examples. Compare candidate recall, useful spans,
    duplicate and common-source misses, per-origin failures, p50/p95 timings and spend. Add cross-

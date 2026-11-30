@@ -1,5 +1,7 @@
 import asyncio
 import json
+from dataclasses import replace
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -96,6 +98,7 @@ def test_one_run_acquires_and_attributes_two_other_publishers():
             ),
         },
         max_page_fetches=3,
+        max_discovery_requests=1,
     )
     by_url = {artifact.source_url: artifact for artifact in result.artifacts}
     assert set(by_url) == {SEED, lab, registry}
@@ -103,9 +106,11 @@ def test_one_run_acquires_and_attributes_two_other_publishers():
     assert result.budget.discovery_requests == 1
     assert source().publisher_for(lab) == "Lab"
     assert by_url[lab].declared_published_at.raw == "2024-02-03"
-    assert by_url[registry].declared_published_at.source_field == "index:public_timestamp"
+    assert by_url[registry].declared_published_at is None
     assert result.acquisitions[1].discovery_parent_url.startswith(INDEX + "?")
-    assert not any(e.hint for e in result.discovery_trace if e.method == "search_index")
+    assert {e.hint for e in result.discovery_trace if e.method == "search_index"} == {
+        "Search index timestamp (index:public_timestamp): 2024-01-01"
+    }
     assert {item.kind for item in source_overlap(result)} == {
         "shared_passage",
         "canonical_target",
@@ -113,6 +118,7 @@ def test_one_run_acquires_and_attributes_two_other_publishers():
     }
     stored = in_format(result, RunResultFormat.COMPATIBLE)
     assert stored_format(stored_payload(stored)) is RunResultFormat.COMPATIBLE
+    assert stored.discovery_trace == result.discovery_trace
     version = investigate(stored, SeedAnchoredBM25())
     assert version is not None
     artifacts = {artifact.version_id: artifact for artifact in stored.artifacts}
@@ -162,6 +168,136 @@ def test_followup_uses_lead_when_first_round_has_no_other_publisher():
     assert result.budget.discovery_requests == 2
 
 
+@pytest.mark.parametrize(
+    "first_outcome",
+    ["unavailable", "robots", "off_topic", "copied", "canonical", "undated", "later", "earlier"],
+)
+def test_followup_depends_on_acquired_coverage(first_outcome):
+    from aiohttp import web
+
+    lab = f"{B}/wire/lab-results"
+    registry = f"{C}/news/registry"
+    seed_text = (
+        "The district checked drinking water for lead. The report lists results for school "
+        "water samples at four sites in the district."
+    )
+    useful_text = (
+        "The laboratory tested drinking water samples at each district school and found lead "
+        "in water from four sites, as described in the results."
+    )
+
+    def declared(day):
+        return f'<meta property="article:published_time" content="{day}">'
+
+    async def search(req):
+        url = lab if "2024" in req.query["q"].split() else registry
+        return web.json_response(
+            {"results": [{"link": url, "title": TITLE, "public_timestamp": "2023-01-01"}]}
+        )
+
+    first_document = {
+        "unavailable": (503, {}, ""),
+        "robots": page(TITLE, f"<p>{useful_text}</p>", head=declared("2024-01-02")),
+        "off_topic": page(
+            TITLE, "<p>An athletics club won an international competition this weekend.</p>"
+        ),
+        "copied": page(TITLE, f"<p>{seed_text}</p>", head=declared("2024-01-02")),
+        "canonical": page(
+            TITLE,
+            f"<p>{useful_text}</p>",
+            head=declared("2024-01-02") + f'<link rel="canonical" href="{SEED}">',
+        ),
+        "undated": page(TITLE, f"<p>{useful_text}</p>"),
+        "later": page(TITLE, f"<p>{useful_text}</p>", head=declared("2024-12-01")),
+        "earlier": page(TITLE, f"<p>{useful_text}</p>", head=declared("2024-01-02")),
+    }[first_outcome]
+    routes = {
+        SEED: page(TITLE, f"<p>{seed_text}</p>", head=declared("2024-06-01")),
+        INDEX: search,
+        lab: first_document,
+        registry: page(TITLE, f"<p>{useful_text}</p>", head=declared("2024-02-01")),
+    }
+    if first_outcome == "robots":
+        routes[f"{B}/robots.txt"] = (
+            200,
+            {"Content-Type": "text/plain"},
+            "User-agent: *\nDisallow: /wire",
+        )
+    result, site = run(routes, max_page_fetches=3, max_discovery_requests=2)
+    if first_outcome == "earlier":
+        assert result.budget.discovery_requests == 1
+        assert [artifact.source_url for artifact in result.artifacts] == [SEED, lab]
+    else:
+        assert result.budget.discovery_requests == 2
+        first_check = f"{B}/robots.txt" if first_outcome == "robots" else lab
+        second_search = [
+            index for index, hit in enumerate(site.hits) if hit.startswith(INDEX + "?")
+        ][1]
+        assert site.hits.index(first_check) < second_search < site.hits.index(registry)
+        assert result.artifacts[-1].source_url == registry
+        assert result.artifacts[-1].declared_published_at.raw == "2024-02-01"
+
+
+def test_duplicate_indexes_keep_the_stronger_result_and_its_provenance():
+    lab = f"{B}/wire/appendix"
+    weak_results = {
+        "results": [
+            {
+                "link": lab + "#section",
+                "title": "Percentile distribution",
+                "public_timestamp": "2023-01-01",
+            }
+        ],
+    }
+    result, site = run(
+        {
+            SEED: page(TITLE, "<p>Results from district drinking water tests.</p>"),
+            INDEX: (200, {"Content-Type": "application/json"}, json.dumps(weak_results)),
+            SECOND_INDEX: results(lab, date="2024-02-03"),
+            lab: page("Water results", "<p>The district measured lead in water.</p>"),
+        },
+        source(
+            JsonSearchIndex(INDEX, max_results=10), JsonSearchIndex(SECOND_INDEX, max_results=10)
+        ),
+        max_discovery_requests=2,
+    )
+    (event,) = [entry for entry in result.discovery_trace if entry.url == lab]
+    assert event.decision == "enqueued"
+    assert event.parent_url.startswith(SECOND_INDEX + "?")
+    assert event.hint == "Search index timestamp (index:public_timestamp): 2024-02-03"
+    assert result.acquisitions[-1].discovery_parent_url == event.parent_url
+    assert result.artifacts[-1].declared_published_at is None
+    assert site.hits.count(lab) == 1
+
+
+def test_approval_scope_includes_every_index_and_the_publisher_map():
+    indexes = (
+        JsonSearchIndex(INDEX, max_results=10),
+        JsonSearchIndex(SECOND_INDEX, max_results=10),
+    )
+    adapter = source(*indexes)
+    scope = adapter.approval_scope()
+    assert [index["parameters"]["endpoint"] for index in scope["indexes"]] == [INDEX, SECOND_INDEX]
+    assert scope["policy"] == adapter.policy.model_dump(mode="json")
+    assert scope["publishers"] == [
+        {"name": publisher.publisher, "origin": publisher.rule.model_dump(mode="json")}
+        for publisher in adapter.publishers
+    ]
+    assert scope["planner"]["max_rounds"] == 2
+    assert scope["planner"]["follow_up_page_reserve"] == 1
+    assert scope["redirects"]["search"] == "none"
+    assert replace(adapter, indexes=indexes[::-1]).approval_scope() != scope
+    second = replace(indexes[1], date_key="changed_date")
+    assert replace(adapter, indexes=(indexes[0], second)).approval_scope() != scope
+    town, lab, registry = adapter.publishers
+    assert (
+        replace(
+            adapter, publishers=(town, lab, replace(registry, publisher="Lab"))
+        ).approval_scope()
+        != scope
+    )
+
+
 def test_redirect_and_robots_stay_inside_each_request_scope():
     lab, registry = f"{B}/wire/lab-results", f"{C}/news/registry"
     result, site = run(
@@ -175,6 +311,7 @@ def test_redirect_and_robots_stay_inside_each_request_scope():
         source(
             JsonSearchIndex(INDEX, max_results=10), JsonSearchIndex(SECOND_INDEX, max_results=10)
         ),
+        max_discovery_requests=2,
     )
     assert {item.requested_url: item.fetch_status for item in result.acquisitions} == {
         SEED: FetchStatus.FETCHED,
@@ -194,6 +331,26 @@ def test_index_is_not_a_seed():
     assert not site.paths()
 
 
+def test_weak_index_hint_does_not_hide_a_link_from_the_seed():
+    target = f"{B}/wire/appendix"
+    body = json.dumps({"results": [{"title": "Percentile distribution", "link": target}]})
+    result, _ = run(
+        {
+            SEED: page(TITLE, f'<p>Read the <a href="{target}">district lab report</a>.</p>'),
+            INDEX: (200, {"Content-Type": "application/json"}, body),
+            target: page("Water samples", "<p>The district measured lead in water.</p>"),
+        },
+        max_discovery_requests=1,
+    )
+    assert [
+        (entry.method, entry.decision) for entry in result.discovery_trace if entry.url == target
+    ] == [
+        ("search_index", "skipped_low_relevance"),
+        ("hyperlink", "enqueued"),
+    ]
+    assert any(artifact.source_url == target for artifact in result.artifacts)
+
+
 def test_public_connector_rejects_fixture_or_cleartext_origins():
     adapter = source()
     with pytest.raises(ValueError, match="public HTTPS"):
@@ -206,7 +363,7 @@ def test_public_connector_rejects_fixture_or_cleartext_origins():
         )
 
 
-def test_federal_register_mapping_uses_html_and_publication_date():
+def test_federal_register_mapping_keeps_index_date_separate():
     index = FEDERAL_REGISTER_INDEX
     query = "ozone amendment 2024"
     url = index.url(query)
@@ -218,6 +375,37 @@ def test_federal_register_mapping_uses_html_and_publication_date():
         strict=True,
     )
     assert candidate.url == "https://www.federalregister.gov/documents/2024/notice"
-    assert candidate.declared_published_at.raw == "2024-02-03"
+    assert candidate.index_timestamp.raw == "2024-02-03"
+    assert candidate.declared_published_at is None
+    (malformed,) = index.parse(
+        b'{"results":[{"html_url":"/documents/2024/notice",'
+        b'"publication_date":"returned text, not a date"}]}',
+        url,
+        strict=True,
+    )
+    assert malformed.index_timestamp is None
     with pytest.raises(ValueError, match="result list"):
         index.parse(b'{"message":"provider error"}', url, strict=True)
+
+
+def test_ozone_replay_preserves_rank_spans_and_joint_release_provenance(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+    from evaluation.cross_domain_replay import CASES, replay
+
+    case = next(case for case in CASES if case.name == "ozone")
+    report = asyncio.run(replay(case))
+    joint = {
+        evidence["publisher"]: evidence["span"]
+        for evidence in report["evidence"]
+        if "recovery-began" in evidence["public_url"]
+    }
+    assert "seventh" in joint["NASA"].quote and "1992" in joint["NASA"].quote
+    assert "20th-smallest" in joint["NOAA"].quote and "45 years" in joint["NOAA"].quote
+    (overlap,) = report["overlap"]
+    assert overlap["kind"] == "shared_passage"
+    assert set(overlap["version_ids"]) == {span.artifact_version_id for span in joint.values()}
+    assert {rel["type"] for rel in report["machine_relationships"]} == {
+        RelationshipType.SHARED_TEXT,
+        RelationshipType.TOPICAL_SIMILARITY,
+    }
+    assert report["format"] is RunResultFormat.COMPATIBLE

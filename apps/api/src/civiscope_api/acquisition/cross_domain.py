@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -15,7 +15,9 @@ from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, t
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
 from civiscope_api.acquisition.urls import normalize_url, origin_of
 from civiscope_api.contracts import (
+    ArtifactVersion,
     DeclaredDate,
+    ExtractionStatus,
     InvestigationRunResult,
     OriginRule,
     RelationshipType,
@@ -25,6 +27,14 @@ from civiscope_api.contracts import (
 MAX_INDEXES = 2
 MAX_RESULTS_PER_INDEX = 12
 MAX_PUBLISHER_ORIGINS = 8
+QUERY_PLAN_VERSION = "acquired-coverage-v2"
+QUERY_ROUNDS = 2
+QUERY_WORDS = 5
+LEAD_CHARS = 400
+MAX_WORD_CHARS = 20
+FOLLOW_UP_PAGE_RESERVE = 1
+MIN_PASSAGE_CHARS = 50
+MIN_MATCHING_TERMS = 2
 _YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 
 # Available to a reviewed profile. This is an index definition, not a source approval.
@@ -56,6 +66,35 @@ class CrossDomainSource:
     policy: SourcePolicy
     publishers: tuple[PublisherOrigin, ...]
     indexes: tuple[JsonSearchIndex, ...]
+
+    def approval_scope(self) -> dict:
+        """The cross-domain inputs that add to the hosted profile's policy and budget."""
+        return {
+            "policy": self.policy.model_dump(mode="json"),
+            "publishers": [
+                {"name": item.publisher, "origin": item.rule.model_dump(mode="json")}
+                for item in self.publishers
+            ],
+            "indexes": [
+                {"kind": "json_get", "parameters": asdict(index)} for index in self.indexes
+            ],
+            "planner": {
+                "version": QUERY_PLAN_VERSION,
+                "max_rounds": QUERY_ROUNDS,
+                "query_words": QUERY_WORDS,
+                "lead_chars": LEAD_CHARS,
+                "max_word_chars": MAX_WORD_CHARS,
+                "candidate_relevance_floor": MIN_DISCOVERY_RELEVANCE,
+                "min_passage_chars": MIN_PASSAGE_CHARS,
+                "min_matching_terms": MIN_MATCHING_TERMS,
+                "follow_up_page_reserve": FOLLOW_UP_PAGE_RESERVE,
+            },
+            "redirects": {
+                "search": "none",
+                "robots": "none",
+                "document": "approved_path_on_same_origin",
+            },
+        }
 
     def __post_init__(self) -> None:
         if not self.policy.respect_robots_txt or self.policy.discovery_endpoints:
@@ -102,63 +141,96 @@ class CrossDomainSource:
     def permits_search(self, url: str) -> bool:
         return any(url.partition("?")[0] == index.endpoint for index in self.indexes)
 
-    async def discover(self, context: DiscoveryContext) -> list[Candidate]:
-        seed = context.seed
+    def queries(self, seed: ArtifactVersion) -> tuple[str, ...]:
         title = seed.title or ""
-        lead = seed.text[:400]
-        headline_terms = list(dict.fromkeys(word for word in terms(title) if len(word) <= 20))
-        lead_terms = list(dict.fromkeys(word for word in terms(lead) if len(word) <= 20))
+        lead = seed.text[:LEAD_CHARS]
+        headline_terms = list(
+            dict.fromkeys(word for word in terms(title) if len(word) <= MAX_WORD_CHARS)
+        )
+        lead_terms = list(
+            dict.fromkeys(word for word in terms(lead) if len(word) <= MAX_WORD_CHARS)
+        )
         year = _YEAR.search(title) or _YEAR.search(lead)
-        first = list(dict.fromkeys([*headline_terms, *lead_terms]))[:5]
+        first = list(dict.fromkeys([*headline_terms, *lead_terms]))[:QUERY_WORDS]
         if len(first) < 2:
-            return []
-        anchors = list(dict.fromkeys([*first[:2], (headline_terms[:5] or first)[-1]]))
+            return ()
+        anchors = list(dict.fromkeys([*first[:2], (headline_terms[:QUERY_WORDS] or first)[-1]]))
         specific_lead_terms = sorted(lead_terms, key=len, reverse=True)
         follow_up = [
             *anchors,
             *(word for word in specific_lead_terms if word not in first and word not in anchors),
-        ][:5]
-        candidates: list[Candidate] = []
-        seen = {seed.source_url}
-        seed_publisher = self.publisher_for(seed.source_url)
-        seed_date = _day(seed.declared_published_at)
+        ][:QUERY_WORDS]
         queries = [" ".join([*first, *([year[0]] if year else [])])]
         if len(follow_up) > len(anchors) or year:
             # The year in the seed can itself be wrong. Try without it when coverage is thin.
             queries.append(" ".join(follow_up if len(follow_up) > len(anchors) else first))
-        for query in queries:
-            for index in self.indexes:
-                url = index.url(query)
-                body = await context.fetch(url, accept=JSON_TYPES)
-                if body is None:
-                    continue
-                try:
-                    found = index.parse(body, url, strict=True)
-                except ValueError:
-                    context.note_unavailable(
-                        url, "search index returned an unexpected result format"
-                    )
-                    continue
-                for candidate in found:
-                    if candidate.url not in seen:
-                        seen.add(candidate.url)
-                        candidates.append(candidate)
-            outside = [
-                candidate
-                for candidate in candidates
-                if (publisher := self.publisher_for(candidate.url))
-                and publisher != seed_publisher
-                and relevance(context.vocabulary, f"{candidate.hint} {url_words(candidate.url)}")
-                >= MIN_DISCOVERY_RELEVANCE
-            ]
-            # Index dates are only search hints. The collector reads the publisher's declaration.
-            earlier = seed_date is None or any(
-                (day := _day(candidate.declared_published_at)) is not None and day < seed_date
-                for candidate in outside
-            )
-            if outside and earlier:
+        return tuple(queries)
+
+    async def discover(self, context: DiscoveryContext) -> list[Candidate]:
+        queries = self.queries(context.seed)
+        return await self.search(context, queries[0]) if queries else []
+
+    async def search(self, context: DiscoveryContext, query: str) -> list[Candidate]:
+        candidates: dict[str, tuple[float, Candidate]] = {}
+        for index in self.indexes:
+            if context.discovery_requests_left <= 0:
                 break
-        return candidates
+            url = index.url(query)
+            body = await context.fetch(url, accept=JSON_TYPES)
+            if body is None:
+                continue
+            try:
+                found = index.parse(body, url, strict=True)
+            except ValueError:
+                context.note_unavailable(url, "search index returned an unexpected result format")
+                continue
+            for candidate in found:
+                score = relevance(
+                    context.vocabulary, f"{candidate.hint} {url_words(candidate.url)}"
+                )
+                previous = candidates.get(candidate.url)
+                if previous is None or score > previous[0]:
+                    # Keep the query, hint and timestamp from the same result.
+                    candidates[candidate.url] = (score, candidate)
+        return [candidate for _, candidate in candidates.values()]
+
+    def has_coverage(self, run: InvestigationRunResult, vocabulary: frozenset[str]) -> bool:
+        """Check whether collection supplied outside text relevant enough to stop discovery."""
+        seed = run.artifacts[0]
+        seed_publisher = self.publisher_for(seed.source_url)
+        seed_day = _day(seed.declared_published_at)
+        seed_text = {seed.passage_text(passage) for passage in seed.passages}
+        copies = {
+            version_id
+            for overlap in source_overlap(run)
+            if seed.version_id in overlap.version_ids
+            and overlap.kind in ("identical_text", "canonical_target")
+            for version_id in overlap.version_ids
+        }
+        complete = {
+            item.artifact_version_id
+            for item in run.acquisitions
+            if item.extraction_status is ExtractionStatus.EXTRACTED
+        }
+        for artifact in run.artifacts:
+            publisher = self.publisher_for(artifact.source_url)
+            if publisher is None or publisher == seed_publisher:
+                continue
+            if artifact.version_id in copies or artifact.version_id not in complete:
+                continue
+            day = _day(artifact.declared_published_at)
+            if seed_day is not None and (day is None or day >= seed_day):
+                continue
+            for passage in artifact.passages:
+                text = artifact.passage_text(passage)
+                if (
+                    len(text) >= MIN_PASSAGE_CHARS
+                    and text not in seed_text
+                    and len(vocabulary.intersection(terms(text))) >= MIN_MATCHING_TERMS
+                    and relevance(vocabulary, text) >= MIN_DISCOVERY_RELEVANCE
+                ):
+                    return True
+        return False
 
 
 @dataclass(frozen=True)
