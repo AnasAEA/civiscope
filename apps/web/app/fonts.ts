@@ -1,21 +1,36 @@
 import localFont from "next/font/local";
 
-export const ibmPlexSans = localFont({
+/*
+ * Self-hosted variable fonts (SIL Open Font License, see ./fonts/OFL.txt). Both builds use them:
+ * Inter for the interface and data, Google Sans Flex for display headings, Newsreader for quoted sources.
+ */
+export const inter = localFont({
   src: [
-    { path: "./fonts/IBMPlexSans-Regular.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/IBMPlexSans-Medium.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/IBMPlexSans-SemiBold.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/IBMPlexSans-Bold.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/Inter-latin-wght.woff2", weight: "100 900", style: "normal" },
+    { path: "./fonts/Inter-latin-ext-wght.woff2", weight: "100 900", style: "normal" },
   ],
-  variable: "--font-ibm-plex-sans",
+  variable: "--font-inter",
   display: "swap",
 });
 
-export const ibmPlexMono = localFont({
+export const googleSansFlex = localFont({
   src: [
-    { path: "./fonts/IBMPlexMono-Regular.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/IBMPlexMono-Medium.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/GoogleSansFlex-latin-wght.woff2", weight: "100 1000", style: "normal" },
+    { path: "./fonts/GoogleSansFlex-latin-ext-wght.woff2", weight: "100 1000", style: "normal" },
   ],
-  variable: "--font-ibm-plex-mono",
+  variable: "--font-google-sans-flex",
   display: "swap",
 });
+
+export const newsreader = localFont({
+  src: [
+    { path: "./fonts/Newsreader-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/Newsreader-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "./fonts/Newsreader-600.woff2", weight: "600", style: "normal" },
+  ],
+  variable: "--font-newsreader",
+  display: "swap",
+});
+
+/** Class names that expose the three font variables on <html>. */
+export const fontVariables = `${inter.variable} ${googleSansFlex.variable} ${newsreader.variable}`;
