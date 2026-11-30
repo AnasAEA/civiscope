@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -14,9 +15,10 @@ from civiscope_api.acquisition.cross_domain import (
     PublisherOrigin,
     source_overlap,
 )
+from civiscope_api.acquisition.fetch import FetchLimits
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.planner import JsonSearchIndex
-from civiscope_api.contracts import FetchStatus, OriginRule, RelationshipType
+from civiscope_api.contracts import AcquisitionBudget, FetchStatus, OriginRule, RelationshipType
 from civiscope_api.contracts.run_format import (
     RunResultFormat,
     in_format,
@@ -60,7 +62,7 @@ def results(*urls: str, date: str = "2024-01-01"):
     )
 
 
-def run(routes, adapter=None, seed=SEED, **budget):
+def run(routes, adapter=None, seed=SEED, *, fetch_limits=None, **budget):
     adapter = adapter or source()
 
     async def scenario():
@@ -72,6 +74,7 @@ def run(routes, adapter=None, seed=SEED, **budget):
                 boundary=site.boundary(
                     "town-a.example", "town-b.example", "town-c.example", "search.example"
                 ),
+                fetch_limits=fetch_limits,
             )
         return result, site
 
@@ -270,13 +273,152 @@ def test_duplicate_indexes_keep_the_stronger_result_and_its_provenance():
     assert site.hits.count(lab) == 1
 
 
+@pytest.mark.parametrize("first_status", [200, 404])
+def test_second_round_reranks_pending_duplicate_with_three_pages(first_status):
+    from aiohttp import web
+
+    lab = f"{B}/wire/lead"
+    registry = f"{C}/news/appendix"
+    alternate = f"{C}/news/directory"
+    refused = f"{C}/private/lead"
+
+    async def search(req):
+        hits = [{"link": lab, "title": TITLE}, {"link": refused, "title": TITLE}]
+        if "2024" in req.query["q"].split():
+            hits.extend(
+                [
+                    {
+                        "link": registry,
+                        "title": "Lead chemical quarterly register",
+                        "public_timestamp": "2024-01-01",
+                    },
+                    {"link": alternate, "title": "Water district lead directory"},
+                ]
+            )
+        else:
+            hits.append(
+                {
+                    "link": registry + "#table",
+                    "title": TITLE,
+                    "public_timestamp": "2024-02-02",
+                }
+            )
+        return web.json_response({"results": hits})
+
+    result, site = run(
+        {
+            SEED: page(TITLE, "<p>The district checked water samples in school reports.</p>"),
+            INDEX: search,
+            lab: (
+                first_status,
+                {"Content-Type": "text/html"},
+                page("Sports", "<p>A short sports result.</p>"),
+            ),
+            registry: page("Water lead results", "<p>School samples were tested for lead.</p>"),
+            alternate: page("Water directory", "<p>Water contacts for the district.</p>"),
+        },
+        max_page_fetches=3,
+        max_discovery_requests=2,
+    )
+    assert [acq.requested_url for acq in result.acquisitions] == [SEED, lab, registry]
+    assert result.budget.page_fetch_attempts == 3
+    assert site.hits.count(lab) == 1
+    assert site.hits.count(registry) == 1
+    assert alternate not in site.hits and refused not in site.hits
+    assert sum(entry.url == refused for entry in result.discovery_trace) == 1
+    initial, winner = [entry for entry in result.discovery_trace if entry.url == registry]
+    assert initial.relevance_score < winner.relevance_score
+    assert initial.hint.endswith("2024-01-01")
+    assert winner.hint == "Search index timestamp (index:public_timestamp): 2024-02-02"
+    assert [hit for hit in site.hits if hit.startswith(INDEX + "?")] == [
+        initial.parent_url,
+        winner.parent_url,
+    ]
+    assert result.acquisitions[-1].discovery_parent_url == winner.parent_url
+    assert result.artifacts[-1].provenance.discovery_method is winner.method
+
+
+@pytest.mark.parametrize("max_rounds", [0, 1, 2])
+def test_query_round_limit_controls_discovery(max_rounds):
+    result, site = run(
+        {
+            SEED: page(TITLE, "<p>The district checked water samples in school reports.</p>"),
+            INDEX: results(),
+        },
+        replace(source(), max_rounds=max_rounds),
+        max_discovery_requests=4,
+    )
+    assert site.paths().count("/index") == max_rounds
+    assert result.budget.discovery_requests == max_rounds
+
+
+@pytest.mark.parametrize("max_redirects", [0, 1])
+def test_manifest_document_redirect_limit_controls_collection(max_redirects):
+    lab = f"{B}/wire/lead"
+    report = f"{B}/wire/report"
+    adapter = replace(source(), max_document_redirects=max_redirects)
+    result, site = run(
+        {
+            SEED: page(TITLE, "<p>The district checked water samples in school reports.</p>"),
+            INDEX: results(lab),
+            lab: (302, {"Location": report}, ""),
+            report: page("Water lead results", "<p>School samples were tested for lead.</p>"),
+        },
+        adapter,
+        max_discovery_requests=1,
+    )
+    acquisition = result.acquisitions[-1]
+    assert (
+        adapter.approval_scope(result.request.budget)["transport"]["max_redirects"] == max_redirects
+    )
+    if max_redirects == 0:
+        assert acquisition.fetch_status is FetchStatus.HTTP_ERROR
+        assert acquisition.failure.message == "too many redirects"
+        assert report not in site.hits
+    else:
+        assert acquisition.final_url == report
+        assert site.hits.count(report) == 1
+
+
+def test_cross_domain_rejects_transport_override_outside_approval_scope():
+    adapter = replace(source(), max_document_redirects=0)
+    with pytest.raises(ValueError, match="cross-domain fetch limits must match"):
+        run({}, adapter, fetch_limits=FetchLimits(max_redirects=1))
+
+
+def test_effective_transport_and_round_changes_invalidate_approval_fingerprint():
+    adapter = source()
+    budget = AcquisitionBudget()
+
+    def fingerprint(adapter, budget):
+        summary = {"cross_domain": adapter.approval_scope(budget)}
+        canonical = json.dumps(summary, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    original = fingerprint(adapter, budget)
+    assert fingerprint(replace(adapter, max_rounds=1), budget) != original
+    assert fingerprint(replace(adapter, max_document_redirects=0), budget) != original
+    tighter_budget = budget.model_copy(update={"max_response_bytes": 2048})
+    assert fingerprint(adapter, tighter_budget) != original
+    assert adapter.approval_scope(tighter_budget)["transport"] == {
+        "max_response_bytes": 2048,
+        "connect_timeout": 5.0,
+        "read_timeout": 10.0,
+        "request_timeout": 20.0,
+        "max_redirects": 5,
+        "max_concurrency": budget.max_concurrency,
+        "max_elapsed_seconds": budget.max_elapsed_seconds,
+    }
+
+
 def test_approval_scope_includes_every_index_and_the_publisher_map():
     indexes = (
         JsonSearchIndex(INDEX, max_results=10),
         JsonSearchIndex(SECOND_INDEX, max_results=10),
     )
     adapter = source(*indexes)
-    scope = adapter.approval_scope()
+    budget = AcquisitionBudget()
+    scope = adapter.approval_scope(budget)
     assert [index["parameters"]["endpoint"] for index in scope["indexes"]] == [INDEX, SECOND_INDEX]
     assert scope["policy"] == adapter.policy.model_dump(mode="json")
     assert scope["publishers"] == [
@@ -286,14 +428,14 @@ def test_approval_scope_includes_every_index_and_the_publisher_map():
     assert scope["planner"]["max_rounds"] == 2
     assert scope["planner"]["follow_up_page_reserve"] == 1
     assert scope["redirects"]["search"] == "none"
-    assert replace(adapter, indexes=indexes[::-1]).approval_scope() != scope
+    assert replace(adapter, indexes=indexes[::-1]).approval_scope(budget) != scope
     second = replace(indexes[1], date_key="changed_date")
-    assert replace(adapter, indexes=(indexes[0], second)).approval_scope() != scope
+    assert replace(adapter, indexes=(indexes[0], second)).approval_scope(budget) != scope
     town, lab, registry = adapter.publishers
     assert (
-        replace(
-            adapter, publishers=(town, lab, replace(registry, publisher="Lab"))
-        ).approval_scope()
+        replace(adapter, publishers=(town, lab, replace(registry, publisher="Lab"))).approval_scope(
+            budget
+        )
         != scope
     )
 
@@ -401,6 +543,13 @@ def test_ozone_replay_preserves_rank_spans_and_joint_release_provenance(monkeypa
     }
     assert "seventh" in joint["NASA"].quote and "1992" in joint["NASA"].quote
     assert "20th-smallest" in joint["NOAA"].quote and "45 years" in joint["NOAA"].quote
+    start = next(
+        evidence["context_span"]
+        for evidence in report["evidence"]
+        if evidence["span"] == joint["NOAA"]
+    )
+    assert start.quote.startswith("1979,") and start.quote.endswith("satellite data")
+    assert start.artifact_version_id == joint["NOAA"].artifact_version_id
     (overlap,) = report["overlap"]
     assert overlap["kind"] == "shared_passage"
     assert set(overlap["version_ids"]) == {span.artifact_version_id for span in joint.values()}

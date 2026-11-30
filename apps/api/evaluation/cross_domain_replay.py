@@ -46,6 +46,7 @@ class Evidence:
     quote: str
     reading: str
     shared_passage: str | None = None
+    context_quote: str | None = None
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,10 @@ CASES = (
                 "this year's hole ranked 20th-smallest in area across 45 years of observations.",
                 "The joint report gives 20th for the full satellite record beginning in 1979.",
                 SHARED_OZONE,
+                context_quote=(
+                    "1979, when scientists started tracking Antarctic ozone levels "
+                    "with satellite data"
+                ),
             ),
             Evidence(
                 "Australian Bureau of Meteorology",
@@ -188,10 +193,10 @@ CASES = (
 )
 
 
-def html(title: str, text: str, date: str | None, shared_passage: str | None = None) -> str:
+def html(title: str, date: str | None, *paragraphs: str | None) -> str:
     meta = f'<meta property="article:published_time" content="{date}">' if date else ""
-    shared = f"<p>{escape(shared_passage)}</p>" if shared_passage else ""
-    return f"<title>{escape(title)}</title>{meta}<main><p>{escape(text)}</p>{shared}</main>"
+    body = "".join(f"<p>{escape(text)}</p>" for text in paragraphs if text)
+    return f"<title>{escape(title)}</title>{meta}<main>{body}</main>"
 
 
 async def replay(case: Investigation) -> dict:
@@ -259,11 +264,17 @@ async def replay(case: Investigation) -> dict:
             return web.json_response({"results": found})
         if url == SEED:
             return web.Response(
-                text=html(case.title, case.lead, "2026-11-30"), content_type="text/html"
+                text=html(case.title, "2026-11-30", case.lead), content_type="text/html"
             )
         if evidence := documents.get(url):
             return web.Response(
-                text=html(evidence.title, evidence.quote, evidence.date, evidence.shared_passage),
+                text=html(
+                    evidence.title,
+                    evidence.date,
+                    evidence.context_quote,
+                    evidence.quote,
+                    evidence.shared_passage,
+                ),
                 content_type="text/html",
             )
         return web.Response(status=404)
@@ -318,6 +329,12 @@ async def replay(case: Investigation) -> dict:
         start = artifact.text.index(evidence.quote)
         span = artifact.span(start, start + len(evidence.quote))
         assert artifact.supports(span)
+        context = {}
+        if evidence.context_quote:
+            start = artifact.text.index(evidence.context_quote)
+            context_span = artifact.span(start, start + len(evidence.context_quote))
+            assert artifact.supports(context_span)
+            context["context_span"] = context_span
         reviewed.append(
             {
                 "publisher": source.publisher_for(artifact.source_url),
@@ -326,6 +343,7 @@ async def replay(case: Investigation) -> dict:
                 "reading": evidence.reading,
                 "source_date": artifact.declared_published_at,
                 "span": span,
+                **context,
                 "provenance": artifact.provenance,
                 "search_parent": acquisitions[artifact.version_id].discovery_parent_url,
             }

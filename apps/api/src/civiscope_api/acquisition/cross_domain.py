@@ -9,12 +9,13 @@ from urllib.parse import urlsplit
 
 from civiscope_api.acquisition.declarations import calendar_day
 from civiscope_api.acquisition.external import is_public_external_url
-from civiscope_api.acquisition.fetch import JSON_TYPES
+from civiscope_api.acquisition.fetch import JSON_TYPES, FetchLimits
 from civiscope_api.acquisition.planner import JsonSearchIndex
 from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, terms, url_words
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
 from civiscope_api.acquisition.urls import normalize_url, origin_of
 from civiscope_api.contracts import (
+    AcquisitionBudget,
     ArtifactVersion,
     DeclaredDate,
     ExtractionStatus,
@@ -27,8 +28,9 @@ from civiscope_api.contracts import (
 MAX_INDEXES = 2
 MAX_RESULTS_PER_INDEX = 12
 MAX_PUBLISHER_ORIGINS = 8
-QUERY_PLAN_VERSION = "acquired-coverage-v2"
-QUERY_ROUNDS = 2
+QUERY_PLAN_VERSION = "acquired-coverage-v3"
+MAX_QUERY_ROUNDS = 2
+MAX_DOCUMENT_REDIRECTS = FetchLimits().max_redirects
 QUERY_WORDS = 5
 LEAD_CHARS = 400
 MAX_WORD_CHARS = 20
@@ -66,8 +68,16 @@ class CrossDomainSource:
     policy: SourcePolicy
     publishers: tuple[PublisherOrigin, ...]
     indexes: tuple[JsonSearchIndex, ...]
+    max_rounds: int = MAX_QUERY_ROUNDS
+    max_document_redirects: int = MAX_DOCUMENT_REDIRECTS
 
-    def approval_scope(self) -> dict:
+    def effective_fetch_limits(self, budget: AcquisitionBudget) -> FetchLimits:
+        return FetchLimits(
+            max_response_bytes=budget.max_response_bytes,
+            max_redirects=self.max_document_redirects,
+        )
+
+    def approval_scope(self, budget: AcquisitionBudget) -> dict:
         """The cross-domain inputs that add to the hosted profile's policy and budget."""
         return {
             "policy": self.policy.model_dump(mode="json"),
@@ -80,7 +90,7 @@ class CrossDomainSource:
             ],
             "planner": {
                 "version": QUERY_PLAN_VERSION,
-                "max_rounds": QUERY_ROUNDS,
+                "max_rounds": self.max_rounds,
                 "query_words": QUERY_WORDS,
                 "lead_chars": LEAD_CHARS,
                 "max_word_chars": MAX_WORD_CHARS,
@@ -94,11 +104,23 @@ class CrossDomainSource:
                 "robots": "none",
                 "document": "approved_path_on_same_origin",
             },
+            "transport": {
+                **asdict(self.effective_fetch_limits(budget)),
+                "max_concurrency": budget.max_concurrency,
+                "max_elapsed_seconds": budget.max_elapsed_seconds,
+            },
         }
 
     def __post_init__(self) -> None:
         if not self.policy.respect_robots_txt or self.policy.discovery_endpoints:
             raise ValueError("cross-domain discovery requires robots.txt and fixed search indexes")
+        if type(self.max_rounds) is not int or not 0 <= self.max_rounds <= MAX_QUERY_ROUNDS:
+            raise ValueError(f"configure between 0 and {MAX_QUERY_ROUNDS} search rounds")
+        if (
+            type(self.max_document_redirects) is not int
+            or not 0 <= self.max_document_redirects <= MAX_DOCUMENT_REDIRECTS
+        ):
+            raise ValueError(f"configure between 0 and {MAX_DOCUMENT_REDIRECTS} document redirects")
         if not 1 <= len(self.indexes) <= MAX_INDEXES:
             raise ValueError(f"configure between 1 and {MAX_INDEXES} search indexes")
         if not 2 <= len(self.publishers) <= MAX_PUBLISHER_ORIGINS:
@@ -164,7 +186,7 @@ class CrossDomainSource:
         if len(follow_up) > len(anchors) or year:
             # The year in the seed can itself be wrong. Try without it when coverage is thin.
             queries.append(" ".join(follow_up if len(follow_up) > len(anchors) else first))
-        return tuple(queries)
+        return tuple(queries[: self.max_rounds])
 
     async def discover(self, context: DiscoveryContext) -> list[Candidate]:
         queries = self.queries(context.seed)

@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from itertools import islice
 from urllib import robotparser
 
 from civiscope_api.acquisition.cross_domain import FOLLOW_UP_PAGE_RESERVE, CrossDomainSource
@@ -162,8 +163,8 @@ class _Run:
         self.document_metadata: dict[str, DocumentMetadata] = {}
         self.trace: list[DiscoveryEvent] = []
         self.trace_dropped = 0
-        self.seen: set[str] = set()
-        self.levels: dict[int, list[_Pending]] = defaultdict(list)
+        self.closed_urls: set[str] = set()
+        self.pending: dict[str, _Pending] = {}
         self.sequence = 0
         self.page_attempts = 0
         self.page_attempt_limit = self.budget.max_page_fetches
@@ -314,33 +315,47 @@ class _Run:
             )
         )
 
-    def consider(self, candidate: Candidate, depth: int) -> None:
+    def consider(self, candidate: Candidate, depth: int, *, refresh_pending: bool = False) -> None:
         """Decide what to do with a newly discovered URL and record the decision."""
         url = normalize_url(candidate.url)
-        if url is None or url in self.seen:
+        if url is None or url in self.closed_urls:
             return
-        self.seen.add(url)
+        previous = self.pending.get(url)
+        if previous is not None and not refresh_pending:
+            return
         candidate = replace(candidate, url=url)
         if not self.permits_document(url):
+            self.closed_urls.add(url)
             self.out_of_policy += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_OUT_OF_POLICY, None)
             return
         score = relevance(self.vocabulary, f"{candidate.hint} {url_words(url)}")
+        if previous is not None and score <= previous.score:
+            return
         if depth > self.request.max_depth:
+            self.closed_urls.add(url)
             self.depth_skipped += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_DEPTH, score)
             return
         if candidate.method is not DiscoveryMethod.HYPERLINK and score < MIN_DISCOVERY_RELEVANCE:
             self.low_relevance += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_LOW_RELEVANCE, score)
-            if self.cross_domain:
-                # Search runs first to preserve its provenance. A weak hint must not suppress
-                # an in-scope hyperlink to the same document.
-                self.seen.discard(url)
+            # A weak cross-domain search hit still leaves an in-scope hyperlink eligible.
+            if self.cross_domain is None:
+                self.closed_urls.add(url)
             return
+        if previous is None:
+            sequence = self.sequence
+            self.sequence += 1
+        else:
+            sequence = previous.sequence
+        self.pending[url] = _Pending(candidate, depth, score, sequence)
         self._record(candidate, depth, FrontierDecision.ENQUEUED, score)
-        self.levels[depth].append(_Pending(candidate, depth, score, self.sequence))
-        self.sequence += 1
+
+    def close_alias(self, url: str) -> None:
+        self.closed_urls.add(url)
+        if self.cross_domain:
+            self.pending.pop(url, None)
 
     def permits_document(self, url: str) -> bool:
         if self.cross_domain:
@@ -348,7 +363,10 @@ class _Run:
         return self.policy.permits(url)
 
     def order_level(self, depth: int) -> list[_Pending]:
-        items = sorted(self.levels.pop(depth, []), key=lambda p: (-p.score, p.sequence))
+        items = sorted(
+            (pending for pending in self.pending.values() if pending.depth == depth),
+            key=lambda p: (-p.score, p.sequence),
+        )
         if self.cross_domain is None:
             return items
         # Give each publisher one slot per pass, with the seed publisher last on a tie.
@@ -377,30 +395,34 @@ class _Run:
                 depth,
             )
 
-    async def discover_candidates(self, discovery: Awaitable[list[Candidate]]) -> None:
+    async def discover_candidates(
+        self, discovery: Awaitable[list[Candidate]], *, refresh_pending: bool = False
+    ) -> None:
         try:
             discovered = await discovery
         except Exception as error:  # discovery input is untrusted too
             self.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
             return
         for candidate in discovered:
-            self.consider(candidate, 1)
+            self.consider(candidate, 1, refresh_pending=refresh_pending)
 
     async def acquire_level(
         self, level: list[_Pending], depth: int, *, reserve_pages: int = 0
-    ) -> tuple[int, StopReason]:
-        position = 0
+    ) -> StopReason:
+        remaining = (item for item in level if item.candidate.url in self.pending)
         self.page_attempt_limit = self.budget.max_page_fetches - reserve_pages
         try:
-            while position < len(level):
+            for first in remaining:
                 if self.time_left() <= 0:
-                    return position, StopReason.TIME_BUDGET_EXHAUSTED
+                    return StopReason.TIME_BUDGET_EXHAUSTED
                 room = self.page_attempt_limit - self.page_attempts
                 if room <= 0:
-                    return position, StopReason.PAGE_BUDGET_EXHAUSTED
-                batch = level[position : position + min(self.budget.max_concurrency, room)]
-                position += len(batch)
-                for _ in batch:
+                    return StopReason.PAGE_BUDGET_EXHAUSTED
+                batch = [first, *islice(remaining, min(self.budget.max_concurrency, room) - 1)]
+                for pending in batch:
+                    url = pending.candidate.url
+                    self.pending.pop(url)
+                    self.closed_urls.add(url)
                     self._reserve_page_attempt()
                 outcomes = await asyncio.gather(
                     *(self.fetch_document(pending.candidate, depth) for pending in batch)
@@ -408,10 +430,10 @@ class _Run:
                 for result, _document in outcomes:
                     self.acquisitions.append(result)
                     if result.final_url:
-                        self.seen.add(result.final_url)
+                        self.close_alias(result.final_url)
                     if result.artifact_version_id is not None:
                         self.consider_links(result, depth + 1)
-            return position, StopReason.FRONTIER_EXHAUSTED
+            return StopReason.FRONTIER_EXHAUSTED
         finally:
             self.page_attempt_limit = self.budget.max_page_fetches
 
@@ -422,15 +444,15 @@ class _Run:
         if len(queries) < 2 or self.discovery_requests_left <= 0 or room <= 0:
             return level
         reserve = FOLLOW_UP_PAGE_RESERVE if room > FOLLOW_UP_PAGE_RESERVE else 0
-        position, stop_reason = await self.acquire_level(level, 1, reserve_pages=reserve)
-        pending = level[position:]
+        stop_reason = await self.acquire_level(level, 1, reserve_pages=reserve)
         if self.time_left() <= 0 or self.page_attempts >= self.budget.max_page_fetches:
-            return pending
+            return level
         coverage = self.result(RunStatus.COMPLETE, stop_reason, started_at)
         if self.cross_domain.has_coverage(coverage, self.vocabulary):
-            return pending
-        await self.discover_candidates(self.cross_domain.search(self, queries[1]))
-        self.levels[1].extend(pending)
+            return level
+        await self.discover_candidates(
+            self.cross_domain.search(self, queries[1]), refresh_pending=True
+        )
         return self.order_level(1)
 
     # --- one document --------------------------------------------------------------------------
@@ -624,10 +646,10 @@ class _Run:
                 canonical is not None
                 and origin_of(canonical) == origin_of(artifact.source_url)
                 and self.policy.permits(canonical)
+                and canonical not in self.pending
             ):
-                # The page says it is the same document as its canonical URL: do not fetch that
-                # one again in this run.
-                self.seen.add(canonical)
+                # The declaration blocks future discovery of this alias.
+                self.closed_urls.add(canonical)
         links = tuple(
             OutgoingLink(
                 url=link.url,
@@ -1011,11 +1033,16 @@ async def collect(
             ),
         )
 
-    if isinstance(adapter, CrossDomainSource) and boundary.kind is ConnectorKind.PUBLIC:
-        adapter.validate_public()
     limits = replace(
         fetch_limits or FetchLimits(), max_response_bytes=request.budget.max_response_bytes
     )
+    if isinstance(adapter, CrossDomainSource):
+        if boundary.kind is ConnectorKind.PUBLIC:
+            adapter.validate_public()
+        approved_limits = adapter.effective_fetch_limits(request.budget)
+        if fetch_limits is not None and limits != approved_limits:
+            raise ValueError("cross-domain fetch limits must match the source approval scope")
+        limits = approved_limits
     fetcher = Fetcher(
         boundary=boundary,
         policy=adapter.policy,
@@ -1053,7 +1080,7 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
         )
         return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
 
-    run.seen.add(seed_url)
+    run.closed_urls.add(seed_url)
     run._record(seed, 0, FrontierDecision.ENQUEUED, None)
     run._reserve_page_attempt()
     seed_result, seed_document = await run.fetch_document(seed, 0)
@@ -1066,7 +1093,7 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     run.seed = run.artifacts[seed_result.artifact_version_id]
     run.seed_feed_urls = seed_document.feed_urls
     run.vocabulary = seed_vocabulary(run.seed.title, run.seed.text)
-    run.seen.add(run.seed.source_url)
+    run.close_alias(run.seed.source_url)
 
     if request.max_depth >= 1:
         if not run.cross_domain:
@@ -1082,9 +1109,10 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
         level = run.order_level(depth)
         if depth == 1 and run.cross_domain:
             level = await run.stage_follow_up(level, started_at)
-        position, stop_reason = await run.acquire_level(level, depth)
+        stop_reason = await run.acquire_level(level, depth)
         if stop_reason is not StopReason.FRONTIER_EXHAUSTED:
-            leftovers = level[position:] + [p for rest in run.levels.values() for p in rest]
+            leftovers = [item for item in level if item.candidate.url in run.pending]
+            leftovers.extend(item for item in run.pending.values() if item.depth > depth)
             for pending in leftovers:
                 run.budget_skipped += 1
                 run._record(

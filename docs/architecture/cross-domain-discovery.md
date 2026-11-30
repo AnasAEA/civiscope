@@ -58,17 +58,20 @@ hosting and page fetches. Those prices are estimates. The replay spent $0 on pro
   discovery and time budgets allows a follow-up that keeps topic terms, adds terms from the first
   400 characters, and drops the year. This test guides collection. Factual relevance and shared
   origin still require review.
-- A run uses at most two rounds, two fixed indexes and 12 results per index response. The request
+- The source sets a limit of zero to two rounds, with at most two fixed indexes and 12 results
+  per index response. The request
   still caps discovery calls, pages, duration, response bytes, concurrency and retries. When both
   indexes return the same normalized URL, the stronger topical match supplies the candidate and
-  its search provenance. Ties keep the first result. A weak search hit leaves the URL eligible for
-  discovery through a hyperlink. At each depth a publisher gets one slot per pass. Aliases in the
-  same publisher group share those slots.
+  its search provenance. A stronger second-round hit can also replace a pending candidate before
+  the collector reranks. Ties keep the first result. Attempted or permanently refused URLs stay
+  closed. A weak search hit leaves the URL eligible for discovery through a hyperlink. At each
+  depth a publisher gets one slot per pass. Aliases in the same publisher group share those slots.
 - Public origins must use normalized public HTTPS and the default port. The collector uses the
   existing public DNS resolver, socket address checks, TLS verification, robots and host pacing.
   Index and robots redirects stop at the first response. Page redirects must stay inside approved
-  document paths on the same origin and pass robots again. A missing robots file (404/410) is
-  handled as absent. Unreadable robots files, access checks and disallows stop that origin's fetch.
+  document paths on the same origin, pass robots again and stay within the source's redirect
+  limit. A missing robots file (404/410) is handled as absent. Unreadable robots files, access
+  checks and disallows stop that origin's fetch.
 - Format 1 already carries requested and final URLs, policy/version, collection time, connector,
   search-parent URL, content and text digests, date declarations and exact character spans. The
   versioned publisher map resolves organization names from final URLs. Keep that map with the
@@ -100,7 +103,7 @@ Uniper's old unit-closure notice returned 403 even though the notice was indexed
 | Claim | Evidence acquired in the replay | Independence and misleading matches |
 | --- | --- | --- |
 | Every 2024 global temperature dataset crossed 1.5°C above pre-industrial levels. | Copernicus ERA5 was 1.60°C, WMO's synthesis was 1.55 ± 0.13°C, and NASA's GISTEMP estimate was 1.47°C. NASA's point estimate gives a counterexample to “every”. | WMO pools six series, including ERA5 and GISTEMP. The three publishing organizations do not supply three independent measurements. [Copernicus](https://climate.copernicus.eu/copernicus-2024-first-year-exceed-15degc-above-pre-industrial-level) · [WMO](https://public.wmo.int/media/news/wmo-confirms-2024-warmest-year-record-about-155degc-above-pre-industrial-level) · [NASA](https://science.nasa.gov/earth/earth-observatory/2024-was-the-warmest-year-on-record-153806/) |
-| The 2024 Antarctic ozone hole was seventh smallest across the whole satellite record. | The NASA edition of the joint release gives seventh since recovery began in 1992. The NOAA edition gives 20th across the longer record beginning in 1979. The replay anchors each rank in its source. | The editions share exact wording in a separate passage and report the same measurements. Australia's Bureau of Meteorology uses NASA satellite measurements and a different starting year. NOAA's 2023 release also ranked as topical despite the wrong year and statistic. [NASA release](https://www.nasa.gov/earth/climate-change/ozone-layer/nasa-noaa-rank-2024-ozone-hole-as-7th-smallest-since-recovery-began/) · [NOAA release](https://www.noaa.gov/news-release/2024-antarctic-ozone-hole-ranks-7th-smallest-since-recovery-began) · [BoM](https://www.bom.gov.au/climate/current/annual/aus/2024/) · [NOAA 2023](https://www.noaa.gov/news-release/2023-ozone-hole-ranks-12th-largest-on-record) |
+| The 2024 Antarctic ozone hole was seventh smallest across the whole satellite record. | The NASA edition of the joint release gives seventh since recovery began in 1992. The NOAA edition gives 20th across the longer record. The replay anchors both ranks and NOAA's explicit 1979 start of satellite tracking. | The editions share exact wording in a separate passage and report the same measurements. Australia's Bureau of Meteorology uses NASA satellite measurements and a different starting year. NOAA's 2023 release also ranked as topical despite the wrong year and statistic. [NASA release](https://www.nasa.gov/earth/climate-change/ozone-layer/nasa-noaa-rank-2024-ozone-hole-as-7th-smallest-since-recovery-began/) · [NOAA release](https://www.noaa.gov/news-release/2024-antarctic-ozone-hole-ranks-7th-smallest-since-recovery-began) · [BoM](https://www.bom.gov.au/climate/current/annual/aus/2024/) · [NOAA 2023](https://www.noaa.gov/news-release/2023-ozone-hole-ranks-12th-largest-on-record) |
 | Britain's last coal-fired station closed in 2025. | Uniper gives 30 September 2024. A ministerial statement in Parliament separately records the September 2024 closure. Removing the seed's year exposed both in the replay. | The operator is a firsthand source. Whether the minister relied on that same operator record is unknown. Uniper's plan for one unit in 2022 also ranked as topical. The simulated council robots refusal and second-index 503 were visible in the run. [Operator](https://www.uniper.energy/united-kingdom/power-plants-united-kingdom/ratcliffe-soar) · [Parliament](https://questions-statements.parliament.uk/written-statements/detail/2024-11-14/hlws215) · [Unit notice](https://www.uniper.energy/news/uniper-accelerates-coal-phase-out-in-the-uk-one-unit-of-the-coal-fired-power-plant-in-ratcliffe-on-soar-will-be-shut-down-early) |
 
 One local run used 2, 2 and 4 index requests respectively and 12, 14 and 15 total HTTP requests.
@@ -123,10 +126,13 @@ uv run --locked --offline pytest -q tests/acquisition tests/contracts/test_run_f
    what citizen data reaches each index and what query URLs and documents the service retains.
 2. Extend the approval summary from #129 when registering a cross-domain profile. Keep the existing
    profile fields for seed admission, request and contribution budgets, depth, and participation.
-   For a `CrossDomainSource` only, add `summary["cross_domain"] = source.approval_scope()`
-   before hashing the sorted JSON. The scope includes the ordered index endpoint and response
-   mappings, every publisher name and origin rule, the policy, planner version and bounds, and
-   redirect scopes. Bump the planner version when its discovery or coverage behavior changes.
+   For a `CrossDomainSource` only, add
+   `summary["cross_domain"] = source.approval_scope(profile.budget)` before hashing the sorted JSON.
+   The scope includes the ordered index endpoint and response mappings, publishers and origin
+   rules, policy, planner version and round limit, and redirect scopes. It records the same fetch
+   limits used at runtime, including document redirect count, timeouts, response size, concurrency
+   and elapsed time. The collector refuses an override that would change those effective limits.
+   Bump the planner version when its discovery or coverage behavior changes.
    Existing single-index profiles keep their current fingerprint. The worker's current egress
    is designed for GOV.UK. Each additional origin needs verified egress, DNS, TLS, robots and
    redirect handling. Gate D still applies.
