@@ -555,14 +555,14 @@ Registration shows as open only when the write switch and the web's `HOSTED_REGI
 **D1, Google-only sign-in (API read-only, writes off, worker off).**
 
 1. Under the approved Firebase operator access, revoke the refresh tokens of the existing password test account without deleting it, then set `signIn.email.enabled=false` while `disabledUserSignup` stays `true`.
-2. Deploy the accepted web image at 0% with the tag `d1-auth-check`. Compared with the C revision, the spec differs by the image and `HOSTED_PASSWORD_AUTH_ENABLED=false` only (a C revision built before the flag existed doesn't have it). Check `Ready=True` and the tag URL, then move all traffic to it and remove the tag. Record it as `$D1_WEB_REVISION`.
+2. Deploy the accepted web image at 0% with the tag `d1-auth-check` and [stage it](#stage-and-promote-a-web-revision). Compared with the C revision, the spec differs by the image and `HOSTED_PASSWORD_AUTH_ENABLED=false` only (a C revision built before the flag existed doesn't have it). After promotion, canonical `/login` offers Google only and `/register` says "No new accounts right now". Record the revision as `$D1_WEB_REVISION`.
 3. Set `disabledUserSignup=false` and read it back.
 4. Go/no-go: [Google-only admission](#verify-google-only-admission-in-d1) passes, `/login`, `/register`, `/recover` and `/account/action` show no email or password control under the nonce CSP and `no-store`, a fake action code is removed from the URL, and the public reader's evidence pages still show their licence attribution.
 
 **D2, registration and workspace writes (worker still off).**
 
 1. Install `api-write.env` with `HOSTED_ACCESS_MODE=read_write`, `HOSTED_REGISTRATION_ENABLED=true`, the approved terms version and quotas, and restart the API. `/ready` must show `read_write` before the web changes.
-2. Deploy a web revision at 0% with the tag `d2-write-check` and `HOSTED_WORKSPACE_WRITES_ENABLED=true`, `HOSTED_REGISTRATION_ENABLED=true` and `HOSTED_PASSWORD_AUTH_ENABLED=false`. Check the tag URL's `/register` offers Google registration, then move all traffic to it and remove the tag. Record it as `$D2_WEB_REVISION`.
+2. Deploy a web revision at 0% with the tag `d2-write-check` and `HOSTED_WORKSPACE_WRITES_ENABLED=true`, `HOSTED_REGISTRATION_ENABLED=true` and `HOSTED_PASSWORD_AUTH_ENABLED=false`, and [stage it](#stage-and-promote-a-web-revision). Compared with `$D1_WEB_REVISION`, the spec differs by those two `true` values only. Right after promotion, canonical `/register` must offer Google registration (terms, locale and "Continue with Google"). Record the revision as `$D2_WEB_REVISION`.
 3. Go/no-go: the citizen workflow, moderation, RC-1, provider-side revocation and recent-auth closure rows below, run with Google accounts.
 
 **D3, fixture worker and restore exercise.** Start the worker with its separate env file and the pinned API digest, then run the worker, capacity and recovery rows below. The restore uses a backup taken after D2 and D3 wrote real rehearsal citizen data.
@@ -573,10 +573,6 @@ When D1 to D3 pass, don't return to C. Google registration, workspace writes and
 # D1, from the approved release session, after the Firebase changes in step 1.
 gcloud run deploy "$WEB" --project="$PROJECT" --region="$REGION" --image="$WEB_IMAGE" \
   --no-traffic --tag=d1-auth-check --update-env-vars=HOSTED_PASSWORD_AUTH_ENABLED=false
-D1_WEB_REVISION=$(gcloud run services describe "$WEB" --project="$PROJECT" --region="$REGION" \
-  --format='value(status.latestReadyRevisionName)')
-gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION" \
-  --to-revisions="$D1_WEB_REVISION=100" --remove-tags=d1-auth-check
 
 # D2, on the VM after preparing the protected profile.
 sudo rm -f "$root/api.active"
@@ -590,10 +586,6 @@ sudo touch "$root/api.active"
 gcloud run services update "$WEB" --project="$PROJECT" --region="$REGION" \
   --no-traffic --tag=d2-write-check \
   --update-env-vars=HOSTED_WORKSPACE_WRITES_ENABLED=true,HOSTED_REGISTRATION_ENABLED=true,HOSTED_PASSWORD_AUTH_ENABLED=false
-D2_WEB_REVISION=$(gcloud run services describe "$WEB" --project="$PROJECT" --region="$REGION" \
-  --format='value(status.latestReadyRevisionName)')
-gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION" \
-  --to-revisions="$D2_WEB_REVISION=100" --remove-tags=d2-write-check
 
 # D3, on the VM.
 sudo systemctl start civiscope-citizen-worker
@@ -615,6 +607,68 @@ sudo touch "$root/worker.active"
 | Operational readiness | Both operators connect over IAP and can pause access, receive alerts and recover the backup. Check venue sign-up capacity, the approved spend envelope and expiry/stop date. Record SHA, digests, Cloud Run revision, DB revision, backup generation and independent reviewer verdict. |
 
 A failed signup denial, failed RC-1, ineffective privacy control, failed recovery, unsafe grant, unknown migration head or missing approval is a no-go: [contain](#backup-recovery-and-rollback) and keep the read-only candidate while the operator and reviewer resolve the finding. At `STOP_UTC`, or when containment is needed, close Firebase signup and repeat [closed signup verification](#verify-closed-signup-in-stage-c-containment-and-the-cutoff) with fresh signup identities. Remove temporary Firebase user-management access after the probes and test cleanup.
+
+### Stage and promote a web revision
+
+The tag URL has its own hostname, so exact Host enforcement answers `404` for every application route on it, `/register` included. That's expected. Don't add the tag hostname to the allowed hosts or point `HOSTED_WEB_ORIGIN` or `HOSTED_SYNTHETIC_ORIGIN` at it to look at pages before promotion. Only `/healthz` and `/readyz` are served outside the Host check. So the staged revision is checked by its configuration, its readiness and `/readyz`, and the pages are checked on the canonical hostname right after promotion, with the previous revision ready to take the traffic back.
+
+1. Find the staged revision and its tag URL. Its `Ready` condition is `True` and its image is `$WEB_IMAGE`.
+2. Compare its env with the revision serving now. Only the expected names may differ: for D1 `HOSTED_PASSWORD_AUTH_ENABLED` (none if the C revision already had it as `false`), for D2 `HOSTED_REGISTRATION_ENABLED` and `HOSTED_WORKSPACE_WRITES_ENABLED`. The secret references, volumes and mounts are unchanged.
+3. `$TAG_URL/readyz` returns `200` (the public catalog mount works in the new revision) and `$TAG_URL/register` returns `404` (Host enforcement is on).
+4. Move all traffic to the staged revision and remove the tag.
+5. Immediately check the canonical pages for the stage (D1: Google-only `/login` and closed `/register`; D2: open Google registration on `/register`), each with a nonce CSP. If one fails, route all traffic back to `$SERVING_REVISION` and stop.
+
+```bash
+# From the approved release session. Set for the stage:
+#   D1: STAGE_TAG=d1-auth-check  SERVING_REVISION=$PREFLIGHT_WEB_REVISION
+#       EXPECTED_CHANGES='["HOSTED_PASSWORD_AUTH_ENABLED"]'
+#       EXPECTED_VALUES='{"HOSTED_PASSWORD_AUTH_ENABLED":"false","HOSTED_WORKSPACE_WRITES_ENABLED":"false"}'
+#   D2: STAGE_TAG=d2-write-check SERVING_REVISION=$D1_WEB_REVISION
+#       EXPECTED_CHANGES='["HOSTED_REGISTRATION_ENABLED","HOSTED_WORKSPACE_WRITES_ENABLED"]'
+#       EXPECTED_VALUES='{"HOSTED_PASSWORD_AUTH_ENABLED":"false","HOSTED_REGISTRATION_ENABLED":"true","HOSTED_WORKSPACE_WRITES_ENABLED":"true"}'
+(
+  set -euo pipefail
+  revision_json() {
+    gcloud run revisions describe "$1" --project="$PROJECT" --region="$REGION" --format=json
+  }
+  tagged() {
+    gcloud run services describe "$WEB" --project="$PROJECT" --region="$REGION" --format=json |
+      jq -er --arg tag "$STAGE_TAG" --arg field "$1" '.status.traffic[] | select(.tag == $tag) | .[$field]'
+  }
+  staged=$(tagged revisionName)
+  tag_url=$(tagged url)
+  revision_json "$staged" | jq -e '[.status.conditions[] | select(.type == "Ready")][0].status == "True"'
+  test "$(revision_json "$staged" | jq -er '.spec.containers[0].image')" = "$WEB_IMAGE"
+  jq -en --argjson want "$EXPECTED_CHANGES" --argjson values "$EXPECTED_VALUES" \
+    --argjson old "$(revision_json "$SERVING_REVISION")" --argjson new "$(revision_json "$staged")" '
+    def envmap: [.spec.containers[0].env[] | {(.name): (.value // .valueFrom)}] | add;
+    ($old | envmap) as $a | ($new | envmap) as $b |
+    ([($a + $b) | keys[] | select($a[.] != $b[.])] == $want)
+    and all($values | to_entries[]; $b[.key] == .value)
+    and $old.spec.volumes == $new.spec.volumes
+    and $old.spec.containers[0].volumeMounts == $new.spec.containers[0].volumeMounts'
+  test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$tag_url/readyz")" = 200
+  test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$tag_url/register")" = 404
+  printf '%s\n' "$staged"
+)
+# Record the printed name as STAGED_REVISION, then promote.
+gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION" \
+  --to-revisions="$STAGED_REVISION=100" --remove-tags="$STAGE_TAG"
+
+# D2, immediately after promotion. D1 checks /login and the closed /register the same way.
+(
+  set -euo pipefail
+  register=$(curl --fail --silent --show-error --dump-header - "$WEB_ORIGIN/register")
+  grep -qi "^content-security-policy:.*'nonce-" <<<"$register"
+  grep -q 'id="reg-locale"' <<<"$register"
+  grep -q 'Continue with Google' <<<"$register"
+  test "$(grep -cE 'No new accounts right now|type="password"|type="email"' <<<"$register")" = 0
+)
+
+# Only if a post-promotion check fails.
+gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION" \
+  --to-revisions="$SERVING_REVISION=100"
+```
 
 ## Backup, recovery and rollback
 

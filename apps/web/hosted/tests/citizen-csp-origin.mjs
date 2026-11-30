@@ -169,6 +169,36 @@ try {
   await delay(500);
 }
 
+// 1c. The D2 web revision (Google-only, writes and registration on). The runbook checks the
+// canonical /register for these strings right after promotion, because on a Cloud Run tag
+// hostname Host enforcement answers 404 for every page and only /readyz gets through.
+server = startServer({
+  ...hostedEnv,
+  HOSTED_PASSWORD_AUTH_ENABLED: "false",
+  HOSTED_REGISTRATION_ENABLED: "true",
+});
+try {
+  await waitForHealth();
+  const register = await sendRequest("/register", { headers: { Host: "citizen.example" } });
+  assert.equal(register.status, 200);
+  assert(/'nonce-[^']+'/.test(String(register.headers["content-security-policy"] ?? "")), "Nonce CSP on /register");
+  assert(register.text.includes('id="reg-locale"'), "Open Google registration on canonical /register");
+  assert(register.text.includes("Continue with Google"), "Google button on canonical /register");
+  assert(!/No new accounts right now|type="password"|type="email"/.test(register.text), "No closed card or password form");
+
+  const tagHost = { Host: "d2-write-check---citizen-web-test.a.run.app" };
+  const tagRegister = await sendRequest("/register", { headers: tagHost });
+  assert.equal(tagRegister.status, 404, "Pages stay behind exact Host enforcement on a tag hostname");
+  assert.equal(tagRegister.text, "", "The Host refusal has no page body");
+  const tagReady = await sendRequest("/readyz", { headers: tagHost });
+  assert([200, 503].includes(tagReady.status), `/readyz answers on a tag hostname, got ${tagReady.status}`);
+  assert(["ok", "unavailable"].includes(JSON.parse(tagReady.text).status), "/readyz is the readiness route itself");
+  console.log("Hosted D2 registration page and tag-hostname behaviour PASSED.");
+} finally {
+  server.kill("SIGTERM");
+  await delay(500);
+}
+
 // 2. Default public reader mode (no citizen flags) returns 404 on all citizen routes
 server = startServer({
   HOSTED_CITIZEN_ENABLED: "",
