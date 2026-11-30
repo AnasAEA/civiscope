@@ -121,7 +121,7 @@ export function CitizenReceiptsPanel({
   return (
     <section className="hosted-panel citizen-card" aria-labelledby="citizen-receipts-heading">
       <div className="citizen-card-head">
-        <h2 id="citizen-receipts-heading">Private receipts (GET /me/receipts)</h2>
+        <h2 id="citizen-receipts-heading">Private receipts</h2>
         <StatusBadge label="Owner only" tone="observed" />
       </div>
       {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
@@ -156,7 +156,7 @@ export function CitizenReceiptsPanel({
         </ul>
       ) : (
         <p className="hosted-subnote">
-          {backendAvailable ? "No private receipts yet." : "Unavailable until backend API is connected."}
+          {backendAvailable ? "No private receipts yet." : "Unavailable while the citizen service is offline."}
         </p>
       )}
       <div className="workspace-toolbar">

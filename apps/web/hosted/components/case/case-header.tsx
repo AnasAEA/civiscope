@@ -66,7 +66,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
       <div className="frame pt-8 md:pt-10">
         <nav aria-label="Breadcrumb" className="text-sm text-fg-3">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link href="/cases" className="transition-colors hover:text-fg">Investigations</Link></li>
+            <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">Investigations</Link></li>
             <li aria-hidden>/</li>
             <li><span aria-current="page" className="text-fg-2">{investigation.title}</span></li>
           </ol>
@@ -107,7 +107,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
                 aria-current={active ? "page" : undefined}
                 scroll={false}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-2 border-b-2 pb-3 text-[15px] transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 pb-1 text-[15px] transition-colors",
                   active ? "border-accent-strong font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg",
                 )}
               >

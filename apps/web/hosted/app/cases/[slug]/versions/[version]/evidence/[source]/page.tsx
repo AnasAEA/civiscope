@@ -48,9 +48,9 @@ export default async function EvidencePage({ params }: {
         <div className="frame pb-12 pt-8 md:pt-10">
           <nav aria-label="Breadcrumb" className="text-sm text-fg-3">
             <ol className="flex flex-wrap items-center gap-2">
-              <li><Link href="/cases" className="transition-colors hover:text-fg">Investigations</Link></li>
+              <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">Investigations</Link></li>
               <li aria-hidden>/</li>
-              <li><Link href={back} className="transition-colors hover:text-fg">{investigation.title}, V{found.version.number}</Link></li>
+              <li><Link href={back} className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{investigation.title}, V{found.version.number}</Link></li>
               <li aria-hidden>/</li>
               <li><span aria-current="page" className="text-fg-2">{artifact.publisher}</span></li>
             </ol>

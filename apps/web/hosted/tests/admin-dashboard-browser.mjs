@@ -650,7 +650,7 @@ try {
     "admin:config",
   ];
   await page.reload();
-  await page.getByRole("heading", { name: "Accounts (admin:accounts)" }).waitFor();
+  await page.getByRole("heading", { name: "Accounts", exact: true }).waitFor();
 
   // 2. Inspect account, suspend with reason/note/confirm, verify active restriction, lift suspension
   const citizenRow = page.locator("tr", { hasText: "@citizen-target01" });

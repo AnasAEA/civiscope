@@ -1,16 +1,15 @@
 /*
- * Civiscope hosted site: design system entry.
- *
- * Layer order: Tailwind theme and Preflight first, then the legacy stylesheets (still used by screens
- * that have not been ported yet), then components and utilities. Legacy rules beat Preflight but never
- * beat a utility class, so ported markup is styled only by this file.
+ * Civiscope hosted site: the whole design system in one file. Tailwind provides the tokens and utilities; the
+ * components layer holds the shared recipes, including the class names the dashboards and shared reader components
+ * use, each mapped onto the same shadcn recipes as the rest of the site.
  */
-@layer theme, base, legacy, components, utilities;
-
-@import "../../app/globals.css" layer(legacy);
-@import "./hosted.css" layer(legacy);
 @import "tailwindcss";
 @import "tw-animate-css";
+
+/* The build root is hosted/; also scan the shared primitives and helpers it imports. */
+@source "../../components";
+@source "../../hooks";
+@source "../../lib";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -200,7 +199,7 @@
   .field-group { @apply grid gap-2; }
   .field-label { @apply text-sm font-medium leading-none text-foreground; }
   .text-input {
-    @apply h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] shadow-xs outline-none transition-[color,box-shadow]
+    @apply h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] text-foreground shadow-xs outline-none transition-[color,box-shadow]
       placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50
       disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20;
   }
@@ -301,4 +300,135 @@
   .rise, .reveal { animation: none !important; opacity: 1 !important; transform: none !important; }
   .live-dot::after, .beam-border::before { animation: none !important; }
   .motion-video { display: none !important; }
+}
+
+/*
+ * Dashboards, workspace and shared reader components. These class names come from the screens' markup, which keeps
+ * its state logic, ids and accessible names; only the look is defined here, with the shadcn card, tabs, table,
+ * badge and alert recipes.
+ */
+@layer components {
+  code { @apply rounded bg-muted px-1 py-0.5 text-[0.9em]; overflow-wrap: anywhere; }
+
+  /* Page frame and headings */
+  .hosted-main { @apply mx-auto w-full max-w-[calc(var(--container)+2*var(--gutter))] px-(--gutter) pb-24 pt-10 md:pt-12; }
+  .hosted-section { @apply mt-10 grid gap-4; }
+  .hosted-section > h2, .hosted-panel > h2, .workspace-card > h2 { @apply font-display text-[22px] font-medium leading-tight tracking-[-0.015em]; }
+  .hosted-case-header { @apply grid gap-3 border-b border-line pb-8; }
+  .hosted-case-header h1 { @apply font-display text-h2; }
+  .hosted-case-header > p { @apply max-w-[70ch] text-[16px] leading-relaxed text-fg-2; }
+  .hosted-kicker { @apply text-[14px] font-medium text-fg-2; }
+  .hosted-breadcrumb { @apply mb-6 text-sm text-fg-3; }
+  .hosted-breadcrumb a { @apply transition-colors hover:text-fg; }
+  .hosted-jumps { @apply flex flex-wrap gap-2; }
+  .hosted-jumps a { @apply inline-flex min-h-9 items-center rounded-md border px-3 text-[14px] text-fg-2 hover:text-fg; }
+  .hosted-notes { @apply grid list-disc gap-1.5 pl-5 text-[15px] leading-relaxed text-fg-2; }
+  .hosted-versions { @apply flex flex-wrap gap-2; }
+  .hosted-versions a { @apply inline-flex min-h-9 items-center rounded-md border px-3 text-[14px] aria-[current=page]:border-accent-strong aria-[current=page]:bg-band; }
+  .quote-link { @apply text-[14px] font-medium text-accent-deep underline decoration-accent-strong/40 underline-offset-4 hover:decoration-accent-deep; }
+  .optional { @apply text-[13px] font-normal text-fg-3; }
+  .field-hint { @apply text-[13px] leading-snug text-fg-3; }
+  .invitation-code { @apply font-medium; overflow-wrap: anywhere; word-break: break-all; }
+
+  /* Cards, notices and stacks */
+  .hosted-panel, .citizen-card, .workspace-card, .workspace-onboarding, .workspace-sign-in, .evidence-request-card, .cs-version-card, .cs-state-panel {
+    @apply grid min-w-0 gap-4 rounded-xl border bg-card p-5 text-card-foreground shadow-sm md:p-6;
+  }
+  .workspace-card summary { @apply cursor-pointer font-medium; }
+  .hosted-banner-note { @apply mt-6 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-[15px] leading-relaxed text-amber-950; }
+  .citizen-stack, .published-list, .evidence-request-list { @apply grid gap-5; }
+  .citizen-grid-2 { @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]; }
+  .demo-title { @apply flex flex-wrap items-center justify-between gap-3; }
+  .demo-title :is(h3, h4) { @apply text-[18px] font-semibold tracking-[-0.01em]; }
+  .cs-state-panel-title { @apply text-[18px] font-semibold; }
+  .cs-state-panel-desc { @apply text-[15px] text-fg-2; }
+  .cs-state-panel-action { @apply w-fit; }
+
+  /* Page header of a dashboard */
+  .citizen-hero { @apply flex flex-wrap items-end justify-between gap-6 border-b border-line pb-8; }
+  .citizen-hero h1 { @apply font-display text-h2 break-all; }
+  .citizen-hero-identity { @apply grid min-w-0 gap-3; }
+  .citizen-hero-badges { @apply flex flex-wrap gap-2; }
+  .citizen-hero-actions { @apply flex flex-wrap gap-2; }
+
+  /* Sidebar of sections (a tab list) beside the content */
+  .platform-shell { @apply mt-8 grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]; }
+  .platform-rail {
+    @apply flex gap-1 overflow-x-auto rounded-xl border bg-sidebar p-2 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:grid lg:overflow-visible;
+    scrollbar-width: none;
+  }
+  .platform-rail::-webkit-scrollbar { display: none; }
+  .platform-rail-btn {
+    @apply flex min-h-10 shrink-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-md px-3 text-left text-[15px] text-fg-2 outline-none transition-colors;
+    @apply hover:bg-bg-2 hover:text-fg focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:w-full lg:whitespace-normal;
+  }
+  .platform-rail-btn[aria-selected="true"] { @apply bg-band font-medium text-fg; }
+  .citizen-tab-count { @apply rounded-full bg-bg-2 px-2 py-0.5 text-[12px] font-medium tabular-nums text-fg-3; }
+  .platform-content { @apply grid min-w-0 gap-6; }
+  .citizen-tab { @apply inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-3 text-[15px] text-fg-2 transition-colors hover:text-fg; }
+  .citizen-tab[aria-selected="true"] { @apply bg-background text-fg shadow-sm; }
+
+  /* Figures, key-value lists, activity */
+  .published-metrics { @apply grid grid-cols-2 gap-3 lg:grid-cols-4; }
+  .published-metrics > div { @apply grid gap-1 rounded-xl border bg-linear-to-b from-teal-50/70 to-card px-4 py-4; }
+  .published-metrics dt { @apply text-[13px] font-medium text-muted-foreground; }
+  .published-metrics dd { @apply font-display text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums; }
+  .citizen-kv { @apply grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg bg-muted/60 p-4 sm:grid-cols-2; }
+  .citizen-kv dt { @apply text-[13px] text-muted-foreground; }
+  .citizen-kv dd { @apply mt-0.5 text-[15px] font-medium; overflow-wrap: anywhere; }
+  .citizen-activity-list, .citizen-toggle-list { @apply grid gap-3; }
+  .citizen-activity-item { @apply grid gap-1.5 rounded-lg border border-l-[3px] border-l-accent-strong bg-card px-4 py-3; }
+  .citizen-activity-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-3; }
+  .citizen-toggle-item { @apply flex items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3; }
+  .citizen-toggle-item input[type="checkbox"], .citizen-checkbox input { @apply mt-0.5 size-4 shrink-0 accent-[var(--color-accent-strong)]; }
+  .citizen-checkbox { @apply flex items-start gap-3 text-[14px] leading-snug; }
+  .citizen-filter-bar { @apply flex flex-wrap items-center gap-2; }
+  .citizen-filter-bar .text-input { @apply flex-[1_1_14rem]; }
+
+  /* Workspace */
+  .workspace-toolbar { @apply my-2 flex flex-wrap items-center gap-x-4 gap-y-2; }
+  .workspace-toolbar :is(h2, h3) { @apply text-[20px] font-semibold tracking-[-0.01em]; }
+  .workspace-form { @apply mt-4 grid gap-4; }
+  .workspace-form fieldset { @apply m-0 grid min-w-0 gap-4 border-0 p-0; }
+  .workspace-source-text { @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/60 p-4 font-serif text-[16px] leading-relaxed; }
+  .textarea-input {
+    @apply min-h-24 w-full rounded-md border border-input bg-background px-3 py-2.5 text-[15px] leading-relaxed shadow-xs outline-none;
+    @apply placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
+  }
+
+  /* Tables */
+  .admin-table-wrap { @apply w-full overflow-x-auto rounded-xl border; }
+  .admin-table { @apply w-full border-collapse text-[14px]; }
+  .admin-table th { @apply h-10 whitespace-nowrap bg-muted/50 px-4 text-left font-medium text-muted-foreground; }
+  .admin-table td { @apply border-t px-4 py-3 align-top; }
+
+  /* Version comparison card from the shared reader components */
+  .cs-version-header { @apply flex flex-wrap items-center justify-between gap-3; }
+  .cs-version-label { @apply font-medium; }
+  .cs-version-prev { @apply text-fg-2; }
+  .cs-diff-list { @apply grid gap-2; }
+  .cs-diff-item { @apply flex gap-3 text-[15px] leading-relaxed; }
+  .cs-diff-marker { @apply inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-bg-2 font-medium text-fg-2; }
+  .cs-diff-empty { @apply text-[15px] text-fg-2; }
+
+  /* Status pills from the shared StatusBadge, matching the hosted shadcn Badge */
+  .cs-badge { @apply inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[13px] font-medium; }
+  .cs-badge--neutral { @apply border-border bg-secondary text-secondary-foreground; }
+  .cs-badge--info { @apply border-transparent bg-sky-100 text-sky-900; }
+  .cs-badge--ok { @apply border-transparent bg-emerald-100 text-emerald-900; }
+  .cs-badge--warn { @apply border-transparent bg-amber-100 text-amber-900; }
+  .cs-badge--danger { @apply border-transparent bg-red-100 text-red-900; }
+  .cs-badge--observed { @apply border-transparent bg-band text-accent-deep; }
+  .cs-badge--inferred { @apply border-dashed border-suggest/60 bg-background text-fg-2; }
+
+  .spinner { @apply mt-0.5 size-5 shrink-0 animate-spin rounded-full border-2 border-line-2 border-t-accent-strong motion-reduce:animate-none motion-reduce:border-dashed; }
+}
+
+@layer components {
+  body[data-chrome="app"] .cs-header, body[data-chrome="app"] .site-footer { display: none; }
+  body[data-chrome="app"] .hosted-main { max-width: none; padding: 0; }
+  .dash-content .citizen-hero { @apply items-center border-0 pb-0; }
+  .dash-content .citizen-hero h1 { @apply text-[28px] font-semibold leading-tight tracking-[-0.02em]; }
+  .dash-content .hosted-kicker { @apply hidden; }
+  .dash-content .hosted-banner-note { @apply mt-0; }
 }

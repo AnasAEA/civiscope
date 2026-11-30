@@ -86,7 +86,7 @@ export function PrimaryNavigation({ items }: { items: readonly NavItem[] }) {
       <button
         type="button"
         ref={toggle}
-        className="inline-flex h-9 items-center gap-2 rounded-md border border-line-2 px-3 text-sm font-medium text-fg transition-colors hover:bg-fg/5 md:hidden"
+        className="inline-flex h-11 items-center gap-2 rounded-md border border-line-2 px-3.5 text-sm font-medium text-fg transition-colors hover:bg-fg/5 md:h-9 md:hidden"
         aria-expanded={open}
         aria-controls="hosted-primary-navigation"
         onClick={() => setOpen(!open)}

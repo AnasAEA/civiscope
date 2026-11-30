@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import type { BadgeTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
+import { DashboardShell, Meter } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
   activityDisputableAction,
@@ -211,7 +213,7 @@ export function CitizenDashboard({
     if (!config.apiConfigured) {
       setAccountState({
         kind: "backend_unavailable",
-        message: "Firebase authentication is active, but no citizen backend API origin is configured yet.",
+        message: "You are signed in, but the citizen service is not connected on this site yet.",
       });
       return;
     }
@@ -253,7 +255,7 @@ export function CitizenDashboard({
       }
       setAccountState({
         kind: "backend_unavailable",
-        message: "Backend citizen API is currently unavailable.",
+        message: "The citizen service is unavailable right now.",
       });
     }
   }, [api, config, newCollection, user]);
@@ -872,7 +874,16 @@ export function CitizenDashboard({
   ];
 
   return (
-    <>
+    <DashboardShell
+      eyebrow="Citizen dashboard"
+      tablistLabel="Citizen dashboard sections"
+      sections={NAV_ITEMS}
+      active={section}
+      onSelect={(id) => {
+        setSection(id as DashboardSection);
+        if (id === "activity" || id === "explore") void loadLists();
+      }}
+    >
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
           <p className="hosted-kicker">Citizen dashboard</p>
@@ -892,7 +903,7 @@ export function CitizenDashboard({
                 {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
               </>
             ) : (
-              <StatusBadge label="Backend API unavailable" tone="warn" />
+              <StatusBadge label="Service unavailable" tone="warn" />
             )}
             {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
           </div>
@@ -904,7 +915,7 @@ export function CitizenDashboard({
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Public dossiers
+            Published cases
           </Link>
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
             Sign out
@@ -914,9 +925,8 @@ export function CitizenDashboard({
 
       {accountState.kind === "backend_unavailable" ? (
         <div className="hosted-banner-note" role="status">
-          <strong>Firebase authentication is working; backend citizen API is unavailable:</strong>{" "}
-          {accountState.message} Authenticated write actions and live citizen endpoints stay disabled until the
-          backend foundation is mounted.
+          <strong>You are signed in, but the citizen service is unavailable:</strong>{" "}
+          {accountState.message} Reading still works; actions that change a case stay off until the service is back.
         </div>
       ) : null}
 
@@ -935,54 +945,32 @@ export function CitizenDashboard({
         </div>
       ) : null}
 
-      <div className="platform-shell">
-        <nav className="platform-rail" role="tablist" aria-label="Citizen dashboard sections">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={section === item.id}
-              className="platform-rail-btn"
-              onClick={() => {
-                setSection(item.id);
-                if (item.id === "activity" || item.id === "explore") {
-                  void loadLists();
-                }
-              }}
-            >
-              <span>{item.label}</span>
-              {item.count !== undefined ? <span className="citizen-tab-count">{item.count}</span> : null}
-            </button>
-          ))}
-        </nav>
-
         <div className="platform-content">
           {section === "overview" ? (
             <section className="citizen-stack" aria-labelledby="overview-heading">
               <div className="citizen-card-head">
-                <h2 id="overview-heading">Account overview &amp; P0 quotas</h2>
-                <StatusBadge label={backendAvailable ? "Live API" : "Auth only"} tone={backendAvailable ? "ok" : "warn"} />
+                <h2 id="overview-heading">Your account and daily allowance</h2>
+                <StatusBadge label={backendAvailable ? "Connected" : "Sign-in only"} tone={backendAvailable ? "ok" : "warn"} />
               </div>
 
               {me ? (
                 <>
-                  <dl className="published-metrics">
-                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key) => {
+                  <div className="grid gap-x-10 gap-y-6 rounded-xl border bg-card p-5 shadow-sm sm:grid-cols-2 md:p-6">
+                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
                       const bucket = me.limits[key];
+                      const tints = ["teal", "indigo", "violet", "amber", "rose"] as const;
                       return (
-                        <div key={key}>
-                          <dt>{LIMIT_LABELS[key]}</dt>
-                          <dd>
-                            {bucket.used} / {bucket.limit}
-                            <span className="hosted-subnote">
-                              {bucket.resets_at ? ` resets ${formatUtc(bucket.resets_at)}` : " (window clear)"}
-                            </span>
-                          </dd>
-                        </div>
+                        <Meter
+                          key={key}
+                          label={LIMIT_LABELS[key]}
+                          used={bucket.used}
+                          limit={bucket.limit}
+                          tint={tints[index % tints.length]}
+                          note={bucket.resets_at ? `Resets ${formatUtc(bucket.resets_at)}` : "Nothing used in the last 24 hours"}
+                        />
                       );
                     })}
-                  </dl>
+                  </div>
 
                   <section className="hosted-panel citizen-card">
                     <h3>Platform controls</h3>
@@ -990,7 +978,7 @@ export function CitizenDashboard({
                       {(Object.entries(me.controls) as [string, boolean][]).map(([key, enabled]) => (
                         <StatusBadge
                           key={key}
-                          label={`${key}: ${enabled ? "open" : "paused"}`}
+                          label={`${key.charAt(0).toUpperCase()}${key.slice(1)} ${enabled ? "open" : "paused"}`}
                           tone={enabled ? "ok" : "warn"}
                         />
                       ))}
@@ -1000,8 +988,8 @@ export function CitizenDashboard({
               ) : (
                 <StatePanel
                   kind="empty"
-                  title="Waiting for backend citizen API"
-                  description="Your Firebase session is active. Once GET /me is available, your citizen handle, rolling 24-hour quotas, and platform controls will appear here."
+                  title="Waiting for the citizen service"
+                  description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
                 />
               )}
             </section>
@@ -1115,10 +1103,10 @@ export function CitizenDashboard({
                 <StatusBadge
                   label={
                     !backendAvailable
-                      ? "Backend unavailable"
+                      ? "Service unavailable"
                       : !me?.controls.investigations
                         ? "Paused by admins"
-                        : "POST /investigations"
+                        : "Open"
                   }
                   tone={canWrite && me?.controls.investigations ? "info" : "warn"}
                 />
@@ -1126,7 +1114,7 @@ export function CitizenDashboard({
               <form className="auth-form" onSubmit={handleCreateInvestigation} noValidate>
                 <div className="field-group">
                   <label className="field-label" htmlFor="create-collection">
-                    Collection (from GET /me)
+                    Collection
                   </label>
                   <select
                     id="create-collection"
@@ -1142,7 +1130,7 @@ export function CitizenDashboard({
                         </option>
                       ))
                     ) : (
-                      <option value="">No collections available until backend responds</option>
+                      <option value="">No collections available until the service responds</option>
                     )}
                   </select>
                 </div>
@@ -1759,7 +1747,7 @@ export function CitizenDashboard({
           {section === "activity" ? (
             <section className="citizen-grid-2" aria-labelledby="activity-heading">
               <div className="hosted-panel citizen-card">
-                <h2 id="activity-heading">Your activity (GET /me/activity)</h2>
+                <h2 id="activity-heading">Your activity</h2>
                 {disputeNotice && section === "activity" ? (
                   <p role="status" className="hosted-subnote">{disputeNotice}</p>
                 ) : null}
@@ -1870,13 +1858,13 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No activity recorded yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "No activity recorded yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
               </div>
 
               <div className="hosted-panel citizen-card">
-                <h2>Followed investigations (GET /me/follows)</h2>
+                <h2>Followed investigations</h2>
                 {follows.length ? (
                   <ul className="citizen-activity-list">
                     {follows.map((item) => (
@@ -1888,11 +1876,11 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
 
-                <h3>Your moderation requests (GET /me/moderation-requests)</h3>
+                <h3>Your moderation requests</h3>
                 {myModerationRequests.length ? (
                   <ul className="citizen-activity-list">
                     {myModerationRequests.map((req) => (
@@ -1920,7 +1908,7 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
               </div>
@@ -1945,11 +1933,11 @@ export function CitizenDashboard({
               <section className="hosted-panel citizen-card" aria-labelledby="account-info-heading">
                 <div className="citizen-card-head">
                   <h2 id="account-info-heading">Account details</h2>
-                  <StatusBadge label="P0 read-only profile" tone="neutral" />
+                  <StatusBadge label="Read-only profile" tone="neutral" />
                 </div>
                 <dl className="citizen-kv">
                   <div>
-                    <dt>Email (Firebase only)</dt>
+                    <dt>Email (private)</dt>
                     <dd>{user.email ?? "Unknown"}</dd>
                   </div>
                   <div>
@@ -2006,9 +1994,8 @@ export function CitizenDashboard({
                 <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
                   <h3>Close citizen account</h3>
                   <p className="hosted-subnote">
-                    Closing reauthenticates your session (5-minute window), calls <code>POST /me/close</code>, deletes
-                    your Firebase user, and signs you out. Your opaque handle and past content remain attributed for
-                    audit integrity.
+                    Closing asks you to sign in again, deletes your sign-in account and signs you out. Your handle and past
+                    contributions stay on the record, so what a case says remains traceable.
                   </p>
                   {provider === "password" ? (
                     <div className="field-group">
@@ -2059,7 +2046,6 @@ export function CitizenDashboard({
             </div>
           ) : null}
         </div>
-      </div>
-    </>
+    </DashboardShell>
   );
 }

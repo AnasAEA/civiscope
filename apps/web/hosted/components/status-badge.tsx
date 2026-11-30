@@ -13,9 +13,16 @@ const TONES: Record<BadgeTone, string> = {
 };
 
 /**
+ * Shows enum values such as "read_write" as words. A token with digits or other characters next to it
+ * (rel_water_01, admin:accounts) is left exactly as it is.
+ */
+const ENUM_WORD = /(?<![\w:-])[a-z]+(?:_[a-z]+)+(?![\w:-])/g;
+export const readable = (label: string) => label.replace(ENUM_WORD, (word) => word.replaceAll("_", " "));
+
+/**
  * The hosted site's status pill: same props as the shared StatusBadge, drawn with the shadcn Badge. Text always
  * carries the meaning, so colour is never the only signal.
  */
 export function StatusBadge({ label, tone = "neutral", className }: StatusBadgeProps) {
-  return <Badge variant="outline" className={cn("text-[13px]", TONES[tone], className)}>{label}</Badge>;
+  return <Badge variant="outline" className={cn("text-[13px]", TONES[tone], className)}>{readable(label)}</Badge>;
 }

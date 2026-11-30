@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import type { BadgeTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
+import { DashboardShell } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
   ADMIN_REASON_CODES,
@@ -257,7 +259,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
       return;
     }
     if (!config.apiConfigured) {
-      setLoadError("Firebase authentication is active, but no citizen backend API origin is configured yet.");
+      setLoadError("You are signed in, but the administrator service is not connected on this site yet.");
       setLoading(false);
       return;
     }
@@ -844,7 +846,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           <StatusBadge label="Server-enforced" tone="danger" />
         </div>
         <p className="hosted-subnote">
-          Sign in with an operator-granted administrator account to access P0 moderation and control routes.
+          Sign in with an operator-granted administrator account to use moderation and platform controls.
         </p>
         <Link href="/login" className="button-primary">
           Sign in
@@ -857,8 +859,8 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     return (
       <section className="hosted-panel citizen-card">
         <div className="citizen-card-head">
-          <h1>Administrator API unavailable</h1>
-          <StatusBadge label="Backend required" tone="warn" />
+          <h1>Administrator service unavailable</h1>
+          <StatusBadge label="Service required" tone="warn" />
         </div>
         <p role="status">{loadError}</p>
         <div className="workspace-toolbar">
@@ -984,10 +986,16 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   }
 
   return (
-    <>
+    <DashboardShell
+      eyebrow="Administrator console"
+      tablistLabel="Administrator sections"
+      sections={ADMIN_NAV.map((item) => ({ id: item.id, label: item.label, disabled: !item.allowed || readOnly }))}
+      active={section}
+      onSelect={(id) => setSection(id as AdminSection)}
+    >
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Administrator console (P0)</p>
+          <p className="hosted-kicker">Administrator console</p>
           <h1>Civiscope platform operations</h1>
           <div className="citizen-hero-badges">
             <StatusBadge label={`@${me.handle}`} tone="info" />
@@ -1009,8 +1017,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
 
       {readOnly ? (
         <div className="hosted-banner-note" role="alert">
-          <strong>Read-only mode active:</strong> Per the P0 contract, no <code>/admin/*</code> routes are served while
-          hosted access is read-only.
+          <strong>Read-only mode active:</strong> administrator actions are switched off while the site is read-only.
         </div>
       ) : null}
 
@@ -1077,33 +1084,16 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
         </p>
       ) : null}
 
-      <div className="platform-shell">
-        <nav className="platform-rail" role="tablist" aria-label="Administrator sections">
-          {ADMIN_NAV.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={section === item.id}
-              disabled={!item.allowed || readOnly}
-              className="platform-rail-btn"
-              onClick={() => setSection(item.id)}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
         <div className="platform-content">
           {section === "accounts" && hasPerm("admin:accounts") ? (
             <section className="citizen-stack">
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
-                  <h2>Accounts (admin:accounts)</h2>
+                  <h2>Accounts</h2>
                   <StatusBadge label="No emails exposed" tone="observed" />
                 </div>
                 <p className="hosted-subnote">
-                  P0 restrictions support <code>suspended</code> only. Administrator accounts are managed by the
+                  Restrictions support suspension only. Administrator accounts are managed by the
                   infrastructure operator.
                 </p>
 
@@ -1467,7 +1457,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "moderation" && hasPerm("admin:moderation") ? (
             <section className="citizen-stack">
               <div className="citizen-card-head">
-                <h2>Moderation queue (admin:moderation)</h2>
+                <h2>Moderation queue</h2>
                 <StatusBadge label={`${modRequests.length} shown`} tone="warn" />
               </div>
               <p className="hosted-subnote">
@@ -2212,9 +2202,8 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               >
                 <h2>Apply moderation action</h2>
                 <p className="hosted-subnote">
-                  P0 hide/restore targets are <code>investigation</code>, <code>correction</code>, and{" "}
-                  <code>comment</code> (contribution hiding is P1). Lock/unlock targets <code>investigation</code> only
-                  and requires <code>admin:investigations</code>.
+                  Hide and restore apply to investigations, corrections and comments. Lock and unlock apply to investigations only
+                  and need the investigations permission.
                 </p>
                 <div className="workspace-toolbar">
                   <select
@@ -2306,7 +2295,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               {actionDraft && actionDraft.source === "actions" ? renderModerationActionForm(actionDraft) : null}
 
               <section className="hosted-panel citizen-card">
-                <h2>Moderation action history (GET /admin/moderation-actions)</h2>
+                <h2>Moderation action history</h2>
                 <ul className="citizen-activity-list">
                   {modActions.map((act) => (
                     <li key={act.action_id} className="citizen-activity-item">
@@ -2378,10 +2367,10 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "controls" && hasPerm("admin:config") ? (
             <section className="hosted-panel citizen-card">
               <div className="citizen-card-head">
-                <h2>Platform pause controls (admin:config)</h2>
-                <StatusBadge label="P0 pauses only" tone="info" />
+                <h2>Platform pause controls</h2>
+                <StatusBadge label="Pauses only" tone="info" />
               </div>
-              <p className="hosted-subnote">Quota values are set at deployment and are not editable in P0.</p>
+              <p className="hosted-subnote">Quota values are set at deployment and cannot be edited here.</p>
               {pendingControlToggle ? (
                 <div className="hosted-panel" aria-label="Confirm platform control change">
                   <p className="hosted-subnote">
@@ -2433,7 +2422,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "audit" && hasPerm("admin:audit") ? (
             <section className="hosted-panel citizen-card">
               <div className="citizen-card-head">
-                <h2>Audit trail (admin:audit)</h2>
+                <h2>Audit trail</h2>
                 <button
                   type="button"
                   className="button-secondary"
@@ -2461,7 +2450,6 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
             </section>
           ) : null}
         </div>
-      </div>
-    </>
+    </DashboardShell>
   );
 }

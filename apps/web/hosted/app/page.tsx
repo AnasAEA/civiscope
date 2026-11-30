@@ -294,7 +294,7 @@ export default async function Home() {
             </p>
           </div>
           {catalog === null ? (
-            <Card className="mt-12 px-6 py-8"><p className="font-medium">Publications temporarily unavailable</p><p className="text-[15px] text-fg-2">Please try again shortly.</p></Card>
+            <Card className="mt-12 px-6 py-8"><h3 className="font-medium">Publications temporarily unavailable</h3><p className="text-[15px] text-fg-2">Please try again shortly.</p></Card>
           ) : investigations.length ? <CaseGrid items={investigations} heading="h3" className="mt-12" /> : <div className="mt-12"><NoCases /></div>}
           <div className="mt-8 flex justify-end">
             <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">All cases <ArrowRight aria-hidden className="size-4" /></Link>
