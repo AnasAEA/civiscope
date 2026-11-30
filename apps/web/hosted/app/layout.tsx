@@ -7,7 +7,7 @@ import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
 import { SiteHeader } from "@/components/ui/site-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrimaryNavigation, WorkspaceFooterLink, WorkspaceNavigation } from "../components/primary-navigation";
-import { citizenPlatformEnabled } from "../lib/prototype-config";
+import { citizenConfig } from "../lib/citizen-config";
 import { workspaceConfig } from "../lib/workspace-config";
 import "../../app/globals.css";
 import "./hosted.css";
@@ -34,7 +34,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
   // Only the build that serves nonced pages needs a render on every request.
   if (process.env.HOSTED_NONCE_BUILD === "true") await connection();
   const hasWorkspace = workspaceConfig() !== null;
-  const hasCitizen = citizenPlatformEnabled();
+  const citizen = citizenConfig();
+  const hasCitizen = citizen !== null;
   const navItems = hasCitizen ? CITIZEN_NAV_ITEMS : BASE_NAV_ITEMS;
   return (
     <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
@@ -66,7 +67,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
                 {hasCitizen ? (
                   <>
                     <Link href="/dashboard">Citizen dashboard</Link>
-                    <Link href="/register">Create account</Link>
+                    {citizen.registration ? <Link href="/register">Create account</Link> : null}
                     <Link href="/login">Sign in</Link>
                   </>
                 ) : (

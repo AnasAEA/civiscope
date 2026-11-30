@@ -36,10 +36,13 @@ import {
 } from "../../lib/citizen-api";
 import {
   executeAccountClosure,
+  GOOGLE_UNVERIFIED_MESSAGE,
   mapFirebaseAuthError,
+  PASSWORD_SESSION_ENDED_MESSAGE,
   primarySignInProvider,
   reloadAndRefreshCitizenToken,
   resendCitizenVerification,
+  sessionAllowedInMode,
   signOutCitizen,
   subscribeCitizenAuth,
 } from "../../lib/citizen-auth";
@@ -182,9 +185,18 @@ export function CitizenDashboard({
   const [closeBusy, setCloseBusy] = useState(false);
   const [closeNotice, setCloseNotice] = useState("");
   const [closeError, setCloseError] = useState("");
+  const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
     return subscribeCitizenAuth(config, (nextUser) => {
+      if (nextUser && !sessionAllowedInMode(config, nextUser)) {
+        // Signed out before the dashboard asks the API anything with it.
+        setProviderNotice(PASSWORD_SESSION_ENDED_MESSAGE);
+        setUser(null);
+        setAuthReady(true);
+        void signOutCitizen(config).catch(() => {});
+        return;
+      }
       setUser(nextUser);
       setAuthReady(true);
     });
@@ -312,7 +324,11 @@ export function CitizenDashboard({
     try {
       const { emailVerified } = await reloadAndRefreshCitizenToken(user);
       if (!emailVerified) {
-        setVerifyNotice("Email is still unverified. Open the link from your inbox, then check again.");
+        setVerifyNotice(
+          config.passwordAuthEnabled
+            ? "Email is still unverified. Open the link from your inbox, then check again."
+            : GOOGLE_UNVERIFIED_MESSAGE,
+        );
         return;
       }
       await loadAccount();
@@ -737,6 +753,11 @@ export function CitizenDashboard({
             {sessionNotice}
           </p>
         ) : null}
+        {providerNotice ? (
+          <p role="status" className="hosted-panel">
+            {providerNotice}
+          </p>
+        ) : null}
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
             Sign in
@@ -790,7 +811,7 @@ export function CitizenDashboard({
         {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
         <div className="workspace-toolbar">
           <button type="button" className="button-primary" onClick={handleRefreshVerification}>
-            I have verified my email
+            {config.passwordAuthEnabled ? "I have verified my email" : "Check again"}
           </button>
           {config.passwordAuthEnabled ? (
             <button type="button" className="button-secondary" onClick={handleResendVerification}>
@@ -907,6 +928,9 @@ export function CitizenDashboard({
   const isSuspended = me?.status === "suspended";
   const isReadOnly = me?.access_mode === "read_only";
   const canWrite = backendAvailable && !isSuspended && !isReadOnly && config.writes;
+  // Session cut and closure are writes too, so they follow the web switch and the API's mode.
+  // A suspended account can still cut its sessions, so this one doesn't look at suspension.
+  const accountWritesOpen = backendAvailable && !isReadOnly && config.writes;
   const provider = primarySignInProvider(user);
 
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
@@ -2038,14 +2062,16 @@ export function CitizenDashboard({
                       Reset password
                     </Link>
                   ) : null}
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    disabled={!backendAvailable || sessionBusy}
-                    onClick={handleRevokeSessions}
-                  >
-                    {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
-                  </button>
+                  {accountWritesOpen ? (
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={sessionBusy}
+                      onClick={handleRevokeSessions}
+                    >
+                      {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
+                    </button>
+                  ) : null}
                 </div>
                 {sessionNotice ? (
                   <p role="status" className="hosted-subnote">
@@ -2053,58 +2079,67 @@ export function CitizenDashboard({
                   </p>
                 ) : null}
 
-                <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
-                  <h3>Close citizen account</h3>
-                  <p className="hosted-subnote">
-                    Closing reauthenticates your session (5-minute window), calls <code>POST /me/close</code>, deletes
-                    your Firebase user, and signs you out. Your opaque handle and past content remain attributed for
-                    audit integrity.
+                {accountWritesOpen ? null : (
+                  <p role="status" className="hosted-subnote">
+                    Civiscope is read-only right now, so signing out your other devices and closing your account
+                    are unavailable. The Sign out button at the top of the page ends the session in this browser.
                   </p>
-                  {provider === "password" ? (
+                )}
+
+                {accountWritesOpen ? (
+                  <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
+                    <h3>Close citizen account</h3>
+                    <p className="hosted-subnote">
+                      Closing reauthenticates your session (5-minute window), calls <code>POST /me/close</code>, deletes
+                      your Firebase user, and signs you out. Your opaque handle and past content remain attributed for
+                      audit integrity.
+                    </p>
+                    {provider === "password" ? (
+                      <div className="field-group">
+                        <label className="field-label" htmlFor="close-password">
+                          Current password (for recent sign-in check)
+                        </label>
+                        <input
+                          id="close-password"
+                          type="password"
+                          className="text-input"
+                          autoComplete="current-password"
+                          disabled={!canWrite || me?.account_type === "administrator"}
+                          value={closePassword}
+                          onChange={(event) => setClosePassword(event.target.value)}
+                        />
+                      </div>
+                    ) : null}
                     <div className="field-group">
-                      <label className="field-label" htmlFor="close-password">
-                        Current password (for recent sign-in check)
+                      <label className="field-label" htmlFor="close-confirm">
+                        Type <code>close</code> to confirm
                       </label>
                       <input
-                        id="close-password"
-                        type="password"
+                        id="close-confirm"
+                        type="text"
                         className="text-input"
-                        autoComplete="current-password"
+                        placeholder="close"
                         disabled={!canWrite || me?.account_type === "administrator"}
-                        value={closePassword}
-                        onChange={(event) => setClosePassword(event.target.value)}
+                        value={closeConfirm}
+                        onChange={(event) => setCloseConfirm(event.target.value)}
                       />
                     </div>
-                  ) : null}
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="close-confirm">
-                      Type <code>close</code> to confirm
-                    </label>
-                    <input
-                      id="close-confirm"
-                      type="text"
-                      className="text-input"
-                      placeholder="close"
-                      disabled={!canWrite || me?.account_type === "administrator"}
-                      value={closeConfirm}
-                      onChange={(event) => setCloseConfirm(event.target.value)}
-                    />
-                  </div>
-                  {closeError ? <p role="alert" className="form-alert">{closeError}</p> : null}
-                  {closeNotice ? <p role="status" className="hosted-subnote">{closeNotice}</p> : null}
-                  <button
-                    type="submit"
-                    className="button-secondary"
-                    disabled={
-                      !canWrite ||
-                      me?.account_type === "administrator" ||
-                      closeConfirm.trim().toLowerCase() !== "close" ||
-                      closeBusy
-                    }
-                  >
-                    {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
-                  </button>
-                </form>
+                    {closeError ? <p role="alert" className="form-alert">{closeError}</p> : null}
+                    {closeNotice ? <p role="status" className="hosted-subnote">{closeNotice}</p> : null}
+                    <button
+                      type="submit"
+                      className="button-secondary"
+                      disabled={
+                        !canWrite ||
+                        me?.account_type === "administrator" ||
+                        closeConfirm.trim().toLowerCase() !== "close" ||
+                        closeBusy
+                      }
+                    >
+                      {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
+                    </button>
+                  </form>
+                ) : null}
               </section>
             </div>
           ) : null}

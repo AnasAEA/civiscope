@@ -40,6 +40,10 @@ export const CLOSE_DELETE_RECOVERY_MESSAGE =
 // the person has no Firebase account yet, for a first Google sign-in as well as a password sign-up.
 export const SIGN_UP_CLOSED_MESSAGE =
   "Registration is closed right now, so no new account can be created. If you already have a Civiscope account, sign in with the one you registered with.";
+export const PASSWORD_SESSION_ENDED_MESSAGE =
+  "Password sign-in is turned off on Civiscope, so this browser's earlier password session was signed out. Sign in with Google to continue.";
+export const GOOGLE_UNVERIFIED_MESSAGE =
+  "Google still reports this address as unverified. Verify it in your Google Account, then check again.";
 
 export function citizenAuth(config: CitizenClientConfig): Auth {
   const existing = getApps().find((app) => app.name === CITIZEN_APP_NAME);
@@ -182,6 +186,16 @@ export function primarySignInProvider(user: User): "google.com" | "password" | "
   if (providers.includes("google.com")) return "google.com";
   if (providers.includes("password")) return "password";
   return "unknown";
+}
+
+/**
+ * A browser can still hold a password session from before password sign-in was turned off
+ * (local persistence keeps it across visits). In Google-only mode the pages don't use it: they
+ * sign it out before any API call, since its reauthentication would need the password provider.
+ * The API and Firebase revocation still decide whether the old token works.
+ */
+export function sessionAllowedInMode(config: CitizenClientConfig, user: User): boolean {
+  return config.passwordAuthEnabled || primarySignInProvider(user) === "google.com";
 }
 
 export async function reauthenticateCitizen(user: User, password?: string): Promise<void> {

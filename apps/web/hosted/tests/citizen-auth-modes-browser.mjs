@@ -20,6 +20,13 @@ import { chromium } from "playwright";
  *    link still reach Firebase, and password sign-in works.
  * 4. Full provider, registration closed: /register is closed for both providers while existing
  *    password accounts can still sign in and recover.
+ * 5. Google-only with the registration mirror on but web writes off (D1 with a mis-set mirror, or
+ *    emergency read-only containment): registration stays closed, nothing invites account
+ *    creation, account writes (sign out everywhere, closure) aren't offered, and a password
+ *    session kept from case 3 is signed out of /dashboard and /admin before any API call.
+ *
+ * Case 1 also covers an unverified Google address (no inbox or resend copy) and case 2 the
+ * Google reauthentication that has to happen before POST /me/close.
  *
  * The Google popup runs the real Firebase SDK flow. Only Google's gapi iframe loader is replaced
  * (see GAPI_STUB), and the test plays the auth event the Firebase helper iframe would send.
@@ -39,6 +46,11 @@ const FAKE_ACTION_CODE = "fake-action-code-must-not-leave-the-browser";
 const SIGN_UP_CLOSED = /Registration is closed right now, so no new account can be created/;
 const REGISTRATION_CLOSED = /Registration is closed right now, so Civiscope can't create new citizen accounts/;
 const GOOGLE_RECOVERY_URL = "https://accounts.google.com/signin/recovery";
+const PASSWORD_SESSION_ENDED = /Password sign-in is turned off on Civiscope, so this browser's earlier password session/;
+const GOOGLE_UNVERIFIED = /Google still reports this address as unverified/;
+
+// One counter for both stubs, so the test can tell which request came first.
+let sequence = 0;
 
 // Stands in for https://apis.google.com/js/api.js. The SDK finds window.gapi already loaded,
 // opens its helper "iframe" through it and registers the authEvent handler we call later.
@@ -99,11 +111,12 @@ function startAuthStub() {
     // and no account yet for this Google identity.
     idp: "admin_only",
     signUp: "admin_only",
+    googleVerified: true,
     requests: [],
   };
 
-  function addUser(uid, email, provider) {
-    users.set(uid, { uid, email, provider });
+  function addUser(uid, email, provider, verified = true) {
+    users.set(uid, { uid, email, provider, verified });
   }
 
   function tokenFor(uid) {
@@ -115,7 +128,7 @@ function startAuthStub() {
       sub: uid,
       user_id: uid,
       email: user.email,
-      email_verified: true,
+      email_verified: user.verified,
       auth_time: now,
       iat: now,
       exp: now + 3600,
@@ -151,7 +164,7 @@ function startAuthStub() {
         res.end();
         return;
       }
-      state.requests.push({ path: url.pathname, query: url.search, body: raw });
+      state.requests.push({ path: url.pathname, query: url.search, body: raw, seq: ++sequence });
 
       // The popup's page. Nothing happens in it: the test plays the helper's auth event.
       if (url.pathname === "/emulator/auth/handler") {
@@ -173,14 +186,14 @@ function startAuthStub() {
           return;
         }
         const uid = "uid-google-1";
-        addUser(uid, testAddress("citizen-google"), "google.com");
+        addUser(uid, testAddress("citizen-google"), "google.com", state.googleVerified);
         json(
           res,
           200,
           signInResponse(uid, {
             providerId: "google.com",
             federatedId: "https://accounts.google.com/google-subject-1",
-            emailVerified: true,
+            emailVerified: state.googleVerified,
             rawUserInfo: "{}",
             isNewUser: state.idp === "new",
           }),
@@ -218,7 +231,13 @@ function startAuthStub() {
           user.provider === "google.com"
             ? [{ providerId: "google.com", email: user.email, rawId: "google-subject-1", federatedId: "https://accounts.google.com/google-subject-1" }]
             : [{ providerId: "password", email: user.email, rawId: user.email }];
-        json(res, 200, { users: [{ localId: uid, email: user.email, emailVerified: true, providerUserInfo }] });
+        json(res, 200, { users: [{ localId: uid, email: user.email, emailVerified: user.verified, providerUserInfo }] });
+        return;
+      }
+
+      // user.delete() at the end of account closure
+      if (url.pathname.endsWith("/accounts:delete")) {
+        json(res, 200, {});
         return;
       }
 
@@ -289,6 +308,7 @@ function startApiStub() {
     handle: "citizen-google01",
     // What POST /me/registration answers for a new identity.
     registration: "closed",
+    accessMode: "read_write",
     registrations: [],
     requests: [],
   };
@@ -298,14 +318,19 @@ function startApiStub() {
     req.on("end", () => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const raw = Buffer.concat(chunks).toString("utf8");
-      state.requests.push({ method: req.method, path: url.pathname });
+      state.requests.push({ method: req.method, path: url.pathname, seq: ++sequence });
 
       if (req.method === "GET" && url.pathname === "/me") {
         if (!state.registered) {
           json(res, 403, { detail: "Registration required" });
           return;
         }
-        json(res, 200, meBody(state.handle));
+        json(res, 200, { ...meBody(state.handle), access_mode: state.accessMode });
+        return;
+      }
+      if (req.method === "POST" && (url.pathname === "/me/close" || url.pathname === "/me/sessions/revoke")) {
+        res.writeHead(204);
+        res.end();
         return;
       }
       if (req.method === "POST" && url.pathname === "/me/registration") {
@@ -406,25 +431,35 @@ async function assertNoPasswordUi(page, where) {
   assert.equal(await page.getByText(/password policy|verification email/i).count(), 0, `No password copy on ${where}`);
 }
 
-// Clicks the Google button, checks the popup is Firebase's Google handler, then delivers the
-// helper's auth event so the SDK exchanges it on accounts:signInWithIdp.
-async function signInThroughGooglePopup(page, buttonName, authUrl) {
+// Waits for the Google popup the click opens and checks it is Firebase's Google handler for the
+// expected operation. Returns a function that delivers the helper's auth event, after which the
+// SDK exchanges it on accounts:signInWithIdp.
+async function openGooglePopup(page, click, authUrl, authType = "signInViaPopup") {
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: buttonName }).click();
+  await click();
   const popup = await popupPromise;
   await popup.waitForURL(/\/emulator\/auth\/handler\?/);
   const handler = new URL(popup.url());
   assert.equal(handler.origin, authUrl, "Popup must open the Firebase auth handler");
   assert.equal(handler.searchParams.get("providerId"), "google.com");
-  assert.equal(handler.searchParams.get("authType"), "signInViaPopup");
+  assert.equal(handler.searchParams.get("authType"), authType);
   const eventId = handler.searchParams.get("eventId");
   assert(eventId, "Popup URL must carry the SDK's event ID");
   await page.waitForFunction(() => typeof window.__civiscopeTestAuthEvent === "function");
+  return () => deliverAuthEvent(page, authUrl, authType, eventId);
+}
+
+async function signInThroughGooglePopup(page, buttonName, authUrl) {
+  const deliver = await openGooglePopup(page, () => page.getByRole("button", { name: buttonName }).click(), authUrl);
+  await deliver();
+}
+
+async function deliverAuthEvent(page, authUrl, authType, eventId) {
   const answer = await page.evaluate(
-    ({ eventId: id, urlResponse }) =>
+    ({ type, eventId: id, urlResponse }) =>
       window.__civiscopeTestAuthEvent({
         authEvent: {
-          type: "signInViaPopup",
+          type,
           eventId: id,
           urlResponse,
           sessionId: `test-session-${id}`,
@@ -433,9 +468,28 @@ async function signInThroughGooglePopup(page, buttonName, authUrl) {
           error: null,
         },
       }),
-    { eventId, urlResponse: `${authUrl}/emulator/auth/handler?providerId=google.com&test=1` },
+    { type: authType, eventId, urlResponse: `${authUrl}/emulator/auth/handler?providerId=google.com&test=1` },
   );
   assert.equal(answer?.status, "ACK", "The SDK must accept the popup's auth event");
+}
+
+// No link or button anywhere on the page (shared footer included) asks to create an account.
+async function assertNoCreateInvitation(page, where) {
+  assert.equal(await page.locator('a[href="/register"]').count(), 0, `No /register link on ${where}`);
+  assert.equal(await page.getByText(/create (a |your )?(citizen )?account/i).count(), 0, `No create-account copy on ${where}`);
+}
+
+function apiCount(apiStub, method, path) {
+  return apiStub.state.requests.filter((r) => r.method === method && r.path === path).length;
+}
+
+async function signInWithPassword(page, keepSignedIn) {
+  await page.goto(`${WEB_URL}/login`);
+  await page.fill("#login-email", testAddress("citizen-password"));
+  await page.fill("#login-password", "Civiscope#2026A");
+  if (keepSignedIn) await page.getByRole("checkbox", { name: /Keep me signed in/ }).check();
+  await page.getByRole("button", { name: "Sign in with email" }).click();
+  await page.waitForURL("**/dashboard");
 }
 
 function countAuth(authStub, suffix) {
@@ -446,6 +500,8 @@ const authStub = startAuthStub();
 const apiStub = startApiStub();
 let webProc;
 let browser;
+// Password sessions signed in under case 3 and reopened under case 5.
+const retained = {};
 
 try {
   const authUrl = await listen(authStub.server);
@@ -460,6 +516,7 @@ try {
     await page.goto(`${WEB_URL}/login`);
     await page.getByRole("button", { name: "Continue with Google" }).waitFor();
     await assertNoPasswordUi(page, "/login (Google-only)");
+    await assertNoCreateInvitation(page, "/login (Google-only, closed)");
     await page.getByRole("link", { name: "Can't sign in to your Google Account?" }).waitFor();
 
     // First Google sign-in while Firebase client sign-up is off
@@ -484,7 +541,21 @@ try {
     await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
     await page.getByText("New citizen registrations are closed right now.").waitFor();
     await page.getByText(/Sign in with Google to access citizen participation/).waitFor();
-    assert.equal(await page.getByRole("link", { name: "Create citizen account" }).count(), 0);
+    await assertNoCreateInvitation(page, "/dashboard gate (closed)");
+
+    // Google reports the address unverified: no inbox or resend copy, Civiscope sends no mail
+    authStub.state.googleVerified = false;
+    await page.goto(`${WEB_URL}/login`);
+    await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+    await page.waitForURL("**/dashboard");
+    await page.getByRole("heading", { name: "Verify your email address to continue" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Resend verification/ }).count(), 0);
+    await page.getByRole("button", { name: "Check again" }).click();
+    await page.getByRole("status").filter({ hasText: GOOGLE_UNVERIFIED }).waitFor();
+    assert.doesNotMatch(await page.locator("main").innerText(), /inbox|verification link/i);
+    authStub.state.googleVerified = true;
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
 
     await page.goto(`${WEB_URL}/register`);
     await page.getByRole("heading", { level: 1, name: "Registration is closed" }).waitFor();
@@ -588,13 +659,49 @@ try {
     assert.equal(await page.getByRole("link", { name: "Reset password" }).count(), 0);
     assert.equal(await page.locator('input[type="password"]').count(), 0);
     await page.locator(".citizen-kv").getByText("google.com", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Sign out everywhere" }).waitFor();
+
+    // The API in read-only mode hides the account writes even with web writes on
+    apiStub.state.accessMode = "read_only";
+    await page.reload();
+    await page.getByRole("heading", { name: "@citizen-google01" }).waitFor();
+    await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
+    await page.getByText(/Civiscope is read-only right now/).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Sign out everywhere" }).count(), 0);
+    assert.equal(await page.locator("#close-confirm").count(), 0);
+    apiStub.state.accessMode = "read_write";
 
     const fresh = await newPage(browser);
     await fresh.page.goto(`${WEB_URL}/login`);
     await fresh.page.getByRole("button", { name: "Continue with Google" }).waitFor();
     await assertNoPasswordUi(fresh.page, "/login (Google-only, open)");
+    await fresh.page.getByRole("main").getByRole("link", { name: "Create a citizen account" }).waitFor();
+    await fresh.page.locator('footer.site-footer a[href="/register"]').waitFor();
     await fresh.page.goto(`${WEB_URL}/dashboard`);
     await fresh.page.getByRole("link", { name: "Create citizen account" }).waitFor();
+
+    // Closure: the Google reauthentication has to finish before POST /me/close is sent
+    await page.reload();
+    await page.getByRole("heading", { name: "@citizen-google01" }).waitFor();
+    await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
+    await page.fill("#close-confirm", "close");
+    const closeBefore = apiCount(apiStub, "POST", "/me/close");
+    const seqBefore = sequence;
+    const deliverReauth = await openGooglePopup(
+      page,
+      () => page.getByRole("button", { name: "Reauthenticate & close account" }).click(),
+      authUrl,
+      "reauthViaPopup",
+    );
+    await delay(300);
+    assert.equal(apiCount(apiStub, "POST", "/me/close"), closeBefore, "No close request before the reauthentication");
+    await deliverReauth();
+    await page.getByText("Your Civiscope account has been closed.").waitFor();
+    const reauthSeq = authStub.state.requests.find((r) => r.seq > seqBefore && r.path.endsWith("/accounts:signInWithIdp"))?.seq;
+    const closeSeq = apiStub.state.requests.find((r) => r.seq > seqBefore && r.method === "POST" && r.path === "/me/close")?.seq;
+    const deleteSeq = authStub.state.requests.find((r) => r.seq > seqBefore && r.path.endsWith("/accounts:delete"))?.seq;
+    assert(reauthSeq && closeSeq && deleteSeq, "Closure needs the reauthentication, the close call and the Firebase delete");
+    assert(reauthSeq < closeSeq && closeSeq < deleteSeq, "Order must be reauthenticate, POST /me/close, then delete");
 
     assert.equal(countAuth(authStub, "/accounts:signUp"), 0);
     assert.equal(countAuth(authStub, "/accounts:signInWithPassword"), 0);
@@ -655,17 +762,20 @@ try {
 
     apiStub.state.registered = true;
     apiStub.state.handle = "citizen-pass0001";
-    await page.goto(`${WEB_URL}/login`);
-    await page.fill("#login-email", testAddress("citizen-password"));
-    await page.fill("#login-password", "Civiscope#2026A");
-    await page.getByRole("button", { name: "Sign in with email" }).click();
-    await page.waitForURL("**/dashboard");
+    await signInWithPassword(page, false);
     await page.getByRole("heading", { name: "@citizen-pass0001" }).waitFor();
     await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
     await page.getByRole("link", { name: "Reset password" }).waitFor();
+    await page.locator("#close-password").waitFor();
+
+    // A second browser that kept its password session on this device, for the admin console
+    const admin = await newPage(browser);
+    await signInWithPassword(admin.page, true);
+    await admin.page.getByRole("heading", { name: "@citizen-pass0001" }).waitFor();
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
-    await context.close();
+    retained.dashboard = { context, page, pageErrors };
+    retained.admin = admin;
     console.log("PASS: full provider with open registration");
   }
   await stopWeb(webProc);
@@ -692,6 +802,80 @@ try {
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
     await context.close();
     console.log("PASS: full provider with closed registration");
+  }
+  await stopWeb(webProc);
+
+  // 5. Google-only, the registration mirror on but web writes off
+  webProc = await startWeb(authUrl, apiUrl, {
+    HOSTED_WORKSPACE_WRITES_ENABLED: "false",
+    HOSTED_REGISTRATION_ENABLED: "true",
+  });
+  {
+    // Password sessions kept from case 3 are signed out before the pages call the API
+    const apiBefore = apiStub.state.requests.length;
+    await retained.dashboard.page.goto(`${WEB_URL}/dashboard`);
+    await retained.dashboard.page.getByRole("status").filter({ hasText: PASSWORD_SESSION_ENDED }).waitFor();
+    await retained.dashboard.page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
+    await retained.admin.page.goto(`${WEB_URL}/admin`);
+    await retained.admin.page.getByRole("status").filter({ hasText: PASSWORD_SESSION_ENDED }).waitFor();
+    await retained.admin.page.getByRole("heading", { name: "Administrator sign-in required" }).waitFor();
+    assert.equal(apiStub.state.requests.length, apiBefore, "A retained password session must not reach the API");
+    for (const { page } of [retained.dashboard, retained.admin]) {
+      await page.reload();
+      await page.getByRole("link", { name: "Sign in" }).first().waitFor();
+      assert.equal(await page.getByText(PASSWORD_SESSION_ENDED).count(), 0, "The session must be gone after a reload");
+      assert.equal(await page.locator('input[type="password"]').count(), 0);
+    }
+    assert.equal(apiStub.state.requests.length, apiBefore);
+    for (const kept of [retained.dashboard, retained.admin]) {
+      assert.deepEqual(kept.pageErrors, [], `Unexpected page errors: ${kept.pageErrors.join("; ")}`);
+      await kept.context.close();
+    }
+
+    const { context, page, pageErrors } = await newPage(browser);
+    await page.goto(`${WEB_URL}/register`);
+    await page.getByRole("heading", { level: 1, name: "Registration is closed" }).waitFor();
+    await page.getByRole("heading", { name: "No new accounts right now" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Continue with Google/ }).count(), 0);
+    await assertNoPasswordUi(page, "/register (mirror on, writes off)");
+
+    await page.goto(`${WEB_URL}/login`);
+    await page.getByRole("button", { name: "Continue with Google" }).waitFor();
+    await assertNoPasswordUi(page, "/login (mirror on, writes off)");
+    await assertNoCreateInvitation(page, "/login (mirror on, writes off)");
+
+    // A Google user without a Civiscope account gets the closed panel and sends nothing
+    authStub.state.idp = "existing";
+    apiStub.state.registered = false;
+    apiStub.state.handle = "citizen-google01";
+    const registrationsBefore = apiCount(apiStub, "POST", "/me/registration");
+    await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+    await page.waitForURL("**/dashboard");
+    await page.getByRole("heading", { name: "No Civiscope account for this sign-in" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Complete registration" }).count(), 0);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
+    await assertNoCreateInvitation(page, "/dashboard gate (mirror on, writes off)");
+
+    // A registered Google citizen sees no account writes while the site is read-only
+    apiStub.state.registered = true;
+    await page.goto(`${WEB_URL}/login`);
+    await signInThroughGooglePopup(page, "Continue with Google", authUrl);
+    await page.waitForURL("**/dashboard");
+    await page.getByRole("heading", { name: "@citizen-google01" }).waitFor();
+    await page.getByRole("tab", { name: /Settings|Account/ }).first().click();
+    await page.getByRole("heading", { name: "Sessions & account closure" }).waitFor();
+    await page.getByText(/Civiscope is read-only right now/).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Sign out everywhere" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /close account/i }).count(), 0);
+    assert.equal(await page.locator("#close-confirm, #close-password").count(), 0);
+
+    assert.equal(apiCount(apiStub, "POST", "/me/registration"), registrationsBefore);
+    const writes = apiStub.state.requests.slice(apiBefore).filter((r) => r.method !== "GET");
+    assert.deepEqual(writes, [], "No write reaches the API with web writes off");
+    assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
+    await context.close();
+    console.log("PASS: Google-only with the registration mirror on and writes off");
   }
 
   console.log("PASS: citizen sign-in modes browser regression");

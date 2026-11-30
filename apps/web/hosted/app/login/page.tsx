@@ -26,9 +26,9 @@ export default function LoginPage() {
       title="Sign in to Civiscope"
       lead="Access your citizen dashboard, explore investigations, respond to open evidence requests, and inspect your private receipts."
       mode={clientConfig.mode}
-      alternatePrompt="New to Civiscope?"
-      alternateHref="/register"
-      alternateLabel="Create a citizen account"
+      alternatePrompt={clientConfig.registrationOpen ? "New to Civiscope?" : "Registration is closed right now."}
+      alternateHref={clientConfig.registrationOpen ? "/register" : "/cases"}
+      alternateLabel={clientConfig.registrationOpen ? "Create a citizen account" : "Browse public dossiers"}
     >
       <LoginForm config={clientConfig} />
     </AuthShell>

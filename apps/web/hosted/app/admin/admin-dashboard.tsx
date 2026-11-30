@@ -49,8 +49,10 @@ import {
 } from "../../lib/citizen-api";
 import {
   mapFirebaseAuthError,
+  PASSWORD_SESSION_ENDED_MESSAGE,
   primarySignInProvider,
   reauthenticateCitizen,
+  sessionAllowedInMode,
   signOutCitizen,
   subscribeCitizenAuth,
 } from "../../lib/citizen-auth";
@@ -230,9 +232,17 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [busy, setBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
     return subscribeCitizenAuth(config, (nextUser) => {
+      if (nextUser && !sessionAllowedInMode(config, nextUser)) {
+        setProviderNotice(PASSWORD_SESSION_ENDED_MESSAGE);
+        setUser(null);
+        setAuthReady(true);
+        void signOutCitizen(config).catch(() => {});
+        return;
+      }
       setUser(nextUser);
       setAuthReady(true);
     });
@@ -846,6 +856,11 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
         <p className="hosted-subnote">
           Sign in with an operator-granted administrator account to access P0 moderation and control routes.
         </p>
+        {providerNotice ? (
+          <p role="status" className="hosted-subnote">
+            {providerNotice}
+          </p>
+        ) : null}
         <Link href="/login" className="button-primary">
           Sign in
         </Link>
