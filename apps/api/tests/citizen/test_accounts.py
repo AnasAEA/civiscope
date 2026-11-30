@@ -12,6 +12,7 @@ from citizen_platform import (
     CITIZEN_FIXTURE,
     ISSUER,
     TERMS,
+    address,
     caller,
     make_admin,
     suspend,
@@ -147,6 +148,40 @@ def test_me_in_read_only_mode(open_platform, firebase):
     )
     assert me.status_code == 200, me.text
     assert (me.json()["access_mode"], me.json()["collections"]) == ("read_only", [])
+
+
+def test_google_only_refuses_password_sessions_of_registered_accounts(open_platform, firebase):
+    """HOSTED_SIGN_IN_PROVIDERS left at Google only. A citizen and an administrator who registered
+    with Google, then a session of the same accounts signed in with the password they also have
+    linked: refused on every route, and nothing it asked for happened."""
+    api = client(open_platform)
+    alice = sign_up(api, "alice")
+    make_admin(open_platform, "admin", "admin:accounts")
+    for subject in ("alice", "admin"):
+        firebase.account(
+            subject,
+            providers=[("google.com", address(subject)), ("password", address(subject))],
+        )
+        assert api.get("/me", headers=as_user(subject)).status_code == 200
+        firebase.account(subject, sign_in_provider="password")
+    refused = (401, "Valid sign-in required")
+    assert answer(api.get("/me", headers=as_user("alice"))) == refused
+    assert answer(api.post("/me/sessions/revoke", headers=as_user("alice"))) == refused
+    assert answer(api.post("/me/close", headers=as_user("alice"), json=CLOSE)) == refused
+    assert answer(api.get("/admin/accounts", headers=as_user("admin"))) == refused
+    # Still open, sessions not cut: the Google session of the same accounts works as before.
+    row = closed(open_platform, alice)
+    assert row["enabled"] and row["closed_at"] is None and row["revoked_at"] is None
+    for subject in ("alice", "admin"):
+        firebase.account(subject, sign_in_provider="google.com")
+    assert api.get("/me", headers=as_user("alice")).status_code == 200
+    assert api.get("/admin/accounts", headers=as_user("admin")).status_code == 200
+    # With password listed, the same password session is a normal session again.
+    full = open_platform.settings.model_copy(
+        update={"hosted_sign_in_providers": ("google.com", "password")}
+    )
+    firebase.account("alice", sign_in_provider="password")
+    assert client(open_platform, full).get("/me", headers=as_user("alice")).status_code == 200
 
 
 def test_me_before_registration(open_platform, firebase):

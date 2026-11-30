@@ -73,6 +73,15 @@ def test_invited_read_only_routes_are_unchanged():
             {"hosted_source_profiles": ("rehearsal-fixture",)},
             "rehearsal-fixture runs with invited participation only",
         ),
+        # Invited sign-in is Google only, so a password entry there would be misleading.
+        (
+            {
+                "hosted_participation": "invited",
+                "hosted_registration_enabled": False,
+                "hosted_sign_in_providers": ("google.com", "password"),
+            },
+            "password sign-in in HOSTED_SIGN_IN_PROVIDERS needs open participation",
+        ),
     ],
 )
 def test_check_mode_refuses_incomplete_open_settings(overrides, problem):
@@ -111,6 +120,23 @@ def test_open_participation_needs_the_hosted_configuration():
     )
     with pytest.raises(ValueError, match="needs the hosted configuration"):
         check_mode(local)
+
+
+def test_sign_in_is_google_only_unless_password_is_listed(monkeypatch):
+    assert settings().hosted_sign_in_providers == ("google.com",)
+    monkeypatch.setenv("HOSTED_SIGN_IN_PROVIDERS", '["google.com", "password"]')
+    full = Settings(_env_file=None, database_url="postgresql://civiscope@127.0.0.1:5432/civiscope")
+    assert full.hosted_sign_in_providers == ("google.com", "password")
+    check_mode(settings(hosted_sign_in_providers=full.hosted_sign_in_providers))
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [(), ("password",), ("google.com", "google.com"), ("google.com", "phone"), ("google.com", "*")],
+)
+def test_sign_in_providers_are_validated(providers):
+    with pytest.raises(ValidationError):
+        settings(hosted_sign_in_providers=providers)
 
 
 @pytest.mark.parametrize(
