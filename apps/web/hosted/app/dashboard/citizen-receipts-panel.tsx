@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import { formatUtc } from "@/lib/investigation";
 import { parseReceipt } from "@/lib/receipt-parse";
 import type { JobStatus, Receipt } from "@/lib/receipt-types";

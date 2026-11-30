@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   applyCitizenEmailVerification,
   citizenAuth,

@@ -1,142 +1,331 @@
+import { Archive, ArrowRight, CircleHelp, FileText, GitCompareArrows, Link2, ListOrdered, Users } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
 
-import {
-  DossierGlimpse,
-  EditorialArchitecture,
-  EditorialHero,
-  EditorialWorkflow,
-} from "@/components/ui/editorial-home";
-import { StatePanel } from "@/components/ui/state-panel";
-import { InvestigationDirectory } from "../components/investigation-directory";
+import { Badge } from "@/components/primitives/badge";
+import { Button } from "@/components/primitives/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/primitives/card";
+import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
+import { CaseGrid, materialLabel, NoCases } from "../components/case/case-index";
+import { StatedDates, TwoDates } from "../components/case/overview-sections";
+import { Photo, PhotoLayer } from "../components/site/media";
+import { Ticker } from "../components/site/ticker";
+import { VideoBackdrop } from "../components/site/video-backdrop";
 import { caseHref, evidenceHref, getCatalog } from "../lib/catalog";
-import { relationshipLabels } from "../lib/diff";
+import type { Investigation, Publication } from "../lib/catalog-contract";
+import {
+  caseStats, connectionGroups, datePair, formatDay, formatStated, hostOf, pageNamer, rankedSuggestions, RELATIONSHIP_LABELS,
+} from "../lib/case-view";
+import { citizenPlatformEnabled } from "../lib/prototype-config";
 
 export const dynamic = "force-dynamic";
 
-const HERO_BADGES = [
-  { label: "Quotes linked to saved sources", tone: "observed" as const },
-  { label: "Observed evidence separated from machine suggestions", tone: "inferred" as const },
-  { label: "Every version kept on record", tone: "info" as const },
-] as const;
+const EDGE = "right-[max(var(--gutter),calc((100%_-_var(--container))/2))]";
 
-const STEPS = [
-  {
-    number: "01",
-    status: "Public sources",
-    statusTone: "live" as const,
-    title: "Open an investigation",
-    body: "Start with the question, see which public pages were gathered within the approved scope, and check what lay outside the search.",
-  },
-  {
-    number: "02",
-    status: "Saved passages",
-    statusTone: "live" as const,
-    title: "Check the evidence",
-    body: "Follow any highlighted quote to the saved page it came from. Observed links and shared passages stay separate from machine suggestions.",
-  },
-  {
-    number: "03",
-    status: "Version history",
-    statusTone: "live" as const,
-    title: "Compare versions",
-    body: "Inspect coverage limits, see what evidence is still missing, and compare released versions when new sources or reviewer corrections are published.",
-  },
-] as const;
+const STAGES = [
+  { Icon: Link2, title: "One link goes in", body: "Civiscope checks that the address sits inside the set of sites it is allowed to collect from." },
+  { Icon: Archive, title: "The pages around it are saved", body: "It follows links and news feeds a set number of steps away and keeps a dated copy of every page." },
+  { Icon: GitCompareArrows, title: "Connections are recorded", body: "Links and repeated paragraphs are marked as observed. Model suggestions go into a separate, ranked list." },
+  { Icon: Users, title: "People add and correct", body: "Reviewers add missing pages or reject a wrong suggestion with a reason. Every change becomes a new version." },
+];
 
-async function Preview() {
-  const catalog = await getCatalog();
-  const investigation = catalog?.investigations[0];
-  if (!investigation) {
-    return (
-      <StatePanel
-        kind={catalog ? "empty" : "failed"}
-        title={catalog ? "No investigation preview yet" : "Investigation preview unavailable"}
-        description={catalog ? "The first published case will appear here." : "Please try again shortly."}
-      />
-    );
-  }
+const AUDIENCES = [
+  ["Journalists.", "Before quoting a report, see whether its key paragraph already appears elsewhere under another date, and point readers to the saved copy you looked at."],
+  ["Citizens.", "When an alarming article lands in a group chat, see which pages repeat it word for word and which give a different account."],
+  ["Moderators.", "When a forum fills with posts about one story, see whether they rest on several sources or on one paragraph copied many times."],
+  ["Researchers.", "Study how a story moves across sites and languages. Every case keeps its saved pages, stated dates and connections, so you can cite what you studied."],
+];
 
-  const version = investigation.versions[investigation.versions.length - 1];
-  const seed = version.sources.find((source) => source.discovery === "seed");
-  const source = seed ?? version.sources[0];
-  const observed = version.relationships.find(({ basis }) => basis === "observed");
-  const inferred = version.relationships.find(({ basis }) => basis === "machine_inferred");
-  const limit = new Set(version.sources.map(({ publisher }) => publisher)).size === 1
-    ? "These pages represent one publisher’s account."
-    : "See the dossier for sources and collection limits.";
+/** Small previews of the four kinds of material in a case, drawn from the featured case itself. */
+function Bento({ investigation, version }: { investigation: Investigation; version: Publication }) {
+  const name = pageNamer(version);
+  const byId = new Map(version.sources.map((source) => [source.id, source]));
+  const shared = version.relationships.find((r) => r.kind === "shared_text") ?? version.relationships.find((r) => r.basis === "observed");
+  const citation = shared?.citations[0];
+  const quoted = citation ? byId.get(citation.source) : undefined;
+  const observedRows = connectionGroups(version).groups.filter((g) => g.kind === "observed").flatMap((g) => g.rows).slice(0, 3);
+  const suggestions = rankedSuggestions(version).slice(0, 2);
+  const requests = (version.requests?.items ?? []).slice(0, 2);
+  const quote = citation && citation.quote.length > 180 ? `${citation.quote.slice(0, 170).trimEnd()} […]` : citation?.quote;
+  const preview = "rounded-lg border bg-muted/60 p-4";
 
   return (
-    <DossierGlimpse
-      label={`Preview of ${investigation.title}`}
-      caption="Published investigation"
-      tag={`Version ${version.number}`}
-      source={{
-        label: seed ? "Starting source excerpt" : "Collected source excerpt",
-        headline: <Link href={evidenceHref(investigation.slug, version.number, source.id)}>{source.title}</Link>,
-        meta: source.publisher,
-      }}
-      findings={[
-        ...(inferred ? [{
-          tone: "amber" as const,
-          title: relationshipLabels[inferred.kind],
-          label: "Machine suggestion",
-          body: "Civiscope flagged a possible connection for readers to examine in the dossier.",
-        }] : []),
-        ...(observed ? [{
-          tone: "teal" as const,
-          title: relationshipLabels[observed.kind],
-          label: "Observed",
-          body: observed.kind === "explicit_hyperlink"
-            ? `A collected page links to ${version.sources.find(({ id }) => id === observed.to)?.title}.`
-            : "A passage appears verbatim in more than one collected page.",
-        }] : []),
-      ]}
-      footer={
-        <>
-          {limit} <Link className="glimpse-link" href={caseHref(investigation.slug)}>Open the investigation</Link>
-        </>
-      }
-    />
+    <div className="mt-12 grid gap-4 lg:grid-cols-3">
+      <Card className="min-w-0 gap-6 lg:col-span-2">
+        {quoted && citation ? (
+          <CardContent>
+            <Link href={evidenceHref(investigation.slug, version.number, quoted.id)} className={`${preview} block transition-colors hover:border-accent-strong`}>
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[14px] font-medium">{hostOf(quoted.url)}</span>
+                <span className="flex flex-wrap gap-1.5">
+                  <Badge variant="secondary">Saved {formatDay(quoted.collected_at)}</Badge>
+                  {quoted.declared_at ? <Badge variant="outline">States {formatStated(quoted.declared_at)}</Badge> : null}
+                </span>
+              </span>
+              <span lang={quoted.jurisdiction === "FR" ? "fr" : undefined} className="mt-3 block font-serif text-[17px] leading-relaxed">{quote}</span>
+            </Link>
+          </CardContent>
+        ) : null}
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><FileText aria-hidden className="size-5 text-accent-deep" />A saved copy of each page</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">The text as it was, with the day it was saved. If the original changes or disappears, the passage can still be read.</CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="min-w-0 gap-6">
+        {observedRows.length ? (
+          <CardContent>
+            <ul className={`${preview} grid gap-2`}>
+              {observedRows.map((row) => (
+                <li key={row.source.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border bg-card px-3 py-2">
+                  <span className="truncate text-[14px] font-medium">{name(row.source)}</span>
+                  <Badge className="border-transparent bg-band text-accent-deep">{row.lanes[0].label}</Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        ) : null}
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><Link2 aria-hidden className="size-5 text-accent-deep" />Connections you can check</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">A link, or a paragraph repeated word for word. Each one opens the saved page at the exact passage.</CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="min-w-0 gap-6">
+        {suggestions.length ? (
+          <CardContent>
+            <ul className={`${preview} grid gap-2`}>
+              {suggestions.map(({ relationship, rank }) => {
+                const other = byId.get(relationship.to);
+                return (
+                  <li key={relationship.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed bg-card px-3 py-2">
+                    <Badge variant="outline" className="border-dashed tabular-nums">#{rank}</Badge>
+                    <span className="min-w-0 truncate text-[14px] font-medium">{other ? name(other) : null}</span>
+                    <span className="ml-auto text-[13px] text-muted-foreground max-sm:hidden">{RELATIONSHIP_LABELS[relationship.kind]}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        ) : null}
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><ListOrdered aria-hidden className="size-5 text-accent-deep" />Suggestions, kept apart</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">A model points to passages worth reading together. Ranked, never scored, never mixed with what was observed.</CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="min-w-0 gap-6 lg:col-span-2">
+        {requests.length ? (
+          <CardContent>
+            <ul className={`${preview} grid gap-2`}>
+              {requests.map((request, index) => (
+                <li key={`${request.kind}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border bg-card px-3 py-2.5">
+                  <CircleHelp aria-hidden className="size-4 text-muted-foreground" />
+                  <span className="text-[14px] font-medium">{EVIDENCE_REQUEST_LABELS[request.kind]}</span>
+                  <Badge variant="outline" className="ml-auto">{request.gap === "open" ? "Open" : request.gap === "resolved" ? "Resolved" : "Not evaluated"}</Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        ) : null}
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><CircleHelp aria-hidden className="size-5 text-accent-deep" />What is missing</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">Pages that could not be saved and dates that disagree sit next to the findings, as requests for the evidence that would settle them.</CardDescription>
+        </CardHeader>
+      </Card>
+    </div>
   );
 }
 
-export default function Home() {
-  return (
-    <main id="main" tabIndex={-1} className="home-main">
-      <EditorialHero
-        kicker="Collective citizen vigilance · Adopt AI Paris 2026"
-        lead="You encounter information that raises questions. Civiscope helps you examine the saved sources, see what is directly recorded versus suggested by software, and check what is still missing."
-        badges={HERO_BADGES}
-        primary={{ href: "#investigations", label: "Explore investigations" }}
-        preview={
-          <Suspense fallback={<StatePanel kind="loading" title="Loading investigation preview" description="Reading the latest publication." />}>
-            <Preview />
-          </Suspense>
-        }
-      />
+export default async function Home() {
+  const catalog = await getCatalog();
+  const investigations = catalog?.investigations ?? [];
+  const demo = investigations.find((item) => item.material === "fictional") ?? investigations[0];
+  const version = demo?.versions[demo.versions.length - 1];
+  const pair = version ? datePair(version) : null;
+  const stats = version ? caseStats(version) : null;
+  const citizen = citizenPlatformEnabled();
+  const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
 
-      <section id="investigations" className="editorial-section" aria-labelledby="directory-title">
-        <div className="editorial-split">
-          <div className="editorial-intro">
-            <p className="section-kicker">Public dossiers</p>
-            <h2 id="directory-title" className="section-heading">Published investigations</h2>
-            <p className="section-body">
-              Read the dossier, check the quoted passages in each saved source, or compare released versions.
+  return (
+    <main id="main" tabIndex={-1}>
+      <section aria-labelledby="hero-title" className="relative -mt-(--header-h) flex h-svh max-h-[1100px] min-h-[640px] items-end overflow-hidden bg-black">
+        <VideoBackdrop
+          video="/media/hero-earth-night-lite.mp4"
+          poster={{ webp: "/media/hero-earth-night-poster.webp", jpg: "/media/hero-earth-night-poster.jpg" }}
+          still={{ webp: "/media/hero-earth-night-still.webp", jpg: "/media/hero-earth-night-still.jpg" }}
+          controlsClassName={`bottom-6 ${EDGE}`}
+        >
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.88)_0%,rgb(0_0_0/0.6)_45%,rgb(0_0_0/0.15)_100%)] md:bg-[linear-gradient(90deg,rgb(0_0_0/0.84)_0%,rgb(0_0_0/0.6)_34%,rgb(0_0_0/0.08)_66%,rgb(0_0_0/0)_100%)]" />
+          <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-linear-to-b from-black/60 to-transparent" />
+        </VideoBackdrop>
+        <div className="frame relative z-10 pb-[clamp(88px,13vh,136px)] pt-36">
+          <div className="max-w-[min(100%,700px)]">
+            <h1 id="hero-title" className="rise text-display text-white">Trace a story across the pages that pick it up.</h1>
+            <p className="rise rise-1 mt-7 max-w-[50ch] text-lead text-white/85">
+              Civiscope saves a dated copy of the pages around a news article and shows which ones link to each other or
+              repeat the same paragraph, with each passage one click away.
             </p>
+            <div className="rise rise-2 mt-9 flex flex-wrap gap-3">
+              {citizen ? (
+                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/dashboard">Trace a link</Link></Button>
+              ) : (
+                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Read the cases</Link></Button>
+              )}
+              {demo ? (
+                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
+                  <Link href={caseHref(demo.slug)}>Open the demo case</Link>
+                </Button>
+              ) : null}
+            </div>
+            {demo?.material === "fictional" ? <p className="rise rise-3 mt-5 text-[14px] text-white/75">The demo case uses fictional websites, labelled on every page.</p> : null}
           </div>
-          <Suspense fallback={<StatePanel kind="loading" title="Loading published investigations" description="Reading the publication catalog." />}>
-            <InvestigationDirectory />
-          </Suspense>
         </div>
       </section>
 
-      <EditorialWorkflow
-        description="Each dossier brings the saved sources, their coverage limits, and their version history together."
-        steps={STEPS}
-      />
+      {demo && version ? (
+        <section aria-labelledby="demo-title" className="border-b border-line">
+          <div className="frame section-y">
+            <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+              <div className="reveal lg:col-span-5">
+                <Badge variant="secondary">{materialLabel(demo)}</Badge>
+                <h2 id="demo-title" className="mt-5 text-h2">{demo.title}</h2>
+                <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{demo.summary}</p>
+                <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">Civiscope does not decide which page is right. It shows what each one says, and asks for the evidence that is still missing.</p>
+                <Button asChild size="lg" className="mt-8"><Link href={caseHref(demo.slug)}>Open the case <ArrowRight aria-hidden /></Link></Button>
+              </div>
+              <div className="reveal lg:col-span-7">
+                <Card className="block gap-0 px-6 py-6 sm:px-8 sm:py-8">
+                  <StatedDates version={version} compact />
+                </Card>
+              </div>
+            </div>
+            {pair ? (
+              <div className="reveal mt-24">
+                <TwoDates investigation={demo} version={version} evidenceHref={sourceHref} compact />
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
-      <EditorialArchitecture missionHref="/mission" />
+      {demo && version ? (
+        <section aria-labelledby="gives-title" className="band-paper">
+          <div className="frame section-y">
+            <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
+              <h2 id="gives-title" className="text-h2 lg:col-span-6">What one link gives you</h2>
+              <p className="text-lead text-fg-2 lg:col-span-6">A case is a public page anyone can read without an account. It holds four kinds of material, and no score or verdict.</p>
+            </div>
+            <Bento investigation={demo} version={version} />
+          </div>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="built-title">
+        <div className="relative h-[clamp(320px,36vw,500px)] overflow-hidden bg-black">
+          <PhotoLayer name="printingPress" position="object-[50%_60%]" />
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.82)_0%,rgb(8_9_11/0.35)_55%,rgb(8_9_11/0.1)_100%)]" />
+          <div className="frame absolute inset-x-0 bottom-0 pb-12">
+            <h2 id="built-title" className="text-h1 text-white">How a case is built</h2>
+            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From one link to a case anyone can read, in four stages.</p>
+          </div>
+        </div>
+        <div className="frame section-y-sm">
+          <ol className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {STAGES.map(({ Icon, title, body }) => (
+              <li key={title} className="flex">
+                <Card className="w-full gap-4 px-6 py-6">
+                  <span className="inline-flex size-10 items-center justify-center rounded-lg bg-band text-accent-deep"><Icon aria-hidden className="size-5" /></span>
+                  <h3 className="text-[18px] font-semibold leading-snug tracking-[-0.01em]">{title}</h3>
+                  <p className="text-[15.5px] leading-relaxed text-fg-2">{body}</p>
+                </Card>
+              </li>
+            ))}
+          </ol>
+          <Link href="/method" className="link mt-10 inline-flex items-center gap-1.5 text-[16px] font-medium">Read the full method <ArrowRight aria-hidden className="size-4" /></Link>
+        </div>
+      </section>
+
+      <section aria-labelledby="who-title" className="border-t border-line">
+        <div className="frame section-y">
+          <div className="grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-8">
+            <div className="lg:col-span-4">
+              <Photo name="laptopDesk" aspect="aspect-[16/9] lg:aspect-[4/5]" position="object-[50%_45%]" decorative />
+            </div>
+            <div className="lg:col-span-7 lg:col-start-6">
+              <h2 id="who-title" className="text-h2">Who it is for</h2>
+              <dl className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
+                {AUDIENCES.map(([title, body]) => (
+                  <div key={title} className="border-t border-line pt-5">
+                    <dt className="text-[18px] font-medium tracking-[-0.015em]">{title}</dt>
+                    <dd className="mt-2 text-[16px] leading-relaxed text-fg-2">{body}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {stats ? (
+        <section aria-labelledby="numbers-title" className="band-teal">
+          <div className="frame py-16 md:py-20">
+            <h2 id="numbers-title" className="eyebrow">The demo case in numbers</h2>
+            <dl className="mt-10 grid grid-cols-2 gap-y-10 lg:grid-cols-4">
+              {(([
+                [stats.pages, "pages saved"],
+                [stats.observed, "connections seen on the pages themselves"],
+                [stats.suggestions, "model suggestions, listed separately"],
+                pair ? [pair.gapDays, "days between two dates on the same paragraph"] : [stats.openRequests, "open requests for evidence"],
+              ]) as [number, string][]).map(([value, label]) => (
+                <div key={label} className="pr-6 lg:border-l lg:border-accent-strong/15 lg:pl-8 lg:first:border-l-0 lg:first:pl-0">
+                  <dt className="sr-only">{label}</dt>
+                  <dd className="text-stat tabular-nums"><Ticker value={value} /></dd>
+                  <dd aria-hidden className="mt-4 max-w-[22ch] text-[15.5px] leading-snug text-fg-2">{label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="cases-title" className="border-b border-line">
+        <div className="frame section-y">
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
+            <h2 id="cases-title" className="text-h2 lg:col-span-5">Published cases</h2>
+            <p className="text-[16px] leading-relaxed text-fg-2 lg:col-span-6 lg:col-start-7">
+              Every case is open to read without an account. Demo cases run on fictional websites and are labelled as such on every page.
+            </p>
+          </div>
+          {catalog === null ? (
+            <Card className="mt-12 px-6 py-8"><p className="font-medium">Publications temporarily unavailable</p><p className="text-[15px] text-fg-2">Please try again shortly.</p></Card>
+          ) : investigations.length ? <CaseGrid items={investigations} heading="h3" className="mt-12" /> : <div className="mt-12"><NoCases /></div>}
+          <div className="mt-8 flex justify-end">
+            <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">All cases <ArrowRight aria-hidden className="size-4" /></Link>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="trace-title" className="relative isolate overflow-hidden bg-black">
+        <PhotoLayer name="europeNight" position="object-[62%_50%]" className="-z-10" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.84)_100%)] md:bg-[linear-gradient(90deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.8)_40%,rgb(8_9_11/0.15)_75%,rgb(8_9_11/0)_100%)]" />
+        <div className="frame py-[clamp(5rem,11vw,9rem)]">
+          <div className="max-w-[600px]">
+            <h2 id="trace-title" className="text-h1 text-white">{citizen ? "Have a link you want to trace?" : "Follow the evidence yourself"}</h2>
+            <p className="mt-6 text-lead text-white/85">
+              {citizen
+                ? "Send the address of a news article from your dashboard. Civiscope saves the pages around it and builds a case you can read passage by passage, with a private receipt that shows each step."
+                : "Open any published case and read it passage by passage: the saved pages, how they connect, and what is still missing."}
+            </p>
+            <div className="mt-10 flex flex-wrap gap-3">
+              <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark">
+                <Link href={citizen ? "/dashboard" : "/cases"}>{citizen ? "Trace a link" : "Read the cases"}</Link>
+              </Button>
+              {citizen ? (
+                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
+                  <Link href="/register">Create an account</Link>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

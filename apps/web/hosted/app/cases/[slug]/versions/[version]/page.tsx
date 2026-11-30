@@ -1,19 +1,23 @@
-import { PublicDossier } from "../../../../../components/publication";
+import { CasePage } from "../../../../../components/case/case-page";
+import { parseTab } from "../../../../../components/case/case-header";
 import { Unavailable } from "../../../../../components/states";
 import { findCase } from "../../../../../lib/pages";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ slug: string; version: string }> };
+type Props = {
+  params: Promise<{ slug: string; version: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 export async function generateMetadata({ params }: Props) {
   const { slug, version } = await params;
   const found = await findCase(slug, version);
-  return { title: found ? `${found.investigation.title} · V${found.version.number}` : "Publications unavailable" };
+  return { title: found ? `${found.investigation.title}, V${found.version.number}` : "Publications unavailable" };
 }
 
-export default async function VersionPage({ params }: Props) {
-  const { slug, version } = await params;
+export default async function CaseVersionRoute({ params, searchParams }: Props) {
+  const [{ slug, version }, query] = await Promise.all([params, searchParams]);
   const found = await findCase(slug, version);
-  return found ? <PublicDossier {...found} /> : <Unavailable />;
+  return found ? <CasePage {...found} tab={parseTab(query.tab)} /> : <Unavailable />;
 }

@@ -4,7 +4,7 @@ import type { User } from "firebase/auth";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   mapFirebaseAuthError,
   requestCitizenPasswordReset,

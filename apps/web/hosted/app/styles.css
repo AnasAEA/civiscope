@@ -191,6 +191,38 @@
   .diff-mark { background: var(--color-mark); color: var(--color-ink); box-shadow: inset 0 -2px 0 var(--color-ink); padding: 0 0.12em; border-radius: 2px; }
   .kind-observed { border-top: 2px solid var(--color-accent-strong); }
   .kind-suggested { border-top: 2px dashed var(--color-suggest); }
+  .kind-human { border-top: 4px double var(--color-fg-2); }
+
+  /*
+   * Form controls shared by the sign-in pages and the dashboards. These class names predate the redesign; they take
+   * the exact recipes of the shadcn Input, Label, Button and Alert primitives so every form looks like the rest.
+   */
+  .field-group { @apply grid gap-2; }
+  .field-label { @apply text-sm font-medium leading-none text-foreground; }
+  .text-input {
+    @apply h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] shadow-xs outline-none transition-[color,box-shadow]
+      placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50
+      disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20;
+  }
+  textarea.text-input { @apply h-auto min-h-24 py-2.5 leading-relaxed; }
+  .button-primary, .button-secondary {
+    @apply inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-[15px] font-medium outline-none
+      transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .button-primary { @apply bg-primary text-primary-foreground shadow-xs hover:bg-primary/90; }
+  .button-secondary { @apply border bg-background text-foreground shadow-xs hover:bg-accent/15; }
+  .form-alert { @apply rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[15px] leading-relaxed text-destructive; }
+  .hosted-subnote { @apply text-[14px] leading-relaxed text-fg-3; }
+  .citizen-card-head { @apply flex flex-wrap items-center justify-between gap-3; }
+  .citizen-card-head h2 { @apply font-display text-[24px] font-medium leading-tight tracking-[-0.015em]; }
+
+  .auth-form { @apply grid gap-5; }
+  .auth-field-row { @apply flex items-baseline justify-between gap-3; }
+  .auth-inline-link { @apply text-sm text-accent-deep underline-offset-4 hover:underline; }
+  .auth-provider-btn, .auth-submit-btn { @apply w-full; }
+  .auth-checkbox-row { @apply flex items-start gap-3 text-[14px] leading-snug text-fg-2; }
+  .auth-checkbox-row input { @apply mt-0.5 size-4 shrink-0 accent-[var(--color-accent-strong)]; }
+  .auth-divider { @apply flex items-center gap-3 text-[13px] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border; }
   .kind-rejected { border-top: 2px dotted var(--color-fg-3); }
 
   /* The sources' own voice */

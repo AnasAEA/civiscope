@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   mapFirebaseAuthError,
   signInCitizenWithEmail,
@@ -64,7 +64,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
       </div>
 
       <p className="hosted-subnote">
-        Google sign-in is the fastest option at the venue (no verification email required).
+        Google sign-in is the fastest option: no verification email is needed.
       </p>
 
       <button

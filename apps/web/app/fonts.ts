@@ -3,11 +3,11 @@ import localFont from "next/font/local";
 /*
  * Self-hosted variable fonts (SIL Open Font License, see ./fonts/OFL.txt). Both builds use them:
  * Inter for the interface and data, Google Sans Flex for display headings, Newsreader for quoted sources.
+ * Latin subsets only: they cover English and French, including œ, typographic quotes and the euro sign.
  */
 export const inter = localFont({
   src: [
     { path: "./fonts/Inter-latin-wght.woff2", weight: "100 900", style: "normal" },
-    { path: "./fonts/Inter-latin-ext-wght.woff2", weight: "100 900", style: "normal" },
   ],
   variable: "--font-inter",
   display: "swap",
@@ -16,7 +16,6 @@ export const inter = localFont({
 export const googleSansFlex = localFont({
   src: [
     { path: "./fonts/GoogleSansFlex-latin-wght.woff2", weight: "100 1000", style: "normal" },
-    { path: "./fonts/GoogleSansFlex-latin-ext-wght.woff2", weight: "100 1000", style: "normal" },
   ],
   variable: "--font-google-sans-flex",
   display: "swap",
@@ -30,6 +29,8 @@ export const newsreader = localFont({
   ],
   variable: "--font-newsreader",
   display: "swap",
+  // Quotes sit below the fold; the metric-matched fallback holds their place until the face arrives.
+  preload: false,
 });
 
 /** Class names that expose the three font variables on <html>. */
