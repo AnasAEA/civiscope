@@ -59,14 +59,22 @@ def test_invited_read_only_routes_are_unchanged():
     [
         ({"hosted_terms_version": None}, "needs HOSTED_TERMS_VERSION"),
         ({"hosted_participation": "invited"}, "needs HOSTED_PARTICIPATION=open"),
-        # Never next to a live source profile, alone or with a fixture.
+        # A live source profile only in the release stage (test_open_live_profile.py has the
+        # rest), and never next to a fixture.
         (
             {"hosted_source_profiles": ("govuk-news",), "hosted_fixture_collection": False},
-            r"never runs with a live source profile \(govuk-news\)",
+            "open participation runs the live source profile govuk-news in the release stage only",
         ),
         (
             {"hosted_source_profiles": (CITIZEN_FIXTURE.name, "govuk-news")},
-            "never runs with a live source profile",
+            "fixture and live source profiles never run in the same deployment",
+        ),
+        (
+            {
+                "hosted_source_profiles": ("external-public-web",),
+                "hosted_fixture_collection": False,
+            },
+            "open participation never runs the live source profile external-public-web",
         ),
         # The rehearsal fixture belongs to invited rehearsals.
         (

@@ -1,5 +1,6 @@
 """Startup checks that keep hosted mode and the local demo apart, and the release gates."""
 
+from civiscope_api.hosted.approval import approval_problem
 from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
 
@@ -80,13 +81,19 @@ def participation_problems(settings) -> list[str]:
     if settings.hosted_registration_enabled and settings.hosted_terms_version is None:
         problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_TERMS_VERSION")
     named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
-    live = sorted(profile.name for profile in named if profile.fixture is None)
-    if live:
-        # Anyone can sign up, so nothing collected here may come from outside: synthetic
-        # fixtures only until live sources have their own review (citizen-platform.md, later).
-        problems.append(
-            f"open participation never runs with a live source profile ({', '.join(live)})"
-        )
+    for profile in sorted(named, key=lambda named_profile: named_profile.name):
+        if profile.fixture is not None:
+            continue
+        if not profile.open_participation:
+            # Anyone can sign up and submit a page, so a live profile needs its own review for
+            # that first, and one that takes any public URL never qualifies.
+            problems.append(f"open participation never runs the live source profile {profile.name}")
+        elif settings.hosted_release_stage != "release":
+            # The approval, retention and egress gates only run in the release stage.
+            problems.append(
+                f"open participation runs the live source profile {profile.name} "
+                "in the release stage only"
+            )
     if REHEARSAL_FIXTURE.name in settings.hosted_source_profiles:
         # The rehearsal fixture assumes invited participants and their grants. A fixture made
         # for citizens (package 2) goes through fixture_problems like any other.
@@ -98,9 +105,9 @@ def release_gaps(settings) -> list[str]:
     """Release gates the code can see. Each needs a recorded decision, not just a value: the
     reference names the review that approved it."""
     gaps = [
-        f"source profile {name} has no recorded approval"
+        problem
         for name in settings.hosted_source_profiles
-        if name in PROFILES and PROFILES[name].approval is None
+        if name in PROFILES and (problem := approval_problem(PROFILES[name])) is not None
     ]
     if settings.hosted_retention_policy is None:
         gaps.append("HOSTED_RETENTION_POLICY must name the approved retention decision")

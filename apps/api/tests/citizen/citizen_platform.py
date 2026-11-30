@@ -10,9 +10,9 @@ the 0011 functions and checks can be tried against a rehearsal-like database.
 Nothing here needs Firebase: the policy and the database are driven with a ``Subject`` (what
 ``HostedIdentity.authenticate`` returns). The app tests that do need it ask for ``firebase``.
 
-Live source profiles never run next to open participation (hosted/config.py), so the open
-settings collect with ``CITIZEN_FIXTURE``, the synthetic citizen fixture profile from
-``hosted/sources.py``.
+Open participation runs a live source profile only in the release stage, with its recorded
+approval (hosted/config.py, test_open_live_profile.py), so the open settings here collect with
+``CITIZEN_FIXTURE``, the synthetic citizen fixture profile from ``hosted/sources.py``.
 """
 
 import time
