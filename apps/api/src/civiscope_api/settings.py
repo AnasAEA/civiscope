@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # Server configuration only. No request field can choose or override it.
     retrieval_mode: RetrievalMode = "bm25"
     retrieval_passage_filter: PassageFilterMode = "none"
+    claim_evidence_requests: bool = False
     live_pilot_enabled: bool = False
     # Operator-provisioned disposable schema for the GOV.UK live pilot (max 63 bytes, never public).
     live_pilot_schema: str | None = Field(

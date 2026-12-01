@@ -35,6 +35,15 @@ def _tokenize(texts: Sequence[str]):
     )
 
 
+def score_passage_queries(
+    passages: Sequence[str], queries: Sequence[str], *, k1: float = 1.2, b: float = 0.75
+):
+    """Return passage indices and BM25 scores for each query, in retrieval order."""
+    retriever = bm25s.BM25(method="lucene", k1=k1, b=b)
+    retriever.index(_tokenize(passages), show_progress=False)
+    return retriever.retrieve(_tokenize(queries), k=len(passages), show_progress=False)
+
+
 @dataclass(frozen=True, slots=True)
 class BM25Baseline:
     """Named Okapi/Lucene BM25 baseline over non-truncating passage chunks."""
@@ -81,12 +90,8 @@ class BM25Baseline:
         if not seed_chunks or not chunks:
             return ()
 
-        retriever = bm25s.BM25(method="lucene", k1=self.k1, b=self.b)
-        retriever.index(_tokenize([c.text for c in chunks]), show_progress=False)
-        indices, scores = retriever.retrieve(
-            _tokenize([c.text for c in seed_chunks]),
-            k=len(chunks),
-            show_progress=False,
+        indices, scores = score_passage_queries(
+            [c.text for c in chunks], [c.text for c in seed_chunks], k1=self.k1, b=self.b
         )
 
         best_non_identical: dict[str, tuple[IndexedChunk, IndexedChunk, float]] = {}
