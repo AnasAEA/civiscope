@@ -691,6 +691,9 @@ try {
   await pageA.locator("#live-member").fill(actorB);
   await pageA.getByRole("button", { name: "Grant access" }).click();
   await pageA.getByText("1 / 5 contributors", { exact: true }).waitFor();
+  await pageA.reload();
+  await pageA.getByText("1 / 5 contributors", { exact: true }).waitFor();
+  await pageA.getByRole("list", { name: "Authorized contributors" }).getByText(actorB).waitFor();
   await pageA.locator(".live-contributor-list").getByText(actorB).waitFor();
 
   // --- Citizen B checks access -> sees Invited contributor badge & NO owner form ---

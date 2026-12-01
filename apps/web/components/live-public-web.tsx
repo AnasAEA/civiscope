@@ -702,7 +702,6 @@ export function LivePublicWeb({
 
   // Hosted collaboration & access state
   const [member, setMember] = useState("");
-  const [contributors, setContributors] = useState<string[] | null>(null);
   const [accessNotice, setAccessNotice] = useState("");
   const [accessError, setAccessError] = useState("");
   const [accessBusy, setAccessBusy] = useState(false);
@@ -716,6 +715,7 @@ export function LivePublicWeb({
   const releasingSlot = hostedLive && !running && slotHeld;
   const jobId = job?.id;
   const versions = job?.versions ?? [];
+  const contributors = job?.can_manage_access ? job.contributors ?? null : null;
   const versionCapReached = hostedLive && job?.max_versions !== undefined
     && versions.length >= job.max_versions;
 
@@ -814,7 +814,6 @@ export function LivePublicWeb({
           setErrorCode(null);
           setAccessDeniedJobId(null);
           setJob(status);
-          setContributors(null);
           const availableVersions = status.versions ?? [];
           const desiredVersion =
             initialVersion && availableVersions.some((v) => v.version === initialVersion)
@@ -941,7 +940,6 @@ export function LivePublicWeb({
     setContribError("");
     setContribStale(false);
     setContributingRequestId(null);
-    setContributors(null);
     setAccessNotice("");
     setAccessError("");
     setSubmitting(true);
@@ -1097,7 +1095,9 @@ export function LivePublicWeb({
         body: JSON.stringify({ participant: trimmed, action }),
       });
       if (Array.isArray(updated.contributors)) {
-        setContributors(updated.contributors);
+        setJob((current) => current?.id === jobId
+          ? { ...current, contributors: updated.contributors }
+          : current);
       }
       setAccessNotice(
         action === "grant"
