@@ -8,6 +8,7 @@ import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { CaseGrid, materialLabel, NoCases } from "../components/case/case-index";
 import { StatedDates, TwoDates } from "../components/case/overview-sections";
 import { Photo, PhotoLayer } from "../components/site/media";
+import { ProductTour } from "../components/site/product-tour";
 import { Ticker } from "../components/site/ticker";
 import { VideoBackdrop } from "../components/site/video-backdrop";
 import { caseHref, evidenceHref, getCatalog } from "../lib/catalog";
@@ -213,6 +214,24 @@ export default async function Home() {
               <p className="text-lead text-fg-2 lg:col-span-6">A case is a public page anyone can read without an account. It holds four kinds of material, and no score or verdict.</p>
             </div>
             <Bento investigation={demo} version={version} />
+          </div>
+        </section>
+      ) : null}
+
+      {demo ? (
+        <section aria-labelledby="tour-title" className="border-b border-line">
+          <div className="frame section-y">
+            <div className="mx-auto max-w-[680px] text-center">
+              <Badge variant="secondary">Product tour</Badge>
+              <h2 id="tour-title" className="mt-5 text-h2">Watch a case come together</h2>
+              <p className="mt-5 text-lead text-fg-2">
+                A screen recording of the demo case: the findings, the same paragraph under two dates, how the pages
+                connect, and a saved copy opened at the highlighted passage.
+              </p>
+            </div>
+            <div className="mx-auto mt-12 max-w-[1080px]">
+              <ProductTour />
+            </div>
           </div>
         </section>
       ) : null}

@@ -762,8 +762,8 @@ try {
   const apiUrl = await listen(apiStub.server);
 
   webProc = spawn(
-    "corepack",
-    ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
     {
       cwd: process.cwd(),
       env: {

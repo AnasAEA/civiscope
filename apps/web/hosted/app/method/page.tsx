@@ -197,14 +197,14 @@ export default async function MethodPage() {
                   </div>
                   {step.photo ? <Photo name={step.photo} aspect="aspect-[21/9]" className="mt-8" decorative /> : null}
                   {step.demo ? (
-                    <Alert className="mt-8 border-accent-strong/30 bg-band/50 px-5 py-4">
+                    <Alert role="note" className="mt-8 border-accent-strong/30 bg-band/50 px-5 py-4">
                       <BookOpenText aria-hidden />
                       <AlertTitle className="text-accent-deep">In {demo?.title ?? "the demo case"}</AlertTitle>
                       <AlertDescription className="text-[16px] leading-relaxed text-fg">{step.demo}</AlertDescription>
                     </Alert>
                   ) : null}
                   {step.keep ? (
-                    <Alert className="mt-4 border-dashed bg-transparent px-5 py-4">
+                    <Alert role="note" className="mt-4 border-dashed bg-transparent px-5 py-4">
                       <Info aria-hidden />
                       <AlertTitle>Keep in mind</AlertTitle>
                       <AlertDescription className="text-[15.5px] leading-relaxed">{step.keep}</AlertDescription>

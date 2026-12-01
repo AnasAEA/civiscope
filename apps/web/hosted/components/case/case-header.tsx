@@ -5,7 +5,7 @@ import { Badge } from "@/components/primitives/badge";
 import { Card } from "@/components/primitives/card";
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
-import { caseStats, hubOf, numWord, plural } from "../../lib/case-view";
+import { caseStats, hubOf, NumWord, plural } from "../../lib/case-view";
 
 export const CASE_TABS = [
   { value: "overview", label: "Overview" },
@@ -39,7 +39,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
   const cards: Stat[] = [
     {
       label: "Pages saved", value: stats.pages, Icon: FileText, tint: "from-teal-50", tile: "bg-teal-100 text-teal-700",
-      note: stats.unreachable ? `${stats.unreachable} more could not be saved` : "All pages in scope were saved",
+      note: stats.unreachable ? `${NumWord(stats.unreachable)} more could not be saved` : "All pages in scope were saved",
     },
     {
       label: plural(stats.observed, "Observed connection"), value: stats.observed, Icon: Link2, tint: "from-emerald-50", tile: "bg-emerald-100 text-emerald-700",
@@ -47,7 +47,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
     },
     {
       label: plural(stats.suggestions, "Model suggestion"), value: stats.suggestions, Icon: ListOrdered, tint: "from-indigo-50", tile: "bg-indigo-100 text-indigo-700",
-      note: stats.rejected ? `${numWord(stats.rejected)} more rejected by a reviewer` : "Ranked, never scored",
+      note: stats.rejected ? `${NumWord(stats.rejected)} more rejected by a reviewer` : "Ranked, never scored",
     },
     {
       label: plural(stats.openRequests, "Open request"), value: stats.openRequests, Icon: CircleHelp, tint: "from-amber-50", tile: "bg-amber-100 text-amber-800",

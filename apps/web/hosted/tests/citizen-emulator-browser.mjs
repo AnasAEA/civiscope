@@ -206,14 +206,14 @@ try {
   emulatorProc = spawn(
     "npx",
     ["--yes", "firebase-tools@15.37.0", "emulators:start", "--only", "auth", "--project", PROJECT_ID],
-    { cwd: tempDir, stdio: "pipe" },
+    { cwd: tempDir, stdio: "pipe", shell: process.platform === "win32" },
   );
   await waitForUrl(`${AUTH_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`, 60_000);
   console.log("Official Firebase Auth Emulator ready on", AUTH_URL);
 
   webProc = spawn(
-    "corepack",
-    ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
     {
       cwd: process.cwd(),
       env: {
@@ -427,5 +427,10 @@ try {
   emulatorProc?.kill("SIGTERM");
   apiServer?.closeAllConnections?.();
   apiServer?.close();
-  rmSync(tempDir, { recursive: true, force: true });
+  // On Windows the emulator JVM can outlive its npx parent and keep the folder locked; never let cleanup hide a result.
+  try {
+    rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  } catch (error) {
+    console.warn(`Could not remove ${tempDir}: ${error.code}`);
+  }
 }

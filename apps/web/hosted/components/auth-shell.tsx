@@ -32,7 +32,7 @@ export function AuthShell({ kicker, title, lead, mode, children, alternatePrompt
         <h1 className="mt-3 text-h2">{title}</h1>
         <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-fg-2">{lead}</p>
         {mode === "emulator" ? (
-          <Alert className="mt-6">
+          <Alert role="note" className="mt-6">
             <FlaskConical aria-hidden />
             <AlertTitle>Local development mode</AlertTitle>
             <AlertDescription>Sign-in runs against the local Firebase Auth emulator. No cloud project or live credentials are touched.</AlertDescription>
