@@ -12,6 +12,7 @@ Run from the root of #138 in two terminals. Use the same `127.0.0.1` origin for 
 
 ```sh
 cd apps/api
+git fetch --no-tags origin refs/pull/135/head
 sh evaluation/public_web_demo.sh build
 uv run --locked --offline python evaluation/public_web_runner.py \
   --replay wmo=/absolute/path/to/wmo-analysis.json
@@ -26,20 +27,26 @@ corepack pnpm dev --port 3018
 Open `http://127.0.0.1:3018/live-demo`. Choose **Replay offline** for the configured capture, or
 enter the public [WMO temperature article](https://public.wmo.int/media/news/wmo-confirms-2024-warmest-year-record-about-155degc-above-pre-industrial-level)
 and choose **Investigate live**. Select a quote in the resulting dossier to open its exact stored
-highlight. The status shows the mode. **Cancel investigation** stops the active container and waits
-for its disposable network to be removed before freeing the slot. The runner needs a local Unix
-Docker socket, and the analyzer uses `--network none`. Neither container takes hosted credentials.
+highlight. The status shows the mode. **Cancel investigation** stops the active container and verifies
+that the exact job's resources are absent in Docker's container and network inventories before
+freeing the slot. The runner needs a local Unix Docker socket, and the analyzer uses
+`--network none`. Neither container takes hosted credentials.
 
 A replay path is configured by the operator at startup. It can contain a raw format-1 run or a
-previous analysis bundle with a `run_result`. Replay runs the analyzer on those bytes and uses the
-old collection's timestamps. It does not repeat acquisition or reviewer-selected quotes. For the
+previous analysis bundle with a `run_result`. Replay keeps the original request, run ID, timestamps,
+counters and acquisition records. It verifies artifact provenance and captured hyperlink parents
+before reanalysis. It does not repeat acquisition or reviewer-selected quotes. For the
 saved result from the live WMO trial, use `wmo-analysis.json` in the local hackathon rehearsal archive.
 
-The browser check on redesign commit `1438588` reached the live WMO dossier in **13.02 s** and
-the replay dossier in **2.97 s**, measured from submission to the displayed dossier. The check
-followed a verified quote link and matched the highlighted text in both runs. Cancelling an
-active collector took **0.374 s** including verification that its container and network were
-gone. A second submission while it was active returned 429.
+The browser check on redesign commit `1438588` reached the live WMO dossier in **13.01 s** and
+the replay dossier in **2.56 s**, measured from submission to the displayed dossier. The live
+run counted 20 HTTP sends including 10 DNS-over-HTTPS sends. Both runs emitted v4 and opened
+an exact quote highlight. Cancelling an active collector took
+**0.37 s**, including verification that the container and network were gone. A second submission
+while it was active returned 429. Historical captures retain their original scope wording and
+HTTP counters. New captures report admitted and fetched URL counts per origin, and include resolver
+HTTP in the total. The collector disables implicit retries and checks the deadline while waiting
+for permits, during redirects and immediately before sending headers.
 
 ## Request and result contract for E
 
@@ -56,7 +63,7 @@ The runner checks that origin and accepts loopback Host headers. The browser sen
 | `GET /v1/demo/jobs/{id}/result` | Returns the analysis bundle if `has_result` is true. Otherwise returns `409` with the current state or failure code. |
 
 Status contains `id`, `mode`, `state`, `phase`, `progress`, `elapsed_seconds`, `timings`,
-`has_result`, and `error`. Stages are `queued`, `collecting`, `analyzing`, and `finished` with
+`has_result`, `slot_held`, and `error`. Stages are `queued`, `collecting`, `analyzing`, and `finished` with
 0, 25, 75, and 100 as stage markers. Replay skips `collecting`. The percentages indicate stages,
 so the UI cannot mistake them for an estimate of pages remaining. Terminal states are `complete`,
 `partial`, `failed`, and `cancelled`. A publisher refusal can produce `failed` with
@@ -71,6 +78,11 @@ existing inner wall budget is 22 s. Watchdog and process failures report `collec
 return 422. Unknown jobs and replay names return 404. Submitting HTML, arbitrary file paths, or
 search-provider settings is outside this contract.
 
+When Docker times out, returns an inventory error, or still lists the job's resources, the runner
+returns `failed` with `error: "cleanup_unverified"` and `slot_held: true`. The same DELETE endpoint
+retries cleanup for that job. Keep polling while it reports `cancelling`. Capacity returns only
+after a successful inventory confirms absence. The cleanup targets exact job resource names.
+
 The result carries `format: 1`, `run_result`, `machine_version`, `version_record_id`,
 `evidence_requests`, `review_spans`, `source_overlap`, and `analysis_seconds`. Use the existing
 `parseInvestigation`, `parseArtifact`, and `parseEvidenceRequests` functions. Pass the parsed
@@ -81,20 +93,19 @@ The route and component to copy into the redesigned tree are
 The test command is `node tests/live-public-web-demo.mjs` in `apps/web`. Set `DEMO_LIVE_URL`
 to test live instead of replay. Set `DEMO_READER_URL` to test another local Next port.
 
-## Rules v3 check with D
+## Rules v4 with D
 
-The default analyzer emits rules v2. Running #135 at `aad5b97` against the saved WMO run with claims
-enabled produced 29 requests, including three open claim requests. The seed anchors are `[0,86)`,
-`[108,243)`, and `[394,579)`. Each anchor matches the captured text exactly. The second WMO copy
-appears as `repeated_claim`, while outside sources appear as `related_passage`. The WMO title and
-its detailed paragraph both prompt figure requests. The redesigned parser accepted all 29
-requests, including the three claim entries. [D handoff](https://github.com/AnasAEA/civiscope/pull/135#issuecomment-7315033467)
+The demo build copies D's rules and passage-scoring modules from #135 at
+`18cafe67f779253d37652573fa0c4854834d9a8b` into the offline image. The analyzer calls the rules
+with claims enabled and the runner checks v4 on the returned bundle. Replaying WMO gave 29 requests
+including three open claim requests anchored at `[2677,2866)`, `[900,991)`, and `[394,579)`.
+The original run ID matches the machine version and every artifact. The redesigned reader rendered
+the v4 results. [D handoff](https://github.com/AnasAEA/civiscope/pull/135#issuecomment-7323302249)
 
-To repeat the check, from `apps/api` on #138 set `CLAIM_API_SRC` to the `apps/api/src` directory
-from a checkout of #135 at `aad5b97` and run:
+To reanalyze the historical capture without the browser, run from `apps/api`:
 
 ```sh
-PYTHONPATH="$CLAIM_API_SRC" .venv/bin/python evaluation/wmo_rules_v3_check.py /absolute/path/to/wmo-analysis.json
+jq '.run_result' /absolute/path/to/wmo-analysis.json | sh evaluation/public_web_demo.sh analyze
 ```
 
 ## Link-poor articles

@@ -1,5 +1,8 @@
 import asyncio
+from copy import deepcopy
+from pathlib import Path
 
+import pytest
 from acq_support import page, request
 
 from civiscope_api.acquisition.collector import collect
@@ -81,4 +84,26 @@ def test_public_links_admit_an_anchored_public_origin_with_exact_provenance(monk
     (span,) = relationship.supporting_spans
     assert run.artifacts[0].supports(span)
     assert span.quote == "drinking water tests"
-    assert stored_format(stored_payload(in_format(run, RunResultFormat.COMPATIBLE))) == 1
+    bounds = [item.detail for item in run.coverage_limitations if item.code == "bounded_scope"]
+    assert any("2 exact document URL(s) across 2 HTTPS origin(s)" in detail for detail in bounds)
+    assert any(
+        "laboratory.civiscope-demo.org: 1 admitted URL(s), 1 fetched" in detail for detail in bounds
+    )
+    capture = stored_payload(in_format(run, RunResultFormat.COMPATIBLE))
+    assert stored_format(capture) == 1
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "evaluation"))
+    from public_web_demo import validate_capture
+
+    assert validate_capture(capture).run_id == run.run_id
+    mismatched_run = deepcopy(capture)
+    mismatched_run["artifacts"][1]["provenance"]["run_id"] = "run-another"
+    with pytest.raises(ValueError, match="artifact provenance"):
+        validate_capture(mismatched_run)
+    mismatched_acquisition = deepcopy(capture)
+    mismatched_acquisition["acquisitions"][1]["content_digest"] = "sha256:" + "1" * 64
+    with pytest.raises(ValueError, match="artifact provenance"):
+        validate_capture(mismatched_acquisition)
+    mismatched_parent = deepcopy(capture)
+    mismatched_parent["acquisitions"][1]["discovery_parent_url"] = EVIDENCE
+    with pytest.raises(ValueError, match="captured parent"):
+        validate_capture(mismatched_parent)

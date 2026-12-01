@@ -6,7 +6,7 @@ what comes back. Expected failures are returned as data, never raised.
 
 import asyncio
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -254,7 +254,7 @@ class _Run:
         origin = origin_of(url)
         if origin not in self._robots:
             self._robots[origin] = asyncio.ensure_future(self._load_robots(origin))
-        rules = await self._robots[origin]
+        rules = await asyncio.shield(self._robots[origin])
         if isinstance(rules, bool):
             return rules
         return rules is None or rules.can_fetch(ROBOTS_AGENT, url)
@@ -518,6 +518,12 @@ class _Run:
 
         if not await self._robots_allow(url):
             self.page_attempts -= 1
+            if self.time_left() <= 0:
+                return not_fetched(
+                    FetchStatus.TIMEOUT,
+                    FailureStage.FETCH,
+                    "time budget exhausted during robots check",
+                ), None
             return not_fetched(
                 FetchStatus.BLOCKED_BY_ROBOTS,
                 FailureStage.POLICY,
@@ -541,8 +547,8 @@ class _Run:
             )
             self._account(outcome)
             attempts += 1
-            if outcome.requests_made == 0:
-                self.page_attempts -= 1  # refused before any request: give the attempt back
+            if not (outcome.attempts_started or outcome.requests_made):
+                self.page_attempts -= 1  # refused before starting a transport attempt
             if not outcome.retryable or attempts > self.budget.max_retries_per_url:
                 break
             # The fetcher holds the host back (Retry-After or backoff) before the next request.
@@ -804,6 +810,31 @@ class _Run:
                 "It is not an exhaustive search and finding nothing proves nothing.",
             )
         ]
+        if self.public_links:
+            admitted = Counter(origin_of(url) for url in self.admitted_public_urls)
+            fetched = {
+                acquisition.final_url
+                for acquisition in self.acquisitions
+                if acquisition.fetch_status is FetchStatus.FETCHED and acquisition.final_url
+            }
+            fetched_by_origin = Counter(origin_of(url) for url in fetched)
+            items = [
+                limitation(
+                    codes.BOUNDED_SCOPE,
+                    f"Policy {self.policy.policy_id} ({self.policy.version}) admitted "
+                    f"{len(self.admitted_public_urls)} exact document URL(s) across "
+                    f"{len(admitted)} HTTPS origin(s), to depth {self.request.max_depth}. "
+                    "Admission follows relevant links and is not an exhaustive search.",
+                ),
+                *(
+                    limitation(
+                        codes.BOUNDED_SCOPE,
+                        f"{origin}: {count} admitted URL(s), "
+                        f"{fetched_by_origin[origin]} fetched URL(s).",
+                    )
+                    for origin, count in sorted(admitted.items())
+                ),
+            ]
         if stop_reason in (StopReason.PAGE_BUDGET_EXHAUSTED, StopReason.TIME_BUDGET_EXHAUSTED):
             items.append(
                 limitation(
@@ -910,6 +941,21 @@ class _Run:
         exhausted = stop_reason is StopReason.FRONTIER_EXHAUSTED
         if status is RunStatus.COMPLETE and not (clean and exhausted):
             status = RunStatus.PARTIAL
+        acquisitions = self.acquisitions
+        if self.public_links:
+            acquisitions = [
+                item.model_copy(
+                    update={
+                        "outgoing_links": tuple(
+                            link.model_copy(update={"in_policy": self.permits_document(link.url)})
+                            for link in item.outgoing_links
+                        )
+                    }
+                )
+                if item.outgoing_links
+                else item
+                for item in acquisitions
+            ]
         return InvestigationRunResult(
             request=self.request,
             connector=self.boundary.kind,
@@ -917,7 +963,7 @@ class _Run:
             stop_reason=stop_reason,
             started_at=started_at,
             finished_at=max(self.now(), started_at),
-            acquisitions=tuple(self.acquisitions),
+            acquisitions=tuple(acquisitions),
             artifacts=tuple(self.artifacts.values()),
             passage_structure=tuple(self.passage_structure.values()),
             document_metadata=tuple(self.document_metadata.values()),
@@ -1121,6 +1167,8 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     seed_result, seed_document = await run.fetch_document(seed, 0)
     run.acquisitions.append(seed_result)
     if seed_document is None or seed_result.artifact_version_id is None:
+        if run.time_left() <= 0:
+            return run.result(RunStatus.FAILED, StopReason.TIME_BUDGET_EXHAUSTED, started_at)
         if seed_result.fetch_status is FetchStatus.BLOCKED_BY_ROBOTS:
             return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
         return run.result(RunStatus.FAILED, StopReason.SEED_UNAVAILABLE, started_at)
@@ -1155,4 +1203,6 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
                 )
             break
 
+    if run.time_left() <= 0:
+        stop_reason = StopReason.TIME_BUDGET_EXHAUSTED
     return run.result(RunStatus.COMPLETE, stop_reason, started_at)

@@ -18,6 +18,7 @@ type Job = {
   elapsed_seconds: number;
   has_result: boolean;
   error: string | null;
+  slot_held: boolean;
 };
 
 type Bundle = {
@@ -47,6 +48,7 @@ function message(code: string) {
     analyzing_timeout: "Offline analysis exceeded its time limit.",
     collecting_failed: "The isolated collector could not complete its run.",
     analyzing_failed: "The offline analyzer could not complete its run.",
+    cleanup_unverified: "Docker cleanup could not be verified. Retry cleanup to release the slot.",
     unknown_job: "This job is no longer available. Start a new run.",
   };
   return labels[code] ?? "The local demo runner could not complete the request.";
@@ -194,7 +196,7 @@ export function LivePublicWeb() {
       <form className="demo-form" onSubmit={(event) => void start(event, "live")}>
         <label htmlFor="public-url">Public article URL</label>
         <input id="public-url" type="url" required value={url} onChange={(event) => setUrl(event.target.value)} />
-        <button className="button-primary" disabled={active || submitting}>Investigate live</button>
+        <button className="button-primary" disabled={job?.slot_held || submitting}>Investigate live</button>
       </form>
       {replays.length ? (
         <form className="demo-form" onSubmit={(event) => void start(event, "replay")}>
@@ -202,7 +204,7 @@ export function LivePublicWeb() {
           <select id="saved-run" value={replay} onChange={(event) => setReplay(event.target.value)}>
             {replays.map((name) => <option key={name}>{name}</option>)}
           </select>
-          <button className="button-secondary" disabled={active || submitting}>Replay offline</button>
+          <button className="button-secondary" disabled={job?.slot_held || submitting}>Replay offline</button>
         </form>
       ) : null}
       {job ? (
@@ -210,6 +212,7 @@ export function LivePublicWeb() {
           <p role="status">{job.mode} · {job.state === "running" ? job.phase : job.state} · {job.elapsed_seconds.toFixed(1)} s</p>
           <progress aria-label="Investigation progress" value={job.progress} max={100} />
           {active ? <button className="button-secondary" onClick={() => void cancel()} disabled={job.state === "cancelling"}>Cancel investigation</button> : null}
+          {!active && job.slot_held ? <button className="button-secondary" onClick={() => void cancel()}>Retry cleanup</button> : null}
         </div>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import signal
 import subprocess
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -62,6 +63,9 @@ class Job:
     task: asyncio.Task | None = None
     result: bytes | None = None
     error: str | None = None
+    slot_held: bool = True
+    resources: set[str] = field(default_factory=set)
+    outcome: tuple[str, str | None] = ("failed", None)
 
     def summary(self) -> dict:
         progress = {"queued": 0, "collecting": 25, "analyzing": 75, "finished": 100}
@@ -79,6 +83,7 @@ class Job:
             "timings": self.timings,
             "has_result": self.result is not None,
             "error": self.error,
+            "slot_held": self.slot_held,
         }
 
 
@@ -98,7 +103,7 @@ class Runner:
         self.jobs: dict[str, Job] = {}
 
     def start(self, requested: JobRequest) -> Job:
-        if sum(job.state not in TERMINAL for job in self.jobs.values()) >= self.slots:
+        if sum(job.slot_held for job in self.jobs.values()) >= self.slots:
             raise HTTPException(429, "capacity")
         if isinstance(requested, LiveRequest):
             if not is_public_external_url(requested.url):
@@ -117,12 +122,9 @@ class Runner:
             raise JobCancelled
         job.phase = stage
         started = monotonic()
-        env = {
-            "PATH": os.environ.get("PATH", os.defpath),
-            "HOME": str(Path.home()),
-            "DOCKER_CONTEXT": self.docker_context,
-            "CIVISCOPE_DEMO_CONTAINER": f"civiscope-demo-{job.id}-{stage}",
-        }
+        name = f"civiscope-demo-{job.id}-{stage}"
+        job.resources.add(name)
+        env = self.docker_env() | {"CIVISCOPE_DEMO_CONTAINER": name}
         with TemporaryFile() as child_input, TemporaryFile() as output:
             child_input.write(input_data)
             child_input.seek(0)
@@ -135,6 +137,7 @@ class Runner:
                     stdin=child_input,
                     stdout=output,
                     stderr=subprocess.DEVNULL,
+                    start_new_session=True,
                 )
             except OSError as error:
                 raise JobFailure(f"{stage}_failed") from error
@@ -164,23 +167,76 @@ class Runner:
                         await asyncio.wait_for(asyncio.shield(wait), timeout=5)
                     except TimeoutError:
                         with suppress(ProcessLookupError):
-                            process.kill()
+                            os.killpg(process.pid, signal.SIGKILL)
                         await wait
-                        await self.remove_job_resources(env)
                 job.timings[stage] = round(monotonic() - started, 3)
 
-    @staticmethod
-    async def remove_job_resources(env: dict[str, str]) -> None:
-        name = env["CIVISCOPE_DEMO_CONTAINER"]
-        for args in (("rm", "-f", name), ("network", "rm", name)):
-            cleanup = await asyncio.create_subprocess_exec(
-                "docker", *args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    def docker_env(self) -> dict[str, str]:
+        return {
+            "PATH": os.environ.get("PATH", os.defpath),
+            "HOME": str(Path.home()),
+            "DOCKER_CONTEXT": self.docker_context,
+        }
+
+    async def docker(self, *args: str) -> bytes | None:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "docker",
+                *args,
+                env=self.docker_env(),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
             )
-            try:
-                await asyncio.wait_for(cleanup.wait(), timeout=3)
-            except TimeoutError:
-                cleanup.kill()
-                await cleanup.wait()
+        except OSError:
+            return None
+        try:
+            output, _ = await asyncio.wait_for(process.communicate(), timeout=3)
+        except TimeoutError:
+            with suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+            return None
+        return output if process.returncode == 0 else None
+
+    async def inventory(self, job: Job) -> tuple[set[str], set[str]] | None:
+        containers, networks = await asyncio.gather(
+            self.docker("container", "ls", "--all", "--format", "{{.Names}}"),
+            self.docker("network", "ls", "--format", "{{.Name}}"),
+        )
+        if containers is None or networks is None:
+            return None
+        return (
+            job.resources.intersection(containers.decode().splitlines()),
+            job.resources.intersection(networks.decode().splitlines()),
+        )
+
+    async def verify_cleanup(self, job: Job) -> bool:
+        if not job.resources:
+            return True
+        current = await self.inventory(job)
+        if current == (set(), set()):
+            return True
+        # A failed list is not proof of absence. Retry removals for these exact job names.
+        containers, networks = current if current is not None else (job.resources, job.resources)
+        await asyncio.gather(*(self.docker("container", "rm", "-f", name) for name in containers))
+        await asyncio.gather(*(self.docker("network", "rm", name) for name in networks))
+        return await self.inventory(job) == (set(), set())
+
+    async def finish(self, job: Job) -> None:
+        cleared = await self.verify_cleanup(job)
+        if job.cancel.is_set():
+            job.result = None
+            job.outcome = ("cancelled", None)
+        if cleared:
+            job.state, job.error = job.outcome
+            job.slot_held = False
+        else:
+            job.state, job.error = "failed", "cleanup_unverified"
+        job.phase = "finished"
+        job.elapsed_seconds = round(monotonic() - job.started, 3)
+        finished = [key for key, item in self.jobs.items() if not item.slot_held]
+        for key in finished[:-MAX_FINISHED_JOBS]:
+            self.jobs.pop(key)
 
     async def run(self, job: Job, requested: JobRequest) -> None:
         try:
@@ -202,23 +258,29 @@ class Runner:
                 "blocked",
             }:
                 raise JobFailure("analyzing_invalid_output")
+            version = bundle["machine_version"]
+            if run != json.loads(raw) or (
+                version is not None
+                and (
+                    version["run_id"] != run["request"]["run_id"]
+                    or version["investigation_id"] != run["request"]["investigation_id"]
+                    or bundle["evidence_requests"]["rules"]["version"] != "4"
+                )
+            ):
+                raise JobFailure("analyzing_invalid_output")
             job.result = result
-            if bundle["machine_version"] is None:
-                job.state, job.error = "failed", "seed_unavailable"
+            if version is None:
+                job.outcome = ("failed", "seed_unavailable")
             else:
-                job.state = "complete" if run["status"] == "complete" else "partial"
+                job.outcome = ("complete" if run["status"] == "complete" else "partial", None)
         except JobCancelled:
-            job.state = "cancelled"
+            job.outcome = ("cancelled", None)
         except JobFailure as error:
-            job.state, job.error = "failed", str(error)
+            job.outcome = ("failed", str(error))
         except (ValueError, KeyError, TypeError, OSError):
-            job.state, job.error = "failed", "invalid_bundle"
+            job.outcome = ("failed", "invalid_bundle")
         finally:
-            job.phase = "finished"
-            job.elapsed_seconds = round(monotonic() - job.started, 3)
-            finished = [key for key, item in self.jobs.items() if item.state in TERMINAL]
-            for key in finished[:-MAX_FINISHED_JOBS]:
-                self.jobs.pop(key)
+            await self.finish(job)
 
     def get(self, job_id: str) -> Job:
         if job_id not in self.jobs:
@@ -281,6 +343,9 @@ def create_app(runner: Runner, reader_origin: str) -> FastAPI:
         if job.state not in TERMINAL:
             job.cancel.set()
             job.state = "cancelling"
+        elif job.slot_held:
+            job.state = "cancelling"
+            job.task = asyncio.create_task(runner.finish(job))
         return job.summary()
 
     @app.get("/v1/demo/jobs/{job_id}/result")
@@ -306,7 +371,17 @@ def load_replays(options: list[str]) -> dict[str, bytes]:
         document = json.loads(data)
         if not isinstance(document, dict):
             raise ValueError("the replay file must contain a format-1 run or analysis bundle")
-        raw = json.dumps(document.get("run_result", document)).encode()
+        captured = document.get("run_result", document)
+        if not isinstance(captured, dict) or not isinstance(captured.get("request"), dict):
+            raise ValueError("the replay file lacks an acquisition request")
+        if (version := document.get("machine_version")) is not None and (
+            not isinstance(version, dict)
+            or version.get("run_id") != captured["request"].get("run_id")
+            or version.get("investigation_id")
+            != captured.get("request", {}).get("investigation_id")
+        ):
+            raise ValueError("the saved machine version does not match its acquisition run")
+        raw = json.dumps(captured).encode()
         if len(raw) > 8_000_000:
             raise ValueError("the replay run exceeds the analyzer input limit")
         result[name] = raw

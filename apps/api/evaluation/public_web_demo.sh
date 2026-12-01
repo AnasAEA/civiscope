@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 image=civiscope-public-link-demo:local
+rules_ref=18cafe67f779253d37652573fa0c4854834d9a8b
 container=${CIVISCOPE_DEMO_CONTAINER:-civiscope-public-link-run-$$}
 network=
 child=
@@ -24,6 +25,15 @@ case "${1:-}" in
         trap 'rm -rf "$context"' EXIT
         uv export --locked --no-dev --no-editable --no-emit-project > "$context/requirements.txt"
         cp -R src "$context/src"
+        repo=$(git rev-parse --show-toplevel)
+        if ! git -C "$repo" cat-file -e "$rules_ref^{commit}" 2>/dev/null; then
+            echo 'Fetch refs/pull/135/head from origin before building the pinned rules v4 image.' >&2
+            exit 2
+        fi
+        for module in gaps/claims.py gaps/contracts.py gaps/rules.py retrieval/bm25.py; do
+            git -C "$repo" show "$rules_ref:apps/api/src/civiscope_api/$module" \
+                > "$context/src/civiscope_api/$module"
+        done
         cp evaluation/public_web_demo.Dockerfile "$context/Dockerfile"
         cp evaluation/public_web_demo.py evaluation/pilot_dns.py \
             evaluation/public_web_demo_egress.sh "$context/"
