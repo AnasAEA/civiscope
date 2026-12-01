@@ -205,7 +205,7 @@
   }
   textarea.field-input { @apply h-auto min-h-24 py-2.5 leading-relaxed; }
   .button-primary, .button-secondary {
-    @apply inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-[15px] font-medium outline-none
+    @apply inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md px-5 py-2 text-center text-[15px] font-medium outline-none
       transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50;
   }
   .button-primary { @apply bg-primary text-primary-foreground shadow-xs hover:bg-primary/90; }
@@ -311,12 +311,12 @@
   code { @apply rounded bg-muted px-1 py-0.5 text-[0.9em]; overflow-wrap: anywhere; }
 
   /* Page frame and headings */
-  .hosted-main { @apply mx-auto w-full max-w-[calc(var(--container)+2*var(--gutter))] px-(--gutter) pb-24 pt-10 md:pt-12; }
-  .hosted-section { @apply mt-10 grid gap-4; }
+  .hosted-main { @apply mx-auto w-full max-w-[calc(var(--container)+2*var(--gutter))] px-(--gutter) pb-24 pt-4 sm:pt-6 md:pt-12; }
+  .hosted-section { @apply mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 sm:mt-6 sm:gap-4 md:mt-10; }
   .hosted-section > h2, .hosted-panel > h2, .workspace-card > h2 { @apply font-display text-[22px] font-medium leading-tight tracking-[-0.015em]; }
-  .hosted-case-header { @apply grid gap-3 border-b border-line pb-8; }
+  .hosted-case-header { @apply grid gap-1.5 border-b border-line pb-3 sm:gap-2 sm:pb-4 md:gap-3 md:pb-8; }
   .hosted-case-header h1 { @apply font-display text-h2; }
-  .hosted-case-header > p { @apply max-w-[70ch] text-[16px] leading-relaxed text-fg-2; }
+  .hosted-case-header > p { @apply max-w-[70ch] text-[15px] leading-snug text-fg-2 sm:text-[16px] sm:leading-relaxed; }
   .hosted-kicker { @apply text-[14px] font-medium text-fg-2; }
   .hosted-breadcrumb { @apply mb-6 text-sm text-fg-3; }
   .hosted-breadcrumb a { @apply transition-colors hover:text-fg; }
@@ -328,15 +328,17 @@
   .quote-link { @apply text-[14px] font-medium text-accent-deep underline decoration-accent-strong/40 underline-offset-4 hover:decoration-accent-deep; }
   .optional { @apply text-[13px] font-normal text-fg-3; }
   .field-hint { @apply text-[13px] leading-snug text-fg-3; }
-  .invitation-code { @apply font-medium; overflow-wrap: anywhere; word-break: break-all; }
+  .invitation-code { @apply block w-full font-mono text-[13px] leading-snug font-medium; overflow-wrap: anywhere; word-break: break-all; }
 
   /* Cards, notices and stacks */
   .hosted-panel, .citizen-card, .workspace-card, .workspace-onboarding, .workspace-sign-in, .evidence-request-card, .cs-version-card, .cs-state-panel {
-    @apply grid min-w-0 gap-4 rounded-xl border bg-card p-5 text-card-foreground shadow-sm md:p-6;
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-3.5 text-card-foreground shadow-sm sm:gap-4 sm:p-5 md:p-6;
+    overflow-wrap: anywhere;
   }
-  .workspace-card summary { @apply cursor-pointer font-medium; }
+  :is(.hosted-panel, .workspace-card) :is(.hosted-panel, .workspace-card) { @apply p-3 sm:p-5; }
+  .workspace-card summary { @apply flex min-h-11 cursor-pointer items-center font-medium; }
   .hosted-banner-note { @apply mt-6 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-[15px] leading-relaxed text-amber-950; }
-  .citizen-stack, .published-list, .evidence-request-list { @apply grid gap-5; }
+  .citizen-stack, .published-list, .evidence-request-list { @apply grid grid-cols-[minmax(0,1fr)] gap-5; }
   .citizen-grid-2 { @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]; }
   .demo-title { @apply flex flex-wrap items-center justify-between gap-3; }
   .demo-title :is(h3, h4) { @apply text-[18px] font-semibold tracking-[-0.01em]; }
