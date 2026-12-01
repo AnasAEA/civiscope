@@ -57,9 +57,12 @@ The runner checks that origin and accepts loopback Host headers. The browser sen
 | --- | --- |
 | `GET /v1/demo/replays` | `{"replays":["wmo"]}` lists the configured names. |
 | `POST /v1/demo/jobs` | JSON `{"mode":"live","url":"https://…"}` or `{"mode":"replay","replay":"wmo"}`. Returns `202` and the job status. |
-| `GET /v1/demo/jobs/{id}` | Returns job status. Poll about every 450 ms while running or cancelling. |
+| `POST /v1/demo/jobs/{id}/contribute` | JSON `{"url":"https://…","evidence_request_id":"erq_…"}`. Collects the URL in the fenced container and reassembles V2 offline. Returns `202` and job status. |
+| `GET /v1/demo/jobs/{id}` | Returns job status including `latest_version` and `versions`. Poll about every 450 ms while running or cancelling. |
 | `DELETE /v1/demo/jobs/{id}` | Returns `202` with the current status. Poll until `cancelled` or another terminal state. Repeat safely. |
-| `GET /v1/demo/jobs/{id}/result` | Returns the analysis bundle if `has_result` is true. Otherwise returns `409` with the current state or failure code. |
+| `GET /v1/demo/jobs/{id}/result` | Returns the latest published analysis bundle if `has_result` is true. Otherwise returns `409` with the current state or failure code. |
+| `GET /v1/demo/jobs/{id}/versions` | Lists all published versions (`version`, `version_record_id`, `machine_version_id`, `evidence_request_id`, `submitted_url`). |
+| `GET /v1/demo/jobs/{id}/versions/{ref}` | Returns the immutable bundle for version number (`1`, `2`, …) or `version_record_id`. V1 stays intact even if a later contribution fails. |
 
 Status contains `id`, `mode`, `state`, `phase`, `progress`, `elapsed_seconds`, `timings`,
 `has_result`, `slot_held`, and `error`. Stages are `queued`, `collecting`, `analyzing`, and `finished` with
