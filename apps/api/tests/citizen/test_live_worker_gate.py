@@ -29,10 +29,20 @@ def test_a_live_worker_runs_without_any_receipt_key():
     check_mode(live_worker(), role="worker")
 
 
-def test_a_live_worker_refuses_a_receipt_key():
-    """The API's key stays with the API: a live worker that holds one doesn't start."""
-    with pytest.raises(ValueError, match="never signs receipts"):
-        check_mode(settings(), role="worker")
+@pytest.mark.parametrize("profile", ["live", "fixture"])
+def test_no_worker_starts_with_the_api_receipt_key(profile):
+    """The API's key stays with the API: a hosted worker that holds one doesn't start, live or
+    on the fixture."""
+    fixture = {
+        "hosted_source_profiles": (CITIZEN_FIXTURE.name,),
+        "hosted_fixture_collection": True,
+        "hosted_release_stage": "rehearsal",
+        "hosted_live_until": None,
+    }
+    worker_settings = settings(**(fixture if profile == "fixture" else {}))
+    with pytest.raises(ValueError, match="never signs or reads receipts"):
+        check_mode(worker_settings, role="worker")
+    check_mode(worker_settings.model_copy(update={"receipt_signing_key": None}), role="worker")
 
 
 def test_the_api_still_needs_its_key():

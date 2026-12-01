@@ -24,6 +24,7 @@ from test_hosted_api_integration import (  # noqa: F401
     report,
     roles,
 )
+from worker_support import as_worker
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.acquisition.govuk import GOVUK_PILOT_SEED
@@ -185,7 +186,7 @@ def test_read_only_mode_serves_scoped_reads_and_own_receipts(
         return hosted_run(request.run_id, request.investigation_id)
 
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
-    while asyncio.run(worker.run_once(hosted.settings)):
+    while asyncio.run(worker.run_once(as_worker(hosted.settings))):
         pass
 
     client = hosted.read_only_client_with()
@@ -300,9 +301,9 @@ def test_read_only_mode_runs_no_worker_and_no_collection(hosted):  # noqa: F811
     assert accepted.status_code == 202
     read_only = hosted.read_only_settings
     with pytest.raises(ValueError, match="only runs in read_write mode"):
-        asyncio.run(worker.run_once(read_only))
+        asyncio.run(worker.run_once(as_worker(read_only)))
     with pytest.raises(ValueError, match="only runs in read_write mode"):
-        asyncio.run(worker.serve(read_only, once=True))
+        asyncio.run(worker.serve(as_worker(read_only), once=True))
     request = GOVUK_NEWS.seed_request(str(uuid4()), str(uuid4()), GOVUK_PILOT_SEED)
     with pytest.raises(ValueError, match="only runs in read_write mode"):
         asyncio.run(collect_hosted(request, read_only))

@@ -788,7 +788,13 @@ def claim(settings: Settings) -> dict | None:
     job), read under the investigation lock: finish() refuses to save if any changed meanwhile. A
     reassemble job is claimed only once every contribution has finished collecting, and its
     inputs are frozen in ``assembly_manifest`` at the same moment.
+
+    A hosted worker with a live window (HOSTED_LIVE_UNTIL) only takes a lease that ends by then.
+    The check is part of the UPDATE that takes the lease, on the database clock that also ends
+    it, so a worker that passed its own checks before a long warm-up still can't start a job past
+    the cutoff, and finish() never stores one after it (it refuses once the lease is over).
     """
+    deadline = settings.hosted_live_until if settings.hosted_api_enabled else None
     with connection(settings) as conn:
         _require_schema_isolation(
             conn,
@@ -825,9 +831,13 @@ def claim(settings: Settings) -> dict | None:
                     lease_token = %(token)s,
                     snapshot_revision = %(revision)s, parent_version_record_id = %(parent)s,
                     snapshot_applied_job_id = %(applied)s, assembly_manifest = %(manifest)s
-                    WHERE id = %(id)s AND {CLAIMABLE} RETURNING *""",
+                    WHERE id = %(id)s AND {CLAIMABLE} AND (%(deadline)s::timestamptz IS NULL
+                    OR clock_timestamp() + %(lease)s * interval '1 second'
+                       <= %(deadline)s::timestamptz)
+                    RETURNING *""",
                 {
                     "lease": lease_seconds_for(candidate),
+                    "deadline": deadline,
                     "token": uuid4(),
                     "revision": state["revision"],
                     "parent": state["current_version_record_id"],
@@ -837,7 +847,9 @@ def claim(settings: Settings) -> dict | None:
                     "max": MAX_ATTEMPTS,
                 },
             ).fetchone()
-            if job is not None:  # None: another worker took it between the scan and the lock
+            # None: another worker took it between the scan and the lock, or the lease would
+            # end after the deadline.
+            if job is not None:
                 return job
         return None
 

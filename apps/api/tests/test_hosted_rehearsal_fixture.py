@@ -26,6 +26,7 @@ from test_hosted_api_integration import (  # noqa: F401
     login_roles,
 )
 from test_hosted_config import hosted_settings
+from worker_support import as_worker
 
 from civiscope_api import worker
 from civiscope_api.acquisition.network import public_boundary
@@ -97,7 +98,7 @@ def report(url: str = SEED, key: str | None = None, collection: str = COLLECTION
 def drain(settings) -> int:
     """Run the worker until the queue is empty. Returns the number of jobs it took."""
     jobs = 0
-    while asyncio.run(worker.run_once(settings)):
+    while asyncio.run(worker.run_once(as_worker(settings))):
         jobs += 1
     return jobs
 
@@ -295,7 +296,7 @@ def test_a_live_worker_fails_a_fixture_job_without_fetching(rehearsal, monkeypat
     monkeypatch.setattr(sources, "corpus_server", nothing_may_be_fetched)
     live = rehearsal.settings_with(**LIVE)
     for _ in range(MAX_ATTEMPTS):
-        assert asyncio.run(worker.run_once(live)) is True
+        assert asyncio.run(worker.run_once(as_worker(live))) is True
         with connection(rehearsal.owner) as conn:
             # Skip the retry delay instead of sleeping through it.
             conn.execute("UPDATE investigation_jobs SET available_at = now()")

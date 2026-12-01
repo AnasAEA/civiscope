@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
 
 import psycopg
 
@@ -270,13 +271,23 @@ def _log_metrics(
     return labels
 
 
-async def _collect_job(request: AcquisitionRequest, settings: Settings):
+def _lease_left(job: dict) -> float:
+    """Seconds until the job's lease ends, by the wall clock (the database's, on the same VM)."""
+    return (job["lease_until"] - datetime.now(UTC)).total_seconds()
+
+
+async def _collect_job(request: AcquisitionRequest, settings: Settings, job: dict):
     if settings.hosted_api_enabled:
         # Only reviewed source profiles, over the public boundary, or loopback for the rehearsal
         # fixture (collect_hosted checks both).
         if profile_for_policy(request.source_policy) is None:
             raise ValueError("hosted worker refuses requests outside its source profiles")
-        async with asyncio.timeout(LIVE_COLLECTION_TIMEOUT_SECONDS):
+        # Never fetch past the lease, which ends by HOSTED_LIVE_UNTIL for a live worker: a worker
+        # held up between its claim and here gets less time, or none.
+        seconds = min(LIVE_COLLECTION_TIMEOUT_SECONDS, _lease_left(job) - FINISH_MARGIN_SECONDS)
+        if seconds <= 0:
+            raise TimeoutError("no lease time left to collect in")
+        async with asyncio.timeout(seconds):
             return await collect_hosted(request, settings)
     if request.source_policy == GOVUK_POLICY.ref:
         if not settings.live_pilot_enabled or not is_isolated_live_pilot_schema(
@@ -304,6 +315,9 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
     prepare_seconds, prepare_status = await _prepare_analysis(
         provider, retrieval_mode=settings.retrieval_mode
     )
+    # The warm-up can take minutes: check again, so a worker past its cutoff exits here. The
+    # claim enforces the cutoff on its own as well.
+    require_checkpoint(settings)
     claimed_at = time.monotonic()
     job = checkpoint_store.claim(settings)
     if job is None:
@@ -316,7 +330,7 @@ async def run_once(settings: Settings, retrieval: RetrievalProvider | None = Non
         else:
             request = AcquisitionRequest.model_validate(job["request"])
             # Keep collection + analysis + finish margin inside the job's database lease.
-            result = await _collect_job(request, settings)
+            result = await _collect_job(request, settings, job)
             # Only a fresh run is put in the configured format; stored runs are never rewritten.
             result = in_format(result, RunResultFormat(settings.run_result_format))
         collected_at = time.monotonic()

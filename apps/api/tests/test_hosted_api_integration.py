@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from test_citizen_update_loop_integration import correction_for, demo, work  # noqa: F401
 from test_govuk_pilot import _sample_govuk_run
 from test_hosted_config import AUDIENCE, PROJECT, WORKLOAD_SUBJECT
+from worker_support import as_worker
 
 from civiscope_api import worker
 from civiscope_api.acquisition.govuk import GOVUK_PILOT_SEED, GOVUK_POLICY
@@ -663,9 +664,9 @@ def test_hosted_worker_runs_profile_jobs_only(hosted, monkeypatch):
 
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
     # Alice's collection, then its reassembly. The local demo's queued job is never claimed.
-    assert asyncio.run(worker.run_once(hosted.settings)) is True
-    assert asyncio.run(worker.run_once(hosted.settings)) is True
-    assert asyncio.run(worker.run_once(hosted.settings)) is False
+    assert asyncio.run(worker.run_once(as_worker(hosted.settings))) is True
+    assert asyncio.run(worker.run_once(as_worker(hosted.settings))) is True
+    assert asyncio.run(worker.run_once(as_worker(hosted.settings))) is False
     assert len(calls) == 1
     with connection(hosted.settings) as conn:
         demo_job = conn.execute(
@@ -1010,7 +1011,7 @@ def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):
         return hosted_run_for(request)
 
     monkeypatch.setattr(worker, "collect_hosted", fake_collect_hosted)
-    while asyncio.run(worker.run_once(hosted.settings)):
+    while asyncio.run(worker.run_once(as_worker(hosted.settings))):
         pass
     # Both inputs were collected, and the update applied last lists both, as the runtime role.
     for user, accepted_receipt in (
@@ -1123,7 +1124,7 @@ def test_hosted_mode_needs_a_marked_database(database, accounts):
         with pytest.raises(DatabaseEnvironmentError, match="needs a database marked hosted"):
             create_app(settings)
         with pytest.raises(SystemExit, match="needs a database marked hosted"):
-            asyncio.run(worker.serve(settings, once=True))
+            asyncio.run(worker.serve(as_worker(settings), once=True))
         with connection(operator_settings, environment_check=False) as conn:
             operator.mark_hosted(conn)
         with (

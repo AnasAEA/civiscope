@@ -2,6 +2,7 @@
 
 import pytest
 from pydantic import ValidationError
+from worker_support import as_worker
 
 from civiscope_api import worker
 from civiscope_api.hosted.config import check_mode, release_gaps
@@ -170,7 +171,7 @@ def test_release_stage_runs_in_read_write_only(mode):
 def test_hosted_worker_refuses_modes_without_writes(mode):
     settings = hosted_settings(hosted_access_mode=mode, hosted_source_profiles=())
     with pytest.raises(ValueError, match=f"only runs in read_write mode, not {mode}"):
-        worker.require_checkpoint(settings)
+        worker.require_checkpoint(as_worker(settings))
 
 
 def test_unknown_access_mode_is_refused():

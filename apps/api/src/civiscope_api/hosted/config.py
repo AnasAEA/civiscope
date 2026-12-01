@@ -30,7 +30,7 @@ def check_mode(settings, role: str = "api") -> None:
     if settings.live_pilot_enabled:
         problems.append("the live pilot can never run in hosted mode")
     if role == "api" and writes and settings.receipt_signing_key is None:
-        # Only the API signs receipts. The worker never needs a key (see live_worker_problems).
+        # Only the API signs receipts. The worker never reads the key (see worker_problems).
         problems.append("RECEIPT_SIGNING_KEY is required")
     if settings.hosted_identity_project_id is None:
         problems.append("HOSTED_IDENTITY_PROJECT_ID is required")
@@ -53,7 +53,7 @@ def check_mode(settings, role: str = "api") -> None:
             problems.append(f"the release stage runs in read_write mode only, not {mode}")
         problems.extend(release_gaps(settings))
     if role == "worker":
-        problems.extend(live_worker_problems(settings))
+        problems.extend(worker_problems(settings))
     if problems:
         raise ValueError("Hosted mode refused: " + "; ".join(problems))
 
@@ -132,20 +132,32 @@ def release_gaps(settings) -> list[str]:
     return gaps
 
 
+def worker_problems(settings, now: datetime | None = None) -> list[str]:
+    """What a hosted worker refuses on top of the API's checks.
+
+    The worker never signs or reads receipts: the API signs them at intake, and finishing a job
+    stores versions only. So the API's key never goes in worker.env, whatever the profile (images
+    before this release asked for it at startup without ever reading it). The API keeps the same
+    key, which existing receipts and idempotent replays depend on."""
+    problems = []
+    if settings.receipt_signing_key is not None:
+        problems.append(
+            "the worker never signs or reads receipts: remove RECEIPT_SIGNING_KEY from worker.env "
+            "(the API keeps its own, unchanged)"
+        )
+    problems.extend(live_worker_problems(settings, now))
+    return problems
+
+
 def live_worker_problems(settings, now: datetime | None = None) -> list[str]:
-    """A worker that runs a live profile in the release stage reads pages from the internet, so
-    it holds no receipt key (the API's stays with the API) and it stops at HOSTED_LIVE_UNTIL.
-    The worker checks this before every claim, so it exits at the cutoff and refuses to start
-    again until worker.env is switched back, after a reboot too."""
+    """A worker that runs a live profile in the release stage reads pages from the internet and
+    stops at HOSTED_LIVE_UNTIL. It checks this at startup, after its warm-up and before every
+    claim, and the claim itself only takes a lease that ends by then (checkpoint_store.claim), so
+    no live job starts or runs past the cutoff, after a reboot too."""
     named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
     if settings.hosted_release_stage != "release" or all(p.fixture is not None for p in named):
         return []
     problems = []
-    if settings.receipt_signing_key is not None:
-        problems.append(
-            "a live worker never signs receipts: remove RECEIPT_SIGNING_KEY from its environment "
-            "(the API keeps its own)"
-        )
     until = settings.hosted_live_until
     now = now or datetime.now(UTC)
     if until is None:
