@@ -228,9 +228,9 @@ class Described:
     """Another discovery adapter, shaped like CrossDomainSource: approval_scope(budget), indexes
     and a query builder."""
 
-    def __init__(self, aliases, words=4, policy=GOVUK_NEWS.policy):
+    def __init__(self, aliases, words=4, policy=GOVUK_NEWS.policy, indexes=(GOVUK_INDEX,)):
         self.policy = policy
-        self.indexes = (GOVUK_INDEX,)
+        self.indexes = indexes
         self.aliases = aliases
         self.words = words
 
@@ -282,10 +282,78 @@ def test_an_adapter_is_sampled_beyond_what_it_declares(monkeypatch):
         profile, source=lambda _p: Described(["example.org"], words=5, policy=profile.policy)
     )
     assert "changed since its approval" in approval_problem(other_queries)
+    parse = JsonSearchIndex.parse
     monkeypatch.setattr(
-        JsonSearchIndex,
-        "parse",
-        lambda self, body, url, **kw: [],
+        JsonSearchIndex, "parse", lambda self, body, url, **kw: parse(self, body, url, **kw)[:-1]
+    )
+    assert "changed since its approval" in approval_problem(profile)
+
+
+# Mapped like another kind of index (the Federal Register's in the cross-domain work): other
+# result fields, dates without a time. Only the mapping matters here.
+OTHER_INDEX = JsonSearchIndex(
+    endpoint="https://registry.example/api/v1/documents.json",
+    query_param="conditions[term]",
+    fixed_params=(("per_page", "10"),),
+    link_key="html_url",
+    summary_key="abstract",
+    date_key="publication_date",
+    max_results=10,
+)
+
+
+def only_for_other_index(change):
+    """JsonSearchIndex.parse, changed for OTHER_INDEX's mapping only."""
+    parse = JsonSearchIndex.parse
+
+    def changed(self, body, url, **kw):
+        if self.summary_key == OTHER_INDEX.summary_key:
+            return change(parse, self, body, url, **kw)
+        return parse(self, body, url, **kw)
+
+    return changed
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda parse, index, body, url, **kw: parse(
+            replace(index, summary_key="unused"), body, url, **kw
+        ),
+        lambda parse, index, body, url, **kw: parse(
+            replace(index, date_key="unused"), body, url, **kw
+        ),
+        lambda parse, index, body, url, **kw: parse(index, body, url, **kw)[:-1],
+    ],
+    ids=["summaries ignored", "dates ignored", "last result dropped"],
+)
+def test_every_index_is_sampled_in_its_own_mapping(monkeypatch, change):
+    """Review counterexample on the integration with #130: every index was sampled with one
+    GOV.UK-shaped response, so an index mapped like the Federal Register's parsed nothing there
+    and a change to how it reads its fields left the fingerprint as it was."""
+    profile = approved(adapter_profile(["example.org"], indexes=(GOVUK_INDEX, OTHER_INDEX)))
+    indexes = approval_manifest(profile)["discovery"]["samples"]["indexes"]
+    for described in indexes:
+        mapped = described["samples"]["parsed"][0]["result"]
+        assert mapped[0]["url"].endswith("/sample/first-result") and len(mapped) > 3
+    assert "What the first one is about" in indexes[1]["samples"]["parsed"][0]["result"][0]["hint"]
+    monkeypatch.setattr(JsonSearchIndex, "parse", only_for_other_index(change))
+    assert "changed since its approval" in approval_problem(profile)
+
+
+def test_an_index_whose_parser_finds_nothing_is_never_approvable(monkeypatch):
+    profile = approved()
+    monkeypatch.setattr(JsonSearchIndex, "parse", lambda self, body, url, **kw: [])
+    problem = approval_problem(profile)
+    assert "can't be fingerprinted" in problem and "doesn't find" in problem
+    with pytest.raises(ValueError, match="in its own mapping"):
+        profile_fingerprint(profile)
+
+
+def test_the_index_parser_revision_is_bound(monkeypatch):
+    profile = approved()
+    monkeypatch.setattr(
+        planner, "JSON_SEARCH_INDEX_REVISION", planner.JSON_SEARCH_INDEX_REVISION + 1
     )
     assert "changed since its approval" in approval_problem(profile)
 

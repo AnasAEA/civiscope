@@ -7,12 +7,13 @@ the profile does when it runs:
 
 * the effective source policy (origins, discovery endpoints, robots, request pacing);
 * the publishers and the paths a page may come from, with any alias mapping;
-* discovery: the ordered feeds and search indexes, each with its parser mapping, and the planner
-  algorithm with its revision and parameters;
+* discovery: the ordered feeds and search indexes, each with its parser mapping and revision,
+  and the planner algorithm with its revision and parameters;
 * limits: per-query, per-acquisition (budgets, fetch limits, extraction options) and execution
   (worker timeouts, leases, attempts);
 * behaviour samples: what the policy, the page check, the planner and each index parser answer
-  for fixed inputs, so a change in their code that keeps every number above still shows.
+  for fixed inputs, so a change in their code that keeps every number above still shows. Each
+  index is sampled with a response in its own mapping, which its parser must turn into results.
 
 The policy is the one the adapter collects under (``source.policy``), which must be the
 profile's own: the collector checks pages against the adapter's policy, so that is what gets
@@ -46,12 +47,14 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 MANIFEST = "civiscope-source-approval"
-# Version 1 was the shorter profile summary of the first draft, version 2 the first manifest;
-# neither was ever recorded. Any change to what the manifest contains, or how, takes a new
-# version and invalidates earlier approvals.
-MANIFEST_VERSION = 3
+# Version 1 was the shorter profile summary of the first draft, version 2 the first manifest,
+# version 3 sampled every index with one GOV.UK-shaped response; none was ever recorded. Any
+# change to what the manifest contains, or how, takes a new version and invalidates earlier
+# approvals.
+MANIFEST_VERSION = 4
 # What every policy version reads as inside the manifest (see the module docstring).
 SEALED_VERSION = "named-by-fingerprint"
 
@@ -113,22 +116,6 @@ _SAMPLE_SEEDS = (
     ("Water notice", "Routine tests found no contamination and tap water remains safe."),
     ("", "x"),
 )  # fmt: skip
-_SAMPLE_INDEX_BODY = json.dumps(
-    {
-        "results": [
-            {
-                "link": "/government/news/sample-result",
-                "title": "Sample result",
-                "description": "Sample description",
-                "public_timestamp": "2026-10-30T09:00:00Z",
-            },
-            {"link": "https://elsewhere.example/page", "title": "Elsewhere"},
-            {"link": "/government/speeches/sample", "title": "Sample speech"},
-            "not an object",
-        ],
-        "documents": [{"html_url": "/a", "title": "Other key"}],
-    }
-).encode()
 # Bodies a parser must refuse or tolerate: the outcome is part of its behaviour.
 _SAMPLE_ODD_BODIES = (b'{"results": {"link": "/x"}}', b"[]", b"not json")
 
@@ -149,12 +136,58 @@ def _json(value):
     return str(value)
 
 
+def _mapped_index_body(index) -> tuple[bytes, str]:
+    """A response written in the index's own mapping (results, link, title, summary and date
+    keys), so its parser has something to work on whatever the index: links on the index's
+    origin, absolute and relative, one elsewhere, a date with and without a time and one that
+    isn't a date, items without a link or with one that isn't text, an item that isn't an
+    object, and more items than max_results. Returns it with the link a parser must find."""
+    parts = urlsplit(index.endpoint)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    first = f"{origin}/sample/first-result"
+
+    def item(link=None, title=None, summary=None, date=None) -> dict:
+        fields = (
+            (index.link_key, link),
+            (index.title_key, title),
+            (index.summary_key, summary),
+            (index.date_key, date),
+        )
+        return {key: value for key, value in fields if value is not None}
+
+    results = [
+        item(first, "First sample result", "What the first one is about", "2026-10-30T09:00:00Z"),
+        item("/sample/relative-result", "Relative sample result", "A relative link", "2026-10-29"),
+        item("https://elsewhere.example/page", "Elsewhere", None, "2026-10-28T08:00:00+01:00"),
+        item(f"{origin}/sample/odd-date", "Odd date", "Not a date below", "30 October 2026"),
+        item(title="No link"),
+        {index.link_key: 42, index.title_key: "A link that isn't text"},
+        "not an object",
+        *(item(f"{origin}/sample/more-{n}", f"More {n}") for n in range(index.max_results)),
+    ]
+    return json.dumps({index.results_key: results}).encode(), first
+
+
 def describe_index(index) -> dict:
+    """The index's request and parser mapping, its parser revision, and what the parser does on
+    a response in that mapping and on bodies it must refuse or tolerate. An index whose parser
+    finds nothing in a response in its own mapping can't be approved: its samples would say
+    nothing about it."""
+    from civiscope_api.acquisition import planner as planning
     from civiscope_api.acquisition.planner import JsonSearchIndex
 
     if type(index) is not JsonSearchIndex:
         raise ValueError(f"{type(index).__name__} can't describe itself for an approval")
     sample_url = index.url("sample query")
+    mapped, first = _mapped_index_body(index)
+    parsed = _parse_samples(index, sample_url, (mapped, *_SAMPLE_ODD_BODIES))
+    for sample in parsed[: len(_parse_modes(index))]:
+        found = [candidate.get("url") for candidate in sample.get("result") or []]
+        if first not in found:
+            raise ValueError(
+                f"the parser of index {index.endpoint} doesn't find {first} in a response in its "
+                f"own mapping (mode {sample['mode']}): {sample.get('refused', 'no such result')}"
+            )
     return {
         "kind": "json-search-index",
         "endpoint": index.endpoint,
@@ -169,7 +202,8 @@ def describe_index(index) -> dict:
             "date_key": index.date_key,
             "max_results": index.max_results,
         },
-        "samples": {"url": sample_url, "parsed": _parse_samples(index, sample_url)},
+        "parser_revision": planning.JSON_SEARCH_INDEX_REVISION,
+        "samples": {"url": sample_url, "parsed": parsed},
     }
 
 
@@ -180,14 +214,20 @@ def _outcome(call):
         return {"refused": f"{type(error).__name__}: {error}"}
 
 
-def _parse_samples(index, url: str) -> list[dict]:
-    """The parser on fixed bodies, in each mode it has (cross-domain discovery parses strictly)."""
+def _parse_modes(index) -> list[dict]:
+    """Each mode the parser has: cross-domain discovery parses strictly."""
     modes = [{}]
     if "strict" in inspect.signature(index.parse).parameters:
         modes.append({"strict": True})
+    return modes
+
+
+def _parse_samples(index, url: str, bodies) -> list[dict]:
+    """The parser on each body, in each mode, the first body's outcomes first."""
+    modes = _parse_modes(index)
     return [
         {"mode": mode, **_outcome(lambda body=body, mode=mode: index.parse(body, url, **mode))}
-        for body in (_SAMPLE_INDEX_BODY, *_SAMPLE_ODD_BODIES)
+        for body in bodies
         for mode in modes
     ]
 

@@ -33,6 +33,8 @@ PLANNER_HINT_CHARACTERS = 300
 # every number above stays the same.
 GAP_QUERY_PLANNER_REVISION = 1
 PLANNED_SOURCE_REVISION = 1
+# JsonSearchIndex.parse: what a response becomes. Bump with any change to it.
+JSON_SEARCH_INDEX_REVISION = 1
 
 Query = Annotated[str, StringConstraints(min_length=2, max_length=120, pattern=r"^[^\x00-\x1f]+$")]
 
