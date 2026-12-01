@@ -3436,6 +3436,12 @@ div[id] {
   gap: 0.4rem;
 }
 
+/* The method name and some relationship labels are long, so nowrap badges overflow a phone screen. */
+.claim-comparison-panel .cs-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .claim-comparison-list {
   display: grid;
   gap: 0.65rem;
