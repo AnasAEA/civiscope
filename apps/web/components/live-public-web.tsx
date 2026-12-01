@@ -611,7 +611,7 @@ export function LivePublicWeb({
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<number>(initialVersion ?? 1);
   const [error, setError] = useState("");
-  const [runnerOffline, setRunnerOffline] = useState(false);
+  const [runnerOffline, setRunnerOffline] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   // Contribution state
