@@ -456,6 +456,11 @@
   .claim-source-row { @apply flex flex-wrap items-baseline gap-x-2 gap-y-0.5; }
   .claim-candidate-box { @apply grid gap-2 rounded-lg border border-sky-300/70 bg-sky-50/60 p-3.5; }
   .claim-candidate-box h4 { @apply text-[14px] font-semibold text-sky-950; }
+  .claim-comparison-panel { @apply grid gap-3 rounded-lg border border-indigo-300/70 bg-indigo-50/40 p-3.5; }
+  .claim-comparison-head { @apply grid gap-1.5; }
+  .claim-comparison-claim { @apply m-0 text-[15px] text-fg; }
+  .claim-comparison-list { @apply grid gap-3 pl-0 list-none; }
+  .claim-comparison-item { @apply grid gap-2 rounded-lg border bg-card p-3; }
   .evidence-highlight-mark, .evidence-highlight { @apply rounded bg-amber-200/90 px-1 py-0.5 text-fg ring-1 ring-amber-400/70; }
 
   /* Isolated live investigation interface */

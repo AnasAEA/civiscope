@@ -1,20 +1,25 @@
 // Pure parser and validator for J's format-1 public-web live investigation analysis bundles.
 // Zero value imports so Node's native test runner can execute this file with type stripping.
 
-import type { EvidenceRequestsView, parseEvidenceRequests as ParseEvidenceRequestsFn } from "../../lib/evidence-requests";
-import type { parseArtifact as ParseArtifactFn, parseInvestigation as ParseInvestigationFn } from "../../lib/receipt-parse";
+import type {
+  ClaimComparisonSidecar,
+  parseClaimComparisonSidecar as ParseClaimComparisonFn,
+} from "./claim-comparison";
+import type { EvidenceRequestsView, parseEvidenceRequests as ParseEvidenceRequestsFn } from "./evidence-requests";
+import type { parseArtifact as ParseArtifactFn, parseInvestigation as ParseInvestigationFn } from "./receipt-parse";
 import type {
   ArtifactTextLookup,
   ArtifactVersion,
   DroppedCounts,
   EvidenceSpan,
   MachineInvestigationVersion,
-} from "../../lib/receipt-types";
+} from "./receipt-types";
 
 export type LiveBundleParsers = {
   parseArtifact: typeof ParseArtifactFn;
   parseInvestigation: typeof ParseInvestigationFn;
   parseEvidenceRequests: typeof ParseEvidenceRequestsFn;
+  parseClaimComparisonSidecar?: typeof ParseClaimComparisonFn;
 };
 
 export const MAX_LIVE_BUNDLE_BYTES = 8_000_000;
@@ -106,6 +111,7 @@ export type ParsedLiveBundle = {
     dropped: DroppedCounts;
   } | null;
   evidenceRequests: EvidenceRequestsView | null;
+  claimComparisons: ClaimComparisonSidecar | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -276,6 +282,14 @@ export function parseLiveAnalysisBundle(
     }
   }
 
+  const claimComparisons =
+    raw.claim_comparisons && parsers.parseClaimComparisonSidecar
+      ? parsers.parseClaimComparisonSidecar(raw.claim_comparisons, {
+          expectedVersionRecordId: versionRecordId ?? undefined,
+          artifactTexts,
+        })
+      : null;
+
   return {
     format: 1,
     seedUrl: runResult.request.seed_url,
@@ -294,5 +308,6 @@ export function parseLiveAnalysisBundle(
     versionRecordId,
     investigation,
     evidenceRequests,
+    claimComparisons,
   };
 }

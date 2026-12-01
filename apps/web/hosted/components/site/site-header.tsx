@@ -10,7 +10,7 @@ import { PrimaryNavigation, type NavItem } from "../primary-navigation";
 import { Logo } from "./logo";
 
 /** Pages whose first section is a full-bleed photo or video: the header starts transparent over it. */
-const OVERLAY_PATHS = new Set(["/", "/method", "/mission", "/live"]);
+const OVERLAY_PATHS = new Set(["/", "/method", "/mission"]);
 
 export type HeaderAction = { label: string; href: string };
 

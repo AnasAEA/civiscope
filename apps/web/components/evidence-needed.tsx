@@ -1,13 +1,20 @@
 import Link from "next/link";
 
 import {
+  indexComparisonsByRequestId,
+  type ClaimComparisonEntry,
+  type ClaimComparisonSidecar,
+} from "@/lib/claim-comparison";
+import {
   EVIDENCE_CHANGE_LABELS,
   EVIDENCE_REQUEST_LABELS,
   type EvidenceRequestView,
   type EvidenceRequestsView,
   type EvidenceSourceView,
 } from "@/lib/evidence-requests";
+import type { EvidenceSpan } from "@/lib/receipt-types";
 
+import { ClaimComparisonPanel } from "./claim-comparison-panel";
 import { EvidenceRequestCard } from "./evidence-request-card";
 import { StatusBadge } from "./ui/status-badge";
 
@@ -93,14 +100,31 @@ function EvidenceLinks({
   );
 }
 
+function deduplicateCandidateSources(sources: EvidenceSourceView[]): EvidenceSourceView[] {
+  const seen = new Set<string>();
+  const unique: EvidenceSourceView[] = [];
+  for (const source of sources) {
+    if (seen.has(source.versionId)) continue;
+    seen.add(source.versionId);
+    unique.push(source);
+  }
+  return unique;
+}
+
 function ClaimRequestBody({
   request,
+  recordId,
+  comparison,
+  comparisonMethod,
   sourceHref,
   onSelectSource,
   contributionHref,
   onContribute,
 }: {
   request: EvidenceRequestView;
+  recordId: string;
+  comparison?: ClaimComparisonEntry;
+  comparisonMethod?: { name: string; version: string };
   sourceHref: SourceHref;
   onSelectSource?: (source: EvidenceSourceView) => void;
   contributionHref?: (requestId: string) => string;
@@ -115,6 +139,16 @@ function ClaimRequestBody({
       source.role !== "related_passage" &&
       source.role !== "repeated_claim"
   );
+  const candidateSources = request.candidate
+    ? deduplicateCandidateSources(request.candidate.sources)
+    : [];
+
+  const spanToSource = (span: EvidenceSpan): EvidenceSourceView => ({
+    label: span.artifact_version_id,
+    recordId,
+    versionId: span.artifact_version_id,
+    span: { start: span.start, end: span.end },
+  });
 
   return (
     <>
@@ -227,12 +261,21 @@ function ClaimRequestBody({
         </p>
       ))}
 
+      {comparison && comparisonMethod ? (
+        <ClaimComparisonPanel
+          comparison={comparison}
+          method={comparisonMethod}
+          spanHref={(span) => sourceHref(spanToSource(span))}
+          onSelectSpan={onSelectSource ? (span) => onSelectSource(spanToSource(span)) : undefined}
+        />
+      ) : null}
+
       {request.candidate ? (
         <div className="claim-candidate-box" data-section="candidate-evidence">
           <h4>Candidate evidence received</h4>
-          {request.candidate.sources.length > 0 ? (
+          {candidateSources.length > 0 ? (
             <EvidenceLinks
-              sources={request.candidate.sources}
+              sources={candidateSources}
               sourceHref={sourceHref}
               onSelectSource={onSelectSource}
             />
@@ -243,7 +286,7 @@ function ClaimRequestBody({
                 ? "1 addressed submission could not be collected."
                 : `${request.candidate.notCollectedCount} addressed submissions could not be collected.`}
             </p>
-          ) : request.candidate.sources.length === 0 ? (
+          ) : candidateSources.length === 0 ? (
             <p className="field-hint">No stored candidate source is available to open.</p>
           ) : null}
         </div>
@@ -336,6 +379,7 @@ export function EvidenceNeeded({
   sequence,
   hasPreviousVersion,
   state,
+  claimComparisons,
   sourceHref,
   onSelectSource,
   contributionHref,
@@ -344,11 +388,13 @@ export function EvidenceNeeded({
   sequence: number;
   hasPreviousVersion: boolean;
   state: EvidenceRequestsView;
+  claimComparisons?: ClaimComparisonSidecar | null;
   sourceHref: SourceHref;
   onSelectSource?: (source: EvidenceSourceView) => void;
   contributionHref?: (requestId: string) => string;
   onContribute?: (requestId: string) => void;
 }) {
+  const comparisonsByRequest = indexComparisonsByRequestId(claimComparisons);
   const comparisonUnavailable =
     hasPreviousVersion &&
     (state.kind === "unavailable" ||
@@ -427,6 +473,9 @@ export function EvidenceNeeded({
                     >
                       <ClaimRequestBody
                         request={request}
+                        recordId={state.recordId}
+                        comparison={comparisonsByRequest.get(request.id)}
+                        comparisonMethod={claimComparisons?.method}
                         sourceHref={sourceHref}
                         onSelectSource={onSelectSource}
                         contributionHref={contributionHref}

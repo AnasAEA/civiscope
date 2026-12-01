@@ -374,7 +374,7 @@ function makeEvidenceRequestsBody(rulesVersion, includeCandidate) {
   return {
     contract: "evidence-request-1",
     generated_by: "machine",
-    rules: { name: "civiscope-evidence-rules", version: "3" },
+    rules: { name: "civiscope-evidence-rules", version: rulesVersion },
     investigation_id: UUID_INV,
     machine_version_id: machineVersionId,
     version_record_id: recordId,
@@ -751,20 +751,20 @@ let demoWeb;
 let browser;
 
 try {
-  // 1. Verify /live and /api/live/config return 404 when disabled
+  // 1. Verify /live, /live-demo, and /api/live/config return 404 in hosted builds even if env vars are set
   const isolatedPort = 13121;
   isolatedWeb = await startHostedWeb(isolatedPort, {
-    HOSTED_LIVE_INVESTIGATION_ENABLED: "false",
+    HOSTED_LIVE_INVESTIGATION_ENABLED: "true",
   });
-  const liveOffPage = await fetch(`http://127.0.0.1:${isolatedPort}/live`);
-  assert.equal(liveOffPage.status, 404, "/live must return 404 when disabled");
-  const liveOffApi = await fetch(`http://127.0.0.1:${isolatedPort}/api/live/config`);
-  assert.equal(liveOffApi.status, 404, "/api/live/config must return 404 when disabled");
-  console.log("PASS: /live and /api/live/* return 404 when disabled");
+  for (const path of ["/live", "/live-demo", "/api/live/config", "/api/live/run"]) {
+    const resp = await fetch(`http://127.0.0.1:${isolatedPort}${path}`);
+    assert.equal(resp.status, 404, `${path} must return 404 in hosted production build`);
+  }
+  console.log("PASS: /live, /live-demo, and /api/live/* are excluded (404) from hosted production build");
   isolatedWeb.kill();
   isolatedWeb = undefined;
 
-  // 2. Start hosted app with citizen emulator + isolated live replay enabled
+  // 2. Start hosted app with citizen emulator (rules v4 + v2 claim intelligence verification)
   const demoPort = 13122;
   const webUrl = `http://127.0.0.1:${demoPort}`;
   demoWeb = await startHostedWeb(demoPort, {
@@ -775,13 +775,12 @@ try {
     HOSTED_WEB_ORIGIN: webUrl,
     HOSTED_FIREBASE_PROJECT_ID: PROJECT_ID,
     HOSTED_FIREBASE_AUTH_EMULATOR_URL: authUrl,
-    HOSTED_LIVE_INVESTIGATION_ENABLED: "true",
-    HOSTED_LIVE_REPLAY_DIR: tempReplayDir,
   });
 
   browser = await chromium.launch();
 
-  // --- PART A: Claim Intelligence in Citizen Dossier (v3 + v2) ---
+  // --- Claim Intelligence in Citizen Dossier (rules v4 + v2) ---
+  state.rulesVersion = "4";
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
@@ -868,56 +867,7 @@ try {
     await page.getByRole("button", { name: "Inspect corrections & comments" }).click();
     await page.getByRole("heading", { name: "Find an independently sourced account" }).waitFor();
     assert.equal(await page.locator('[data-section="extracted-claims"]').count(), 0);
-    console.log("PASS: Claim intelligence (v3 + v2, simultaneous badges, exact highlight, historical V1, contribution wiring, desktop + mobile + axe)");
-    await context.close();
-  }
-
-  // --- PART B: Isolated Live Investigation Interface (/live) ---
-  {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const page = await context.newPage();
-
-    await page.goto(`${webUrl}/live`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "Trace a public article across the web" }).waitFor();
-    const urlValue = await page.locator("#live-seed-url").inputValue();
-    assert(urlValue.includes("public.wmo.int"), "WMO seed URL should be pre-populated");
-
-    // Load offline WMO replay
-    await page.getByRole("button", { name: /Load WMO 2024 temperature report/i }).click();
-    const provenance = page.locator('[data-live-mode="offline_replay"]');
-    await provenance.waitFor();
-    await provenance.getByText("Offline replay (saved snapshot)", { exact: true }).waitFor();
-
-    // Verify discovered publishers & acquisition outcomes table
-    await page.getByRole("heading", { name: /Discovered publishers/i }).waitFor();
-    await page.getByText("blocked by robots", { exact: true }).waitFor();
-
-    // Verify review span click opens inline EvidenceReaderContent with exact highlight
-    await page.locator('[data-section="review-spans"] button').first().click();
-    const liveReader = page.locator('[data-section="live-evidence-reader"]');
-    await liveReader.waitFor();
-    await liveReader.locator("mark.evidence-highlight").first().waitFor();
-
-    await runAxe(page, "live-investigation-desktop");
-    await assertNoOverflow(page, "live-investigation-desktop");
-    if (SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: join(SCREENSHOT_DIR, "live-wmo-desktop.png"),
-        fullPage: true,
-      });
-    }
-
-    // Mobile viewport check
-    await page.setViewportSize({ width: 390, height: 844 });
-    await assertNoOverflow(page, "live-investigation-mobile");
-    if (SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: join(SCREENSHOT_DIR, "live-wmo-mobile.png"),
-        fullPage: true,
-      });
-    }
-
-    console.log("PASS: Isolated /live interface (WMO replay, explicit offline badge, publisher outcomes, exact reader highlight, desktop + mobile + axe)");
+    console.log("PASS: Claim intelligence (rules v4 + v2, simultaneous badges, exact highlight, historical V1, contribution wiring, desktop + mobile + axe)");
     await context.close();
   }
 } finally {

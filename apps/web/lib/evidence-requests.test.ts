@@ -438,3 +438,65 @@ test("5. parseEvidenceRequests rejects invalid claim_passage quote length or quo
   });
   assert.equal(parseEvidenceRequests(quoteOnRelatedBody, { recordId: RECORD_ID, version }), null);
 });
+
+test("6. parseEvidenceRequests supports v4 multi-sentence scope-qualifier claims", () => {
+  const version = makeVersion();
+  const multiSentenceQuote =
+    "All six datasets place 2024 as the warmest year on record. But not all show the temperature anomaly above 1.5 °C.";
+  const len = Array.from(multiSentenceQuote).length;
+  const body = makeAvailableBody({
+    rules: { name: "civiscope-evidence-rules", version: "4" },
+    requests: [
+      {
+        request_id: "erq_7573e69a60ee45851f27b7ea2d870d95",
+        kind: "claim_primary_evidence",
+        type_label: "Primary evidence for a claim",
+        title: "Find the source of this figure",
+        reason: "The reported page states a quantitative claim.",
+        action: "Submit the original dataset or measurement record.",
+        target: null,
+        references: [
+          {
+            role: "claim_passage",
+            artifact_version_id: "av_seed",
+            label: "Reported page",
+            span: { start: 100, end: 100 + len },
+            quote: multiSentenceQuote,
+            declared_published_at: null,
+            connections: [],
+          },
+          {
+            role: "related_passage",
+            artifact_version_id: "av_english",
+            label: "climate.copernicus.eu",
+            span: { start: 10, end: 80 },
+            declared_published_at: null,
+            connections: ["direct_hyperlink"],
+          },
+        ],
+        attempts: [],
+        limitation_codes: [],
+        gap: {
+          state: "open",
+          rule: "needs_review",
+          detail: "Someone needs to check whether a primary record addresses the claim.",
+        },
+        candidate: {
+          state: "received",
+          items: [
+            {
+              basis: "addressed",
+              collection: "stored",
+              artifact_version_id: "av_english",
+              label: "climate.copernicus.eu",
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const parsed = parseEvidenceRequests(body, { recordId: RECORD_ID, version });
+  assert.equal(parsed?.kind, "available");
+  assert.equal(parsed.rulesVersion, "4");
+  assert.equal(parsed.requests[0]?.sources[0]?.quote, multiSentenceQuote);
+});

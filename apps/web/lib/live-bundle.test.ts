@@ -1,23 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseEvidenceRequests } from "../../lib/evidence-requests.ts";
-import { parseArtifact, parseInvestigation } from "../../lib/receipt-parse.ts";
+import { parseEvidenceRequests } from "./evidence-requests.ts";
+import { parseArtifact, parseInvestigation } from "./receipt-parse.ts";
 import {
   LIVE_SEED_PRESETS,
   parseLiveAnalysisBundle,
   validateLiveSeedUrl,
-} from "../lib/live-bundle.ts";
-import { liveInvestigationConfig } from "../lib/live-config.ts";
+} from "./live-bundle.ts";
 
 const PARSERS = { parseArtifact, parseInvestigation, parseEvidenceRequests };
-
-test("liveInvestigationConfig is disabled by default", () => {
-  assert.equal(liveInvestigationConfig({}), null);
-  assert.equal(liveInvestigationConfig({ HOSTED_LIVE_INVESTIGATION_ENABLED: "false" }), null);
-  const enabled = liveInvestigationConfig({ HOSTED_LIVE_INVESTIGATION_ENABLED: "true" });
-  assert.deepEqual(enabled, { enabled: true, runnerScript: null, replayDir: null });
-});
 
 test("validateLiveSeedUrl accepts canonical HTTPS URLs and rejects query strings, HTTP, and private hosts", () => {
   for (const preset of LIVE_SEED_PRESETS) {
