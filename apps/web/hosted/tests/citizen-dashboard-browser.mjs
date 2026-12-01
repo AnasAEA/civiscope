@@ -383,16 +383,11 @@ function startApiStub() {
       ) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
-          JSON.stringify({
+          JSON.stringify(state.storedSource ?? {
             version_id: ARTIFACT_ID,
             source_url: "https://sources.example.invalid/tender-notice",
-            canonical_url: "https://sources.example.invalid/tender-notice",
-            collected_at: NOW,
+            provenance: { connector: "fixture", collected_at: NOW },
             title: "Municipal tender notice",
-            language: "en",
-            content_sha256: "a".repeat(64),
-            extraction_method: "html_main_text",
-            is_fixture: true,
             text: "Stored municipal tender text for browser verification.",
           }),
         );
@@ -752,6 +747,90 @@ async function waitForUrl(url, timeoutMs = 30_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
+async function checkStoredEvidence(page, card, state) {
+  const sourceUrl = "https://www.gov.uk/government/news/example-winter-travel-update-for-local-councils";
+  const licenceName = "Open Government Licence v3.0";
+  const licenceUrl = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
+  const sampleText = "The sample notice sets out how councils could prepare for winter travel disruption. It describes the information they would collect and how they would share updates with residents.";
+  const source = {
+    version_id: ARTIFACT_ID,
+    source_url: sourceUrl,
+    title: "Winter travel update (sample evidence)",
+    text: sampleText,
+    provenance: {
+      connector: "public",
+      source_policy: { policy_id: "govuk-news-hosted", version: "2026-11-24" },
+      requested_url: "https://www.gov.uk/government/news/old-address",
+      collected_at: NOW,
+    },
+    declared_published_at: {
+      raw: "2026-11-30T09:00:00Z", parsed: "2026-11-30T09:00:00Z", source_field: "meta:article:published_time",
+    },
+  };
+  const open = async (overrides = {}) => {
+    state.storedSource = { ...source, ...overrides };
+    await card.getByRole("button", { name: "Read stored text" }).click();
+    await card.getByRole("button", { name: "Close stored text" }).waitFor();
+  };
+  const close = () => card.getByRole("button", { name: "Close stored text" }).click();
+  const licence = card.getByRole("link", { name: licenceName });
+  const text = card.getByText(sampleText, { exact: true });
+
+  await card.getByText(/Fictional source address/).waitFor();
+  assert.equal(await card.getByRole("link").count(), 0);
+  await close();
+  await open();
+  await text.waitFor();
+  await card.getByText(/^Contains public sector information licensed under the/).waitFor();
+  assert.equal(await licence.getAttribute("href"), licenceUrl);
+  assert.equal(await card.getByRole("link", { name: sourceUrl }).getAttribute("href"), sourceUrl);
+  await card.getByText("2026-12-02 10:00:00 UTC", { exact: true }).waitFor();
+  await card.getByText("2026-11-30 09:00:00 UTC", { exact: true }).waitFor();
+  await card.getByText(/from page metadata/).waitFor();
+
+  const screenshotDir = process.env.CIVISCOPE_SCREENSHOT_DIR;
+  if (screenshotDir) await card.screenshot({ path: `${screenshotDir}/citizen-evidence-desktop.png` });
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await licence.waitFor();
+  assert(await card.evaluate((element) => element.scrollWidth <= element.clientWidth), "Source card must fit on mobile");
+  if (screenshotDir) await card.screenshot({ path: `${screenshotDir}/citizen-evidence-mobile.png` });
+  await page.setViewportSize(desktop);
+  await close();
+
+  const externalUrl = "https://creativecommons.org/about/";
+  await open({ source_url: externalUrl, declared_published_at: null });
+  assert.equal(await card.getByRole("link", { name: externalUrl }).getAttribute("href"), externalUrl);
+  await card.getByText("No declared date in metadata").waitFor();
+  assert.equal(await licence.count(), 0);
+  await close();
+
+  const explicitUrl = "https://creativecommons.org/licenses/by/4.0/";
+  await open({
+    license_name: "Creative Commons Attribution 4.0", license_url: explicitUrl,
+    declared_published_at: { raw: "November 2026", parsed: null, source_field: "html:time" },
+  });
+  assert.equal(await card.getByRole("link", { name: "Creative Commons Attribution 4.0" }).getAttribute("href"), explicitUrl);
+  await card.getByText(/November 2026.*no exact time.*page time element/).waitFor();
+  assert.equal(await licence.count(), 0);
+  await close();
+
+  await open({ redistribution: "link_only" });
+  await card.getByText(/^Link-only reference/).waitFor();
+  assert.equal(await card.getByRole("link", { name: sourceUrl }).getAttribute("href"), sourceUrl);
+  assert.equal(await card.locator(".workspace-source-text").count(), 0);
+  assert.equal(await licence.count(), 0);
+  await close();
+
+  await open({ redistribution: "restricted" });
+  await card.getByText("Stored text is unavailable.").waitFor();
+  assert.equal(await card.getByRole("link").count(), 0);
+  assert.equal(await text.count(), 0);
+  await close();
+  delete state.storedSource;
+  console.log("PASS: citizen stored evidence attribution (desktop and mobile)");
+}
+
 const authStub = startAuthStub();
 const apiStub = startApiStub();
 let webProc;
@@ -881,8 +960,10 @@ try {
   assert.equal(await inferredCard.getByRole("button", { name: "Reject suggestion" }).count(), 1);
 
   // Read stored source text and verify live evidence request button
-  await dossier.locator(`#citizen-stored-${ARTIFACT_ID}`).getByRole("button", { name: "Read stored text" }).click();
+  const storedSource = dossier.locator(`#citizen-stored-${ARTIFACT_ID}`);
+  await storedSource.getByRole("button", { name: "Read stored text" }).click();
   await dossier.getByText("Stored municipal tender text for browser verification.").waitFor();
+  await checkStoredEvidence(page, storedSource, apiStub.state);
   await dossier.getByRole("button", { name: `Contribute to ${ERQ_ID}` }).waitFor();
 
   // Reject machine_inferred suggestion -> Supersede own correction -> Withdraw own correction

@@ -906,6 +906,20 @@
   gap: 0.85rem;
 }
 
+.citizen-stored-source {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.citizen-stored-source h5,
+.citizen-stored-source p,
+.citizen-source-provenance {
+  margin: 0;
+}
+
+.citizen-source-provenance dd {
+  font-size: 0.9rem;
+}
+
 .citizen-card-head {
   display: flex;
   flex-wrap: wrap;
