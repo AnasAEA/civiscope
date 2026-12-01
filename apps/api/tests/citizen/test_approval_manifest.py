@@ -25,6 +25,7 @@ from civiscope_api.acquisition.planner import (
     StopAction,
 )
 from civiscope_api.contracts import RunStatus, StopReason
+from civiscope_api.contracts.acquisition import OriginRule
 from civiscope_api.hosted import approval as approvals
 from civiscope_api.hosted.approval import (
     MANIFEST_VERSION,
@@ -285,6 +286,25 @@ def test_an_adapter_is_sampled_beyond_what_it_declares(monkeypatch):
         JsonSearchIndex,
         "parse",
         lambda self, body, url, **kw: [],
+    )
+    assert "changed since its approval" in approval_problem(profile)
+
+
+def test_a_publisher_check_that_changes_for_one_origin_changes_the_fingerprint(monkeypatch):
+    """Found on the integration with #130: for an origin whose prefix has no trailing slash, every
+    sample URL fell outside the prefix, so a publisher_for change for that origin didn't show."""
+    town = OriginRule(scheme="https", host="town.example", path_prefixes=("/news",))
+    policy = GOVUK_NEWS.policy.model_copy(
+        update={"allowed_origins": (*GOVUK_NEWS.policy.allowed_origins, town)}
+    )
+    profile = approved(
+        replace(GOVUK_NEWS, policy=policy, source=lambda _p: Described([], policy=policy))
+    )
+    original = Described.publisher_for
+    monkeypatch.setattr(
+        Described,
+        "publisher_for",
+        lambda self, url: None if "town.example" in url else original(self, url),
     )
     assert "changed since its approval" in approval_problem(profile)
 

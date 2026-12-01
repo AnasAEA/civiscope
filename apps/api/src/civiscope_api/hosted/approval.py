@@ -282,12 +282,16 @@ def describe_source(source, budget) -> dict:
 
 
 def _sample_urls(policy) -> list[str]:
+    """For each origin: a page under each prefix and the prefix itself, then the root and a path
+    outside every prefix. A prefix may or may not end with a slash, so pages are joined with one:
+    "/news" + "sample-page" would be outside "/news" and every answer about it the same."""
     urls = []
     for rule in sorted(policy.allowed_origins, key=lambda rule: (rule.host, rule.scheme)):
         base = f"{rule.scheme}://{rule.host}"
-        for prefix in (*sorted(rule.path_prefixes), "/"):
-            urls += [f"{base}{prefix}sample-page", f"{base}{prefix}sample-page?q=1"]
-        urls.append(f"{base}/outside-every-prefix")
+        for prefix in sorted(rule.path_prefixes):
+            page = f"{base}{prefix.rstrip('/')}/sample-page"
+            urls += [f"{base}{prefix}", page, f"{page}?q=1"]
+        urls += [f"{base}/sample-page", f"{base}/outside-every-prefix"]
     return urls
 
 
