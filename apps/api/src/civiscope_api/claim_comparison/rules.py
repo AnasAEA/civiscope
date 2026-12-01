@@ -162,7 +162,7 @@ def read_claim(text: str) -> Reading | None:
             )
     if (match := _IMPACT_CLAIM.fullmatch(text)) and (day := _impact_date(match)):
         return Reading("impact_date", match["entity"], day, negated=bool(match["no"]))
-    if match := _WMO_CLAIM.fullmatch(text):
+    if (match := _WMO_CLAIM.fullmatch(text)) and re.search(r"\bwmo\b", text):
         leading, trailing = match["leading_year"], match["trailing_year"]
         if leading and trailing:
             return None

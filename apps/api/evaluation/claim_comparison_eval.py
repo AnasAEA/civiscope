@@ -182,7 +182,18 @@ def _counts(rows: list[dict], method: str) -> dict:
     false_supports = [
         row for row in rows if row[method] == "supports" and row["gold"] != "supports"
     ]
+    decisive = {"supports", "contradicts"}
     return {
+        "cases": len(rows),
+        "decisive": sum(row[method] in decisive for row in rows),
+        "correct_decisive": sum(
+            row[method] == row["gold"] and row[method] in decisive for row in rows
+        ),
+        "contradicts": sum(row[method] == "contradicts" for row in rows),
+        "abstentions": sum(row[method] not in decisive for row in rows),
+        "missed_decisive": sum(
+            row["gold"] in decisive and row[method] not in decisive for row in rows
+        ),
         "correct": sum(row[method] == row["gold"] for row in rows),
         "supports": sum(row[method] == "supports" for row in rows),
         "true_supports": sum(row[method] == row["gold"] == "supports" for row in rows),

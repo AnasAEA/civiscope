@@ -109,10 +109,8 @@ HF_HUB_OFFLINE=1 uv run --offline --with torch==2.15.0 --with transformers==5.23
 ```
 
 These are development controls over two English-language publishers and the linked climate
-series. The supported shapes cover DART's orbital-period change and impact date and WMO's annual
-dataset threshold. The rules abstain on other wording, unbound context, missing or different
-scope, or a measurement that cannot resolve the difference. Extending coverage calls for new
-claims and independent evaluation. There is no change to deployed settings or the worker path.
+series. Method v1 covered DART's orbital-period change and impact date and WMO's annual dataset
+threshold. The v2 evaluation below adds other domains.
 
 ### Unseen examples
 
@@ -130,4 +128,67 @@ The result shows how sharply coverage falls outside the two demo claim families.
 
 ```sh
 uv run --locked --offline python evaluation/claim_comparison_unseen.py "$captures/hsts-analysis.json"
+```
+
+### Method v2
+
+The general rules read English assertions with a subject, a predicate and its qualifiers.
+They compare statements about the same entity, metric, group and period. For example, a record
+that puts a named vehicle's speed limit at 10 m/s supports a limit of at least 36 km/h and
+contradicts a limit above 36 km/h. A source range that overlaps both sides of the claimed
+threshold leaves the comparison open. A reported margin stays attached to its evidence span.
+
+The same comparison handles exact and bounded values, dates and date cutoffs, and explicit
+negation. It can infer that all gauges exceeding 3 m implies some gauges exceeded 2 m if the
+gauges and the period match. A measurement for a single reservoir stays scoped to that reservoir.
+Conditional statements carry their condition into the match. The rules also abstain on
+unbound references, forecasts and many paraphrases.
+
+The method is `civiscope-bounded-claim-comparison` version `2`. The output still uses
+`claim-comparison-1` with the original claim and evidence spans. The #141 offline analyzer and
+reader replay accepted v2 with the rules v4 request IDs and exact quotes. The archived WMO run
+still gives three abstentions. Its candidates include repeats and individual climate series,
+and the exact passages leave the extracted claims unresolved. A separate offline analyzer
+fixture with two simulated page captures supports a lab measurement stated in micrograms and
+milligrams.
+
+| Set | Method | Correct labels | Decisive | Abstentions | False supports / non-supports |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original WMO and DART development | v1 and v2 | 27/27 | 10/27 | 17 | 0/22 |
+| Authored development across domains | v1 | 24/45 | 0/45 | 45 | 0/31 |
+| Authored development across domains | v2 | 45/45 | 21/45 | 24 | 0/31 |
+| Frozen nine-case evaluation | v1 | 5/9 | 0/9 | 9 | 0/7 |
+| Frozen nine-case evaluation | v2 | 7/9 | 2/9 | 7 | 0/7 |
+| EQUATE NewsNLI | v2 | | 0/968 | 968 | 0/477 |
+| EQUATE RedditNLI | v2 | | 0/250 | 250 | 0/104 |
+| EQUATE RTE-Quant | v2 | | 0/166 | 166 | 0/96 |
+
+A decision means `supports` or `contradicts`. The original development set includes one
+`repeated` observation, which counts as an abstention for coverage and retains its own pair label.
+Both decisions on the frozen nine cases were correct. The two missed decisions are on the
+archived HSTS passages. The published EQUATE pairs and author labels were used as provided,
+with no case-level tuning or excerpts committed.
+The three EQUATE runs show the coverage limit on open-ended quantitative inference.
+[Benchmark paper](https://aclanthology.org/K19-1033/). [Pinned datasets](https://github.com/AbhilashaRavichander/EQUATE/tree/3f19e77c119940ebcfb4b77d19bbdd82180faa01/ProcessedDatasets).
+
+The cached mDeBERTa verifier rerun on the original development set gave 16/27 correct labels
+and 3/22 false supports. Inference took 23–27 seconds for those 27 pairs on the rehearsal
+machine. E5 put the designated passage first in 3/10 candidate pools. The analyzer uses the
+bounded rules as its comparison method and has no model dependency.
+[mDeBERTa model card](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7).
+[E5 model card](https://huggingface.co/intfloat/multilingual-e5-small).
+
+From `apps/api`:
+
+```sh
+uv run --locked --offline python evaluation/claim_comparison_general.py
+
+equate=$(mktemp -d)
+revision=3f19e77c119940ebcfb4b77d19bbdd82180faa01
+for split in NewsNLI RedditNLI RTE_Quant; do
+  curl -fsSLo "$equate/$split.jsonl" \
+    "https://media.githubusercontent.com/media/AbhilashaRavichander/EQUATE/$revision/ProcessedDatasets/$split.jsonl"
+done
+uv run --locked --offline python evaluation/claim_comparison_general.py --equate \
+  "$equate/NewsNLI.jsonl" "$equate/RedditNLI.jsonl" "$equate/RTE_Quant.jsonl"
 ```

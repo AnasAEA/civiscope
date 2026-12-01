@@ -279,3 +279,65 @@ def test_joins_v4_claim_span_and_id_to_exact_citations():
             machine_version_id="version-1",
             artifacts=artifacts,
         )
+
+
+def test_general_comparison_joins_versioned_request_to_different_source_units():
+    report = _artifact("🌉\nThe Riverton tunnel is 1.2 km long.", "bulletin")
+    survey = _artifact("The length of the Riverton tunnel is 1,200 metres.", "survey")
+    other = _artifact("The Riverdale tunnel is 1,200 metres long.", "other")
+    claim_span = _candidate(report, 1).span
+    source_span = _candidate(survey).span
+    other_span = _candidate(other).span
+    response = {
+        "contract": "evidence-request-1",
+        "version_record_id": "record",
+        "machine_version_id": "machine",
+        "rules": {"name": "civiscope-evidence-rules", "version": "4"},
+        "requests": [
+            {
+                "kind": "claim_primary_evidence",
+                "request_id": "erq_tunnel",
+                "references": [
+                    {
+                        "role": role,
+                        "artifact_version_id": span.artifact_version_id,
+                        "span": {"start": span.start, "end": span.end},
+                        "quote": span.quote,
+                    }
+                    for role, span in (
+                        ("claim_passage", claim_span),
+                        ("related_passage", source_span),
+                        ("related_passage", other_span),
+                    )
+                ],
+            }
+        ],
+    }
+    out = compare_requests(
+        response,
+        version_record_id="record",
+        machine_version_id="machine",
+        artifacts={artifact.version_id: artifact for artifact in (report, survey, other)},
+    )
+    (result,) = out.comparisons
+    matching, unrelated = result.evidence
+    assert out.contract == "claim-comparison-1" and out.method.version == "2"
+    assert result.claim.request_id == "erq_tunnel"
+    assert result.claim.span == claim_span and claim_span.start == 2
+    assert result.status == matching.relationship == "supports"
+    assert matching.span == source_span and survey.supports(matching.span)
+    assert unrelated.relationship == "insufficient" and unrelated.span == other_span
+
+
+def test_conflicting_statements_in_one_passage_keep_claim_open():
+    conflicting = _artifact(
+        "Elm City requires a parking permit. Elm City does not require a parking permit.", "notice"
+    )
+    supporting = _artifact("Elm City requires a parking permit.", "summary")
+    result = compare_claim(
+        ComparisonClaim(claim_id="claim", text=supporting.text),
+        [_candidate(conflicting), _candidate(supporting)],
+        {artifact.version_id: artifact for artifact in (conflicting, supporting)},
+    )
+    assert result.status == "abstains" and result.reason == "conflicting_evidence"
+    assert result.evidence[0].reason == "conflicting_evidence"
