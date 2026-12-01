@@ -40,6 +40,8 @@ export type RunnerJob = {
   timings?: Record<string, number>;
   has_result: boolean;
   error: string | null;
+  // The runner keeps the slot until it has verified the job's containers are gone.
+  slot_held: boolean;
 };
 
 const isActiveJob = (job: RunnerJob | null) =>
@@ -91,6 +93,7 @@ function runnerErrorMessage(code: string | null | undefined): string {
     analyzing_timeout: "Offline analysis exceeded its 12 s watchdog limit.",
     collecting_failed: "The isolated collector could not complete its run.",
     analyzing_failed: "The offline analyzer could not complete its run.",
+    cleanup_unverified: "Docker cleanup could not be verified. Retry cleanup to release the slot.",
     unknown_job: "This job is no longer available in runner memory. Start a new run.",
     unknown_replay: "The requested offline replay is not configured on the runner.",
   };
@@ -386,6 +389,7 @@ export function LivePublicWeb() {
   const [submitting, setSubmitting] = useState(false);
 
   const active = isActiveJob(job);
+  const slotHeld = Boolean(job?.slot_held);
   const jobId = job?.id;
 
   useEffect(() => {
@@ -408,6 +412,7 @@ export function LivePublicWeb() {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let consecutiveFailures = 0;
+    let resultLoaded = false;
     const deadline = Date.now() + 70_000;
 
     async function poll() {
@@ -415,7 +420,7 @@ export function LivePublicWeb() {
         const status = await runnerRequest<RunnerJob>(`${jobsPath}/${jobId}`);
         if (disposed) return;
         consecutiveFailures = 0;
-        if (status.has_result) {
+        if (status.has_result && !resultLoaded) {
           const rawResult = await runnerRequest<unknown>(`${jobsPath}/${jobId}/result`);
           if (disposed) return;
           const parsed = parseLiveAnalysisBundle(rawResult, PARSERS);
@@ -423,16 +428,14 @@ export function LivePublicWeb() {
             setError("The demo runner returned an unreadable format-1 bundle.");
           } else {
             setBundle(parsed);
-            if (status.error) {
-              setError(runnerErrorMessage(status.error));
-            }
           }
-          setJob(status);
-          return;
+          resultLoaded = true;
         }
         setJob(status);
+        // The result can arrive before the runner has verified cleanup, so keep polling
+        // until the job ends: it may still end as cleanup_unverified with the slot held.
         if (!isActiveJob(status)) {
-          if (status.state === "failed") {
+          if (status.error) {
             setError(runnerErrorMessage(status.error));
           }
           return;
@@ -547,7 +550,7 @@ export function LivePublicWeb() {
                 <button
                   type="submit"
                   className="live-btn live-btn--primary"
-                  disabled={submitting || runnerOffline}
+                  disabled={submitting || runnerOffline || slotHeld}
                 >
                   {submitting ? "Submitting..." : "Investigate live"}
                 </button>
@@ -596,7 +599,7 @@ export function LivePublicWeb() {
                   <button
                     type="submit"
                     className="live-btn live-btn--secondary"
-                    disabled={submitting || runnerOffline || !replay}
+                    disabled={submitting || runnerOffline || slotHeld || !replay}
                   >
                     Replay offline
                   </button>
@@ -645,6 +648,16 @@ export function LivePublicWeb() {
                     onClick={() => void handleCancel()}
                   >
                     {job.state === "cancelling" ? "Cancelling..." : "Cancel investigation"}
+                  </button>
+                ) : null}
+                {!active && slotHeld ? (
+                  // A DELETE on a finished job that still holds its slot retries the cleanup.
+                  <button
+                    type="button"
+                    className="live-btn live-btn--danger"
+                    onClick={() => void handleCancel()}
+                  >
+                    Retry cleanup
                   </button>
                 ) : null}
               </div>

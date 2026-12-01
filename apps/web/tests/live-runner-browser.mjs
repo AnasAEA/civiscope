@@ -15,6 +15,7 @@ import { chromium } from "playwright";
  *    - Partial result rendering with warning banner + machine dossier
  *    - Failed diagnostic run (seed_unavailable with has_result=true)
  *    - A's claim-comparison-1 bounded comparison panel clearly separated from lexical overlap
+ *    - cleanup_unverified with the slot held, and Retry cleanup releasing it
  *    - Desktop + mobile + axe WCAG 2.1 AA + screenshot capture
  */
 
@@ -152,6 +153,9 @@ try {
       : null;
 
     let scenario = "partial";
+    // Cleanup scenario: the runner sets the result before it has verified cleanup.
+    let cleanupPolls = 0;
+    let cleanupRetried = false;
     const stubServer = createServer((req, res) => {
       res.setHeader("Access-Control-Allow-Origin", READER_ORIGIN);
       res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -177,6 +181,7 @@ try {
           elapsed_seconds: 0.4,
           has_result: false,
           error: null,
+          slot_held: true,
         });
       }
       if (req.url?.endsWith("/result")) {
@@ -309,6 +314,29 @@ try {
           },
         });
       }
+      if (req.url?.includes("/v1/demo/jobs/") && scenario === "cleanup") {
+        const job = {
+          id: "0123456789abcdef0123456789abcdef",
+          mode: "live",
+          progress: 100,
+          elapsed_seconds: 1.4,
+          has_result: true,
+        };
+        if (req.method === "DELETE") {
+          cleanupRetried = true;
+          cleanupPolls = 0;
+          return json(202, { ...job, state: "cancelling", phase: "finished", error: null, slot_held: true });
+        }
+        cleanupPolls += 1;
+        if (cleanupRetried) {
+          return json(200, cleanupPolls < 2
+            ? { ...job, state: "cancelling", phase: "finished", error: null, slot_held: true }
+            : { ...job, state: "partial", phase: "finished", error: null, slot_held: false });
+        }
+        return json(200, cleanupPolls < 2
+          ? { ...job, state: "running", phase: "analyzing", progress: 75, error: null, slot_held: true }
+          : { ...job, state: "failed", phase: "finished", error: "cleanup_unverified", slot_held: true });
+      }
       if (req.url?.includes("/v1/demo/jobs/")) {
         return json(200, {
           id: "0123456789abcdef0123456789abcdef",
@@ -319,6 +347,7 @@ try {
           elapsed_seconds: 1.2,
           has_result: true,
           error: scenario === "failed_diagnostic" ? "seed_unavailable" : null,
+          slot_held: false,
         });
       }
       json(404, { detail: "unknown_job" });
@@ -369,7 +398,25 @@ try {
     await page.getByRole("button", { name: "Investigate live" }).click();
     await page.getByRole("alert").filter({ hasText: /429 capacity/i }).waitFor();
 
-    console.log("PASS: Partial results, failed diagnostic run, 429 UI alert, and A's bounded claim-comparison-1 panel");
+    // Edge case D: the result arrives while cleanup is still running, then cleanup can't be
+    // verified. The page has to keep polling, hold the slot, and release it after a retry.
+    scenario = "cleanup";
+    await page.getByRole("button", { name: "Investigate live" }).click();
+    await page.locator('[data-job-state="failed"]').first().waitFor({ timeout: 10_000 });
+    await page.getByRole("alert").filter({ hasText: "Docker cleanup could not be verified" }).waitFor();
+    await page.locator('[data-section="bounded-claim-comparison"]').waitFor();
+    assert.equal(await page.getByRole("button", { name: "Investigate live" }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Replay offline" }).isDisabled(), true);
+    await page.getByRole("button", { name: "Retry cleanup" }).click();
+    await page.locator('[data-job-state="partial"]').first().waitFor({ timeout: 10_000 });
+    assert.equal(await page.getByRole("button", { name: "Retry cleanup" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Investigate live" }).isDisabled(), false);
+    assert.equal(
+      await page.getByRole("alert").filter({ hasText: "Docker cleanup could not be verified" }).count(),
+      0
+    );
+
+    console.log("PASS: Partial results, failed diagnostic run, 429 UI alert, A's bounded claim-comparison-1 panel, and cleanup_unverified with Retry cleanup");
     await page.close();
     stubServer.close();
   }
