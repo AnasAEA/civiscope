@@ -6,10 +6,19 @@ Nothing here is switched on: the profile has no recorded approval, so the API an
 refuse to start with it under open participation, and the network scripts are disabled until an
 operator runs them.
 
+**Hosted live collection is blocked.** The acceptance review (K, 2026-12-01) blocked live
+acquisition against the private citizen database: today the process that fetches from the
+internet is the worker, which holds that database. Firewall rules don't change that, and
+Civiscope means to collect from the broader internet later, where no address allowlist could
+even be written. So the condition for going live is architectural: the process that talks to the
+internet has no access to private citizen data ("The residual" below). This change keeps
+everything else ready and correct for when that holds.
+
 ## What the code allows
 
-`hosted/config.py` decides at startup, for the API and the worker alike, and the worker checks
-again before each job it claims.
+`hosted/config.py` decides at startup, for the API and the worker alike. The worker checks again
+after its warm-up and before each job it claims, and the claim itself only takes a lease that
+ends by the worker's cutoff.
 
 | Settings | Result |
 | --- | --- |
@@ -21,9 +30,11 @@ again before each job it claims.
 | open, `govuk-news`, its adapter collecting under another policy than the profile's | refused: `collects under another policy` |
 | open, `govuk-news`, approval recorded with an older manifest version | refused: `manifest version` |
 | open, `govuk-news`, rehearsal stage | refused: `in the release stage only` |
-| worker, live, with a `RECEIPT_SIGNING_KEY` | refused: `never signs receipts` |
+| worker, any profile, with a `RECEIPT_SIGNING_KEY` | refused: `never signs or reads receipts` |
 | worker, live, `HOSTED_LIVE_UNTIL` missing, without a time zone, or more than 7 days away | refused |
-| worker, live, at or after `HOSTED_LIVE_UNTIL` | refused at start and before each claim: `live collection ended` |
+| worker, live, at or after `HOSTED_LIVE_UNTIL` | refused at start, after its warm-up and before each claim: `live collection ended` |
+| claim by a live worker, when the job's lease would end after `HOSTED_LIVE_UNTIL` | not taken: the job stays queued, attempts unchanged |
+| a claimed job, collecting | stops at the end of its lease (which is before the cutoff), whatever held it up |
 | open, `govuk-news` without `HOSTED_RETENTION_POLICY` or `HOSTED_EGRESS_POLICY` | refused |
 | open, `govuk-news` and `citizen-fixture` together | refused: fixture and live never mix |
 | open, `external-public-web`, approved or not | refused: `never runs the live source profile` |
@@ -41,23 +52,26 @@ this repository where an independent reviewer approved the profile and the owner
 the fingerprint of the approval manifest they reviewed, the manifest version and the source
 policy version.
 
-The manifest (version 3) is canonical JSON. It binds what the profile does when it runs:
+The manifest (version 4) is canonical JSON. It binds what the profile does when it runs:
 
 - the effective source policy, meaning the one the collector really uses: the collector checks
   every job against its adapter's policy, so the manifest takes that one and refuses a profile
   whose adapter carries another policy than the profile names. Origins and path prefixes,
   discovery endpoints, robots, pacing;
 - publishers: each origin, its page prefixes, and its aliases (none for govuk-news);
-- discovery, in order: the Atom feed, then the search index with its endpoint, fixed parameters
-  and parser mapping (which result fields become a link, title, summary and date, and how many
-  results), then the planner: algorithm, revision and parameters;
+- discovery, in order: the Atom feed, then the search index with its endpoint, fixed parameters,
+  parser mapping (which result fields become a link, title, summary and date, and how many
+  results) and parser revision (`JSON_SEARCH_INDEX_REVISION`), then the planner: algorithm,
+  revision and parameters;
 - limits: per query (rounds, seed terms, hint length, the relevance threshold), per acquisition
   (both budgets, fetch limits, extraction options) and per execution (collection and analysis
   timeouts, leases, attempts);
 - behaviour samples: what the policy and the page check say about a fixed list of URLs, what the
-  planner proposes for fixed states, and what the index parser makes of a fixed body. A code
-  change that keeps every number above but changes what these functions do still changes the
-  fingerprint.
+  planner proposes for fixed states, and what each index parser makes of a response written in
+  that index's own mapping (and of bodies it must refuse or tolerate). The parser must find the
+  mapped link in that response, in each mode it has, or the profile can't be fingerprinted: an
+  index whose samples come back empty would bind nothing. A code change that keeps every number
+  above but changes what these functions do still changes the fingerprint.
 
 If anything in the manifest changes, the fingerprint changes and the release stage refuses the
 profile. Runs and queued jobs carry the policy by ID and version, so one version must never
@@ -75,9 +89,9 @@ What the reviewer reads, and the fingerprint to copy into the record:
 cd apps/api && uv run python -m civiscope_api.hosted.approval govuk-news
 ```
 
-On this change the fingerprint is
-`sha256:8951bddb8660178f7698b3ba725cedc8cc54b4d98467d56af46f3bbd57c1df86` (manifest version 3),
-so the approved policy version would have to end with `.8951bddb8660178f`; the command prints
+On this change (with main at `1438588`) the fingerprint is
+`sha256:6d18488f31313709db86b509ef52a9276bafb197355143b398c884066ece36fa` (manifest version 4),
+so the approved policy version would have to end with `.6d18488f31313709`; the command prints
 that suffix. Other merged changes can move it (the cross-domain discovery work changes what the
 GOV.UK index parser returns), so the fingerprint to approve is the one the deployed image prints.
 The approval comment should contain the printed manifest in full. Recording the approval is its
@@ -93,10 +107,14 @@ limits it derives from the budget. `CrossDomainSource` from the cross-domain dis
 
 Declared numbers aren't enough on their own: a query builder or a parser can change without any
 of them changing. So the manifest also runs the adapter on fixed inputs, under
-`discovery.samples`: each index's parser on fixed bodies (an ordinary one, odd shapes, and in
-strict mode where it has one), its query builder on fixed seeds, and `publisher_for` and
-`permits_search` on sample URLs. An adapter without `approval_scope`, indexes or a query builder
-can't be fingerprinted, so a profile using it can't be approved. This needs nothing from #130.
+`discovery.samples`: each index's parser on a response in that index's own mapping and on odd
+shapes (in strict mode too where it has one), its query builder on fixed seeds, and
+`publisher_for` and `permits_search` on sample URLs. An index mapped like the Federal Register's
+(`html_url`, `abstract`, `publication_date`) gets a response with those fields, so a change to how
+its parser reads them changes the fingerprint. An adapter without `approval_scope`, indexes or a
+query builder, or with an index whose parser finds nothing in its own mapping, can't be
+fingerprinted, so a profile using it can't be approved. This needs nothing from #130; a change to
+`JsonSearchIndex.parse` there bumps `JSON_SEARCH_INDEX_REVISION`.
 
 `HOSTED_RETENTION_POLICY` and `HOSTED_EGRESS_POLICY` work the same way: they must name the
 recorded retention decision and the egress rule in place. We don't have either yet. They are not
@@ -183,23 +201,29 @@ and what could leave through it is what the worker can read:
   and what was collected, and write job results and versions. No DELETE or TRUNCATE anywhere,
   and nothing on receipts, moderation, citizen accounts or sessions, or the definer functions
   that register citizens.
-- its own environment: the database password. Not the receipt key any more: a live worker
-  refuses to start with one (see "The receipt signing key").
+- its own environment: the database password. Not the receipt key: no hosted worker starts with
+  one (see "The receipt signing key").
 
 It still couldn't reach Google APIs, the metadata server (so no service-account token), the API,
-the host, other VPC addresses, any resolver, or anything outside Fastly. The network layer can't
-narrow this further while GOV.UK sits on shared Fastly addresses; a forward proxy that checks the
-TLS server name would, at about $1.25 an hour (see Cost). We accept it for a five-day window with
-the bounds below and the monitoring of the reject counters, and the `net_other_site_on_cdn`
-probe reports it on every `open` run.
+the host, other VPC addresses, any resolver, or anything outside Fastly. The
+`net_other_site_on_cdn` probe reports this path on every `open` run.
 
-Two smaller designs would close it without a proxy, and neither is in this change. A fetch
-service: a second container with no database credentials and the only one on the egress bridge,
-enforcing the source policy and pinning the TLS name; the worker loses its network and asks it
-over a Unix socket. Or scheduled ingestion: a job with no database access fetches the news feed
-and its pages into a local cache on a timer, and investigations search only that cache, so the
-worker never talks to the internet at all, at the cost of covering only what was cached. The
-assessment, with effort and cost, is in the handoff for the owner to decide.
+This is why hosted live collection is blocked, and more network rules wouldn't unblock it. The
+network layer narrows where the worker can connect, not what it holds: any destination it may
+reach for a source is also somewhere it could send what it reads. A forward proxy checking the
+TLS server name would only move the same question to another allowlist, and broad internet
+acquisition, which is where Civiscope is going, can't be allowlisted at all. The boundary that
+holds for any source is between the code that talks to the internet and the private citizen
+data: the process with egress has no database credentials and nothing citizen-made beyond the
+queries it is asked to run, and the process with the database has no network.
+
+The smallest design with that property is an isolated fetch service: a second container from the
+same image, the only one on the egress bridge, with no database socket, no `worker.env` and no
+secrets, enforcing the source policy, the public boundary and the fetch limits; the worker goes
+back to `--network=none` for good and asks it over a Unix socket. Parsing stays in the worker,
+which can then reach the database but nothing outside the VM. Its design and cost, for the
+owner's approval, are with the handoff. It is not built here, and nothing here should go live
+before it is.
 
 ## Network acceptance
 
@@ -299,17 +323,28 @@ Host side, on the VM as root (`live-egress.sh`):
   rejects or drops, in one commit, checked; plain DROP rules at the top of `DOCKER-USER` and
   `INPUT` if that fails), then the worker stopped and its container killed if it outlives the
   stop, conntrack entries deleted, and the fence checked again. Every step runs whatever happened
-  to the ones before. It only prints `contained:` (exit 0) once the container is gone, the unit
-  is down, the fence is checked and the hold is in place; otherwise `CONTAINMENT INCOMPLETE`
-  names what failed and the last line says whether the worker's container still runs.
+  to the ones before. The verdict comes from a final check made last, from scratch: the hold in
+  place, the unit down, the bridge fenced or gone, and the worker positively gone in one
+  inventory, read once for the verdict and the summary line. The inventory is Docker (containers
+  named like the worker in any state, and anything on the worker network), the kernel (the
+  bridge's ports, `ip link`) and the process table (`/proc`, the worker's command line). A Docker
+  or `ip` call that fails, times out or answers something unreadable, or Docker and the kernel
+  disagreeing about the bridge, is "can't tell", never "gone". Only then `contained:` (exit 0);
+  otherwise `CONTAINMENT INCOMPLETE` names the failed steps and the final check's gaps, and the
+  summary line says whether the worker's container is gone, RUNNING or UNKNOWN.
 - `cutoff` is `contain`, run by the timer at `<time>`.
-- `disable` removes the drop-in first, fences, holds and stops a worker that is on the bridge
-  (and stops right there, fence kept, if it won't stop), then removes the timer, the bridge, the
-  chains, the DROPs and the installed files. It never starts the worker and never ends a hold.
+- `disable` removes the drop-in first, fences, holds and stops a worker that is on the bridge or
+  might be (an unclear inventory counts as on it), and stops right there, fence kept, if it
+  won't stop. Then it removes the timer, and the bridge, chains, DROPs and installed files only
+  on clear answers that nothing is on the bridge. It never starts the worker and never ends a
+  hold.
 - `release` ends a hold, and only after `disable` and with `worker.env` back to the fixture. It
   doesn't start the worker either.
-- `boot`, after a reboot: fences the worker bridge if anything of live egress is left, and
-  nothing else.
+- `boot`, run by the startup script after every reboot before any service starts (see "After a
+  reboot"): held, it puts the hold back and fences; with live egress installed, it fences the
+  bridge first, then either puts the cutoff timer and the drop-in back for a window that is
+  still open, or contains the worker if the window ended while the VM was down or anything
+  fails.
 
 Cloud side, from a workstation (`cloud-egress.sh`): `plan`, `status`, `apply`, `close` (the
 firewall rule only), `remove` (rule, NAT, router). Changing anything needs the project id twice.
@@ -338,6 +373,9 @@ open (the VPC firewall is stateful), so every way back starts on the VM.
 ## Procedures
 
 These are the only versions; the handoff for the VM follows them. Keep every command's output.
+"Going live" is blocked (see the top) and stays here for when the isolation is in place, which
+will change it; containment, the cutoff, rollback and reboots apply as soon as anything of live
+egress is installed.
 
 ### Going live (fixture to live)
 
@@ -350,8 +388,8 @@ These are the only versions; the handoff for the VM follows them. Keep every com
 5. Let the fixture worker finish what is queued, or leave it: a queued fixture job that reaches
    the live worker fails after its retries without anything fetched. Then switch `api.env` and
    `worker.env` together to the live settings. `worker.env` also gets `HOSTED_LIVE_UNTIL=<T>` (or
-   earlier) and loses `RECEIPT_SIGNING_KEY`. Restart the API, then the worker: its journal shows
-   `verify open: ok` before the start.
+   earlier); it has had no `RECEIPT_SIGNING_KEY` since the upgrade to this release. Restart the
+   API, then the worker: its journal shows `verify open: ok` before the start.
 6. Canary, then lift the pauses.
 
 Fixture investigations stay readable after the switch; new fixture investigations and
@@ -362,8 +400,10 @@ and queue.
 ### Containment (something looks wrong)
 
 1. VM: `live-egress.sh contain`, until it prints `contained:`. If it says
-   `CONTAINMENT INCOMPLETE`, fix what it names and run it again; if the worker's container still
-   runs, `docker kill civiscope-citizen-worker` and check with `status`.
+   `CONTAINMENT INCOMPLETE`, fix what it names and run it again. If the summary says the worker's
+   container is RUNNING, `docker kill civiscope-citizen-worker`; if UNKNOWN, Docker or the kernel
+   isn't answering clearly, so look at `status`, `docker ps` and
+   `ip link show master br-cvs-worker` by hand and treat the worker as live until they agree.
 2. Workstation: `cloud-egress.sh close`, until it exits 0.
 3. Pause `investigations` and `contributions`.
 4. Leave the VM as it is for a look. The hold survives reboots.
@@ -373,8 +413,9 @@ and queue.
 ### The cutoff
 
 At `<T>` the timer runs `live-egress.sh cutoff`, which is containment with the reason in the
-hold marker. Separately, the worker stops at `HOSTED_LIVE_UNTIL`: it refuses its next claim and
-exits, and every restart refuses too, so this holds even if the timer never ran. Right after:
+hold marker. Separately, the worker stops at `HOSTED_LIVE_UNTIL`: from the last lease-length
+before it (40 s), no claim takes a job, a job claimed before ends with its lease, the worker
+exits at its next check and every restart refuses, so this holds even if the timer never ran. Right after:
 `cloud-egress.sh remove` so the NAT stops billing. When someone is there: "Rollback" from step 2.
 
 ### Rollback (live to fixture)
@@ -397,20 +438,25 @@ fixture worker fails without a boundary ever being built; the second test in
 ### After a reboot
 
 Container-Optimized OS rebuilds `/etc` at boot, so the drop-ins (live and hold) and the cutoff
-timer go, `iptables` starts empty, and Docker keeps the worker bridge with nothing on it. B1's
-startup script starts the worker only if `worker.active` exists:
+timer go, `iptables` starts empty, and Docker puts the worker bridge back with its own rules and
+none of ours. The startup script that `prepare-vm.sh` writes runs `live-egress.sh boot` from the
+stateful disk before it starts any service, whenever live egress is installed:
 
-- held (contained, cut off, or disabled while live): `worker.active` is aside, the worker isn't
-  started, and the marker is still on the stateful disk;
-- otherwise the worker comes back on `--network=none`, so with live settings its collections fail
-  closed, and past `HOSTED_LIVE_UNTIL` it doesn't start at all.
+- held (contained, cut off, or disabled while live): the hold drop-in back, `worker.active` aside
+  again even if someone put it back, the bridge fenced. The startup script doesn't start the
+  worker while the hold marker is there, with or without live egress installed;
+- live egress installed, window still open: the bridge fenced first, then the cutoff timer and
+  the drop-in back exactly as `enable` left them, and only then the services. The worker, if
+  `worker.active` is there, goes live through `preflight` again, with both cutoffs;
+- window ended while the VM was down: contained, with the reason in the marker, so the worker
+  stays stopped;
+- anything failing above: contained, and the startup script keeps the worker off even if
+  containment couldn't finish. It never fails the startup script itself, so the API still starts.
 
-Docker puts its own rules for the worker bridge back, and ours don't come back, so a container
-someone put on that bridge would have the VPC's egress. `live-egress.sh boot` fences it again
-and starts nothing: run it after any reboot while live egress is installed (or add it to the
-startup script, B1's call). Live egress only comes back through `enable` again. If `<T>` passed
-while the VM was off, the cutoff never ran on the host: run `disable` (and
-`cloud-egress.sh remove`), then the rollback.
+So a reboot never leaves a live worker without its cutoff timer, or the bridge open with the
+worker on it. Between Docker's start and this step nothing is attached to the bridge: the worker
+is only started by systemd, after it. Check `live-egress.sh status` after any reboot while live
+egress is installed.
 
 ## Format 1 and BM25
 
@@ -446,21 +492,32 @@ What to watch:
 
 ## The receipt signing key
 
-Only the API signs and checks receipts (report and contribution paths). The worker calls
-`claim`, `finish`, `retry_or_fail`, `union_for`, `lease_seconds_for` and `previous_version`, none
-of which uses the key. So `check_mode` now takes the role: the API still needs
-`RECEIPT_SIGNING_KEY` in `read_write`, the worker doesn't, and a live worker in the release stage
-refuses to start with one, so the key can't sit in the environment of the process that reads the
-internet. The API keeps its key exactly as it is (changing it would break every private receipt
-link); only `worker.env` loses the line. The transition test runs the live worker with no key
-and signing made to fail, and the API's receipt still reads.
+Only the API signs and checks receipts: `receipt_token` is an HMAC of the receipt ID with the
+key, made at intake (report, investigation and contribution paths) and again for idempotent
+replays, and only its digest is stored. The worker calls `claim`, `finish`, `retry_or_fail`,
+`union_for`, `lease_seconds_for` and `previous_version`, none of which uses the key.
+
+What each release needs at runtime:
+
+| Release | API (`read_write`) | API (`read_only`) | Worker |
+| --- | --- | --- | --- |
+| main up to `1438588` (Gate D) | the key | no key | the key: its startup check asks for it, though nothing it runs reads it |
+| with this change | the key | no key | **no key**: it refuses to start with one, live or fixture |
+
+So the key lives in `api-write.env` only, and the API keeps exactly the same value and Secret
+Manager version through every step below: existing receipt tokens, private receipt links and
+idempotent replays all depend on it. Moving the worker to an image with this change removes
+`RECEIPT_SIGNING_KEY` from `worker.env` in the same step (the new worker refuses to start
+otherwise, which is the point). Rolling the worker back to an image before this change needs the
+line back in `worker.env`, because that image's startup check asks for it. The transition test
+runs the live worker with no key and signing made to fail, and the API's receipt still reads.
 
 ## Licence and retention
 
 GOV.UK news and speeches are under the Open Government Licence v3.0, with attribution. The
-reader's evidence page already shows it. The citizen dossier's stored-text view does not yet
-show the source link or the licence for a stored page; that needs to be in the web app before
-live text reaches citizens. It is not in this change, to stay clear of the open sign-in work.
+reader's evidence page shows it, and the citizen dossier's stored GOV.UK text shows the OGL v3.0
+notice since #133 (on main from `1438588`). Its browser test covers it; real stored evidence is
+only seen once something live is stored.
 
 Retention needs its own decision: how long live page text stays in the hosted database and the
 backups (30 days today), and what happens on deletion requests. `HOSTED_RETENTION_POLICY` must
@@ -472,5 +529,6 @@ With Cloud NAT on one VM in europe-west9: about $0.0014 an hour for the gateway,
 for one automatically allocated address, and $0.045 per GiB processed. Five days is about
 $0.77, plus cents of data even at a few thousand collections. The firewall rule is free; its log
 lines and NAT error logs stay far below the free logging allowance. A Secure Web Proxy, which
-could check the TLS server name and close the shared-CDN residual, costs about $1.25 an hour
-(about $150 for five days); we don't use it. Prices are list prices checked on 2026-11-30.
+could check the TLS server name, costs about $1.25 an hour (about $150 for five days); we don't
+use it, and it wouldn't lift the block (see "The residual"). Prices are list prices checked on
+2026-11-30.
