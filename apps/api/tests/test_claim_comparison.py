@@ -7,6 +7,7 @@ from civiscope_api.claim_comparison import (
     EvidenceCandidate,
     compare_claim,
 )
+from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.contracts.examples import example_artifact
 
 
@@ -221,3 +222,60 @@ def test_rejects_spans_with_mismatched_stored_quote():
         )
     with pytest.raises(ValidationError, match="claim text must equal"):
         ComparisonClaim(claim_id="control", text=wrong.quote, span=span)
+
+
+def test_joins_v4_claim_span_and_id_to_exact_citations():
+    report = _artifact("🌊\nDART changed Dimorphos’s orbital period by 32 seconds.", "report")
+    record = _artifact("DART shortened the orbital period of Dimorphos by 32 minutes.", "source")
+    copy = _artifact(report.passage_text(report.passages[1]), "copy")
+    claim_span = _candidate(report, 1).span
+    source_span = _candidate(record).span
+    copy_span = _candidate(copy).span
+    request_id = "erq_1d29747eb560320c1a85a9f0c6dd65cf"
+
+    def reference(role, span):
+        ref = {
+            "role": role,
+            "artifact_version_id": span.artifact_version_id,
+            "span": {"start": span.start, "end": span.end},
+        }
+        if role == "claim_passage":
+            ref["quote"] = span.quote
+        return ref
+
+    request = {
+        "kind": "claim_primary_evidence",
+        "request_id": request_id,
+        "references": [
+            reference("claim_passage", claim_span),
+            reference("related_passage", source_span),
+            reference("repeated_claim", copy_span),
+        ],
+        "gap": {"state": "open"},
+    }
+    response = {
+        "contract": "evidence-request-1",
+        "version_record_id": "record-1",
+        "machine_version_id": "version-1",
+        "rules": {"name": "civiscope-evidence-rules", "version": "4"},
+        "requests": [request],
+    }
+    artifacts = {artifact.version_id: artifact for artifact in (report, record, copy)}
+    out = compare_requests(
+        response, version_record_id="record-1", machine_version_id="version-1", artifacts=artifacts
+    )
+    (result,) = out.comparisons
+    assert result.claim.request_id == request_id
+    assert result.claim.span == claim_span and claim_span.start == 2
+    assert result.status == "contradicts"
+    first, second = result.evidence
+    assert first.span == source_span and first.reason == "value_or_unit_mismatch"
+    assert second.span == copy_span and second.source_independence == "shared_wording"
+    assert request["gap"] == {"state": "open"}
+    with pytest.raises(ValueError, match="same publication"):
+        compare_requests(
+            response,
+            version_record_id="record-2",
+            machine_version_id="version-1",
+            artifacts=artifacts,
+        )

@@ -13,9 +13,9 @@ from civiscope_api.claim_comparison import (
     EvidenceCandidate,
     compare_claim,
 )
+from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.contracts import (
     ArtifactVersion,
-    EvidenceSpan,
     InvestigationRunResult,
     MachineInvestigationVersion,
 )
@@ -64,45 +64,13 @@ class DemoBundle:
                 return EvidenceCandidate(span=artifact.span(passage.start, passage.end))
         raise ValueError(f"passage {passage_id} is absent from {version_id}")
 
-    def _span(self, reference: dict) -> EvidenceSpan:
-        ref = reference["span"]
-        artifact = self.artifacts[reference["artifact_version_id"]]
-        span = artifact.span(ref["start"], ref["end"])
-        if reference.get("quote") is not None and reference["quote"] != span.quote:
-            raise ValueError("request quote does not match stored text")
-        return span
-
     def compare_requests(self, response: dict) -> ClaimComparisons:
-        if (
-            response.get("contract") != "evidence-request-1"
-            or response.get("version_record_id") != self.record_id
-            or response.get("machine_version_id") != self.machine_version_id
-        ):
-            raise ValueError("evidence requests must come from the same publication")
-        results = []
-        for request in response["requests"]:
-            if request["kind"] != "claim_primary_evidence":
-                continue
-            refs = request["references"]
-            claim_refs = [ref for ref in refs if ref["role"] == "claim_passage"]
-            if len(claim_refs) != 1 or claim_refs[0].get("quote") is None:
-                raise ValueError("a claim request must contain one exact claim quote")
-            span = self._span(claim_refs[0])
-            claim = ComparisonClaim(
-                claim_id=request["request_id"],
-                request_id=request["request_id"],
-                text=span.quote,
-                span=span,
-            )
-            candidates = [
-                EvidenceCandidate(
-                    span=self._span(ref), repeated_claim=ref["role"] == "repeated_claim"
-                )
-                for ref in refs
-                if ref["role"] in ("related_passage", "repeated_claim")
-            ]
-            results.append(compare_claim(claim, candidates, self.artifacts))
-        return ClaimComparisons(version_record_id=self.record_id, comparisons=tuple(results))
+        return compare_requests(
+            response,
+            version_record_id=self.record_id,
+            machine_version_id=self.machine_version_id,
+            artifacts=self.artifacts,
+        )
 
     def compare_control(self, claim: ComparisonClaim, passages: Sequence[str]) -> ClaimComparisons:
         if len(passages) > MAX_CANDIDATES:

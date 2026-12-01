@@ -113,3 +113,21 @@ series. The supported shapes cover DART's orbital-period change and impact date 
 dataset threshold. The rules abstain on other wording, unbound context, missing or different
 scope, or a measurement that cannot resolve the difference. Extending coverage calls for new
 claims and independent evaluation. There is no change to deployed settings or the worker path.
+
+### Unseen examples
+
+We ran nine cases from three additional topics against `e0f7788`, the already published comparison
+commit. The HSTS passages came from the archived MDN capture. The ferry and reservoir passages
+are authored controls. The case labels were set before the run, with no external annotator.
+They cover a matching number attached to a different quantity, explicit negation, a preload-only
+requirement, a single reservoir taken for the town, a different month and a related ticket notice.
+The comparison rules were frozen for this run.
+
+The rules abstained on all nine. Five abstentions matched the gold labels, and the other four
+missed two supported claims and two contradictions. The BM25 proxy produced six false supports
+across seven non-support pairs. The rules had zero false supports with zero decisive coverage.
+The result shows how sharply coverage falls outside the two demo claim families.
+
+```sh
+uv run --locked --offline python evaluation/claim_comparison_unseen.py "$captures/hsts-analysis.json"
+```
