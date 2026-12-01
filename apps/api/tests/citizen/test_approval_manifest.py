@@ -7,6 +7,7 @@ approved, so a stored or queued run's policy version always means one reviewed b
 No approval here is real: TEST_ONLY_RECORD names no review."""
 
 import asyncio
+import functools
 import json
 from dataclasses import dataclass, replace
 
@@ -104,9 +105,9 @@ def _changes():
         "index parser mapping": ("profile", lambda p: with_index(p, link_key="url")),
         "index result count": ("profile", lambda p: with_index(p, max_results=50)),
         "index fixed parameters": ("profile", lambda p: with_index(p, fixed_params=())),
-        "index parser code": ("parse", lambda parse: lambda self, body, url, **kw: parse(
-            self, body, url, **kw
-        )[:1]),
+        "index parser code": ("parse", lambda parse: same_signature(
+            lambda self, body, url, **kw: parse(self, body, url, **kw)[:1]
+        )),
         "page prefixes": (
             "profile",
             lambda p: replace(p, page_prefixes=("/government/news/", "/guidance/")),
@@ -123,6 +124,13 @@ def _changes():
 
 
 CHANGES = _changes()
+
+
+def same_signature(change):
+    """change in place of JsonSearchIndex.parse, with parse's signature: the manifest reads it to
+    know the parser's modes (cross-domain discovery adds a strict one), so a bare lambda would
+    change the fingerprint on its own and hide whether the change itself shows."""
+    return functools.wraps(JsonSearchIndex.parse)(change)
 
 
 @pytest.mark.parametrize("name", CHANGES)
@@ -284,7 +292,9 @@ def test_an_adapter_is_sampled_beyond_what_it_declares(monkeypatch):
     assert "changed since its approval" in approval_problem(other_queries)
     parse = JsonSearchIndex.parse
     monkeypatch.setattr(
-        JsonSearchIndex, "parse", lambda self, body, url, **kw: parse(self, body, url, **kw)[:-1]
+        JsonSearchIndex,
+        "parse",
+        same_signature(lambda self, body, url, **kw: parse(self, body, url, **kw)[:-1]),
     )
     assert "changed since its approval" in approval_problem(profile)
 
@@ -306,6 +316,7 @@ def only_for_other_index(change):
     """JsonSearchIndex.parse, changed for OTHER_INDEX's mapping only."""
     parse = JsonSearchIndex.parse
 
+    @same_signature
     def changed(self, body, url, **kw):
         if self.summary_key == OTHER_INDEX.summary_key:
             return change(parse, self, body, url, **kw)
