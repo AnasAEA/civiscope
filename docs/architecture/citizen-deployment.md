@@ -463,7 +463,7 @@ sudo touch "$root/api.active"
 sudo docker stats --no-stream
 ```
 
-Verify `worker.active` is absent and the worker is inactive. Run one controlled worker restart and one VM reboot after D opens fixture writes. Record queue lease recovery and boot ordering from journals. Keep the queue, versions and receipts in PostgreSQL throughout. For a sustained stop, remove the relevant `.active` file before stopping its service so a boot honors the hold. Restore the file only after restarting and checking that service.
+Verify `worker.active` is absent and the worker is inactive. Run one controlled worker restart and one VM reboot after D opens fixture writes. Record queue lease recovery and boot ordering from journals. Keep the queue, versions and receipts in PostgreSQL throughout. For a sustained stop, remove the relevant `.active` file before stopping its service so a boot honors the hold. Restore the file only after restarting and checking that service. Create an `.active` file or start a service under `sudo flock -n "$root/lifecycle.lock"`, as the D commands do, so it can't overlap the [early D1 rollback](#early-d1-rollback), which holds that lock while it runs.
 
 ```bash
 gcloud compute firewall-rules create citizen-private-api --project="$PROJECT" --network="$NETWORK" \
@@ -593,7 +593,8 @@ sudo systemctl restart civiscope-citizen-api
 # The marker only comes back when /ready says read_only. Rerun this while the API is starting.
 sudo curl --fail --silent --show-error --cacert "$root/identity/ca/cert.pem" \
   --resolve "$API_HOST:8443:$VM_IP" "https://$API_HOST:8443/ready" |
-  grep -q '"access_mode":"read_only"' && sudo touch "$root/api.active" && echo "D1 API read_only"
+  grep -q '"access_mode":"read_only"' &&
+  sudo flock -n "$root/lifecycle.lock" touch "$root/api.active" && echo "D1 API read_only"
 
 # D1 step 3, from the approved release session, after the Firebase changes in step 2.
 gcloud run deploy "$WEB" --project="$PROJECT" --region="$REGION" --image="$WEB_IMAGE" \
@@ -605,17 +606,16 @@ sudo install -m 0600 "$root/api-write.env" "$root/api.env"
 sudo systemctl restart civiscope-citizen-api
 sudo curl --fail --silent --show-error --cacert "$root/identity/ca/cert.pem" \
   --resolve "$API_HOST:8443:$VM_IP" "https://$API_HOST:8443/ready"
-sudo touch "$root/api.active"
+sudo flock -n "$root/lifecycle.lock" touch "$root/api.active"
 
 # D2, from the approved release session. The web needs its own HOSTED_REGISTRATION_ENABLED.
 gcloud run services update "$WEB" --project="$PROJECT" --region="$REGION" \
   --no-traffic --tag=d2-write-check \
   --update-env-vars=HOSTED_WORKSPACE_WRITES_ENABLED=true,HOSTED_REGISTRATION_ENABLED=true,HOSTED_PASSWORD_AUTH_ENABLED=false
 
-# D3, on the VM.
-sudo systemctl start civiscope-citizen-worker
-sudo systemctl is-active civiscope-citizen-worker
-sudo touch "$root/worker.active"
+# D3, on the VM, under the lifecycle lock.
+sudo flock -n "$root/lifecycle.lock" sh -c 'systemctl start civiscope-citizen-worker &&
+  systemctl is-active civiscope-citizen-worker && touch "$1/worker.active"' sh "$root"
 ```
 
 | Check | Evidence required |
@@ -635,24 +635,34 @@ A failed signup denial, failed RC-1, ineffective privacy control, failed recover
 
 ### Early D1 rollback
 
-Only for a failed D1 step 1. Firebase still has Email/Password on, the web is still the C revision with writes off, the worker is off, and only the API image and `api.env` changed. So the rollback is C's API image with C's read-only profile, both saved in step 1. `deploy/google-cloud/citizen/restore-c-api.sh`, installed in `$root` in step 1, does it in this order:
+Only for a failed D1 step 1. Firebase still has Email/Password on, the web is still the C revision with writes off, the worker is off, and only the API image and `api.env` changed. So the rollback is C's API image with C's read-only profile, both saved in step 1, with the worker staying off.
 
-1. Removes `api.active`, so a reboot from here on leaves the API stopped.
-2. Refuses to go on if `worker.active` is there or the worker is running, if the saved image isn't one digest or isn't `$C_API_IMAGE`, or if the saved profile doesn't set `HOSTED_ACCESS_MODE=read_only` exactly once or turns `HOSTED_REGISTRATION_ENABLED` on. Nothing has changed at that point.
-3. Pulls `$C_API_IMAGE` if the host dropped it, installs the saved `c-images.env` and `c-api-read.env` as `images.env` and `api.env` (mode 0600) and restarts the API.
-4. Waits up to a minute for `/ready` to answer `200` with `"status":"ready"`, `"access_mode":"read_only"` and `"collection":"none"`, and checks the API container runs `$C_API_IMAGE` and the worker is still off. In read-only mode `/ready` is only ready when the database login can't write, and the API serves GET routes only, so registration and every write stay closed.
-5. Only then creates `api.active` again and prints `Rolled back: the API runs ... in read_only mode, and api.active is back.`
+Run it as a serialized maintenance step: one operator session on the VM, and nobody else changes services or markers until it has printed its result. The runbook's commands that create an `.active` file or start a service take `$root/lifecycle.lock` (`sudo flock -n`), and the script holds that lock from start to end, so those commands are refused while it runs and it refuses to start while one of them holds the lock. A reboot during the rollback ends it with `api.active` already removed.
 
-If any check fails, it prints `ROLLBACK FAILED` with the reason and exits `1`, and `api.active` stays absent. Report it as a failed rollback, not as C: the API may still be running whatever was there, but the next boot won't start it. Then [contain](#backup-recovery-and-rollback), and stop the API if confidentiality or integrity is in doubt.
+`deploy/google-cloud/citizen/restore-c-api.sh`, installed in `$root` in step 1, does this in order:
+
+1. Removes `api.active`, so a reboot from here on leaves the API stopped. Takes the lifecycle lock.
+2. Checks the worker is positively stopped, and refuses otherwise:
+   - no `worker.active`;
+   - `systemctl show civiscope-citizen-worker.service` answers with exactly `LoadState` (`loaded`, or `not-found` when the unit isn't installed), `ActiveState=inactive`, `SubState=dead` and `MainPID=0`. Anything else counts as not stopped: `active`, `activating` (including `auto-restart`), `deactivating`, `reloading`, `failed`, `masked`, a process still there, a missing, repeated or unknown property, and a query that fails. A nonzero `systemctl is-active` isn't used, since it is also nonzero for `activating` and `failed`;
+   - `docker ps --all` lists no worker container, by name or running `civiscope_api.worker` under another name, in any state but `exited` or `dead`. A failed `docker ps` counts as not stopped.
+3. Checks the saved image is one digest equal to `$C_API_IMAGE`, and the saved profile sets `HOSTED_ACCESS_MODE=read_only` exactly once and doesn't turn `HOSTED_REGISTRATION_ENABLED` on. Nothing has changed if it stops at 2 or 3.
+4. Pulls `$C_API_IMAGE` if the host dropped it, installs the saved files as `images.env` and `api.env` (mode 0600), checks the installed copies the same way and restarts the API.
+5. Waits up to a minute for `/ready` to answer `200` with `"status":"ready"`, `"access_mode":"read_only"` and `"collection":"none"`, then checks the API container runs `$C_API_IMAGE`, the API unit is active and `images.env` and `api.env` haven't changed since the install. In read-only mode `/ready` is only ready when the database login can't write, and the API serves GET routes only, so registration and every write stay closed.
+6. Checks the worker again as in 2, creates `api.active`, and checks the worker once more. If that last check fails, it removes `api.active` again. Then it prints `Rolled back: the API runs ... in read_only mode, and api.active is back.` and releases the lock.
+
+If any check fails, or a command fails unexpectedly (a full disk, a permission), it prints `ROLLBACK FAILED: <reason>`, removes `api.active` and exits `1`. If even that removal fails, it says `api.active could NOT be removed`: the next boot would start the API, so remove the marker by hand. Report it as a failed rollback, not as C: the API may still be running whatever was there, but the next boot won't start it. The script doesn't touch `worker.active`, and the message says whether it is there. If it is, the next boot still starts the worker, even with the API stopped: the startup script starts each service whose marker is there. Then [contain](#backup-recovery-and-rollback): it removes `worker.active` before stopping the worker, and stops the API if confidentiality or integrity is in doubt.
 
 ```bash
-# On the VM.
+# On the VM, from the only operator session that changes services until this prints its result.
 sudo bash "$root/restore-c-api.sh" "$C_API_IMAGE"
 ```
 
 From the release session, check `POST /api/workspace/me/registration` is `404` and the public reader still passes, as in containment. Firebase and the web need nothing.
 
-The next VM boot keeps this. The startup script reads `images.env` (C's digest) and starts the API unit, which reads `api.env` (C's read-only profile), only if `api.active` is there, and the worker only if `worker.active` is there. So after a rollback that passed, the API comes back as C read-only and the worker stays off, and after one that failed nothing starts. After the next reboot, check `/ready` shows `read_only`, `docker inspect --format '{{.Config.Image}}' civiscope-citizen-api` is `$C_API_IMAGE` and the worker is inactive. `apps/api/tests/test_citizen_api_rollback.py` runs the script against stubbed `systemctl`, `docker` and `curl`, then the real startup block from `prepare-vm.sh`, for both outcomes.
+The next VM boot keeps the outcome. The startup script reads `images.env` (C's digest) and starts the API unit, which reads `api.env` (C's read-only profile), only if `api.active` is there, and the worker only if `worker.active` is there. After a rollback that passed, the API comes back as C read-only and the worker stays off. After one that failed, the API stays stopped and the worker starts only if `worker.active` was left there. After the next reboot, check `/ready` shows `read_only`, `docker inspect --format '{{.Config.Image}}' civiscope-citizen-api` is `$C_API_IMAGE` and the worker is inactive.
+
+The checks can't see something that starts the worker after the last one without taking the lock, which is why the procedure is one session. `apps/api/tests/test_citizen_api_rollback.py` runs the script against stubbed `systemctl`, `docker`, `curl` and `touch`, with a failure injected at each step (including `worker.active` appearing while it waits for `/ready`), then the real startup block from `prepare-vm.sh` as the next boot.
 
 Once Firebase or the web changed (D1 step 2 or later), don't use this: the rollback is the [code rollback](#backup-recovery-and-rollback) with the D1 API image.
 
