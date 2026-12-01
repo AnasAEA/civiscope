@@ -1,0 +1,223 @@
+import pytest
+from pydantic import ValidationError
+
+from civiscope_api.claim_comparison import (
+    ClaimComparisons,
+    ComparisonClaim,
+    EvidenceCandidate,
+    compare_claim,
+)
+from civiscope_api.contracts.examples import example_artifact
+
+
+def _artifact(text, name="record"):
+    return example_artifact(f"https://records.example/{name}", text, title=name)
+
+
+def _candidate(artifact, index=0, **kwargs):
+    passage = artifact.passages[index]
+    return EvidenceCandidate(span=artifact.span(passage.start, passage.end), **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("claim", "source", "status", "reason"),
+    [
+        (
+            "Every WMO dataset exceeded 1.5°C in 2024.",
+            "Some WMO temperature datasets did not exceed 1.5°C in 2024.",
+            "contradicts",
+            "quantifier_conflict",
+        ),
+        (
+            "Some WMO dataset exceeded 1.5°C in 2024.",
+            "All 6 WMO datasets exceeded 1.5°C in 2024.",
+            "supports",
+            "quantifier_agrees",
+        ),
+        (
+            "All WMO datasets exceeded 1.5°C in 2024.",
+            "Some WMO datasets exceeded 1.5°C in 2024.",
+            "abstains",
+            "quantifier_unresolved",
+        ),
+        (
+            "None of the WMO datasets exceeded 1.5°C in 2024.",
+            "Not every WMO dataset exceeded 1.5°C in 2024.",
+            "abstains",
+            "quantifier_unresolved",
+        ),
+        (
+            "Every WMO dataset exceeded 1.5°C in 2024.",
+            "No WMO dataset exceeded 1.5°C in 2024.",
+            "contradicts",
+            "quantifier_conflict",
+        ),
+        (
+            "Every WMO dataset exceeded 1.5°C in 2024.",
+            "All 6 WMO datasets exceeded 1.5°C in 2023.",
+            "abstains",
+            "period_mismatch",
+        ),
+        (
+            "All 5 WMO datasets exceeded 1.5°C in 2024.",
+            "All 6 WMO datasets exceeded 1.5°C in 2024.",
+            "abstains",
+            "scope_mismatch",
+        ),
+        (
+            "DART changed Dimorphos’s orbital period by 32 seconds.",
+            "DART shortened the orbital period of Dimorphos by 32 minutes.",
+            "contradicts",
+            "value_or_unit_mismatch",
+        ),
+        (
+            "DART changed Dimorphos’s orbital period by 0.5 hours.",
+            "DART changed the orbital period of Dimorphos by 30 minutes.",
+            "supports",
+            "reported_value_matches",
+        ),
+        (
+            "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+            "DART changed the orbital period of Dimorphos by 32 minutes.",
+            "supports",
+            "reported_value_matches",
+        ),
+        (
+            "DART changed Didymos’s orbital period by 32 seconds.",
+            "DART shortened the orbital period of Dimorphos by 32 seconds.",
+            "abstains",
+            "entity_mismatch",
+        ),
+        (
+            "DART changed Dimorphos’s orbital period by 32 seconds.",
+            "DART did not change Dimorphos’s orbital period.",
+            "contradicts",
+            "negation",
+        ),
+        (
+            "DART did not change Dimorphos’s orbital period by 0 seconds.",
+            "DART changed Dimorphos’s orbital period by 30 minutes.",
+            "supports",
+            "value_or_unit_mismatch",
+        ),
+        (
+            "DART changed Dimorphos’s orbital period by 32 seconds.",
+            "DART shortened Dimorphos’s orbital period by 32 seconds and boosted its speed.",
+            "abstains",
+            "claim_not_addressed",
+        ),
+        (
+            "DART hit Dimorphos on 2022-09-26.",
+            "DART hit Dimorphos on September 26, 2022.",
+            "supports",
+            "date_matches",
+        ),
+        (
+            "DART hit Dimorphos on 2022-09-26.",
+            "DART hit Dimorphos on September 26.",
+            "abstains",
+            "date_incomplete",
+        ),
+        (
+            "DART hit Dimorphos on 2022-09-26.",
+            "DART hit Dimorphos on September 26, 2023.",
+            "contradicts",
+            "date_mismatch",
+        ),
+    ],
+)
+def test_material_differences(claim, source, status, reason):
+    artifact = _artifact(source)
+    observed = compare_claim(
+        ComparisonClaim(claim_id="control", text=claim),
+        [_candidate(artifact)],
+        {artifact.version_id: artifact},
+    )
+    assert observed.status == status
+    assert observed.evidence[0].reason == reason
+    assert artifact.supports(observed.evidence[0].span)
+
+
+def test_exact_copies_share_wording_and_do_not_add_support():
+    text = "DART changed Dimorphos’s orbital period by 30 minutes."
+    original = _artifact(f"🚀\n{text}", "original")
+    copy = _artifact(text.upper(), "copy")
+    claim = ComparisonClaim(claim_id="control", text=text)
+    observed = compare_claim(
+        claim,
+        [_candidate(original, 1), _candidate(copy)],
+        {original.version_id: original, copy.version_id: copy},
+    )
+    result = ClaimComparisons(version_record_id="record", comparisons=(observed,))
+    assert ClaimComparisons.model_validate_json(result.model_dump_json()) == result
+    first, second = observed.evidence
+    assert (first.relationship, second.relationship) == ("supports", "repeated")
+    assert first.span.start == 2
+    assert first.source_independence == "unknown"
+    assert second.source_independence == "shared_wording"
+
+
+def test_request_cannot_use_its_own_claim_or_repeat_as_corroboration():
+    text = "DART changed Dimorphos’s orbital period by 30 minutes."
+    report = _artifact(text, "report")
+    copy = _artifact(text, "copy")
+    claim = ComparisonClaim(
+        claim_id="erq_control", request_id="erq_control", text=text, span=_candidate(report).span
+    )
+    observed = compare_claim(
+        claim,
+        [_candidate(report), _candidate(copy)],
+        {report.version_id: report, copy.version_id: copy},
+    )
+    assert (observed.status, observed.reason) == ("abstains", "repeated_wording_only")
+    assert [item.relationship for item in observed.evidence] == ["repeated"]
+
+
+def test_request_repeat_uses_word_boundaries():
+    report = _artifact("DART hit Dimorphos on September 2.", "report")
+    source = _artifact("DART hit Dimorphos on September 26.", "source")
+    claim = ComparisonClaim(claim_id="control", text=report.text, span=_candidate(report).span)
+    observed = compare_claim(
+        claim, [_candidate(source)], {report.version_id: report, source.version_id: source}
+    )
+    assert observed.status == "contradicts"
+
+
+def test_flagged_repeated_reference_wins_when_also_sent_as_related():
+    artifact = _artifact("DART changed Dimorphos’s orbital period by 30 minutes.")
+    claim = ComparisonClaim(claim_id="control", text=artifact.text)
+    observed = compare_claim(
+        claim,
+        [_candidate(artifact), _candidate(artifact, repeated_claim=True)],
+        {artifact.version_id: artifact},
+    )
+    assert [item.relationship for item in observed.evidence] == ["repeated"]
+
+
+def test_conflicting_passages_abstain_without_resolving_by_vote():
+    source = _artifact(
+        "DART changed Dimorphos’s orbital period by 30 minutes.\n"
+        "DART shortened Dimorphos’s orbital period by 40 minutes."
+    )
+    claim = ComparisonClaim(
+        claim_id="control", text="DART changed Dimorphos’s orbital period by 30 minutes."
+    )
+    observed = compare_claim(
+        claim, [_candidate(source), _candidate(source, 1)], {source.version_id: source}
+    )
+    assert (observed.status, observed.reason) == ("abstains", "conflicting_evidence")
+    assert [item.relationship for item in observed.evidence] == ["supports", "contradicts"]
+
+
+def test_rejects_spans_with_mismatched_stored_quote():
+    artifact = _artifact("DART changed Dimorphos’s orbital period by 30 minutes.")
+    span = _candidate(artifact).span
+    wrong = span.model_copy(update={"quote": span.quote.replace("30", "32")})
+    with pytest.raises(ValueError, match="span does not match stored artifact"):
+        compare_claim(
+            ComparisonClaim(claim_id="control", text=span.quote),
+            [EvidenceCandidate(span=wrong)],
+            {artifact.version_id: artifact},
+        )
+    with pytest.raises(ValidationError, match="claim text must equal"):
+        ComparisonClaim(claim_id="control", text=wrong.quote, span=span)
