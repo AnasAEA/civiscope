@@ -4,18 +4,29 @@ import argparse
 import asyncio
 import json
 import sys
+from dataclasses import replace
 from time import perf_counter
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pilot_dns import public_dns_lookup
 
 from civiscope_api.acquisition.collector import collect
-from civiscope_api.acquisition.cross_domain import source_overlap
+from civiscope_api.acquisition.cross_domain import (
+    CrossDomainSource,
+    PublisherOrigin,
+    source_overlap,
+)
 from civiscope_api.acquisition.fetch import FetchLimits
+from civiscope_api.acquisition.govuk import GOVUK_INDEX
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
-from civiscope_api.contracts import AcquisitionBudget, AcquisitionRequest, InvestigationRunResult
+from civiscope_api.contracts import (
+    AcquisitionBudget,
+    AcquisitionRequest,
+    InvestigationRunResult,
+    OriginRule,
+)
 from civiscope_api.contracts.run_format import (
     RunResultFormat,
     in_format,
@@ -29,11 +40,32 @@ from civiscope_api.investigation.retrieval import SeedAnchoredBM25
 MAX_BUNDLE_BYTES = 8_000_000
 
 
-async def acquire(raw_url: str) -> dict:
+def govuk_index_source(link_source: PublicLinkSource) -> CrossDomainSource:
+    (operator,) = link_source.policy.allowed_origins
+    if operator.host == "www.gov.uk":
+        raise ValueError("use a non-GOV.UK public article for this comparison")
+    government = OriginRule(scheme="https", host="www.gov.uk", path_prefixes=("/government/news",))
+    index_origin = OriginRule(
+        scheme="https", host="www.gov.uk", path_prefixes=("/api/search.json",)
+    )
+    policy = link_source.policy.model_copy(
+        update={"version": "1-govuk-index", "allowed_origins": (operator, government, index_origin)}
+    )
+    return CrossDomainSource(
+        policy,
+        (PublisherOrigin(operator.host, operator), PublisherOrigin("GOV.UK", government)),
+        (replace(GOVUK_INDEX, max_results=10),),
+        max_rounds=1,
+        max_document_redirects=2,
+    )
+
+
+async def acquire(raw_url: str, index_profile: str | None = None) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
         raise ValueError("enter a canonical HTTPS URL without a query string or fragment")
-    adapter = PublicLinkSource.for_seed(seed_url)
+    link_source = PublicLinkSource.for_seed(seed_url)
+    adapter = govuk_index_source(link_source) if index_profile else link_source
     request = AcquisitionRequest(
         run_id=f"run-{uuid4().hex}",
         investigation_id=f"demo-{uuid4().hex}",
@@ -42,7 +74,7 @@ async def acquire(raw_url: str) -> dict:
         max_depth=2,
         budget=AcquisitionBudget(
             max_page_fetches=5,
-            max_discovery_requests=0,
+            max_discovery_requests=1 if index_profile else 0,
             max_elapsed_seconds=22,
             max_concurrency=3,
             max_retries_per_url=0,
@@ -53,7 +85,11 @@ async def acquire(raw_url: str) -> dict:
         request,
         sources={adapter.policy.policy_id: adapter},
         boundary=public_boundary(lookup=public_dns_lookup),
-        fetch_limits=FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4),
+        fetch_limits=(
+            None
+            if index_profile
+            else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
+        ),
     )
     return stored_payload(in_format(run, RunResultFormat.COMPATIBLE))
 
@@ -109,7 +145,9 @@ def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("collect").add_argument("url")
+    live = commands.add_parser("collect")
+    live.add_argument("url")
+    live.add_argument("--index-profile", choices=("govuk",))
     offline = commands.add_parser("analyze", help="read a public format-1 result from stdin")
     offline.add_argument(
         "--quote",
@@ -121,7 +159,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "collect":
-            result = asyncio.run(acquire(args.url))
+            result = asyncio.run(acquire(args.url, args.index_profile))
         else:
             data = sys.stdin.buffer.read(MAX_BUNDLE_BYTES + 1)
             if len(data) > MAX_BUNDLE_BYTES:
