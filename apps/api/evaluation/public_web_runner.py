@@ -256,18 +256,18 @@ class Runner:
         return await self.inventory(job) == (set(), set())
 
     async def finish(self, job: Job) -> None:
-        cleared = await self.verify_cleanup(job)
+        # Freeze the outcome before cleanup yields to a late DELETE.
+        job.phase = "finished"
         if job.cancel.is_set():
-            # Preserve any previously published version (e.g. V1) when a contribution is cancelled.
             job.result = job.versions[-1].bundle if job.versions else None
             job.outcome = ("cancelled", None)
+        cleared = await self.verify_cleanup(job)
         if cleared:
             job.state, job.error = job.outcome
             job.slot_held = False
             job.resources.clear()
         else:
             job.state, job.error = "failed", "cleanup_unverified"
-        job.phase = "finished"
         job.elapsed_seconds = round(monotonic() - job.started, 3)
         finished = [key for key, item in self.jobs.items() if not item.slot_held]
         for key in finished[:-MAX_FINISHED_JOBS]:
@@ -543,10 +543,9 @@ def create_app(runner: Runner, reader_origin: str) -> FastAPI:
     async def cancel(job_id: str):
         job = runner.get(job_id)
         if job.state not in TERMINAL:
-            # Do not turn an in-flight cleanup retry for a finished job into a cancellation.
             if job.phase != "finished":
                 job.cancel.set()
-            job.state = "cancelling"
+                job.state = "cancelling"
         elif job.slot_held:
             job.state = "cancelling"
             job.task = asyncio.create_task(runner.finish(job))

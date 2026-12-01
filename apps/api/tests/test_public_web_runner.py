@@ -3,6 +3,7 @@ import json
 import time
 from copy import deepcopy
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -280,9 +281,17 @@ def test_v1_to_v2_contribution_reassembles_and_preserves_v1_on_failure(monkeypat
         },
         inv_id,
     )
+    cleanup_entered = Event()
+    release_cleanup = Event()
 
     class ReassemblyRunner(Runner):
         fail_reassemble = False
+
+        async def verify_cleanup(self, job):
+            if len(job.versions) == 2:
+                cleanup_entered.set()
+                assert await asyncio.to_thread(release_cleanup.wait, 5)
+            return True
 
         async def command(self, job, stage, *args, input_data=b"", timeout):
             job.phase = stage
@@ -373,6 +382,13 @@ def test_v1_to_v2_contribution_reassembles_and_preserves_v1_on_failure(monkeypat
             json={"url": contrib, "evidence_request_id": request_id},
         )
         assert ok.status_code == 202
+        try:
+            assert cleanup_entered.wait(5)
+            late_cancel = client.delete(f"{API}/{job_id}")
+            assert late_cancel.status_code == 202
+            assert late_cancel.json()["slot_held"]
+        finally:
+            release_cleanup.set()
         v2_status = finish(client, job_id, "complete")
         assert v2_status["latest_version"] == 2
         assert len(v2_status["versions"]) == 2
