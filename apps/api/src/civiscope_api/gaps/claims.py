@@ -19,6 +19,7 @@ from civiscope_api.retrieval.chunking import keep_passage_conservative_dom
 MAX_CLAIMS = 3
 MAX_PAGES = 20
 MAX_PASSAGES = 16
+MAX_RETRIEVAL_PASSAGES = 64
 MAX_PASSAGE_CHARS = 1000
 MAX_RELATED_PAGES = 3
 
@@ -58,7 +59,7 @@ _SCOPE_EXCEPTION = re.compile(r"^(?:but\s+)?not (?:all|every)\b", re.I)
 _NEEDS_PREVIOUS = re.compile(
     r"^(?:this (?:means|measurement|estimate|result)|it[’']s been)\b", re.I
 )
-_WORD = re.compile(r"[^\W\d_]{4,}(?:-[^\W\d_]+)*")
+_WORD = re.compile(r"[^\W\d_]{4,}(?:-[^\W\d_]+)*|[^\W\d_]{2,}(?:-[^\W\d_]{2,})+")
 _NUMBER = re.compile(r"\b\d+\b")
 _UNIT = re.compile(
     r"(?<=\d)\s*(?:%|[°º]\s*[cfk]\b)|\b(?:seconds?|minutes?|hours?|days?|years?)\b", re.I
@@ -67,12 +68,14 @@ _STOPWORDS = frozenset(STOPWORDS_EN) | frozenset(STOPWORDS_FRENCH)
 
 
 def reference_publication_date(artifact: ArtifactVersion) -> DeclaredDate | None:
-    """A legacy HTML time can point to the source's explicitly labelled modification date."""
+    """Omit malformed publication metadata and legacy HTML times matching a modified label."""
     declared = artifact.declared_published_at
-    if declared is None or declared.source_field != "html:time[datetime]":
-        return declared
+    if declared is None:
+        return None
     day = calendar_day(declared.raw)
-    if day is None:
+    if declared.parsed is None and day is None:
+        return None
+    if declared.source_field != "html:time[datetime]" or day is None:
         return declared
     for passage in artifact.passages:
         if match := _VISIBLE_MODIFIED.match(artifact.passage_text(passage).lstrip()):
@@ -108,19 +111,18 @@ def _passages(
     metadata = resolve_passage_structure(artifact, structure)
     if metadata is None:
         eligible = artifact.passages
-    else:
-        body, other, css_only = [], [], []
+    elif retrieval:
+        ordered, css_only = [], []
+        has_body = False
         for passage, meta in zip(artifact.passages, metadata, strict=True):
             text = artifact.passage_text(passage)
             if keep_passage_conservative_dom(text, meta):
-                kept = body if meta.block_tag == "p" else other
-                if len(kept) < MAX_PASSAGES:
-                    kept.append(passage)
-                if len(body) == MAX_PASSAGES:
-                    break
+                if meta.block_tag == "p":
+                    has_body = True
+                if len(ordered) < MAX_RETRIEVAL_PASSAGES:
+                    ordered.append(passage)
             elif (
-                retrieval
-                and len(css_only) < MAX_PASSAGES
+                len(css_only) < MAX_RETRIEVAL_PASSAGES
                 and meta.block_tag == "p"
                 and meta.css_chrome_match
                 and meta.link_density <= 0.2
@@ -130,9 +132,21 @@ def _passages(
                 )
             ):
                 css_only.append(passage)
-        # A site can apply the same chrome class to every paragraph. Only recover prose on pages
-        # with no ordinarily eligible body, and keep the semantic chrome and link-density checks.
-        eligible = (*body, *other) if body else (*css_only, *other)
+        # Keep document order when ordinary body paragraphs exist so <p> comments do not push
+        # <div>/<li> article prose out of the window. Recover CSS-only prose when no ordinary <p>
+        # survived (same fallback as before).
+        eligible = ordered if has_body else (*css_only, *ordered)
+    else:
+        body, other = [], []
+        for passage, meta in zip(artifact.passages, metadata, strict=True):
+            text = artifact.passage_text(passage)
+            if keep_passage_conservative_dom(text, meta):
+                kept = body if meta.block_tag == "p" else other
+                if len(kept) < MAX_PASSAGES:
+                    kept.append(passage)
+                if len(body) == MAX_PASSAGES:
+                    break
+        eligible = (*body, *other)
     for passage in eligible:
         yield artifact.span(passage.start, min(passage.end, passage.start + MAX_PASSAGE_CHARS))
 
@@ -221,7 +235,7 @@ def match_claims(
     passages = [
         span
         for artifact in sorted(artifacts, key=lambda a: a.version_id)[:MAX_PAGES]
-        for span in islice(_passages(artifact, structure, retrieval=True), MAX_PASSAGES)
+        for span in islice(_passages(artifact, structure, retrieval=True), MAX_RETRIEVAL_PASSAGES)
     ]
     if not passages:
         return tuple(ClaimMatches() for _ in claims)
