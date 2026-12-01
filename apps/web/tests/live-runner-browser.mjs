@@ -67,7 +67,7 @@ try {
     await page.locator('[data-live-mode="offline_replay"]').waitFor({ timeout: 30_000 });
     await page.getByText("Offline replay (saved snapshot)", { exact: true }).waitFor();
     await page.getByRole("heading", { name: /Discovered publishers/i }).waitFor();
-    await page.getByRole("heading", { name: "Evidence requests" }).waitFor();
+    await page.getByRole("heading", { name: "Evidence requests", exact: true }).waitFor();
 
     await runAxe(page, "live-replay-desktop");
     await assertNoOverflow(page, "live-replay-desktop");
@@ -107,7 +107,7 @@ try {
     await page.locator('[data-live-mode="live_acquisition"]').waitFor({ timeout: 65_000 });
     await page.getByText("Live public-web acquisition", { exact: true }).waitFor();
     await page.getByRole("heading", { name: /Discovered publishers/i }).waitFor();
-    await page.getByRole("heading", { name: "Evidence requests" }).waitFor();
+    await page.getByRole("heading", { name: "Evidence requests", exact: true }).waitFor();
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: join(SCREENSHOT_DIR, "live-runner-genuine-wmo-desktop.png"), fullPage: true });

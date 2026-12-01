@@ -20,7 +20,7 @@ try {
     await page.getByLabel("Saved capture").selectOption("wmo");
     await page.getByRole("button", { name: "Replay offline" }).click();
   }
-  await page.getByRole("heading", { name: "Evidence requests" }).waitFor({ timeout: 65_000 });
+  await page.getByRole("heading", { name: "Evidence requests", exact: true }).waitFor({ timeout: 65_000 });
   const bundle = await (await resultResponse).json();
   assert.equal(bundle.evidence_requests.rules.version, "4");
   assert.equal(bundle.machine_version.run_id, bundle.run_result.request.run_id);
