@@ -542,7 +542,7 @@ test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$WEB_ORIGIN
 
 ## Hosted acceptance and go/no-go
 
-D runs in three stages, each with its own go/no-go. Take and verify a backup first and record the C web revision, the API digest and `read_only` as the baseline. A failed check stops the sequence and goes to [containment](#backup-recovery-and-rollback).
+D runs in three stages, each with its own go/no-go. Take and verify a backup first and record the C web revision, the API digest (`$C_API_IMAGE`) and `read_only` as the baseline. A failed check stops the sequence and goes to [containment](#backup-recovery-and-rollback).
 
 The web revision of each stage sets these three account-page flags. They only choose what the pages show (see [the web service](#start-the-https-web-service)). Firebase and the API enforce.
 
@@ -558,7 +558,7 @@ On the API side, D1 step 1 moves the API to the image built with the D1 web imag
 
 **D1, Google-only sign-in (API read-only, writes off, worker off).**
 
-1. Move the API to the `$API_IMAGE` built from the same SHA as the web image, still on `api-read.env`, which now has `HOSTED_SIGN_IN_PROVIDERS=["google.com"]` (commands below). It adds no migration, so the schema stays at `0011_citizen_platform`, and `/ready` must still show `read_only`. Then, while Email/Password is still on, sign the password test account in through `accounts:signInWithPassword` and send that fresh ID token to `GET /api/workspace/me`: `401 Valid sign-in required`. An approved Google test account gets the same answer as under C (`200`, or `403 Registration required` without a Civiscope account). This shows the API refusing password sessions by itself, before Firebase changes anything. Record statuses only, and the digest as `$D1_API_IMAGE`. If this step fails, put the C digest back in `images.env`, restart the API and stop: nothing else has changed yet.
+1. Move the API to the `$API_IMAGE` built from the same SHA as the web image, still on `api-read.env`, which now has `HOSTED_SIGN_IN_PROVIDERS=["google.com"]` (commands below). It adds no migration, so the schema stays at `0011_citizen_platform`, and `/ready` must still show `read_only`. Then, while Email/Password is still on, sign the password test account in through `accounts:signInWithPassword` and send that fresh ID token to `GET /api/workspace/me`: `401 Valid sign-in required`. An approved Google test account gets the same answer as under C (`200`, or `403 Registration required` without a Civiscope account). This shows the API refusing password sessions by itself, before Firebase changes anything. Record statuses only, and the digest as `$D1_API_IMAGE`. Before the switch, the commands keep C's `images.env` and `api.env` on the boot disk for the [early D1 rollback](#early-d1-rollback). If any part of this step fails, run that rollback and stop: Firebase and the web haven't changed yet.
 2. Under the approved Firebase operator access, revoke the refresh tokens of the existing password test account without deleting it, then set `signIn.email.enabled=false` while `disabledUserSignup` stays `true`.
 3. Deploy the accepted web image at 0% with the tag `d1-auth-check` and [stage it](#stage-and-promote-a-web-revision). Compared with the C revision, the spec differs by the image and `HOSTED_PASSWORD_AUTH_ENABLED=false` only (a C revision built before the flag existed doesn't have it). After promotion, canonical `/login` offers Google only and `/register` says "No new accounts right now". Record the revision as `$D1_WEB_REVISION`.
 4. Set `disabledUserSignup=false` and read it back.
@@ -575,16 +575,25 @@ On the API side, D1 step 1 moves the API to the image built with the D1 web imag
 When D1 to D3 pass, don't return to C. Google registration, workspace writes and the fixture worker stay on until `STOP_UTC` (5 December 2026 18:00 UTC, 19:00 CET), with monitoring, daily verified backups, snapshots, quotas and the admin pauses. To let more people register, add their Google accounts to the OAuth Testing audience or publish the consent screen to In production with the `openid`, `email` and `profile` scopes only. Keep collection on the packaged fixture profile and leave Firebase emulator settings unset.
 
 ```bash
-# D1 step 1, on the VM: the new API image, still read-only. api-read.env now sets
+# D1 step 1, on the VM, from the operator inbox. First keep C's API files and the rollback
+# script next to them. Go on only if this prints "C API files saved".
+sudo grep -qx "API_IMAGE=$C_API_IMAGE" "$root/images.env" &&
+  sudo grep -qx HOSTED_ACCESS_MODE=read_only "$root/api.env" &&
+  sudo install -m 0600 "$root/images.env" "$root/c-images.env" &&
+  sudo install -m 0600 "$root/api.env" "$root/c-api-read.env" &&
+  sudo install -m 0700 restore-c-api.sh "$root/restore-c-api.sh" &&
+  echo "C API files saved"
+# Then the new API image, still read-only. api-read.env now sets
 # HOSTED_SIGN_IN_PROVIDERS=["google.com"].
 sudo env DOCKER_CONFIG=/var/lib/civiscope/docker docker pull "$API_IMAGE"
 sudo rm -f "$root/api.active"
 printf 'API_IMAGE=%s\n' "$API_IMAGE" | sudo sh -c 'umask 077; cat > "$1"' sh "$root/images.env"
 sudo install -m 0600 "$root/api-read.env" "$root/api.env"
 sudo systemctl restart civiscope-citizen-api
+# The marker only comes back when /ready says read_only. Rerun this while the API is starting.
 sudo curl --fail --silent --show-error --cacert "$root/identity/ca/cert.pem" \
-  --resolve "$API_HOST:8443:$VM_IP" "https://$API_HOST:8443/ready"
-sudo touch "$root/api.active"
+  --resolve "$API_HOST:8443:$VM_IP" "https://$API_HOST:8443/ready" |
+  grep -q '"access_mode":"read_only"' && sudo touch "$root/api.active" && echo "D1 API read_only"
 
 # D1 step 3, from the approved release session, after the Firebase changes in step 2.
 gcloud run deploy "$WEB" --project="$PROJECT" --region="$REGION" --image="$WEB_IMAGE" \
@@ -623,6 +632,29 @@ sudo touch "$root/worker.active"
 | Operational readiness | Both operators connect over IAP and can pause access, receive alerts and recover the backup. Check venue sign-up capacity, the approved spend envelope and expiry/stop date. Record SHA, digests, Cloud Run revision, DB revision, backup generation and independent reviewer verdict. |
 
 A failed signup denial, failed RC-1, ineffective privacy control, failed recovery, unsafe grant, unknown migration head or missing approval is a no-go: [contain](#backup-recovery-and-rollback) and keep the read-only candidate while the operator and reviewer resolve the finding. At `STOP_UTC`, or when containment is needed, close Firebase signup and repeat [closed signup verification](#verify-closed-signup-in-stage-c-containment-and-the-cutoff) with fresh signup identities. Remove temporary Firebase user-management access after the probes and test cleanup.
+
+### Early D1 rollback
+
+Only for a failed D1 step 1. Firebase still has Email/Password on, the web is still the C revision with writes off, the worker is off, and only the API image and `api.env` changed. So the rollback is C's API image with C's read-only profile, both saved in step 1. `deploy/google-cloud/citizen/restore-c-api.sh`, installed in `$root` in step 1, does it in this order:
+
+1. Removes `api.active`, so a reboot from here on leaves the API stopped.
+2. Refuses to go on if `worker.active` is there or the worker is running, if the saved image isn't one digest or isn't `$C_API_IMAGE`, or if the saved profile doesn't set `HOSTED_ACCESS_MODE=read_only` exactly once or turns `HOSTED_REGISTRATION_ENABLED` on. Nothing has changed at that point.
+3. Pulls `$C_API_IMAGE` if the host dropped it, installs the saved `c-images.env` and `c-api-read.env` as `images.env` and `api.env` (mode 0600) and restarts the API.
+4. Waits up to a minute for `/ready` to answer `200` with `"status":"ready"`, `"access_mode":"read_only"` and `"collection":"none"`, and checks the API container runs `$C_API_IMAGE` and the worker is still off. In read-only mode `/ready` is only ready when the database login can't write, and the API serves GET routes only, so registration and every write stay closed.
+5. Only then creates `api.active` again and prints `Rolled back: the API runs ... in read_only mode, and api.active is back.`
+
+If any check fails, it prints `ROLLBACK FAILED` with the reason and exits `1`, and `api.active` stays absent. Report it as a failed rollback, not as C: the API may still be running whatever was there, but the next boot won't start it. Then [contain](#backup-recovery-and-rollback), and stop the API if confidentiality or integrity is in doubt.
+
+```bash
+# On the VM.
+sudo bash "$root/restore-c-api.sh" "$C_API_IMAGE"
+```
+
+From the release session, check `POST /api/workspace/me/registration` is `404` and the public reader still passes, as in containment. Firebase and the web need nothing.
+
+The next VM boot keeps this. The startup script reads `images.env` (C's digest) and starts the API unit, which reads `api.env` (C's read-only profile), only if `api.active` is there, and the worker only if `worker.active` is there. So after a rollback that passed, the API comes back as C read-only and the worker stays off, and after one that failed nothing starts. After the next reboot, check `/ready` shows `read_only`, `docker inspect --format '{{.Config.Image}}' civiscope-citizen-api` is `$C_API_IMAGE` and the worker is inactive. `apps/api/tests/test_citizen_api_rollback.py` runs the script against stubbed `systemctl`, `docker` and `curl`, then the real startup block from `prepare-vm.sh`, for both outcomes.
+
+Once Firebase or the web changed (D1 step 2 or later), don't use this: the rollback is the [code rollback](#backup-recovery-and-rollback) with the D1 API image.
 
 ### Stage and promote a web revision
 
@@ -690,7 +722,7 @@ gcloud run services update-traffic "$WEB" --project="$PROJECT" --region="$REGION
 
 - **Back up.** Run `sudo systemctl start civiscope-backup.service` before schema changes on a used database, before enabling hosted writes and at the end of testing. Require a matching dump and `.verified.json`, checksum, GCS generation and successful full archive restore. `pg_dump -Fc --no-owner --no-acl` archives data/schema, so keep the versioned grants, role creation inputs and key versions with the release manifest. Use the snapshots as a crash-consistent alternative and verify PostgreSQL replay. Keep daily dumps 30 days and snapshots seven days. The proposed targets are six hours of data loss with a healthy snapshot, 24 hours from the daily dump and two hours measured recovery time. Check actual backup/snapshot ages, including schedule delays, before recording that a target passed.
 - **Contain.** On a failed D gate or an incident during live operation, close Firebase signup (`disabledUserSignup=true`, Email/Password stays off and the password account stays), use admin pauses for registration and affected actions, then route web traffic to the recorded C revision. Stop the worker, return the API to `api-read.env` and take a verified backup. Check `POST /api/workspace/me/registration` is `404`, direct signup is denied, the worker is inactive and the public reader's evidence pages still pass. If confidentiality or integrity is in doubt, stop the API listener (remove `api.active` before stopping for a sustained hold). On planned data-safe maintenance, use the tested read-only profile. Drain and stop the worker when healthy. Stop immediately and preserve leases and disk if processing corrupts state.
-- **Roll back code.** The first-candidate rollback is the read-only C revision paired with `api-read.env` and a stopped worker. From D1 on, keep `$D1_API_IMAGE` (or the later accepted API digest) for that. C's API digest predates `HOSTED_SIGN_IN_PROVIDERS` and accepts password sessions again. Take it back only if the new API image itself is the problem, and then only Firebase (Email/Password off, the password account's tokens revoked) keeps password sessions out. For future releases revert API and worker digests together only after confirming compatibility with the current schema, artifact data and receipt key. Start the API, verify readiness and restart the worker only after data checks and approval. Keep admission closed through verification.
+- **Roll back code.** The first-candidate rollback is the read-only C revision paired with `api-read.env` and a stopped worker. From D1 on, keep `$D1_API_IMAGE` (or the later accepted API digest) for that. C's API digest predates `HOSTED_SIGN_IN_PROVIDERS` and accepts password sessions again. Take it back only if the new API image itself is the problem, and then only Firebase (Email/Password off, the password account's tokens revoked) keeps password sessions out. A failed D1 step 1, before any Firebase change, uses the [early D1 rollback](#early-d1-rollback) instead. For future releases revert API and worker digests together only after confirming compatibility with the current schema, artifact data and receipt key. Start the API, verify readiness and restart the worker only after data checks and approval. Keep admission closed through verification.
 - **Recover data.** Quarantine the source disk/DB and preserve current evidence with a forensic snapshot or dump. Verify on a separate PG17 cluster and use the disk cutover below after incident approval. Reconcile changes since the recovery point before the replacement serves users. A database restore can rewind suspension, retirement and session cuts. Reconcile authority state and cut affected sessions while writes are fenced.
 - **Stop for the event.** At `STOP_UTC` (5 December 2026 18:00 UTC, 19:00 CET, primary and fallback operator recorded under D), close Firebase signup and Civiscope registration, drain, verify the last backup, then stop worker, API and PostgreSQL cleanly. Set Cloud Run min instances to zero and stop routing workspace operations to the VM. If the approved stop also removes the default URL (`--no-default-url`), the public reader goes offline with it. The VM termination time is a backstop. Confirm the stop and retained storage. An idle public service can still incur charges from requests. At the spend deadline, stop serving the candidate if continued public hosting was outside the approved budget. Continued operation needs the recorded continuation decision.
 
