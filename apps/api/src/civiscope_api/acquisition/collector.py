@@ -6,7 +6,7 @@ what comes back. Expected failures are returned as data, never raised.
 
 import asyncio
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -40,6 +40,7 @@ from civiscope_api.acquisition.pdf import (
     looks_like_pdf,
     pdf_document,
 )
+from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.rank import (
     MIN_DISCOVERY_RELEVANCE,
     relevance,
@@ -148,6 +149,9 @@ class _Run:
         self.budget = request.budget
         self.policy = adapter.policy
         self.cross_domain = adapter if isinstance(adapter, CrossDomainSource) else None
+        self.public_links = adapter if isinstance(adapter, PublicLinkSource) else None
+        self.web_source = self.cross_domain or self.public_links
+        self.admitted_public_urls = {self.public_links.seed_url} if self.public_links else set()
         self.adapter = adapter
         self.boundary = boundary
         self.fetcher = fetcher
@@ -209,6 +213,7 @@ class _Run:
         if (
             normal is None
             or not self.policy.permits(normal)
+            or self.public_links is not None
             or (self.cross_domain is not None and not self.cross_domain.permits_search(normal))
         ):
             self.note_unavailable(url, "outside the source policy")
@@ -228,7 +233,7 @@ class _Run:
             accept=accept,
             deadline=self.deadline,
             hop_allowed=self._robots_allow,
-            redirect_allowed=(lambda _: False) if self.cross_domain else None,
+            redirect_allowed=(lambda _: False) if self.web_source else None,
         )
         self._account(outcome)
         if not outcome.ok:
@@ -249,7 +254,7 @@ class _Run:
         origin = origin_of(url)
         if origin not in self._robots:
             self._robots[origin] = asyncio.ensure_future(self._load_robots(origin))
-        rules = await self._robots[origin]
+        rules = await asyncio.shield(self._robots[origin])
         if isinstance(rules, bool):
             return rules
         return rules is None or rules.can_fetch(ROBOTS_AGENT, url)
@@ -263,7 +268,7 @@ class _Run:
             deadline=self.deadline,
             internal_path="/robots.txt",
             gated=False,  # may be asked for by a request that already holds the gate
-            redirect_allowed=(lambda _: False) if self.cross_domain else None,
+            redirect_allowed=(lambda _: False) if self.web_source else None,
         )
         self._account(outcome)
         if outcome.ok and outcome.body is not None:
@@ -275,7 +280,7 @@ class _Run:
             # rules are unknown and it is not asking to be read, so stay out.
             self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
             return False
-        if self.cross_domain:
+        if self.web_source:
             if outcome.http_status in (404, 410) and outcome.status is FetchStatus.HTTP_ERROR:
                 return None
             self.note_unavailable(f"{origin}/robots.txt", outcome.message or outcome.status.value)
@@ -354,10 +359,12 @@ class _Run:
 
     def close_alias(self, url: str) -> None:
         self.closed_urls.add(url)
-        if self.cross_domain:
+        if self.web_source:
             self.pending.pop(url, None)
 
     def permits_document(self, url: str) -> bool:
+        if self.public_links:
+            return url in self.admitted_public_urls
         if self.cross_domain:
             return self.cross_domain.publisher_for(url) is not None
         return self.policy.permits(url)
@@ -367,24 +374,49 @@ class _Run:
             (pending for pending in self.pending.values() if pending.depth == depth),
             key=lambda p: (-p.score, p.sequence),
         )
-        if self.cross_domain is None:
+        if self.web_source is None:
             return items
         # Give each publisher one slot per pass, with the seed publisher last on a tie.
         assert self.seed is not None
-        seed_publisher = self.cross_domain.publisher_for(self.seed.source_url)
+        seed_publisher = self.web_source.publisher_for(self.seed.source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
         def order(pending: _Pending) -> tuple[int, bool]:
-            publisher = self.cross_domain.publisher_for(pending.candidate.url)
+            publisher = self.web_source.publisher_for(pending.candidate.url)
             slot = publisher_counts[publisher]
             publisher_counts[publisher] += 1
             return slot, publisher == seed_publisher
 
         return sorted(items, key=order)
 
-    def consider_links(self, result: AcquisitionResult, depth: int) -> None:
+    def consider_links(self, result: AcquisitionResult, depth: int) -> AcquisitionResult:
         parent = result.final_url or result.requested_url
+        if self.public_links and depth <= self.request.max_depth:
+            additions = self.public_links.admit_links(
+                result.outgoing_links, parent, self.vocabulary, self.admitted_public_urls
+            )
+            if additions:
+                self.admitted_public_urls.update(url for url, _ in additions)
+                # The per-run transport sees only public targets admitted from fetched links.
+                self.fetcher.policy = self.fetcher.policy.model_copy(
+                    update={
+                        "allowed_origins": (
+                            *self.fetcher.policy.allowed_origins,
+                            *(rule for _, rule in additions),
+                        )
+                    }
+                )
+                result = result.model_copy(
+                    update={
+                        "outgoing_links": tuple(
+                            link.model_copy(update={"in_policy": self.permits_document(link.url)})
+                            for link in result.outgoing_links
+                        )
+                    }
+                )
         for link in result.outgoing_links:
+            if self.public_links and not link.in_policy:
+                continue
             self.consider(
                 Candidate(
                     url=link.url,
@@ -394,6 +426,7 @@ class _Run:
                 ),
                 depth,
             )
+        return result
 
     async def discover_candidates(
         self, discovery: Awaitable[list[Candidate]], *, refresh_pending: bool = False
@@ -432,7 +465,7 @@ class _Run:
                     if result.final_url:
                         self.close_alias(result.final_url)
                     if result.artifact_version_id is not None:
-                        self.consider_links(result, depth + 1)
+                        self.acquisitions[-1] = self.consider_links(result, depth + 1)
             return StopReason.FRONTIER_EXHAUSTED
         finally:
             self.page_attempt_limit = self.budget.max_page_fetches
@@ -485,6 +518,12 @@ class _Run:
 
         if not await self._robots_allow(url):
             self.page_attempts -= 1
+            if self.time_left() <= 0:
+                return not_fetched(
+                    FetchStatus.TIMEOUT,
+                    FailureStage.FETCH,
+                    "time budget exhausted during robots check",
+                ), None
             return not_fetched(
                 FetchStatus.BLOCKED_BY_ROBOTS,
                 FailureStage.POLICY,
@@ -504,12 +543,12 @@ class _Run:
                 accept=accept,
                 deadline=self.deadline,
                 hop_allowed=self._robots_allow,
-                redirect_allowed=document_redirect if self.cross_domain else None,
+                redirect_allowed=document_redirect if self.web_source else None,
             )
             self._account(outcome)
             attempts += 1
-            if outcome.requests_made == 0:
-                self.page_attempts -= 1  # refused before any request: give the attempt back
+            if not (outcome.attempts_started or outcome.requests_made):
+                self.page_attempts -= 1  # refused before starting a transport attempt
             if not outcome.retryable or attempts > self.budget.max_retries_per_url:
                 break
             # The fetcher holds the host back (Retry-After or backoff) before the next request.
@@ -771,6 +810,31 @@ class _Run:
                 "It is not an exhaustive search and finding nothing proves nothing.",
             )
         ]
+        if self.public_links:
+            admitted = Counter(origin_of(url) for url in self.admitted_public_urls)
+            fetched = {
+                acquisition.final_url
+                for acquisition in self.acquisitions
+                if acquisition.fetch_status is FetchStatus.FETCHED and acquisition.final_url
+            }
+            fetched_by_origin = Counter(origin_of(url) for url in fetched)
+            items = [
+                limitation(
+                    codes.BOUNDED_SCOPE,
+                    f"Policy {self.policy.policy_id} ({self.policy.version}) admitted "
+                    f"{len(self.admitted_public_urls)} exact document URL(s) across "
+                    f"{len(admitted)} HTTPS origin(s), to depth {self.request.max_depth}. "
+                    "Admission follows relevant links and is not an exhaustive search.",
+                ),
+                *(
+                    limitation(
+                        codes.BOUNDED_SCOPE,
+                        f"{origin}: {count} admitted URL(s), "
+                        f"{fetched_by_origin[origin]} fetched URL(s).",
+                    )
+                    for origin, count in sorted(admitted.items())
+                ),
+            ]
         if stop_reason in (StopReason.PAGE_BUDGET_EXHAUSTED, StopReason.TIME_BUDGET_EXHAUSTED):
             items.append(
                 limitation(
@@ -877,6 +941,21 @@ class _Run:
         exhausted = stop_reason is StopReason.FRONTIER_EXHAUSTED
         if status is RunStatus.COMPLETE and not (clean and exhausted):
             status = RunStatus.PARTIAL
+        acquisitions = self.acquisitions
+        if self.public_links:
+            acquisitions = [
+                item.model_copy(
+                    update={
+                        "outgoing_links": tuple(
+                            link.model_copy(update={"in_policy": self.permits_document(link.url)})
+                            for link in item.outgoing_links
+                        )
+                    }
+                )
+                if item.outgoing_links
+                else item
+                for item in acquisitions
+            ]
         return InvestigationRunResult(
             request=self.request,
             connector=self.boundary.kind,
@@ -884,7 +963,7 @@ class _Run:
             stop_reason=stop_reason,
             started_at=started_at,
             finished_at=max(self.now(), started_at),
-            acquisitions=tuple(self.acquisitions),
+            acquisitions=tuple(acquisitions),
             artifacts=tuple(self.artifacts.values()),
             passage_structure=tuple(self.passage_structure.values()),
             document_metadata=tuple(self.document_metadata.values()),
@@ -1043,6 +1122,8 @@ async def collect(
         if fetch_limits is not None and limits != approved_limits:
             raise ValueError("cross-domain fetch limits must match the source approval scope")
         limits = approved_limits
+    if isinstance(adapter, PublicLinkSource) and boundary.kind is not ConnectorKind.PUBLIC:
+        raise ValueError("public link collection requires the public network boundary")
     fetcher = Fetcher(
         boundary=boundary,
         policy=adapter.policy,
@@ -1086,6 +1167,8 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     seed_result, seed_document = await run.fetch_document(seed, 0)
     run.acquisitions.append(seed_result)
     if seed_document is None or seed_result.artifact_version_id is None:
+        if run.time_left() <= 0:
+            return run.result(RunStatus.FAILED, StopReason.TIME_BUDGET_EXHAUSTED, started_at)
         if seed_result.fetch_status is FetchStatus.BLOCKED_BY_ROBOTS:
             return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
         return run.result(RunStatus.FAILED, StopReason.SEED_UNAVAILABLE, started_at)
@@ -1097,10 +1180,10 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
 
     if request.max_depth >= 1:
         if not run.cross_domain:
-            run.consider_links(seed_result, 1)
+            run.acquisitions[-1] = run.consider_links(seed_result, 1)
         await run.discover_candidates(run.adapter.discover(run))
         if run.cross_domain:
-            run.consider_links(seed_result, 1)
+            run.acquisitions[-1] = run.consider_links(seed_result, 1)
     else:
         run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)
 
@@ -1120,4 +1203,6 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
                 )
             break
 
+    if run.time_left() <= 0:
+        stop_reason = StopReason.TIME_BUDGET_EXHAUSTED
     return run.result(RunStatus.COMPLETE, stop_reason, started_at)
