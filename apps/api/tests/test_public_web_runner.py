@@ -426,3 +426,215 @@ def test_load_replays_rejects_policy_v1_and_accepts_policy_v2(monkeypatch, tmp_p
     v1_path.write_text(json.dumps(v1_capture))
     with pytest.raises(ValueError, match="replay legacy: .*collect it again"):
         load_replays([f"legacy={v1_path}"])
+
+
+def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    from public_web_demo import analyze, reassemble
+    from public_web_runner import Runner, create_app
+
+    seed = "https://bulletin.civiscope-demo.org/articles/nitrate"
+    redirect_submitted = "https://laboratory.civiscope-demo.org/articles/nitrate"
+    redirect_final = "https://laboratory.civiscope-demo.org/articles/nitrate-final"
+    missing_url = "https://archive.civiscope-demo.org/articles/nitrate-missing"
+    inv_id = "demo-v1v2v3"
+
+    v1_run = _synthetic_capture(
+        monkeypatch,
+        seed,
+        {
+            seed: _html_page(
+                "River nitrate",
+                "<p>The laboratory measured 48 micrograms of nitrate in the river "
+                "on July 2, 2026.</p>",
+            )
+        },
+        inv_id,
+    )
+
+    async def get_redirect(fetcher, url, *, internal_path=None, **_):
+        if internal_path:
+            return FetchOutcome(FetchStatus.HTTP_ERROR, url, http_status=404, requests_made=1)
+        body = _html_page(
+            "Laboratory nitrate final",
+            "<p>The laboratory measured 29 micrograms of nitrate in the river on July 2, 2026.</p>",
+        ).encode()
+        return FetchOutcome(
+            FetchStatus.FETCHED,
+            url,
+            final_url=redirect_final,
+            redirect_chain=(redirect_submitted,),
+            http_status=200,
+            content_type="text/html",
+            body=body,
+            requests_made=2,
+            bytes_received=len(body),
+        )
+
+    monkeypatch.setattr(Fetcher, "get", get_redirect)
+    adapter_v2 = PublicLinkSource.for_seed(redirect_submitted)
+    req_v2 = AcquisitionRequest(
+        run_id="run-v2redirect",
+        investigation_id=inv_id,
+        seed_url=redirect_submitted,
+        source_policy=adapter_v2.policy.ref,
+        max_depth=0,
+        budget=AcquisitionBudget(
+            max_page_fetches=1,
+            max_discovery_requests=0,
+            max_elapsed_seconds=22,
+            max_concurrency=1,
+            max_retries_per_url=0,
+            max_response_bytes=1_000_000,
+        ),
+    )
+    v2_run = stored_payload(
+        in_format(
+            asyncio.run(
+                collect(
+                    req_v2,
+                    sources={adapter_v2.policy.policy_id: adapter_v2},
+                    boundary=public_boundary(),
+                )
+            ),
+            RunResultFormat.COMPATIBLE,
+        )
+    )
+
+    async def get_missing(fetcher, url, *, internal_path=None, **_):
+        return FetchOutcome(FetchStatus.HTTP_ERROR, url, http_status=404, requests_made=1)
+
+    monkeypatch.setattr(Fetcher, "get", get_missing)
+    adapter_v3 = PublicLinkSource.for_seed(missing_url)
+    req_v3 = AcquisitionRequest(
+        run_id="run-v3missing",
+        investigation_id=inv_id,
+        seed_url=missing_url,
+        source_policy=adapter_v3.policy.ref,
+        max_depth=0,
+        budget=AcquisitionBudget(
+            max_page_fetches=1,
+            max_discovery_requests=0,
+            max_elapsed_seconds=22,
+            max_concurrency=1,
+            max_retries_per_url=0,
+            max_response_bytes=1_000_000,
+        ),
+    )
+    v3_failed_run = stored_payload(
+        in_format(
+            asyncio.run(
+                collect(
+                    req_v3,
+                    sources={adapter_v3.policy.policy_id: adapter_v3},
+                    boundary=public_boundary(),
+                )
+            ),
+            RunResultFormat.COMPATIBLE,
+        )
+    )
+    assert v3_failed_run["artifacts"] == []
+
+    class MultiVersionRunner(Runner):
+        async def command(self, job, stage, *args, input_data=b"", timeout):
+            job.phase = stage
+            if stage == "collecting":
+                url = args[1]
+                if url == redirect_submitted:
+                    return json.dumps(v2_run).encode()
+                if url == missing_url:
+                    return json.dumps(v3_failed_run).encode()
+                raise AssertionError(f"unexpected url: {url}")
+            if args[0] == "analyze":
+                bundle = analyze(json.loads(input_data), [])
+                return json.dumps(
+                    bundle, default=lambda item: item.model_dump(mode="json")
+                ).encode()
+            if args[0] == "reassemble":
+                bundle = reassemble(json.loads(input_data))
+                return json.dumps(
+                    bundle, default=lambda item: item.model_dump(mode="json")
+                ).encode()
+            raise AssertionError(f"unexpected command: {args}")
+
+    def assert_exact_spans(bundle: dict) -> None:
+        stored = {a["version_id"]: a["text"] for a in bundle["run_result"]["artifacts"]}
+        for req_item in bundle["evidence_requests"]["requests"]:
+            for ref in req_item["references"]:
+                if ref.get("span") is not None and ref.get("quote") is not None:
+                    span = ref["span"]
+                    assert (
+                        stored[ref["artifact_version_id"]][span["start"] : span["end"]]
+                        == (ref["quote"])
+                    )
+        for comp in bundle["claim_comparisons"]["comparisons"]:
+            for ev in comp["evidence"]:
+                span = ev["span"]
+                assert (
+                    stored[span["artifact_version_id"]][span["start"] : span["end"]]
+                    == (span["quote"])
+                )
+
+    runner = MultiVersionRunner({"nitrate": json.dumps(v1_run).encode()}, 1, "test")
+    with TestClient(create_app(runner, ORIGIN), base_url="http://127.0.0.1:8765") as client:
+        job_id = client.post(API, json={"mode": "replay", "replay": "nitrate"}).json()["id"]
+        finish(client, job_id, "complete")
+        v1_bytes = client.get(f"{API}/{job_id}/versions/1").content
+        v1 = json.loads(v1_bytes)
+        claim_req = next(
+            r for r in v1["evidence_requests"]["requests"] if r["kind"] == "claim_primary_evidence"
+        )
+        req_id = claim_req["request_id"]
+        assert_exact_spans(v1)
+
+        # V2: redirected contribution maps submitted URL to the stored redirected artifact.
+        assert (
+            client.post(
+                f"{API}/{job_id}/contribute",
+                json={"url": redirect_submitted, "evidence_request_id": req_id},
+            ).status_code
+            == 202
+        )
+        finish(client, job_id, "complete")
+        v2_bytes = client.get(f"{API}/{job_id}/versions/2").content
+        v2 = json.loads(v2_bytes)
+        assert (
+            v2["machine_version"]["changes"]["previous_version_id"]
+            == v1["machine_version"]["machine_version_id"]
+        )
+        v2_req = next(r for r in v2["evidence_requests"]["requests"] if r["request_id"] == req_id)
+        assert v2_req["gap"]["state"] == "open"
+        assert v2_req["candidate"]["state"] == "received"
+        (v2_cand,) = v2_req["candidate"]["items"]
+        assert v2_cand["basis"] == "addressed" and v2_cand["collection"] == "stored"
+        assert v2_cand["artifact_version_id"] == v2_run["artifacts"][0]["version_id"]
+        assert_exact_spans(v2)
+
+        # V3: publisher-refused contribution keeps V1+V2 artifacts and records not_collected.
+        assert (
+            client.post(
+                f"{API}/{job_id}/contribute",
+                json={"url": missing_url, "evidence_request_id": req_id},
+            ).status_code
+            == 202
+        )
+        v3_status = finish(client, job_id, "partial")
+        assert v3_status["latest_version"] == 3
+        assert len(v3_status["versions"]) == 3
+        assert client.get(f"{API}/{job_id}/versions/1").content == v1_bytes
+        assert client.get(f"{API}/{job_id}/versions/2").content == v2_bytes
+        assert client.get(f"{API}/{job_id}/versions/{v1['version_record_id']}").content == v1_bytes
+        assert client.get(f"{API}/{job_id}/versions/{v2['version_record_id']}").content == v2_bytes
+
+        v3 = client.get(f"{API}/{job_id}/versions/3").json()
+        assert len(v3["run_result"]["artifacts"]) == 2
+        assert any(
+            lim["code"] == "fetch_failures" for lim in v3["run_result"]["coverage_limitations"]
+        )
+        v3_req = next(r for r in v3["evidence_requests"]["requests"] if r["request_id"] == req_id)
+        assert v3_req["gap"]["state"] == "open"
+        assert {item["collection"] for item in v3_req["candidate"]["items"]} == {
+            "stored",
+            "not_collected",
+        }
+        assert_exact_spans(v3)

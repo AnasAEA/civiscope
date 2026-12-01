@@ -393,16 +393,28 @@ class Runner:
             contributed_run = json.loads(raw)
             latest_bundle = json.loads(job.versions[-1].bundle)
             next_version = len(job.versions) + 1
-            manifest = {
-                "runs": [*job.runs, contributed_run],
+            entry = {
+                "run": contributed_run,
                 "addressed": [
-                    *job.addressed,
                     {
                         "request_id": requested.evidence_request_id,
                         "submitted_url": requested.url,
-                    },
+                    }
                 ],
+            }
+            prior_contributions = [
+                {
+                    "run": run_item,
+                    "addressed": [addr_item],
+                }
+                for run_item, addr_item in zip(job.runs[1:], job.addressed, strict=True)
+            ]
+            manifest = {
+                "initial_run": job.runs[0],
+                "contributions": [*prior_contributions, entry],
+                "previous_version": latest_bundle["machine_version"],
                 "previous_evidence_requests": latest_bundle["evidence_requests"],
+                "previous_version_record_id": latest_bundle["version_record_id"],
                 "version_number": next_version,
             }
             manifest_bytes = json.dumps(manifest).encode()
