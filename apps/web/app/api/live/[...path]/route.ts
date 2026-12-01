@@ -91,7 +91,7 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
     const job = form.get("job") ?? "";
     const version = form.get("version") ?? "";
     if (/^[a-f0-9]{32}$/.test(job)) destination.searchParams.set("job", job);
-    if (/^[1-3]$/.test(version)) destination.searchParams.set("v", version);
+    if (/^[1-6]$/.test(version)) destination.searchParams.set("v", version);
     if (!actor) {
       destination.searchParams.set("access", "invalid");
       return NextResponse.redirect(destination, 303);

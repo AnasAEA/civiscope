@@ -16,6 +16,7 @@ import aiohttp
 
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default"
 STORAGE = "https://storage.googleapis.com"
+FIRESTORE = "https://firestore.googleapis.com/v1"
 RUN = "https://run.googleapis.com/v2"
 
 
@@ -129,6 +130,65 @@ class GcsStore:
                 raise CloudError(f"storage write {response.status}")
 
 
+class MetadataStore(Store, Protocol):
+    async def commit(self, changes: dict[str, tuple[bytes, str]]) -> None: ...
+
+
+class FirestoreStore:
+    """Compare Firestore update times and commit the job and capacity together."""
+
+    def __init__(self, session: aiohttp.ClientSession, tokens: Tokens, project: str) -> None:
+        self.session = session
+        self.tokens = tokens
+        self.documents = f"projects/{project}/databases/(default)/documents"
+
+    async def request(self, method: str, resource: str, body: dict | None = None):
+        async with self.session.request(
+            method,
+            f"{FIRESTORE}/{resource}",
+            json=body,
+            headers={"Authorization": f"Bearer {await self.tokens.access_token()}"},
+            timeout=aiohttp.ClientTimeout(total=5),
+            allow_redirects=False,
+        ) as response:
+            payload = await response.json(content_type=None)
+            return response.status, payload
+
+    async def read(self, name: str) -> tuple[bytes | None, str]:
+        code, result = await self.request("GET", f"{self.documents}/live/{name}")
+        if code == 404:
+            return None, "0"
+        if code != 200:
+            raise CloudError(f"firestore read {code}")
+        revision = result["updateTime"]
+        return base64.b64decode(result["fields"]["value"]["bytesValue"]), revision
+
+    async def write(self, name: str, data: bytes, *, generation: str) -> None:
+        await self.commit({name: (data, generation)})
+
+    async def commit(self, changes: dict[str, tuple[bytes, str]]) -> None:
+        writes = []
+        for name, (data, generation) in changes.items():
+            writes.append(
+                {
+                    "update": {
+                        "name": f"{self.documents}/live/{name}",
+                        "fields": {"value": {"bytesValue": base64.b64encode(data).decode()}},
+                    },
+                    "currentDocument": (
+                        {"updateTime": generation} if generation != "0" else {"exists": False}
+                    ),
+                }
+            )
+        if not writes:
+            return
+        code, result = await self.request("POST", f"{self.documents}:commit", {"writes": writes})
+        if code == 409 or result.get("error", {}).get("status") == "FAILED_PRECONDITION":
+            raise FileExistsError("firestore precondition")
+        if code != 200:
+            raise CloudError(f"firestore commit {code}")
+
+
 class MemoryStore:
     """Generation checks with the same contract as the bucket, for local tests."""
 
@@ -139,10 +199,15 @@ class MemoryStore:
         return self.objects.get(name, (None, "0"))
 
     async def write(self, name: str, data: bytes, *, generation: str) -> None:
-        _, current = await self.read(name)
-        if current != generation:
-            raise FileExistsError(name)
-        self.objects[name] = (data, str(int(current) + 1))
+        await self.commit({name: (data, generation)})
+
+    async def commit(self, changes: dict[str, tuple[bytes, str]]) -> None:
+        for name, (_, generation) in changes.items():
+            _, current = self.objects.get(name, (None, "0"))
+            if current != generation:
+                raise FileExistsError(name)
+        for name, (data, generation) in changes.items():
+            self.objects[name] = (data, str(int(generation) + 1))
 
 
 Outcome = Literal["running", "succeeded", "failed", "cancelled"]

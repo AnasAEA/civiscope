@@ -211,3 +211,53 @@ def test_metered_requests_and_downloads_survive_restart(live_modules, monkeypatc
             await second.download("bundle")
 
     asyncio.run(check())
+
+
+def test_five_simultaneous_jobs_across_gateway_replacements(live_modules):
+    cloud, hosted = live_modules
+
+    class TestExecution:
+        def __init__(self):
+            self.outcomes = {}
+
+        async def start(self, args):
+            execution = f"{JOB}/executions/collect-{args[1]}"
+            self.outcomes[execution] = "running"
+            return execution
+
+        async def get(self, name):
+            return cloud.Execution(name, self.outcomes[name])
+
+        async def cancel(self, name):
+            self.outcomes[name] = "cancelled"
+
+    async def verify():
+        blobs = cloud.MemoryStore()
+        metadata = cloud.MemoryStore()
+        execution = TestExecution()
+        stop = int(time()) + 600
+
+        def gateway():
+            return hosted.LiveJobs(blobs, execution, None, 600, stop, metadata=metadata, slots=5)
+
+        starts = await asyncio.gather(
+            *(gateway().start(f"{i:032x}", SEED) for i in range(10)),
+            return_exceptions=True,
+        )
+        admitted = [attempt for attempt in starts if isinstance(attempt, dict)]
+        blocked = [attempt for attempt in starts if isinstance(attempt, HTTPException)]
+        assert len(admitted) == 5
+        assert [response.detail for response in blocked] == ["capacity"] * 5
+        restart = gateway()
+        assert len((await restart.control())["active"]) == 5
+        first = await restart.get(admitted[0]["id"])
+        await restart.cancel(first["owner"], first["id"])
+        await restart.start(OWNER, SEED)
+        control = await gateway().control()
+        assert len(control["active"]) == 5
+        assert len(control["starts"]) == 6
+        assert len(execution.outcomes) == 6
+        assert (await gateway().get(first["id"]))["state"] == "cancelled"
+        assert not blobs.objects
+
+    asyncio.run(verify())

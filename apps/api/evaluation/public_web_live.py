@@ -7,6 +7,7 @@ import re
 import sys
 from contextlib import asynccontextmanager, suppress
 from hmac import compare_digest
+from random import uniform
 from secrets import token_hex
 from time import time
 from urllib.parse import urlsplit
@@ -19,7 +20,9 @@ from public_web_cloud import (
     CloudError,
     CloudRunJobs,
     Executions,
+    FirestoreStore,
     GcsStore,
+    MetadataStore,
     RunRejected,
     Store,
     Tokens,
@@ -33,13 +36,16 @@ ROOT = "/v1/demo"
 STATE = "control.json"
 READ_BUDGET = "request-budget.json"
 DOWNLOAD_BUDGET = "download-budget.json"
-MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
-MAX_REQUESTS = 4096
-MAX_CAPTURE = 5_000_000
-MAX_BUNDLE = 8_000_000
-MAX_ANALYSIS_INPUT = 8_000_000
-MAX_VERSIONS = 3
-JOB_TIMEOUT = 75
+MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
+MAX_REQUESTS = 64_000
+MAX_CAPTURE = 6_000_000
+MAX_BUNDLE = 16_000_000
+MAX_ANALYSIS_INPUT = 24_000_000
+MAX_VERSIONS = 6
+MAX_PARTICIPANTS = 12
+MAX_STARTS_PER_HOUR = 12
+ANALYSIS_TIMEOUT = 45
+JOB_TIMEOUT = 120
 ACTIVE = {"running", "cancelling"}
 ACTOR = re.compile(r"[a-f0-9]{32}")
 REQUEST_ID = re.compile(r"erq_[a-f0-9]+")
@@ -114,6 +120,9 @@ def summary(job: dict, actor: str | None = None) -> dict:
         "slot_held": job["slot_held"],
         "can_manage_access": actor == job["owner"],
         "latest_version": len(job["versions"]) or None,
+        "max_versions": MAX_VERSIONS,
+        "can_cancel": actor in (job["owner"], job["actor"]),
+        "contributors": job["contributors"] if actor == job["owner"] else [],
         "versions": [
             {k: v for k, v in version.items() if k != "object"} for version in job["versions"]
         ],
@@ -122,9 +131,19 @@ def summary(job: dict, actor: str | None = None) -> dict:
 
 class LiveJobs:
     def __init__(
-        self, store: Store, executions: Executions, analyze_bundle, limit: int, stop_at: int
+        self,
+        store: Store,
+        executions: Executions,
+        analyze_bundle,
+        limit: int,
+        stop_at: int,
+        *,
+        metadata: MetadataStore | None = None,
+        slots: int = 1,
     ):
         self.store = store
+        self.metadata = metadata if metadata is not None else store
+        self.slots = slots
         self.executions = executions
         self.analyze_bundle = analyze_bundle
         self.limit = limit
@@ -141,14 +160,14 @@ class LiveJobs:
                 raise HTTPException(429, "request_budget_exhausted")
             if not self.remaining_requests:
                 for _ in range(8):
-                    raw, generation = await self.store.read(READ_BUDGET)
+                    raw, generation = await self.metadata.read(READ_BUDGET)
                     used = json.loads(raw)["reserved"] if raw else 0
                     if used >= MAX_REQUESTS:
                         self.budget_exhausted = True
                         raise HTTPException(429, "request_budget_exhausted")
-                    available = min(32, MAX_REQUESTS - used)
+                    available = min(128, MAX_REQUESTS - used)
                     try:
-                        await self.store.write(
+                        await self.metadata.write(
                             READ_BUDGET,
                             encode({"reserved": used + available}),
                             generation=generation,
@@ -161,20 +180,40 @@ class LiveJobs:
                     raise HTTPException(503, "state_busy")
             self.remaining_requests -= 1
 
-    async def load(self) -> tuple[dict, str]:
-        data, generation = await self.store.read(STATE)
-        return (
-            json.loads(data) if data else {"jobs": {}, "starts": [], "active": None},
-            generation,
-        )
+    async def control(self) -> dict:
+        data, _ = await self.metadata.read(STATE)
+        return json.loads(data) if data else {"starts": [], "active": []}
 
-    async def change(self, update):
-        for _ in range(8):
-            control, generation = await self.load()
-            result = update(control)
+    async def get(self, job_id: str) -> dict:
+        if not ACTOR.fullmatch(job_id):
+            raise HTTPException(404, "unknown_job")
+        data, _ = await self.metadata.read(f"job-{job_id}")
+        if data is None:
+            raise HTTPException(404, "unknown_job")
+        return json.loads(data)
+
+    async def change(self, job_id: str, update, *, capacity: bool = False):
+        if not ACTOR.fullmatch(job_id):
+            raise HTTPException(404, "unknown_job")
+        job_name = f"job-{job_id}"
+        names = (job_name, STATE) if capacity else (job_name,)
+        for attempt in range(8):
+            snapshots = await asyncio.gather(*(self.metadata.read(name) for name in names))
+            job_data, job_generation = snapshots[0]
+            control_data, generation = snapshots[1] if capacity else (None, "0")
+            state = json.loads(control_data) if control_data else {"starts": [], "active": []}
+            state["jobs"] = {job_id: json.loads(job_data)} if job_data else {}
+            result = update(state)
+            updated_job = state.pop("jobs").get(job_id)
+            changes = {}
+            if updated_job is not None and (data := encode(updated_job)) != job_data:
+                changes[job_name] = (data, job_generation)
+            if capacity and (data := encode(state)) != control_data:
+                changes[STATE] = (data, generation)
             try:
-                await self.store.write(STATE, encode(control), generation=generation)
+                await self.metadata.commit(changes)
             except FileExistsError:
+                await asyncio.sleep(uniform(0.01, 0.035) * (attempt + 1))
                 continue
             return result
         raise HTTPException(503, "state_busy")
@@ -188,12 +227,12 @@ class LiveJobs:
     async def download(self, name: str) -> Response:
         data = await self.bundle(name)
         for _ in range(8):
-            raw, generation = await self.store.read(DOWNLOAD_BUDGET)
+            raw, generation = await self.metadata.read(DOWNLOAD_BUDGET)
             used = json.loads(raw)["bytes"] if raw else 0
             if len(data) + used > MAX_DOWNLOAD_BYTES:
                 raise HTTPException(429, "download_budget_exhausted")
             try:
-                await self.store.write(
+                await self.metadata.write(
                     DOWNLOAD_BUDGET, encode({"bytes": used + len(data)}), generation=generation
                 )
             except FileExistsError:
@@ -220,14 +259,14 @@ class LiveJobs:
                 raise HTTPException(403, "owner_required")
             members = job["contributors"]
             if grant and participant not in members and participant != owner:
-                if len(members) >= 5:
+                if len(members) >= MAX_PARTICIPANTS:
                     raise HTTPException(409, "participant_limit")
                 members.append(participant)
             elif not grant and participant in members:
                 members.remove(participant)
             return {"contributors": members}
 
-        return await self.change(update)
+        return await self.change(job_id, update)
 
     async def refresh(self, job: dict) -> dict:
         if not job["slot_held"] or not job.get("execution"):
@@ -245,20 +284,25 @@ class LiveJobs:
                     stage = "analyzing" if current["phase"] == "analyzing" else "collecting"
                     finished(current, "failed", current.get("error") or f"{stage}_failed")
                 current["slot_held"] = False
-                control["active"] = None
+                control["active"].remove(current["id"])
             return current
 
-        return await self.change(release)
+        return await self.change(job["id"], release, capacity=True)
+
+    async def reap(self, job_id: str) -> None:
+        # A concurrent poll can release capacity while another request checks it.
+        with suppress(aiohttp.ClientError, TimeoutError, CloudError):
+            await self.refresh(await self.get(job_id))
 
     async def start(
         self, actor: str, url: str, job_id=None, request_id=None, version_record_id=None
     ) -> dict:
-        control, _ = await self.load()
-        existing = self.allowed(self.job(control, job_id), actor) if job_id is not None else None
-        if control["active"]:
-            refreshed = await self.refresh(self.job(control, control["active"]))
-            if existing and refreshed["id"] == job_id:
-                existing = self.allowed(refreshed, actor)
+        existing = self.allowed(await self.get(job_id), actor) if job_id is not None else None
+        if existing and existing["slot_held"]:
+            existing = self.allowed(await self.refresh(existing), actor)
+        control = await self.control()
+        if len(control["active"]) >= self.slots:
+            await asyncio.gather(*(self.reap(active) for active in control["active"]))
         version = len(existing["versions"]) if existing else 0
         if existing:
             if not version or version >= MAX_VERSIONS or existing["slot_held"]:
@@ -283,13 +327,16 @@ class LiveJobs:
         now = time()
 
         def reserve(state):
-            if now >= self.stop_at:
+            if now >= self.stop_at - JOB_TIMEOUT:
                 raise HTTPException(503, "live_window_closed")
             if len(state["starts"]) >= self.limit:
                 raise HTTPException(429, "run_budget_exhausted")
-            if sum(who == actor and at > now - 3600 for who, at in state["starts"]) >= 3:
+            if (
+                sum(who == actor and at > now - 3600 for who, at in state["starts"])
+                >= MAX_STARTS_PER_HOUR
+            ):
                 raise HTTPException(429, "actor_rate_limit", headers={"Retry-After": "3600"})
-            if state["active"]:
+            if len(state["active"]) >= self.slots:
                 raise HTTPException(429, "capacity", headers={"Retry-After": "5"})
             if existing:
                 current = self.allowed(self.job(state, job_id), actor)
@@ -320,11 +367,11 @@ class LiveJobs:
                 slot_held=True,
                 error=None,
             )
-            state["active"] = job_id
+            state["active"].append(job_id)
             state["starts"].append([actor, now])
             return current
 
-        reserved = await self.change(reserve)
+        reserved = await self.change(job_id, reserve, capacity=True)
         try:
             execution = await self.executions.start(
                 ["collect", job_id, job_operation, nonce, url, "single" if existing else "seed"]
@@ -338,10 +385,10 @@ class LiveJobs:
                         finished(job, "cancelled")
                     else:
                         finished(job, "failed", "collecting_failed")
-                    state["active"] = None
+                    state["active"].remove(job_id)
                 return job
 
-            return summary(await self.change(rejected), actor)
+            return summary(await self.change(job_id, rejected, capacity=True), actor)
         except (aiohttp.ClientError, TimeoutError, ValueError, CloudError):
             # A timed-out start may still create a billable execution. Never replay it.
             return summary(reserved, actor)
@@ -354,7 +401,7 @@ class LiveJobs:
                     job["phase"] = "collecting"
             return job
 
-        recorded = await self.change(record)
+        recorded = await self.change(job_id, record)
         if recorded["state"] == "cancelling":
             with suppress(aiohttp.ClientError, TimeoutError, CloudError):
                 await self.executions.cancel(execution)
@@ -374,11 +421,12 @@ class LiveJobs:
             job.update(phase="analyzing", execution=execution)
             return job
 
-        job = await self.change(accept)
+        job = await self.change(job_id, accept)
         run = validate_capture(capture)
         if run.request.seed_url != job["url"] or run.request.investigation_id != f"demo-{job_id}":
             raise HTTPException(422, "capture_mismatch")
-        runs = [json.loads(await self.bundle(name)) for name in job["captures"]] + [capture]
+        saved = await asyncio.gather(*(self.bundle(name) for name in job["captures"]))
+        runs = [json.loads(data) for data in saved] + [capture]
         addressed = [*job["addressed"]]
         if job["request_id"]:
             if not run.artifacts:
@@ -388,7 +436,7 @@ class LiveJobs:
                     if current["operation"] == operation and current["state"] == "running":
                         current["error"] = "seed_unavailable"
 
-                await self.change(mark_unavailable)
+                await self.change(job_id, mark_unavailable)
                 raise HTTPException(422, "seed_unavailable")
             addressed.append({"request_id": job["request_id"], "submitted_url": job["url"]})
             previous = json.loads(await self.bundle(job["versions"][-1]["object"]))
@@ -439,7 +487,7 @@ class LiveJobs:
             # Publication finishes first. Release the slot only after Run reports task termination.
             current["slot_held"] = True
 
-        await self.change(publish)
+        await self.change(job_id, publish)
 
     async def cancel(self, actor: str, job_id: str) -> dict:
         def mark(control):
@@ -450,7 +498,7 @@ class LiveJobs:
                 job["state"] = "cancelling"
             return job
 
-        job = await self.change(mark)
+        job = await self.change(job_id, mark)
         if job["state"] == "cancelling" and job["execution"]:
             job = await self.refresh(job)
             if job["state"] == "cancelling":
@@ -471,8 +519,7 @@ def gateway_routes(app: FastAPI, live, key: str, job_resource: str) -> None:
 
     async def status(request: Request, job_id: str) -> tuple[dict, str]:
         who = await actor(request)
-        control, _ = await live().load()
-        return live().allowed(live().job(control, job_id), who), who
+        return live().allowed(await live().get(job_id), who), who
 
     @app.get(f"{ROOT}/replays")
     async def replays(request: Request):
@@ -542,6 +589,7 @@ def gateway_routes(app: FastAPI, live, key: str, job_resource: str) -> None:
         return {
             "job_id": job_id,
             "latest_version": record["latest_version"],
+            "max_versions": record["max_versions"],
             "versions": record["versions"],
         }
 
@@ -565,8 +613,7 @@ def gateway_routes(app: FastAPI, live, key: str, job_resource: str) -> None:
         ):
             raise HTTPException(403, "invalid_callback")
         # Reject unauthenticated callers before reading the potentially large payload.
-        state, _ = await live().load()
-        record = live().job(state, job_id)
+        record = await live().get(job_id)
         if not compare_digest(record["nonce"], nonce) or record["operation"] != operation:
             raise HTTPException(403, "invalid_callback")
         try:
@@ -604,7 +651,8 @@ def gateway_from_env() -> FastAPI:
     key = os.environ["LIVE_PROXY_KEY"]
     limit = int(os.environ["LIVE_MAX_OPERATIONS"])
     stop_at = int(os.environ["LIVE_STOP_EPOCH"])
-    if not re.fullmatch(r"[a-f0-9]{64}", key) or not 1 <= limit <= 32:
+    slots = int(os.environ["LIVE_MAX_CONCURRENT"])
+    if not re.fullmatch(r"[a-f0-9]{64}", key) or not 500 <= limit <= 750 or slots != 5:
         raise ValueError("invalid live proxy key or operation limit")
 
     @asynccontextmanager
@@ -624,7 +672,7 @@ def gateway_from_env() -> FastAPI:
                         "Authorization": f"Bearer {await tokens.identity_token(analyzer_origin)}",
                         "Content-Type": "application/json",
                     },
-                    timeout=aiohttp.ClientTimeout(total=24),
+                    timeout=aiohttp.ClientTimeout(total=60),
                 ) as response:
                     if response.status != 200:
                         raise CloudError("analysis failed")
@@ -636,6 +684,8 @@ def gateway_from_env() -> FastAPI:
                 analyze_bundle,
                 limit,
                 stop_at,
+                metadata=FirestoreStore(session, tokens, resource.split("/")[1]),
+                slots=slots,
             )
             yield
 
@@ -654,13 +704,15 @@ def analyzer_from_env() -> FastAPI:
         process = await asyncio.create_subprocess_exec(
             sys.executable,
             os.path.join(os.path.dirname(__file__), "public_web_demo.py"),
+            "--max-input-bytes",
+            str(MAX_ANALYSIS_INPUT),
             command,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )
         try:
-            async with asyncio.timeout(16):
+            async with asyncio.timeout(ANALYSIS_TIMEOUT):
                 data, _ = await process.communicate(
                     encode(payload["capture"] if command == "analyze" else payload)
                 )
@@ -694,7 +746,7 @@ async def collect_task(job_id: str, operation: str, nonce: str, url: str, mode: 
             f"{origin}/internal/capture/{job_id}",
             allow_redirects=False,
             data=data,
-            timeout=aiohttp.ClientTimeout(total=40),
+            timeout=aiohttp.ClientTimeout(total=80),
             headers={
                 "Authorization": f"Bearer {await tokens.identity_token(origin)}",
                 "Content-Type": "application/json",

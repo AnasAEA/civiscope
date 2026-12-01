@@ -1,152 +1,213 @@
-# Host the public-web investigation
+# Release the public-web investigation
 
-The live web origin serves the redesigned investigation reader in Paris. An invited participant
-starts from a public HTTPS article. The collector follows admitted publisher links, the analyzer
-extracts rules-v4 claims and bounded comparisons, and a second authorized participant can submit
-a primary source to publish V2. The owner can reopen V1 with the same quotes, sources and offsets.
-A received candidate leaves the claim open for review. The backlog for the private citizen
-platform remains on its existing Gate D workflow.
+B1 is the cloud operator. Run the cloud commands in this document after explicit deployment
+authorization. The release manifest delivered with the two OCI archives binds their exact Git
+commit, tree and image digests. The public Gate D service keeps its separate deployment and
+citizen database.
 
-The four deployments are one public Next.js service, an IAM-protected gateway, a Cloud Run
-collection job and an IAM-protected analyzer. The web service signs calls to the gateway. The
-collector receives only its public URL, job reference and callback nonce. It has no VPC attachment,
-bucket role, or credentials for the citizen platform. The gateway writes to a versioned regional
-bucket and calls the analyzer. The analyzer uses Direct VPC egress for all ordinary network traffic
-into a dedicated IPv4 subnet with an egress deny rule and no NAT, peering or Private Google Access.
-Cloud Run metadata remains a platform endpoint. The analyzer service account has zero resource
-grants. A separate service account and IAM policy protect each component. The deployment has no
-path to the citizen VM or its PostgreSQL socket. [Cloud Run IAM](https://docs.cloud.google.com/run/docs/authenticating/overview) · [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc)
+## What participants can do
 
-We considered a request-synchronous collector. It uses fewer components, but the client must keep
-the request open through acquisition and offline analysis, and it makes resume and cancellation
-harder. A request-based service that returns 202 before collection starts cannot rely on its
-background process receiving CPU. Here the gateway commits the reservation, starts a single
-Cloud Run execution, then returns 202. The job owns the deadline. Analysis happens within the
-job's callback request to the gateway and the gateway's request to the analyzer. Collection and
-analysis reuse the local runner's acquisition, validation and publication code. Cloud Tasks,
-a database and a continuously running worker would add infrastructure for the one-slot workload.
-[Cloud Run billing and CPU allocation](https://docs.cloud.google.com/run/docs/configuring/billing-settings) · [Cloud Run jobs](https://docs.cloud.google.com/run/docs/execute/jobs)
+An invited participant can investigate a public HTTPS article, follow admitted publisher links,
+read exact quotes and compare claims. The owner can give another participant access. A successful
+evidence submission publishes a new version while the earlier versions stay readable. A source
+that yields no stored evidence fails without changing the last publication. Comparison v2 and
+rules v4 are the release methods.
 
-## Accounts, limits and recovery
+## Paris resources
 
-- Give each participant a signed invite over a private channel. Signing in exchanges it for an
-  HTTPS-only, host-only, HttpOnly cookie valid for at most one hour. The frontend checks the exact
-  origin on writes. Only the server forwards the pseudonymous participant ID to the gateway.
-  Investigations are private to the owner until they grant access to specific participant IDs.
-  Gateway checks cover status, results, version lists, historical bundles, contribution and
-  cancellation. The owner or the authorized person running the current operation may cancel it.
-  The owner can revoke access. A contribution supplies the current publication record ID so a
-  form left open on V1 cannot silently update V2. Historical versions and artifact views are
-  accessed through the same checks. Invite rotation invalidates every session and prior invite.
-- One active execution globally. A reservation is atomic across gateway instances and restarts.
-  The default lifetime allowance is 32 collection attempts, including failed starts, with at
-  most three attempts per participant per hour and two successful contributions per investigation.
-  The initial collector fetches up to five documents across five origins, follows two link levels,
-  and has a 22-second internal deadline. Contributions acquire one document. Each execution has
-  one 1-vCPU, 512-MiB task, a 75-second task timeout, and zero retries. The analyzer subprocess
-  has a 16-second deadline. Captures are capped at 5 MB and analysis input and output at 8 MB.
-- The gateway admits at most 4,096 authenticated requests and serves at most 256 MiB of evidence
-  downloads for the lifetime of the bucket. Both limits use generation preconditions in Cloud
-  Storage. Request quota is reserved 32 at a time, so restarting an instance can burn unused
-  requests without creating more. The web also limits bursts by participant. All three services
-  have zero minimum instances and one configured maximum. The cutoff rejects new work and
-  API reads. Close public ingress at cutoff to remove billable public traffic.
-  [Cloud Storage preconditions](https://docs.cloud.google.com/storage/docs/request-preconditions) · [Cloud Run scaling limits](https://docs.cloud.google.com/run/docs/configuring/max-instances-limits)
-- A cancellation reserves capacity until Cloud Run confirms the task is terminal. A failed
-  contribution leaves the last published version available. Capture and bundle objects are
-  written before the control object points at them, so an interrupted publication can leave
-  unreferenced objects for the bucket lifecycle to remove. A dispatch with an ambiguous response
-  holds the slot. The next valid callback can associate its own execution. An operator can
-  reconcile through the Cloud Run execution list if dispatch never produces a callback and the
-  gateway could not determine the execution name.
+| Component | Warm / max | CPU and RAM | Execution |
+| --- | ---: | --- | --- |
+| Public web | 2 / 6 | 2 vCPU, 1 GiB | Request based, concurrency 24 |
+| Gateway | 1 / 3 | 2 vCPU, 1 GiB | Request based, concurrency 24 |
+| Analyzer | 1 / 5 | 4 vCPU, 8 GiB | Request based, one analysis per instance, 45 s subprocess deadline |
+| Collector | Five admitted executions globally | 2 vCPU, 1 GiB per task | One task per execution, 120 s task timeout, zero retries |
 
-## Additional gross cost in Paris
+The hosted analyzer has CPU and memory headroom for an offline semantic model after separate
+evaluation. This release uses the current rules and packages no model weights. Collector checks
+still bound every initial run to five pages, five origins, depth two, a 22-second collection
+window and zero retries. A contribution fetches one page. Capture, analysis input and analysis
+output are capped at 6 MB, 24 MB and 16 MB respectively. The gateway rejects new collection
+attempts from 17:58 UTC on December 5, so the final accepted task has its full task window before
+shutdown. Authentication and reads expire at 18:00 UTC.
 
-For one demo window and one month of image and secret retention, budget **€0.65 additional
-gross** including contingency. That puts the existing €23.73 projection at **€24.38**, with
-**€0.62** remaining against €25. This assumes local or repository CI builds, 32 attempts, 4,096
-authenticated requests, a small cohort, and no free-tier credits. The table uses public USD
-list prices, €1 per USD for planning and 20% VAT.
+The release defaults to **600 collection attempts**, **five simultaneous investigations**,
+**12 attempts per participant per hour**, **five successful contributions per investigation**,
+**12 granted participants per investigation**, **64,000 authenticated requests**, and **8 GiB**
+of evidence downloads. Firestore in Paris stores each investigation in a separate document.
+A conditional atomic commit reserves capacity and writes the investigation together. Its
+lifetime counters survive new gateway instances. The gateway leases request quota in blocks of
+128. A restart can burn unused quota and cannot add more. Versioned regional Cloud Storage
+holds immutable captures and publications. Cloud Run verifies workload identity at ingress.
+[Firestore locations](https://docs.cloud.google.com/firestore/native/docs/locations) · [Firestore preconditions](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/Precondition)
+
+| Identity | Access |
+| --- | --- |
+| Web | Invokes gateway, reads the proxy and invite secrets |
+| Gateway | Invokes analyzer, reads its proxy secret, controls only the collector Job, reads/writes the live bucket and Firestore in the dedicated project |
+| Collector | Invokes gateway with a workload token and a per-operation callback nonce |
+| Analyzer | Zero resource grants and no secret mounts |
+| Cutoff | Can update the three named live Cloud Run services through Cloud Scheduler |
+
+The collector and gateway have no VPC attachment. The analyzer uses Direct VPC egress for
+all ordinary traffic, a dedicated IPv4 subnet with an egress deny rule, and no NAT, peering or
+Private Google Access. Platform metadata remains reachable to the sandbox and the analyzer
+identity has no resource grants. The defense-in-depth socket guard is also enabled in the
+analysis process. Neither the live network nor a live identity is connected to Gate D.
+[Cloud Run IAM](https://docs.cloud.google.com/run/docs/authenticating/overview) · [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc)
+
+## Gross cost and billing gate
+
+Budget **€43 additional gross** for the selected 600-attempt profile and at most 96 hours of warm
+capacity. Combined with the existing €23.73 gross projection, that is **€66.73**, with **€8.27**
+remaining against €75 through December 5 at 18:00 UTC. This is a conservative planning scenario
+using public USD list prices, €1 per USD, 20% VAT, no free tier, and no promotional credit deduction.
 
 | Item | Pre-tax allowance |
 | --- | ---: |
-| 32 job tasks at 75 s, 1 vCPU and 0.5 GiB | $0.046 |
-| 32 callbacks at 40 s, 32 analyzer calls at 22 s, 4,096 web and gateway calls at 0.35 s on each hop, plus request fees | $0.132 |
-| Up to 0.4 GiB internet egress including the 256 MiB evidence cap and static assets, at up to $0.23/GiB | $0.092 |
-| Storage and object operations, including versioning and a restore rehearsal | $0.035 |
-| Registry, up to 0.6 GB for a month | $0.060 |
-| Two secret versions for a month, plus reads | $0.123 |
-| **Total before VAT and contingency** | **$0.488** |
+| Warm idle instances, at most 96 h | $18.15 |
+| 600 collector tasks at the 120 s ceiling | $2.74 |
+| 600 analyzer calls at 60 s and 600 gateway callbacks at 85 s | $6.76 |
+| 64,000 requests through web and gateway at 0.35 s per hop, plus request fees | $2.40 |
+| 10 GiB public egress including the evidence cap and static assets | $2.30 |
+| Firestore and backups, storage, registry, secrets, Scheduler and logs | $2.15 |
+| **Pre-tax planning subtotal** | **$34.50** |
 
-The 0.35 s per hop and static traffic allowance are planning assumptions. See the billing report
-after the private smoke test. Cloud Run's spend cap, when available on the billing account, can
-limit new paid usage in the live project. Budget alerts and spend caps have reporting delay,
-and an internet-facing sign-in page can still incur request and asset charges. Use a project-only
-Cloud Run cap of €0.45 before tax if supported, with a €0.55 pre-tax project alert and an operator
-available to close ingress. The application ceilings continue through scale-to-zero and
-replacements. The Google Cloud invoice can exceed a spend cap through in-flight work and delayed
-reporting. Additional spending, including private cloud verification, needs authorization.
-[Run pricing](https://cloud.google.com/run/pricing) · [Network pricing](https://cloud.google.com/vpc/network-pricing) · [Storage pricing](https://cloud.google.com/storage/pricing) · [Registry pricing](https://cloud.google.com/artifact-registry/pricing) · [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) · [Spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps)
+€43 includes tax and a contingency over the subtotal. Request time and anonymous asset traffic
+are planning assumptions. Billing alerts and spend caps can lag. Before starting warm services:
 
-## Deploy after authorization
+1. Verify the selected project is linked to the intended EUR billing account. Confirm the
+   Welcome credit has a usable balance and expires after December 5. Confirm the exact credit
+   scope on the Credits page and verify actual SKU credit treatment after the private smoke test.
+   Keep the budget gross regardless of credit treatment.
+2. Keep the existing Citizen event €25 gross alert. Set a new live-project alert at €35 before
+   tax, excluding all credits, with 50%, 80% and 100% thresholds. Set a combined event alert
+   for the relevant Civiscope projects at €62.50 before tax, excluding credits. At 20% VAT this
+   corresponds to the €75 gross ceiling. If the account supports the Cloud Run spend-cap
+   feature, set a **€35 live-project Cloud Run cap** in addition to the alerts.
+3. Save the IDs and scope of the controls in the private release record. Confirm Scheduler,
+   Cloud Run and Firestore are eligible in the project. Set an operator alert for unexpected
+   service usage and review costs before opening public ingress.
 
-1. Set `LIVE_PROJECT` to an approved dedicated billing-linked project. The scripts reject the
-   Gate D project. Run `deploy/google-cloud/live/cloud.sh plan` locally. Set the project spend
-   controls and run `deploy/google-cloud/live/cloud.sh prepare` to create the bucket, isolated
-   subnet, registry, secrets and service accounts.
-2. On native AMD64, build the two images from the repository root with the Dockerfiles in this
-   directory. Use `--platform linux/amd64`, push to
-   `europe-west9-docker.pkg.dev/$LIVE_PROJECT/live`, and export `LIVE_API_IMAGE` and
-   `LIVE_WEB_IMAGE` as digest references. The repository image workflow builds both images
-   without cloud credentials. Use the same reviewed source tree for both runtime images.
-3. Set `LIVE_STOP_EPOCH` to the approved cutoff, no later than 5 December at 18:00 UTC for
-   this rehearsal. Run `deploy/google-cloud/live/cloud.sh deploy`. The web is initially IAM
-   protected. Give named test operators Run Invoker on the live web for private verification.
-   Configure their browser using an authorized identity proxy, or run the tests via an identity
-   token and HTTPS requests on the canonical origin. Issue invites from a trusted terminal.
-
-   ```bash
-   gcloud --project "$LIVE_PROJECT" secrets versions access 1 --secret=live-invite |
-     python3 deploy/google-cloud/live/invite.py --hours 8
-   ```
-
-4. Verify the Cloud Run service and job policies, identities, analyzer subnet attachment and deny
-   rule. Attempt unauthenticated requests to the gateway and analyzer and expect rejection. Prove
-   the analyzer egress restriction with an authorized temporary probe using its service account
-   and subnet. Public HTTPS and Google API destinations must fail. Confirm the analyzer can still
-   serve the gateway. Verify that only the gateway has bucket access. Run two invitations and
-   a third uninvolved identity through start, V1, grant, anonymous and unauthorized access,
-   contribution, V2, V1 replay, revoke, cancellation and another run. Restart the gateway and
-   verify prior versions and quotas. Record the results before running
-   `deploy/google-cloud/live/cloud.sh open`.
-
-The standalone entry point is `/live-demo` on the live web origin. Only if the Gate D owner
-authorizes a later website revision, set `CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN` to that origin
-to add the homepage link. The existing hosted build continues to exclude the live routes.
-The local fallback remains `scripts/hackathon-demo/run.sh <policy-v2-capture.json>`.
-
-## Backup and rollback
-
-At the cutoff or on incident, run `deploy/google-cloud/live/cloud.sh close`. Verify public
-invocation returns 403, then check executions and cancel any active task in the live project.
-The gateway and analyzer keep their private policies. For a live-only rollback, return traffic
-to the previous verified revision and use its recorded image digests. Apply the same rollback to
-the gateway or analyzer if their contract changed.
+Once the approved live project exists, these create new alerts. If matching alerts exist,
+update them in the billing console with the same scope instead of creating duplicates.
 
 ```bash
-gcloud run services update-traffic civiscope-live-web --project "$LIVE_PROJECT" \
-  --region europe-west9 --to-revisions="$LIVE_PRIOR_WEB_REVISION=100"
-gcloud run jobs executions list --job=civiscope-live-collect --project "$LIVE_PROJECT" \
-  --region europe-west9
+gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" \
+  --display-name='Civiscope live • gross alert' --budget-amount=35EUR \
+  --filter-projects="projects/$LIVE_PROJECT_NUMBER" \
+  --credit-types-treatment=exclude-all-credits --start-date=2026-12-01 --end-date=2026-12-06 \
+  --threshold-rule=percent=0.5 --threshold-rule=percent=0.8 --threshold-rule=percent=1
+gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" \
+  --display-name='Civiscope hackathon • combined gross alert' --budget-amount=62.50EUR \
+  --filter-projects="$CIVISCOPE_BUDGET_PROJECTS" \
+  --credit-types-treatment=exclude-all-credits --start-date=2026-11-28 --end-date=2026-12-06 \
+  --threshold-rule=percent=0.5 --threshold-rule=percent=0.8 --threshold-rule=percent=1
 ```
 
-The storage bucket versions the small control and quota objects. Result and capture objects are
-immutable, with noncurrent objects retained seven days and payloads deleted after 14 days.
-Before rollback, record generation IDs and secure a local export of the control and quota
-objects and the exact objects referenced by the retained publications. Verify hashes and restore
-into an isolated test bucket. Keep the highest verified quota counters when restoring. Rolling
-them back could admit an extra run or result download. If a dispatch is uncertain, close
-ingress, confirm every associated Cloud Run execution is terminal, and reconcile the control
-object with a generation-match update before resuming. Never clear a slot or remove a
-reservation based on the client timing out. Delete the live project after retention and billing
-review to stop image and secret charges.
+Set `CIVISCOPE_BUDGET_PROJECTS` to the comma-separated `projects/NUMBER` resources included
+in the existing projection and the dedicated live project. Budget dates cover the selected
+days. The shutdown below enforces the event’s exact UTC cutoff.
+[Cloud Run pricing](https://cloud.google.com/run/pricing) · [Firestore pricing](https://docs.cloud.google.com/firestore/native/docs/pricing) · [Network pricing](https://cloud.google.com/vpc/network-pricing) · [Credit scope](https://docs.cloud.google.com/billing/docs/how-to/resolve-issues#view_promotional_credits_applied_to_your_account) · [Spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps)
+
+## Build and stage
+
+The **Live release images** workflow runs on a native Linux x86-64 runner and exports single
+AMD64 OCI manifests. Download its artifact with `gh run download RUN_ID -D RELEASE_DIR`.
+Verify it from the download directory with `sha256sum -c SHA256SUMS`. Confirm `release.json`
+matches the handoff's commit and tree. The archive hashes are separate from the OCI manifest
+digests. Preserve the manifest bytes during registry upload.
+
+If a repeat build is needed, check out the exact recorded commit on native x86-64 and follow
+the export commands in [.github/workflows/live-images.yml](../../../.github/workflows/live-images.yml).
+A repeat build needs its own recorded digests. Prefer promoting the verified archives.
+
+After authorization, select or create the dedicated billing-linked live project. Set
+`LIVE_PROJECT` and `LIVE_STOP_EPOCH=1796493600`. Run the following from the release checkout.
+
+```bash
+deploy/google-cloud/live/cloud.sh plan
+deploy/google-cloud/live/cloud.sh prepare
+```
+
+Finish the billing gate above before launching warm services. From the directory holding
+`release.json` and the archives:
+
+```bash
+registry="europe-west9-docker.pkg.dev/$LIVE_PROJECT/live"
+source_commit="$(jq -er .source_commit release.json)"
+gcloud auth configure-docker europe-west9-docker.pkg.dev
+for component in api web; do
+  archive="$(jq -er --arg c "$component" '.images[$c].archive' release.json)"
+  digest="$(jq -er --arg c "$component" '.images[$c].manifest_digest' release.json)"
+  expected="$registry/$component@$digest"
+  skopeo copy --preserve-digests "oci-archive:$archive" "docker://$registry/$component:$source_commit"
+  test "$(skopeo inspect --format '{{.Digest}}' "docker://$expected")" = "$digest"
+done
+export LIVE_API_IMAGE="$registry/api@$(jq -er .images.api.manifest_digest release.json)"
+export LIVE_WEB_IMAGE="$registry/web@$(jq -er .images.web.manifest_digest release.json)"
+```
+
+Back in the pinned checkout:
+
+```bash
+deploy/google-cloud/live/cloud.sh deploy
+deploy/google-cloud/live/cloud.sh schedule-cutoff
+```
+
+## Private cloud verification
+
+- Record the deployed revision, immutable image reference, principal and resource configuration
+  for each service and the collector job. Confirm Paris Firestore and its gateway-only Data API
+  access. Check the three private IAM policies and the gateway-only bucket grant. Verify an
+  unauthenticated caller cannot invoke gateway or analyzer or access Firestore or the bucket.
+- Run a short, authorized probe with the analyzer identity and the same subnet and all-traffic
+  egress. Public TLS and Google API destinations must fail. Confirm the gateway can still reach
+  the analyzer and the collector has no VPC attachment. Remove the probe after recording results.
+- Grant Cloud Run Invoker on the still-private web only to named testers, and send application
+  invites privately. The invite obtains a host-only HTTPS HttpOnly session cookie for up to an
+  hour. Use two participants and an unrelated participant. Verify V1, access grant, contribution
+  to V2, V1 byte-for-byte replay, version-specific quotes, revocation, denied routes, cancellation,
+  and a failed contribution with the last publication intact. Verify the redesigned layout in a
+  mobile browser. Use an authorized identity proxy for browser access while Cloud Run IAM is
+  still enforced.
+
+  ```bash
+  gcloud --project "$LIVE_PROJECT" secrets versions access 1 --secret=live-invite |
+    python3 deploy/google-cloud/live/invite.py --hours 8
+  ```
+
+- Submit five distinct investigations together and confirm they each reach collection. Confirm a
+  sixth is rejected while all slots are held. Cancel one run and observe a verified slot release.
+  Restart the gateway and check counts, grants, versions, and continued admission. Record cold and
+  warm browser-to-job and job-to-dossier times.
+- Verify all three cutoff jobs have the fixed UTC schedule, OAuth identity and exact targets.
+  Try the cutoff once in private staging, verify minimum instances are zero and all three URLs
+  stop serving, then restore the private configuration with `deploy`. Recheck the schedule and
+  credit coverage before opening.
+
+After private acceptance, B1 may use `deploy/google-cloud/live/cloud.sh open` for the invite-gated
+public origin. The homepage link on the separate Gate D service requires its own authorized
+revision. The offline fallback is `scripts/hackathon-demo/run.sh <policy-v2-capture.json>`.
+
+## Cutoff, rollback and cleanup
+
+At 18:00 UTC on December 5, the web and gateway stop admitting users and Cloud Scheduler disables
+all three live default URLs and sets the warm minimums to zero. Scheduler can retry transient
+failures. B1 verifies all three state changes and runs `cloud.sh close` if any target remains
+open. Review the detached job's executions and cancel any leftover task. There is no public
+traffic on the previous revision during a private rollback. Preserve Firestore and the bucket.
+
+```bash
+gcloud run jobs executions list --job=civiscope-live-collect --project "$LIVE_PROJECT" --region europe-west9
+gcloud run jobs executions cancel "$LIVE_EXECUTION" --project "$LIVE_PROJECT" --region europe-west9
+gcloud run services update-traffic civiscope-live-web --project "$LIVE_PROJECT" \
+  --region europe-west9 --to-revisions="$LIVE_PRIOR_WEB_REVISION=100"
+```
+
+Before cleanup, record Firestore point-in-time recovery coverage and export the `live` collection
+to approved storage. Export immutable captures and publications referenced by that snapshot.
+Verify checksums and test an isolated restore. Keep the highest verified quota counters on a
+restore. An uncertain dispatch keeps its slot until the exact Cloud Run execution is found and
+verified terminal. GCS retains payloads for 14 days. After retention, cleanup includes Scheduler
+jobs, temporary invoker grants and cutoff IAM, registry, secrets, Firestore and bucket. Confirm
+final billing and obtain authorization before deleting retained data or the project.

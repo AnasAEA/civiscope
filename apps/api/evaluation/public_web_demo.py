@@ -332,6 +332,7 @@ def _disable_network_sockets() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--max-input-bytes", type=int, default=MAX_BUNDLE_BYTES)
     commands = parser.add_subparsers(dest="command", required=True)
     live = commands.add_parser("collect")
     live.add_argument("url")
@@ -360,8 +361,10 @@ def main() -> None:
             )
         else:
             _disable_network_sockets()
-            data = sys.stdin.buffer.read(MAX_BUNDLE_BYTES + 1)
-            if len(data) > MAX_BUNDLE_BYTES:
+            if not 1 <= args.max_input_bytes <= 24_000_000:
+                raise ValueError("analysis input cap must be between 1 and 24,000,000 bytes")
+            data = sys.stdin.buffer.read(args.max_input_bytes + 1)
+            if len(data) > args.max_input_bytes:
                 raise ValueError("acquisition bundle exceeds the demo input limit")
             parsed = json.loads(data)
             result = (

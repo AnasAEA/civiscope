@@ -13,15 +13,15 @@ collection=civiscope-live-collect
 gateway=civiscope-live-gateway
 analysis=civiscope-live-analyzer
 web=civiscope-live-web
-cap="${LIVE_MAX_OPERATIONS:-32}"
+cap="${LIVE_MAX_OPERATIONS:-600}"
 stop="${LIVE_STOP_EPOCH:-0}"
 
 if [[ ! "$project" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ || "$project" == civiscope-citizen-2026-anas ]]; then
   echo "Use a dedicated project ID. The Gate D project is excluded." >&2
   exit 2
 fi
-if [[ ! "$cap" =~ ^[1-9][0-9]?$ ]] || (( cap > 32 )); then
-  echo "LIVE_MAX_OPERATIONS must be 1–32." >&2
+if [[ ! "$cap" =~ ^[1-9][0-9]{2}$ ]] || (( cap < 500 || cap > 750 )); then
+  echo "LIVE_MAX_OPERATIONS must be 500–750." >&2
   exit 2
 fi
 
@@ -34,8 +34,7 @@ private_service() {
   shift 3
   run deploy "$name" --image "$image" --service-account "$(account "$identity")" \
     --no-allow-unauthenticated --invoker-iam-check --ingress=all \
-    --min=0 --max=1 --min-instances=0 --max-instances=1 --cpu=1 --cpu-throttling --no-cpu-boost \
-    --memory=512Mi --port=8080 "$@"
+    --cpu-throttling --cpu-boost --port=8080 --default-url "$@"
 }
 allow_invocation() {
   run services add-iam-policy-binding "$1" --role=roles/run.servicesInvoker \
@@ -44,8 +43,8 @@ allow_invocation() {
 require_window() {
   local now
   now="$(date -u +%s)"
-  if [[ ! "$stop" =~ ^[0-9]{10}$ ]] || (( stop <= now || stop > now + 345600 )); then
-    echo "Set LIVE_STOP_EPOCH to a UTC Unix timestamp in the next 96 hours." >&2
+  if [[ "$stop" != 1796493600 ]] || (( stop <= now || stop > now + 345600 )); then
+    echo "Set LIVE_STOP_EPOCH=1796493600 for December 5 at 18:00 UTC." >&2
     exit 2
   fi
 }
@@ -65,12 +64,27 @@ case "$command" in
     ;;
   prepare)
     g services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
-      storage.googleapis.com compute.googleapis.com iam.googleapis.com
-    for identity in web gateway collector analyzer; do
+      storage.googleapis.com compute.googleapis.com iam.googleapis.com firestore.googleapis.com \
+      cloudscheduler.googleapis.com
+    for identity in web gateway collector analyzer cutoff; do
       if ! g iam service-accounts describe "$(account "$identity")" >/dev/null 2>&1; then
         g iam service-accounts create "live-$identity"
       fi
     done
+    if ! g firestore databases describe --database='(default)' >/dev/null 2>&1; then
+      g firestore databases create --database='(default)' --location="$region" \
+        --type=firestore-native --enable-pitr
+    fi
+    if [[ "$(g firestore databases describe --database='(default)' --format='value(locationId)')" != "$region" ]]; then
+      echo "The live Firestore database must be in Paris." >&2
+      exit 2
+    fi
+    g projects add-iam-policy-binding "$project" --role=roles/datastore.user \
+      --member="serviceAccount:$(account gateway)"
+    if ! g iam roles describe liveServiceCutoff >/dev/null 2>&1; then
+      g iam roles create liveServiceCutoff --title='Live service cutoff' --stage=GA \
+        --permissions=run.services.get,run.services.update
+    fi
     if ! g artifacts repositories describe live --location "$region" >/dev/null 2>&1; then
       g artifacts repositories create live --location "$region" --repository-format=docker
     fi
@@ -91,7 +105,7 @@ case "$command" in
         --range=10.63.0.0/26
     fi
     if [[ "$(g compute networks subnets describe "$subnet" --region "$region" \
-      --format='value(privateIpGoogleAccess)')" == True ]]; then
+      --format='value(privateIpGoogleAccess)')" =~ ^[Tt]rue$ ]]; then
       echo "Disable Private Google Access on the dedicated analysis subnet." >&2
       exit 2
     fi
@@ -121,41 +135,76 @@ case "$command" in
     common_args="--factory,--host,0.0.0.0,--port,8080,--no-access-log"
     private_service "$analysis" analyzer "$LIVE_API_IMAGE" \
       --command=uvicorn --args="^|^public_web_live:analyzer_from_env|--factory|--host|0.0.0.0|--port|8080|--no-access-log" \
-      --timeout=22s --concurrency=1 --network "$network" --subnet "$subnet" --vpc-egress=all-traffic
+      --timeout=55s --concurrency=1 --min=1 --max=5 --max-instances=5 --cpu=4 --memory=8Gi \
+      --set-env-vars=OPENBLAS_NUM_THREADS=4,OMP_NUM_THREADS=4 \
+      --network "$network" --subnet "$subnet" --vpc-egress=all-traffic
     allow_invocation "$analysis" gateway
     analysis_url="$(service_url "$analysis")"
 
     private_service "$gateway" gateway "$LIVE_API_IMAGE" \
       --command=uvicorn --args="public_web_live:gateway_from_env,$common_args" \
-      --timeout=45s --concurrency=8 --clear-network \
-      --set-env-vars="LIVE_ANALYZER_ORIGIN=$analysis_url,LIVE_BUCKET=$bucket,LIVE_COLLECT_JOB=projects/$project/locations/$region/jobs/$collection,LIVE_MAX_OPERATIONS=$cap,LIVE_STOP_EPOCH=$stop" \
+      --timeout=95s --concurrency=24 --min=1 --max=3 --max-instances=3 --cpu=2 --memory=1Gi --clear-network \
+      --set-env-vars="LIVE_ANALYZER_ORIGIN=$analysis_url,LIVE_BUCKET=$bucket,LIVE_COLLECT_JOB=projects/$project/locations/$region/jobs/$collection,LIVE_MAX_OPERATIONS=$cap,LIVE_MAX_CONCURRENT=5,LIVE_STOP_EPOCH=$stop" \
       --set-secrets=LIVE_PROXY_KEY=live-proxy:"${LIVE_PROXY_SECRET_VERSION:-1}"
     allow_invocation "$gateway" collector
     allow_invocation "$gateway" web
     gateway_url="$(service_url "$gateway")"
 
     run jobs deploy "$collection" --image "$LIVE_API_IMAGE" --service-account "$(account collector)" \
-      --cpu=1 --memory=512Mi --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=75s \
+      --cpu=2 --memory=1Gi --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=120s \
       --clear-network --clear-secrets --set-env-vars="LIVE_GATEWAY_ORIGIN=$gateway_url"
     run jobs add-iam-policy-binding "$collection" --role="projects/$project/roles/liveJobControl" \
       --member="serviceAccount:$(account gateway)"
 
     project_number="$(g projects describe "$project" --format='value(projectNumber)')"
     web_origin="https://$web-$project_number.$region.run.app"
-    private_service "$web" web "$LIVE_WEB_IMAGE" --timeout=30s --concurrency=10 --clear-network \
+    private_service "$web" web "$LIVE_WEB_IMAGE" --timeout=30s --concurrency=24 \
+      --min=2 --max=6 --max-instances=6 --cpu=2 --memory=1Gi --clear-network \
       --set-env-vars="LIVE_PUBLIC_ORIGIN=$web_origin,LIVE_GATEWAY_ORIGIN=$gateway_url,LIVE_STOP_EPOCH=$stop" \
       --set-secrets="LIVE_INVITE_KEY=live-invite:${LIVE_INVITE_SECRET_VERSION:-1},LIVE_PROXY_KEY=live-proxy:${LIVE_PROXY_SECRET_VERSION:-1}"
     printf 'Private web origin %s\n' "$web_origin"
     ;;
+  schedule-cutoff)
+    require_window
+    for service in "$web" "$gateway" "$analysis"; do
+      run services add-iam-policy-binding "$service" \
+        --member="serviceAccount:$(account cutoff)" --role="projects/$project/roles/liveServiceCutoff"
+      target="https://run.googleapis.com/v2/projects/$project/locations/$region/services/$service"
+      verb=create
+      header_flag=--headers
+      if g scheduler jobs describe "cutoff-$service" --location="$region" >/dev/null 2>&1; then
+        verb=update
+        header_flag=--update-headers
+      fi
+      g scheduler jobs "$verb" http "cutoff-$service" --location="$region" \
+        --schedule='0 18 5 12 *' --time-zone='Etc/UTC' --http-method=POST \
+        --uri="$target?updateMask=defaultUriDisabled,scaling.minInstanceCount" \
+        "$header_flag=Content-Type=application/json,X-HTTP-Method-Override=PATCH" \
+        --message-body='{"defaultUriDisabled":true,"scaling":{"minInstanceCount":0}}' \
+        --oauth-service-account-email="$(account cutoff)" \
+        --oauth-token-scope=https://www.googleapis.com/auth/cloud-platform \
+        --max-retry-attempts=3
+    done
+    ;;
   open)
     require_window
+    for service in "$web" "$gateway" "$analysis"; do
+      enabled="$(g scheduler jobs describe "cutoff-$service" --location="$region" --format='value(state)')"
+      if [[ "$enabled" != ENABLED ]]; then
+        echo "Enable and verify the cutoff job for $service before opening." >&2
+        exit 2
+      fi
+    done
     run services add-iam-policy-binding "$web" --member=allUsers --role=roles/run.invoker
     ;;
   close)
-    run services remove-iam-policy-binding "$web" --member=allUsers --role=roles/run.invoker
+    for service in "$web" "$gateway" "$analysis"; do
+      run services update "$service" --min=0 --no-default-url
+    done
     ;;
+
   *)
-    echo "usage: $0 plan | prepare | deploy | open | close" >&2
+    echo "usage: $0 plan | prepare | deploy | schedule-cutoff | open | close" >&2
     exit 2
     ;;
 esac
