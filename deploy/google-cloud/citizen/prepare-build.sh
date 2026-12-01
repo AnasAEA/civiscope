@@ -10,7 +10,7 @@ fi
 source_sha=$(git rev-parse --verify "$1^{commit}")
 source_tree=$(git rev-parse "$source_sha^{tree}")
 node_base=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-postgres_image=postgres:17.11-alpine@sha256:e4cb93687b062cd25a0e8f672d85a7708235009d70d31f8a7698d9370092a9c4
+postgres_image=postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
 out=$2
 
 mkdir "$out"

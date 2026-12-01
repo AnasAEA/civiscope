@@ -50,6 +50,8 @@ The synthetic rehearsal image includes only the approved training family, the ap
 
 ```bash
 REGISTRY="$REGION-docker.pkg.dev/$PROJECT/civiscope-integration"
+# Already published amd64 copy of postgres:17.11-alpine (5 Nov build). The rest of the repo pins the
+# 21 Oct multi-arch digest in scripts/check-postgres-pin.sh; moving this registry copy needs a republish.
 POSTGRES="$REGISTRY/postgres@sha256:4717f90960a225c2d1c5dac50508c401230f693ff626e06e84e6db0a68ded508"
 REHEARSAL="$REGISTRY/synthetic@sha256:8698ff55c843a86edd6a1ab38bb8556bf835514bf5cd5ade7eaf2b7da6b837ee"
 gcloud compute ssh "$VM" --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \

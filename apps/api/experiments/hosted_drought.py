@@ -16,6 +16,11 @@ from civiscope_api.contracts import InvestigationRunResult, MachineInvestigation
 from civiscope_api.main import create_app
 from civiscope_api.publication_export import CatalogApproval, export_catalog, write_catalog
 
+# The same pinned image as compose.yaml, so `docker ps --filter ancestor=` finds its container.
+POSTGRES_IMAGE = (
+    "postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b"
+)
+
 
 def verify_backup(settings, machine_id: str) -> None:
     """Restore an in-memory backup into a fresh database in the disposable container."""
@@ -28,7 +33,7 @@ def verify_backup(settings, machine_id: str) -> None:
             "docker",
             "ps",
             "--filter",
-            "ancestor=postgres:17.11-alpine",
+            f"ancestor={POSTGRES_IMAGE}",
             "--format",
             "{{.ID}} {{.Ports}}",
         ],

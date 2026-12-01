@@ -4,7 +4,7 @@ Local integration harness that exercises the real hosted Next.js app (`next star
 
 ## Prerequisites
 
-- Docker (for disposable `postgres:17.11-alpine`)
+- Docker (for disposable `postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b`)
 - `uv` (with `apps/api` dependencies synced via `uv sync --locked --extra hosted`)
 - Node.js 22+, `corepack pnpm`, Playwright Chromium, and `npx firebase-tools@15.37.0`
 - Built hosted frontend (`cd apps/web && corepack pnpm build:hosted`)
@@ -32,7 +32,7 @@ docker run -d --rm --name civiscope-int100-pg \
   -e POSTGRES_PASSWORD=int-placeholder \
   -e POSTGRES_DB=civiscope_int \
   -p 127.0.0.1:55119:5432 \
-  postgres:17.11-alpine
+  postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
 ```
 
 Run the acceptance suite from `apps/web`:
