@@ -59,6 +59,19 @@ def test_extreme_declared_dates_are_kept_raw_and_never_raise(raw: str) -> None:
     assert result.status is RunStatus.PARTIAL and len(result.artifacts) == 4
 
 
+def test_malformed_meta_date_falls_back_to_later_valid_publication_date() -> None:
+    body = page(
+        "NIST Standard",
+        '<p>Specification.</p><time datetime="2024-08-13T12:00:00Z">August 13, 2024</time>',
+        head='<meta name="dcterms.created" content="[node:created]">',
+    )
+    document = extract_html(body.encode(), base_url=f"{A}/pub/nist")
+    assert document.declared_published_at is not None
+    assert document.declared_published_at.source_field == "html:time[datetime]"
+    assert document.declared_published_at.raw == "2024-08-13T12:00:00Z"
+    assert document.declared_published_at.parsed is not None
+
+
 def test_a_page_of_links_is_extracted_in_linear_time_and_capped() -> None:
     body = b"<main>" + b"<a href=/news/x>w</a> " * 80_000 + b"</main>"
     assert len(body) > 1_500_000
