@@ -1,11 +1,19 @@
 """Startup checks that keep hosted mode and the local demo apart, and the release gates."""
 
+from datetime import UTC, datetime, timedelta
+
 from civiscope_api.hosted.approval import approval_problem
 from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
+# The longest live window one setting may open, like live-egress.sh enable --until.
+MAX_LIVE_WINDOW = timedelta(days=7)
 
-def check_mode(settings) -> None:
-    """Raise ValueError for any combination the contract forbids. Called by the API and worker."""
+
+def check_mode(settings, role: str = "api") -> None:
+    """Raise ValueError for any combination the contract forbids. Called by the API (role "api")
+    and by the worker (role "worker") at startup, and by the worker again before each claim."""
+    if role not in ("api", "worker"):
+        raise ValueError(f"unknown role {role!r}")
     if not settings.hosted_api_enabled:
         if settings.hosted_participation != "invited":
             raise ValueError("HOSTED_PARTICIPATION=open needs the hosted configuration")
@@ -21,7 +29,8 @@ def check_mode(settings) -> None:
         problems.append("development identity can never run in hosted mode")
     if settings.live_pilot_enabled:
         problems.append("the live pilot can never run in hosted mode")
-    if writes and settings.receipt_signing_key is None:
+    if role == "api" and writes and settings.receipt_signing_key is None:
+        # Only the API signs receipts. The worker never needs a key (see live_worker_problems).
         problems.append("RECEIPT_SIGNING_KEY is required")
     if settings.hosted_identity_project_id is None:
         problems.append("HOSTED_IDENTITY_PROJECT_ID is required")
@@ -43,6 +52,8 @@ def check_mode(settings) -> None:
             # which the code can't see. Not defined yet, so refused.
             problems.append(f"the release stage runs in read_write mode only, not {mode}")
         problems.extend(release_gaps(settings))
+    if role == "worker":
+        problems.extend(live_worker_problems(settings))
     if problems:
         raise ValueError("Hosted mode refused: " + "; ".join(problems))
 
@@ -114,3 +125,35 @@ def release_gaps(settings) -> list[str]:
     if settings.hosted_egress_policy is None:
         gaps.append("HOSTED_EGRESS_POLICY must name the network-level egress rule in place")
     return gaps
+
+
+def live_worker_problems(settings, now: datetime | None = None) -> list[str]:
+    """A worker that runs a live profile in the release stage reads pages from the internet, so
+    it holds no receipt key (the API's stays with the API) and it stops at HOSTED_LIVE_UNTIL.
+    The worker checks this before every claim, so it exits at the cutoff and refuses to start
+    again until worker.env is switched back, after a reboot too."""
+    named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
+    if settings.hosted_release_stage != "release" or all(p.fixture is not None for p in named):
+        return []
+    problems = []
+    if settings.receipt_signing_key is not None:
+        problems.append(
+            "a live worker never signs receipts: remove RECEIPT_SIGNING_KEY from its environment "
+            "(the API keeps its own)"
+        )
+    until = settings.hosted_live_until
+    now = now or datetime.now(UTC)
+    if until is None:
+        problems.append("a live worker needs HOSTED_LIVE_UNTIL, when live collection ends")
+    elif until.tzinfo is None:
+        problems.append(f"HOSTED_LIVE_UNTIL needs a time zone, got {until.isoformat()}")
+    elif now >= until:
+        problems.append(
+            f"live collection ended at {until.isoformat()}: switch worker.env back to the "
+            "fixture settings before starting this worker"
+        )
+    elif until - now > MAX_LIVE_WINDOW:
+        problems.append(
+            f"HOSTED_LIVE_UNTIL {until.isoformat()} is more than {MAX_LIVE_WINDOW.days} days away"
+        )
+    return problems

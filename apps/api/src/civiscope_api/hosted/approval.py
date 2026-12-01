@@ -14,11 +14,17 @@ the profile does when it runs:
 * behaviour samples: what the policy, the page check, the planner and each index parser answer
   for fixed inputs, so a change in their code that keeps every number above still shows.
 
-If anything in it changes, the fingerprint changes and the release stage refuses the profile
-until the approval is recorded again (hosted/config.py). A new approval also needs a new policy
-version: runs and queued jobs name the policy by ID and version, so one version must always mean
-one reviewed behaviour. A job queued under an older version finds no profile and fails without
-fetching (profile_for_policy, collect()).
+The policy is the one the adapter collects under (``source.policy``), which must be the
+profile's own: the collector checks pages against the adapter's policy, so that is what gets
+reviewed.
+
+If anything in the manifest changes, the fingerprint changes and the release stage refuses the
+profile until the approval is recorded again (hosted/config.py). Policy versions are left out of
+the fingerprint, because an approved policy version must end with the fingerprint's first 16 hex
+characters (``fingerprint_tag``). So a version can only ever stand for one reviewed behaviour:
+runs and queued jobs name the policy by ID and version, a job queued under another version finds
+no profile and fails without fetching (profile_for_policy, collect()), and stored runs keep the
+version, so their provenance names the fingerprint they ran under.
 
 This module never decides that a profile is approved. It only checks that the approval written
 in hosted/sources.py matches the profile next to it. What the reviewer reads, and the fingerprint
@@ -28,10 +34,13 @@ to copy into the record:
 
 Another discovery adapter describes itself with ``approval_scope(budget)``, given the budget the
 profile collects with, returning plain JSON (``CrossDomainSource`` in the cross-domain discovery
-work does). One that can't is never approvable: the fingerprint refuses it.
+work does), and the manifest adds behaviour samples of its own: each index's parser on fixed
+bodies, its query builder on fixed seeds, and its URL checks. One that can't be described or
+sampled is never approvable: the fingerprint refuses it.
 """
 
 import hashlib
+import inspect
 import json
 import re
 import sys
@@ -39,9 +48,12 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
 MANIFEST = "civiscope-source-approval"
-# Version 1 was the shorter profile summary of the first draft, never recorded. Any change to
-# what the manifest contains, or how, takes a new version and invalidates earlier approvals.
-MANIFEST_VERSION = 2
+# Version 1 was the shorter profile summary of the first draft, version 2 the first manifest;
+# neither was ever recorded. Any change to what the manifest contains, or how, takes a new
+# version and invalidates earlier approvals.
+MANIFEST_VERSION = 3
+# What every policy version reads as inside the manifest (see the module docstring).
+SEALED_VERSION = "named-by-fingerprint"
 
 RECORD = re.compile(
     r"https://github\.com/AnasAEA/civiscope/(issues|pull)/[1-9][0-9]*#issuecomment-[1-9][0-9]*"
@@ -95,6 +107,12 @@ _SAMPLE_PATHS = (
     "/government/news/a-sample-page#section",
 )
 _SAMPLE_HOSTS = ("https://{host}", "http://{host}", "https://{host}:8443", "https://evil.example")
+_SAMPLE_SEEDS = (
+    ("Ozone hole over Antarctica among the smallest on record in 2024", "Satellite records show "
+     "the ozone hole reached its smallest extent since recovery began, scientists said."),
+    ("Water notice", "Routine tests found no contamination and tap water remains safe."),
+    ("", "x"),
+)  # fmt: skip
 _SAMPLE_INDEX_BODY = json.dumps(
     {
         "results": [
@@ -111,6 +129,8 @@ _SAMPLE_INDEX_BODY = json.dumps(
         "documents": [{"html_url": "/a", "title": "Other key"}],
     }
 ).encode()
+# Bodies a parser must refuse or tolerate: the outcome is part of its behaviour.
+_SAMPLE_ODD_BODIES = (b'{"results": {"link": "/x"}}', b"[]", b"not json")
 
 
 def _json(value):
@@ -135,7 +155,6 @@ def describe_index(index) -> dict:
     if type(index) is not JsonSearchIndex:
         raise ValueError(f"{type(index).__name__} can't describe itself for an approval")
     sample_url = index.url("sample query")
-    parsed = index.parse(_SAMPLE_INDEX_BODY, sample_url)
     return {
         "kind": "json-search-index",
         "endpoint": index.endpoint,
@@ -150,8 +169,27 @@ def describe_index(index) -> dict:
             "date_key": index.date_key,
             "max_results": index.max_results,
         },
-        "samples": {"url": sample_url, "parsed": _json(parsed)},
+        "samples": {"url": sample_url, "parsed": _parse_samples(index, sample_url)},
     }
+
+
+def _outcome(call):
+    try:
+        return {"result": _json(call())}
+    except ValueError as error:
+        return {"refused": f"{type(error).__name__}: {error}"}
+
+
+def _parse_samples(index, url: str) -> list[dict]:
+    """The parser on fixed bodies, in each mode it has (cross-domain discovery parses strictly)."""
+    modes = [{}]
+    if "strict" in inspect.signature(index.parse).parameters:
+        modes.append({"strict": True})
+    return [
+        {"mode": mode, **_outcome(lambda body=body, mode=mode: index.parse(body, url, **mode))}
+        for body in (_SAMPLE_INDEX_BODY, *_SAMPLE_ODD_BODIES)
+        for mode in modes
+    ]
 
 
 def describe_planner(planner) -> dict:
@@ -219,7 +257,11 @@ def describe_source(source, budget) -> dict:
     from civiscope_api.acquisition.rank import SEED_TERM_LIMIT
 
     if hasattr(source, "approval_scope"):
-        return {"adapter": type(source).__name__, "scope": _json(source.approval_scope(budget))}
+        return {
+            "adapter": type(source).__name__,
+            "scope": _json(source.approval_scope(budget)),
+            "samples": _adapter_samples(source),
+        }
     if type(source) is not PlannedSource:
         raise ValueError(f"{type(source).__name__} can't describe itself for an approval")
     return {
@@ -237,6 +279,48 @@ def describe_source(source, budget) -> dict:
             "min_discovery_relevance": MIN_DISCOVERY_RELEVANCE,
         },
     }
+
+
+def _sample_urls(policy) -> list[str]:
+    urls = []
+    for rule in sorted(policy.allowed_origins, key=lambda rule: (rule.host, rule.scheme)):
+        base = f"{rule.scheme}://{rule.host}"
+        for prefix in (*sorted(rule.path_prefixes), "/"):
+            urls += [f"{base}{prefix}sample-page", f"{base}{prefix}sample-page?q=1"]
+        urls.append(f"{base}/outside-every-prefix")
+    return urls
+
+
+def _adapter_samples(source) -> dict:
+    """What another adapter does on fixed inputs, through the methods discovery calls: each
+    index's parser, the query builder, and the publisher and search URL checks. Its own
+    approval_scope binds the numbers; these bind the code."""
+    from civiscope_api.contracts import ArtifactVersion
+
+    indexes = tuple(getattr(source, "indexes", ()))
+    queries = getattr(source, "queries", None)
+    if not indexes or queries is None:
+        raise ValueError(
+            f"{type(source).__name__} has no indexes or query builder to sample for an approval"
+        )
+    urls = _sample_urls(source.policy)
+    urls += [index.url("sample query") for index in indexes]
+    samples = {
+        "indexes": [describe_index(index) for index in indexes],
+        "queries": [
+            _outcome(
+                lambda title=title, text=text: queries(
+                    ArtifactVersion.model_construct(title=title, text=text)
+                )
+            )
+            for title, text in _SAMPLE_SEEDS
+        ],
+    }
+    for name in ("publisher_for", "permits_search"):
+        check = getattr(source, name, None)
+        if check is not None:
+            samples[name] = [[url, _json(check(url))] for url in urls]
+    return samples
 
 
 def _publishers(profile, discovery: dict) -> list[dict]:
@@ -263,8 +347,8 @@ def _execution_limits() -> dict:
     }
 
 
-def _behaviour(profile) -> dict:
-    hosts = sorted({rule.host for rule in profile.policy.allowed_origins})
+def _behaviour(profile, policy) -> dict:
+    hosts = sorted({rule.host for rule in policy.allowed_origins})
     urls = [
         pattern.format(host=host) + path
         for host in hosts
@@ -272,9 +356,22 @@ def _behaviour(profile) -> dict:
         for path in _SAMPLE_PATHS
     ]
     return {
-        "policy_permits": [url for url in urls if profile.policy.permits(url)],
+        "policy_permits": [url for url in urls if policy.permits(url)],
         "accepts_page": [url for url in urls if profile.accepts_page(url)],
     }
+
+
+def _seal(value):
+    """The manifest with every policy version replaced: an approved version names the
+    fingerprint, so it can't be part of it."""
+    if isinstance(value, dict):
+        sealed = {key: _seal(item) for key, item in value.items()}
+        if "policy_id" in sealed and "version" in sealed:
+            sealed["version"] = SEALED_VERSION
+        return sealed
+    if isinstance(value, list):
+        return [_seal(item) for item in value]
+    return value
 
 
 def approval_manifest(profile) -> dict:
@@ -282,35 +379,49 @@ def approval_manifest(profile) -> dict:
     from civiscope_api.acquisition.collector import AcquisitionOptions
     from civiscope_api.acquisition.fetch import FetchLimits
 
+    policy = profile.policy
     if profile.fixture is not None or profile.dynamic_external:
         # Fixtures never run live and the per-URL profile is never open: nothing to approve.
         discovery = {"adapter": "fixture" if profile.fixture is not None else "dynamic-external"}
     else:
-        discovery = describe_source(profile.source(None), profile.budget)
-    return {
-        "manifest": MANIFEST,
-        "manifest_version": MANIFEST_VERSION,
-        "profile": {
-            "name": profile.name,
-            "open_participation": profile.open_participation,
-            "dynamic_external": profile.dynamic_external,
-            "fixture": profile.fixture is not None,
-        },
-        "policy": _json(profile.policy),
-        "publishers": _publishers(profile, discovery),
-        "documents": {"page_prefixes": list(profile.page_prefixes), "max_depth": profile.max_depth},
-        "discovery": discovery,
-        "limits": {
-            "acquisition": {
-                "budget": _json(profile.budget),
-                "contribution_budget": _json(profile.contribution_budget),
-                "fetch": _json(FetchLimits()),
-                "options": _json(AcquisitionOptions()),
+        source = profile.source(None)
+        # The collector checks every request against the adapter's policy, not the profile's.
+        policy = source.policy
+        if policy != profile.policy:
+            raise ValueError(
+                f"{type(source).__name__} collects under another policy than profile "
+                f"{profile.name} names"
+            )
+        discovery = describe_source(source, profile.budget)
+    return _seal(
+        {
+            "manifest": MANIFEST,
+            "manifest_version": MANIFEST_VERSION,
+            "profile": {
+                "name": profile.name,
+                "open_participation": profile.open_participation,
+                "dynamic_external": profile.dynamic_external,
+                "fixture": profile.fixture is not None,
             },
-            "execution": _execution_limits(),
-        },
-        "behaviour": _behaviour(profile),
-    }
+            "policy": _json(policy),
+            "publishers": _publishers(profile, discovery),
+            "documents": {
+                "page_prefixes": list(profile.page_prefixes),
+                "max_depth": profile.max_depth,
+            },
+            "discovery": discovery,
+            "limits": {
+                "acquisition": {
+                    "budget": _json(profile.budget),
+                    "contribution_budget": _json(profile.contribution_budget),
+                    "fetch": _json(FetchLimits()),
+                    "options": _json(AcquisitionOptions()),
+                },
+                "execution": _execution_limits(),
+            },
+            "behaviour": _behaviour(profile, policy),
+        }
+    )
 
 
 def canonical(manifest: dict) -> str:
@@ -319,6 +430,11 @@ def canonical(manifest: dict) -> str:
 
 def profile_fingerprint(profile) -> str:
     return "sha256:" + hashlib.sha256(canonical(approval_manifest(profile)).encode()).hexdigest()
+
+
+def fingerprint_tag(fingerprint: str) -> str:
+    """What an approved policy version ends with, after a dot."""
+    return fingerprint.removeprefix("sha256:")[:16]
 
 
 def approval_problem(profile) -> str | None:
@@ -331,20 +447,27 @@ def approval_problem(profile) -> str | None:
             f"source profile {profile.name} was approved with manifest version "
             f"{approval.manifest_version}, this build uses {MANIFEST_VERSION}: review it again"
         )
-    if approval.policy_version != profile.policy.version:
-        return (
-            f"source profile {profile.name} was approved as policy version "
-            f"{approval.policy_version}, it is now {profile.policy.version}: review it again"
-        )
     try:
         current = profile_fingerprint(profile)
     except ValueError as error:
         return f"source profile {profile.name} can't be fingerprinted: {error}"
+    version = profile.policy.version
+    if approval.policy_version != version:
+        return (
+            f"source profile {profile.name} was approved as policy version "
+            f"{approval.policy_version}, it is now {version}: review it again"
+        )
     if approval.fingerprint != current:
         return (
-            f"source profile {profile.name} changed since its approval but kept policy version "
-            f"{profile.policy.version} (approved {approval.fingerprint}, now {current}): "
-            "give it a new policy version and review it again"
+            f"source profile {profile.name} changed since its approval (approved "
+            f"{approval.fingerprint}, now {current}): review it again under a new policy version "
+            f"ending .{fingerprint_tag(current)}"
+        )
+    if not version.endswith(f".{fingerprint_tag(current)}"):
+        return (
+            f"source profile {profile.name} has policy version {version}, which doesn't name its "
+            f"fingerprint: an approved version ends with .{fingerprint_tag(current)}, so one "
+            "version always means one reviewed behaviour"
         )
     return None
 
@@ -363,6 +486,8 @@ def main(argv=None) -> int:
                 "manifest": approval_manifest(profile),
                 "fingerprint": profile_fingerprint(profile),
                 "policy_version": profile.policy.version,
+                "approved_policy_version_ends_with": "."
+                + fingerprint_tag(profile_fingerprint(profile)),
                 "recorded_approval": asdict(profile.approval) if profile.approval else None,
                 "approval_problem": approval_problem(profile),
             },

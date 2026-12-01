@@ -8,6 +8,11 @@ With a state, it exits 0 only if the project is exactly in that state, with no p
 one, it prints the state and every problem, and exits 0 only if there is no problem. Standard
 library only, so it runs wherever gcloud does.
 
+It decides nothing on a partial picture. cloud-egress.sh writes `complete` only once every read
+exited 0 without a warning, and each file must then hold the JSON type gcloud returns for it,
+with the effective listing naming the VM's own deny-all rule. Anything else is "inventory
+incomplete", exit 2, and apply changes nothing.
+
 The states share one set of checks. The VM is the only instance with the citizen-vm tag or in
 the citizen-vm subnet, with no external or IPv6 address. The deny-all egress rule and the Google
 VIP rule are exactly as recorded. No other enabled egress allow rule reaches the VM, and no
@@ -52,8 +57,49 @@ def tail(url: str | None) -> str:
     return (url or "").rstrip("/").rsplit("/", 1)[-1]
 
 
+# Every read cloud-egress.sh makes, in order, and the JSON type gcloud prints for it.
+READS = {"instances": list, "subnet": dict, "firewalls": list, "routers": list, "effective": dict}
+
+
+class InventoryError(Exception):
+    """A read that failed, printed nothing usable, or can't be the whole listing."""
+
+
 def load(directory: Path, name: str):
-    return json.loads((directory / f"{name}.json").read_text() or "null")
+    wanted = READS[name]
+    try:
+        text = (directory / f"{name}.json").read_text()
+    except OSError as error:
+        raise InventoryError(f"{name}: not read ({error.strerror})") from None
+    if not text.strip():
+        raise InventoryError(f"{name}: gcloud printed nothing")
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise InventoryError(f"{name}: not JSON ({error})") from None
+    if not isinstance(value, wanted):
+        raise InventoryError(
+            f"{name}: expected a JSON {wanted.__name__}, got {type(value).__name__}"
+        )
+    if isinstance(value, list) and not all(isinstance(item, dict) for item in value):
+        raise InventoryError(f"{name}: a listed item isn't an object")
+    return value
+
+
+def load_inventory(directory: Path) -> dict:
+    marker = directory / "complete"
+    if not marker.is_file() or marker.read_text().split() != list(READS):
+        raise InventoryError("the reads didn't all finish (no complete marker)")
+    data = {name: load(directory, name) for name in READS}
+    if data["subnet"].get("name") != SUBNET:
+        raise InventoryError(f"subnet: described {data['subnet'].get('name')!r}, not {SUBNET}")
+    listed = data["effective"].get("firewalls")
+    if not isinstance(listed, list) or not any(
+        isinstance(rule, dict) and rule.get("name") == DENY_ALL for rule in listed
+    ):
+        # The deny-all applies to the VM, so a listing without it isn't the whole listing.
+        raise InventoryError(f"effective: {DENY_ALL} isn't listed for {VM}, listing incomplete")
+    return data
 
 
 def load_ranges(path: Path) -> list[str]:
@@ -295,14 +341,14 @@ def check_routers(routers: list[dict]) -> tuple[list[str], bool, bool]:
 
 
 def evaluate(directory: Path, ranges: list[str]) -> tuple[list[str], dict[str, bool]]:
-    instances = load(directory, "instances") or []
-    problems, vm = check_instances(instances)
-    problems += check_subnet(load(directory, "subnet"))
+    data = load_inventory(directory)
+    problems, vm = check_instances(data["instances"])
+    problems += check_subnet(data["subnet"])
     firewall_problems, rule_present = check_firewalls(
-        load(directory, "firewalls") or [], load(directory, "effective"), vm, ranges
+        data["firewalls"], data["effective"], vm, ranges
     )
     problems += firewall_problems
-    router_problems, router_present, nat_present = check_routers(load(directory, "routers") or [])
+    router_problems, router_present, nat_present = check_routers(data["routers"])
     problems += router_problems
     presence = {"router": router_present, "nat": nat_present, "rule": rule_present}
     return problems, presence
@@ -322,7 +368,12 @@ def main(argv: list[str]) -> int:
         print(f"usage: python3 cloud_state.py <dir> <ranges> [{'|'.join(STATES)}]", file=sys.stderr)
         return 64
     directory, ranges = Path(argv[0]), load_ranges(Path(argv[1]))
-    problems, presence = evaluate(directory, ranges)
+    try:
+        problems, presence = evaluate(directory, ranges)
+    except InventoryError as error:
+        print(f"inventory incomplete: {error}")
+        print("state: unknown")
+        return 2
     found = [state for state in STATES if matches(state, presence)]
     for problem in problems:
         print(f"problem: {problem}")

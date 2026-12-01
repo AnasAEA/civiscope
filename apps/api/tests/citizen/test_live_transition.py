@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from citizen_platform import register
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from test_hosted_api_integration import as_user, hosted_run_for
 from test_open_live_profile import LIVE, approved_govuk  # noqa: F401 (fixture)
 
@@ -34,8 +33,6 @@ WHERE result ? 'document_metadata'
                                        || @.extraction_status == "partial")')"""
 # govuk-news carries the test-only approval in every test here (test_open_live_profile.py).
 pytestmark = pytest.mark.usefixtures("approved_govuk")
-# The worker's own receipt key: it signs nothing, so it never needs the API's.
-WORKER_ONLY_KEY = "synthetic-worker-only-key-not-a-secret-0001"
 REFUSED_SEEDS = (
     "https://www.gov.uk/guidance/flood-alerts",
     "http://www.gov.uk/government/news/plain-http",
@@ -197,12 +194,12 @@ def test_switching_to_live_keeps_fixture_work_readable_and_closed(
     live_id = started.json()["investigation_id"]
 
     # The live worker drains both: the queued fixture job fails without anything served or
-    # fetched, the live one is collected and stored in format 1. It runs with its own receipt
-    # key, and signing anything would fail its job.
+    # fetched, the live one is collected and stored in format 1. It runs with no receipt key at
+    # all (a live worker refuses to hold one), and signing anything would fail its job.
     def no_signing(*_args):
         raise AssertionError("the worker signed a receipt")
 
-    worker_settings = live.model_copy(update={"receipt_signing_key": SecretStr(WORKER_ONLY_KEY)})
+    worker_settings = live.model_copy(update={"receipt_signing_key": None})
     with monkeypatch.context() as patched:
         patched.setattr(checkpoint_store, "receipt_token", no_signing)
         work_off(worker_settings, queued_id, live_id)
@@ -250,7 +247,8 @@ def test_rolling_back_to_the_fixture_keeps_live_work_readable_and_closed(
     collected = create(client, "alice", GOVUK_NEWS.name, GOVUK_PILOT_SEED, "live_done")
     assert collected.status_code == 202, collected.text
     collected_id = collected.json()["investigation_id"]
-    work_off(live, collected_id)
+    # The live worker runs without the API's receipt key, as it must.
+    work_off(live.model_copy(update={"receipt_signing_key": None}), collected_id)
     before = client.get(f"/investigations/{collected_id}", headers=as_user("bob"))
     assert before.status_code == 200
     second_seed = GOVUK_PILOT_SEED.replace("/speeches/", "/news/")

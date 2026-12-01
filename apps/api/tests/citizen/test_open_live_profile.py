@@ -6,9 +6,11 @@ TEST_ONLY_RECORD, which names no real review: an approval is only ever written i
 hosted/sources.py from an independent review's record and the owner's go."""
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from approval_support import TEST_ONLY_RECORD, approved, with_policy
 from citizen_platform import OPEN
 
 from civiscope_api.hosted import sources
@@ -25,14 +27,11 @@ from civiscope_api.hosted.sources import (
     GOVUK_NEWS,
     PROFILES,
     REHEARSAL_FIXTURE,
-    HostedProfile,
     collection_kind,
     enabled_profiles,
 )
 from civiscope_api.settings import Settings
 
-# Synthetic and for tests only: no such issue comment exists.
-TEST_ONLY_RECORD = "https://github.com/AnasAEA/civiscope/issues/999999#issuecomment-999999"
 # The live switch on top of the open settings. The two references are the same synthetic
 # values test_hosted_config.py uses for the release gates.
 LIVE = {
@@ -41,6 +40,8 @@ LIVE = {
     "hosted_release_stage": "release",
     "hosted_retention_policy": "retention-review-2026-11",
     "hosted_egress_policy": "vm-egress-allowlist-govuk",
+    # A live worker needs its cutoff (test_live_worker_gate.py); the API ignores it.
+    "hosted_live_until": datetime.now(UTC) + timedelta(days=1),
 }
 SOURCE_TREE = Path(__file__).resolve().parents[2] / "src" / "civiscope_api"
 
@@ -54,13 +55,6 @@ def settings(**overrides) -> Settings:
         **overrides,
     }
     return Settings(_env_file=None, **values)
-
-
-def approved(profile: HostedProfile) -> HostedProfile:
-    approval = ProfileApproval(
-        TEST_ONLY_RECORD, profile_fingerprint(profile), MANIFEST_VERSION, profile.policy.version
-    )
-    return replace(profile, approval=approval)
 
 
 @pytest.fixture
@@ -181,11 +175,15 @@ def test_only_a_fixed_origin_live_profile_can_be_open(change):
         {"max_depth": 3},
         {"budget": GOVUK_NEWS.budget.model_copy(update={"max_page_fetches": 80})},
         {"open_participation": False},
-        {"policy": GOVUK_NEWS.policy.model_copy(update={"min_request_interval_seconds": 0.1})},
+        {"min_request_interval_seconds": 0.1},
     ],
 )
 def test_an_approval_covers_only_the_profile_it_fingerprinted(monkeypatch, change):
-    changed = replace(approved(GOVUK_NEWS), **change)
+    changed = approved(GOVUK_NEWS)
+    if "min_request_interval_seconds" in change:
+        changed = with_policy(changed, changed.policy.model_copy(update=change))
+    else:
+        changed = replace(changed, **change)
     assert approval_problem(changed).startswith("source profile govuk-news changed since")
     monkeypatch.setitem(sources.PROFILES, GOVUK_NEWS.name, changed)
     with pytest.raises(ValueError, match="changed since its approval"):

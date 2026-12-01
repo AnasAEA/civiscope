@@ -54,7 +54,7 @@ def create_app(
     correction_integration: CorrectionIntegration | None = checkpoint_store,
 ) -> FastAPI:
     config = settings or get_settings()
-    check_mode(config)
+    check_mode(config, role="api")
     if config.hosted_api_enabled or config.checkpoint_enabled or config.live_pilot_enabled:
         database_environment.check_at_startup(config)
     # Hosted mode always builds #75's HostedIdentity from the settings. Nothing can swap it.

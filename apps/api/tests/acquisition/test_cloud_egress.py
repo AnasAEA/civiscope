@@ -144,6 +144,8 @@ def write(directory: Path, state: dict) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     for name, value in state.items():
         (directory / f"{name}.json").write_text(json.dumps(value))
+    # What cloud-egress.sh writes once every read succeeded.
+    (directory / "complete").write_text(" ".join(cloud_state.READS) + "\n")
     return directory
 
 
@@ -390,11 +392,81 @@ with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(" ".join(words) + "\n")
 fmt = next((a.split("=", 1)[1] for a in args if a.startswith("--format=")), "")
 read = lambda name: json.loads((state / f"{name}.json").read_text())
-if "create" in words or "delete" in words:
-    after = os.environ.get("FAKE_AFTER_" + ("CREATE" if "create" in words else "DELETE"))
+# FAKE_BREAK=<read>:<how> breaks one read, the way gcloud can.
+broken, _, how = os.environ.get("FAKE_BREAK", "").partition(":")
+key = {
+    ("compute", "instances", "list"): "zone" if fmt.startswith("value(") else "instances",
+    ("compute", "networks", "subnets"): "subnet",
+    ("compute", "firewall-rules", "list"): "firewalls",
+    ("compute", "routers", "list"): "routers",
+    ("compute", "instances", "network-interfaces"): "effective",
+}.get(tuple(words[:3]))
+if key and key == broken:
+    normal = {"zone": "europe-west9-a", "subnet": "{}", "effective": "{}"}.get(key, "[]")
+    if key not in ("zone",):
+        normal = json.dumps(read(key))
+    if how == "fail":
+        sys.exit("ERROR: (gcloud) PERMISSION_DENIED: the caller does not have permission")
+    if how == "fail-after-output":
+        print(normal)
+        sys.exit(1)
+    if how == "warning":
+        print("[]" if key != "zone" else "")
+        warning = "WARNING: Some requests did not succeed:\n - europe-west9-b: unavailable"
+        print(warning, file=sys.stderr)
+        sys.exit(0)
+    if how == "error-line":
+        print(normal)
+        print("ERROR: (gcloud.compute) one page of results could not be read", file=sys.stderr)
+        sys.exit(0)
+    if how == "empty":
+        sys.exit(0)
+    if how == "truncated":
+        print(normal[: len(normal) // 2])
+        sys.exit(0)
+    if how == "wrong-type":
+        print("{}" if normal.startswith("[") else "[]")
+        sys.exit(0)
+    if how == "empty-listing":
+        print({"effective": '{"firewalls": [], "firewallPolicys": []}', "zone": ""}.get(key, "[]"))
+        sys.exit(0)
+    if how == "two-zones":
+        print("europe-west9-a\neurope-west9-b")
+        sys.exit(0)
+    sys.exit(f"fake gcloud: unknown break {how}")
+if "create" in words:
+    after = os.environ.get("FAKE_AFTER_CREATE")
     if after and words[:2] == ["compute", "firewall-rules"]:
         for item in Path(after).iterdir():
             shutil.copy(item, state / item.name)
+    sys.exit(0)
+if "delete" in words:
+    # Deletes are real here: the resource goes, or gcloud says it was not found.
+    kinds = {"firewall-rules": "rule", "routers": "router"}
+    kind = "nat" if words[2] == "nats" else kinds[words[1]]
+    name = words[-1]
+    if os.environ.get("FAKE_DELETE_FAIL") == kind:
+        sys.exit("ERROR: (gcloud) PERMISSION_DENIED: the caller does not have permission")
+    firewalls, routers, effective = read("firewalls"), read("routers"), read("effective")
+    if kind == "rule":
+        found = any(r["name"] == name for r in firewalls)
+        firewalls = [r for r in firewalls if r["name"] != name]
+        effective["firewalls"] = [r for r in effective["firewalls"] if r["name"] != name]
+    elif kind == "nat":
+        found = any(n["name"] == name for r in routers for n in r.get("nats", []))
+        for router in routers:
+            router["nats"] = [n for n in router.get("nats", []) if n["name"] != name]
+            if not router["nats"]:
+                router.pop("nats")
+    else:
+        found = any(r["name"] == name for r in routers)
+        if any(r.get("nats") for r in routers if r["name"] == name):
+            sys.exit("ERROR: (gcloud) the router still has a NAT")
+        routers = [r for r in routers if r["name"] != name]
+    if not found:
+        sys.exit(f"ERROR: (gcloud) Could not fetch resource: '{name}' was not found")
+    for key, value in (("firewalls", firewalls), ("routers", routers), ("effective", effective)):
+        (state / f"{key}.json").write_text(json.dumps(value))
     sys.exit(0)
 if words[:3] == ["compute", "instances", "list"]:
     if fmt.startswith("value("):
@@ -422,7 +494,7 @@ else:
 """
 
 
-def run_script(tmp_path, state, action, after_create=None):
+def run_script(tmp_path, state, action, after_create=None, broken=None, delete_fails=None):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gcloud = bin_dir / "gcloud"
@@ -439,6 +511,10 @@ def run_script(tmp_path, state, action, after_create=None):
     }
     if after_create is not None:
         env["FAKE_AFTER_CREATE"] = str(write(tmp_path / "after", after_create))
+    if broken is not None:
+        env["FAKE_BREAK"] = broken
+    if delete_fails is not None:
+        env["FAKE_DELETE_FAIL"] = delete_fails
     args = [action, PROJECT] + (["--confirm", PROJECT] if action != "status" else [])
     done = subprocess.run(
         ["bash", str(LIVE_EGRESS / "cloud-egress.sh"), *args],
@@ -500,7 +576,99 @@ def test_close_deletes_the_rule_without_waiting_for_the_checks(tmp_path):
     assert changes == ["compute firewall-rules delete citizen-worker-cdn-https"]
 
 
+def test_close_ends_in_the_closed_state(tmp_path):
+    done, _ = run_script(tmp_path, applied(), "close")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "state: closed" in done.stdout
+
+
+def test_close_with_the_rule_already_gone_is_fine(tmp_path):
+    done, _ = run_script(tmp_path, closed(), "close")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "already absent" in done.stdout and "state: closed" in done.stdout
+
+
+@pytest.mark.parametrize("action", ["close", "remove"])
+def test_a_failed_rule_delete_is_never_taken_for_absent(tmp_path, action):
+    """Before, close and remove asked `describe` first and took any failure for "absent", so a
+    permission or API error skipped the delete and left the rule open."""
+    done, _ = run_script(tmp_path, applied(), action, delete_fails="rule")
+    assert done.returncode == 1
+    assert "may still" in done.stderr
+
+
+def test_remove_goes_back_to_the_baseline_in_order(tmp_path):
+    done, changes = run_script(tmp_path, applied(), "remove")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line.split()[1] + " " + line.split()[2] for line in changes] == [
+        "firewall-rules delete",
+        "routers nats",
+        "routers delete",
+    ]
+    assert "state: baseline" in done.stdout
+
+
+def test_remove_never_deletes_the_router_while_the_nat_may_be_there(tmp_path):
+    done, changes = run_script(tmp_path, applied(), "remove", delete_fails="nat")
+    assert done.returncode == 1 and "remove stopped at the NAT" in done.stderr
+    assert not any(line.startswith("compute routers delete") for line in changes)
+
+
 def test_status_reads_only(tmp_path):
     done, changes = run_script(tmp_path, applied(), "status")
     assert done.returncode == 0 and "state: applied" in done.stdout
     assert changes == []
+
+
+# Each read, broken each way gcloud can break it. Routers can legitimately be empty, so an empty
+# listing proves nothing there; the other reads have something that is always in them.
+BREAKS = [
+    f"{read}:{how}"
+    for read in ("instances", "subnet", "firewalls", "routers", "zone", "effective")
+    for how in ("fail", "fail-after-output", "warning", "error-line", "empty", "truncated",
+                "wrong-type", "empty-listing")
+    if not (read == "routers" and how == "empty-listing")
+    and not (read == "zone" and how in ("truncated", "wrong-type"))
+] + ["zone:two-zones"]  # fmt: skip
+
+
+@pytest.mark.parametrize("broken", BREAKS)
+@pytest.mark.parametrize("build", [baseline, closed])
+def test_a_failed_or_malformed_read_changes_nothing(tmp_path, build, broken):
+    """Review counterexample: with the reads inside `if ! report=$(check)`, errexit was off and a
+    failed read left an empty file that read as "absent", so apply created router, NAT and rule
+    on a picture it never had."""
+    done, changes = run_script(tmp_path, build(), "apply", after_create=applied(), broken=broken)
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert changes == []
+    assert "refusing to apply" in done.stderr
+
+
+@pytest.mark.parametrize("broken", ["routers:fail", "effective:empty", "subnet:truncated"])
+def test_status_says_when_it_cannot_tell(tmp_path, broken):
+    done, changes = run_script(tmp_path, applied(), "status", broken=broken)
+    assert done.returncode != 0 and changes == []
+    assert "state: applied" not in done.stdout
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"complete": None},
+        {"complete": "instances subnet firewalls"},
+        {"routers.json": ""},
+        {"effective.json": '{"firewalls": []}'},
+        {"instances.json": "[1, 2]"},
+        {"subnet.json": '{"name": "other"}'},
+    ],
+)
+def test_cloud_state_refuses_an_incomplete_inventory(tmp_path, capsys, files):
+    directory = write(tmp_path / "state", baseline())
+    for name, text in files.items():
+        if text is None:
+            (directory / name).unlink()
+        else:
+            (directory / name).write_text(text)
+    assert cloud_state.main([str(directory), str(LIVE_EGRESS / "fastly-ipv4.txt")]) == 2
+    output = capsys.readouterr().out
+    assert "inventory incomplete" in output and "state: unknown" in output

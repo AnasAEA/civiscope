@@ -15,7 +15,8 @@
 # by its chains (worker-egress-rules.sh).
 #
 # Every command first reads the project (instances, subnet, firewall rules, the VM's effective
-# firewalls and policies, routers) and cloud_state.py compares it with what we expect. apply
+# firewalls and policies, routers) and cloud_state.py compares it with what we expect. A read
+# that fails, warns or prints something that isn't the whole listing stops there. apply
 # refuses unless the project is in a known state with no problem: a resource of ours that exists
 # but differs, another egress allow rule or policy rule reaching the VM, another router on the
 # VPC, another instance under the tag or in the subnet. apply only creates what is missing, then
@@ -78,6 +79,26 @@ run() {
   gc "$@"
 }
 
+# Runs a delete. One that finds nothing counts as done; any other error means the resource may
+# still be there, so the caller stops. A describe first would turn every failed read into
+# "absent", which is how close could have skipped the rule.
+gone() {
+  local out
+  printf '+ '
+  show "$@"
+  if out=$(gc "$@" 2>&1); then
+    [[ -z "$out" ]] || echo "$out"
+    return 0
+  fi
+  if grep -qiE 'was not found|notFound|HTTPError 404' <<<"$out"; then
+    echo "already absent"
+    return 0
+  fi
+  echo "$out" >&2
+  echo "the delete failed, and the resource may still exist" >&2
+  return 1
+}
+
 create_router() {
   "$1" compute routers create "$router" --region="$region" --network="$vpc"
 }
@@ -110,30 +131,61 @@ delete_router() {
 state_dir=$(mktemp -d)
 trap 'rm -rf "$state_dir"' EXIT
 
+# One read-only gcloud call into a file. Every status is checked here, not left to errexit:
+# these run inside `if` and command substitutions, where bash ignores set -e.
+read_one() {
+  local file=$1
+  shift
+  if ! gc "$@" >"$state_dir/$file" 2>"$state_dir/$file.err"; then
+    echo "reading the project failed: gcloud $*" >&2
+    cat "$state_dir/$file.err" >&2
+    return 1
+  fi
+  # gcloud lists across zones and regions, and some failures only show up as a warning.
+  if grep -qiE 'did not succeed|^ERROR' "$state_dir/$file.err"; then
+    echo "reading the project was incomplete: gcloud $*" >&2
+    cat "$state_dir/$file.err" >&2
+    return 1
+  fi
+  return 0
+}
+
 # Read-only. A failed read stops everything: no decision on a partial picture.
 read_project() {
   local zone
-  gc compute instances list --format=json >"$state_dir/instances.json"
-  gc compute networks subnets describe "$subnet" --region="$region" --format=json \
-    >"$state_dir/subnet.json"
-  gc compute firewall-rules list --format=json >"$state_dir/firewalls.json"
-  gc compute routers list --format=json >"$state_dir/routers.json"
-  zone=$(gc compute instances list --filter="name=$vm" --format='value(zone.basename())')
-  if [[ -z "$zone" ]]; then
-    echo "instance $vm not found" >&2
-    exit 1
+  rm -f "$state_dir"/*
+  read_one instances.json compute instances list --format=json || return 1
+  read_one subnet.json compute networks subnets describe "$subnet" --region="$region" \
+    --format=json || return 1
+  read_one firewalls.json compute firewall-rules list --format=json || return 1
+  read_one routers.json compute routers list --format=json || return 1
+  read_one zone.txt compute instances list --filter="name=$vm" \
+    --format='value(zone.basename())' || return 1
+  zone=$(cat "$state_dir/zone.txt")
+  if [[ ! "$zone" =~ ^[a-z]+-[a-z]+[0-9]+-[a-z]$ ]]; then
+    echo "instance $vm: expected one zone, got '$zone'" >&2
+    return 1
   fi
-  gc compute instances network-interfaces get-effective-firewalls "$vm" --zone="$zone" \
-    --network-interface=nic0 --format=json >"$state_dir/effective.json"
+  read_one effective.json compute instances network-interfaces get-effective-firewalls "$vm" \
+    --zone="$zone" --network-interface=nic0 --format=json || return 1
+  echo "instances subnet firewalls routers effective" >"$state_dir/complete" || return 1
+  return 0
 }
 
 check() {
-  read_project
+  read_project || return 1
   python3 "$here/cloud_state.py" "$state_dir" "$here/fastly-ipv4.txt" "$@"
 }
 
 present() {
   grep -q "$1 present" <<<"$2"
+}
+
+# Stops apply after a failed create. What was created stays (a router or NAT without the rule
+# carries nothing); status shows where it stopped.
+stopped() {
+  echo "apply stopped: creating the $1 failed. Run status before anything else." >&2
+  exit 1
 }
 
 case "$action" in
@@ -157,29 +209,28 @@ case "$action" in
       exit 1
     fi
     echo "$report"
-    present "router" "$report" || create_router run
-    present "nat" "$report" || create_nat run
-    present "rule" "$report" || create_rule run
+    if ! present "router" "$report"; then create_router run || stopped router; fi
+    if ! present "nat" "$report"; then create_nat run || stopped NAT; fi
+    if ! present "rule" "$report"; then create_rule run || stopped rule; fi
     if ! check applied; then
       echo "the project isn't exactly in the applied state after apply, deleting the rule" >&2
-      delete_rule run || true
+      delete_rule gone || echo "and the rule may still be there: run close" >&2
       exit 1
     fi
     ;;
   close)
     # Deleting an allow rule only narrows egress, so it never waits for the checks.
-    if gc compute firewall-rules describe "$rule" >/dev/null 2>&1; then delete_rule run; fi
+    if ! delete_rule gone; then
+      echo "close FAILED: $rule may still allow egress. Fix and run close again." >&2
+      exit 1
+    fi
     check
     ;;
   remove)
-    if gc compute firewall-rules describe "$rule" >/dev/null 2>&1; then delete_rule run; fi
-    if gc compute routers nats describe "$nat" --router="$router" --region="$region" \
-      >/dev/null 2>&1; then
-      delete_nat run
-    fi
-    if gc compute routers describe "$router" --region="$region" >/dev/null 2>&1; then
-      delete_router run
-    fi
+    # In order, and each one must be gone before the next: never a router under a live NAT.
+    delete_rule gone || { echo "remove stopped at the rule" >&2; exit 1; }
+    delete_nat gone || { echo "remove stopped at the NAT" >&2; exit 1; }
+    delete_router gone || { echo "remove stopped at the router" >&2; exit 1; }
     check baseline
     ;;
 esac

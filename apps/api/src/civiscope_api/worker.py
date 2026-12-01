@@ -57,8 +57,9 @@ RETRIEVAL_PROCESS_LIMITATION = (
 
 def require_checkpoint(settings: Settings) -> None:
     if settings.hosted_api_enabled:
-        # Hosted worker: same refusals as the hosted API (no checkpoint, demo or pilot).
-        check_mode(settings)
+        # Hosted worker: same refusals as the hosted API (no checkpoint, demo or pilot), and a
+        # live worker's own (no receipt key, the cutoff). Runs before every claim too.
+        check_mode(settings, role="worker")
         if settings.hosted_access_mode != "read_write":
             # Closed and read-only deployments run no worker: nothing is collected or applied.
             raise ValueError(

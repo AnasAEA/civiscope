@@ -15,14 +15,16 @@
 #
 # Each change is one iptables-restore commit, all or nothing: a chain is never empty or half
 # built while its jump is in place. apply also refuses while any container is attached to the
-# bridge (rules are never replaced under a running worker), after LIVE_EGRESS_UNTIL, and after
-# live-egress.sh contain. A refusal fails the worker's start, so it never starts unchecked.
+# bridge (rules are never replaced under a running worker), after LIVE_EGRESS_UNTIL, and while
+# live-egress.sh holds the worker (its marker sits next to the installed directory, on the
+# stateful disk, and only live-egress.sh release removes it). A refusal fails the worker's start,
+# so it never starts unchecked.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 ranges_file=${CIVISCOPE_CDN_RANGES:-$here/fastly-ipv4.txt}
 env_file=$here/live-egress.env
-contained=$here/contained
+hold=${here%/*}/live-egress-hold
 network=civiscope-citizen-worker
 subnet=172.30.86.0/28
 bridge=br-cvs-worker
@@ -219,8 +221,8 @@ attached() {
 }
 
 apply() {
-  if [[ -e "$contained" ]]; then
-    echo "contained since $(cat "$contained"): run live-egress.sh disable, refusing to open" >&2
+  if [[ -e "$hold" ]]; then
+    echo "held ($(cat "$hold")): refusing to open. live-egress.sh release ends a hold" >&2
     exit 1
   fi
   # shellcheck source=/dev/null
