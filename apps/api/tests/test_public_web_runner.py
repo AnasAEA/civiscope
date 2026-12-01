@@ -453,6 +453,7 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
     redirect_submitted = "https://laboratory.civiscope-demo.org/articles/nitrate"
     redirect_final = "https://laboratory.civiscope-demo.org/articles/nitrate-final"
     missing_url = "https://archive.civiscope-demo.org/articles/nitrate-missing"
+    third_url = "https://agency.civiscope-demo.org/articles/nitrate-audit"
     inv_id = "demo-v1v2v3"
 
     v1_run = _synthetic_capture(
@@ -551,6 +552,18 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
     )
     assert v3_failed_run["artifacts"] == []
 
+    v3_valid_run = _synthetic_capture(
+        monkeypatch,
+        third_url,
+        {
+            third_url: _html_page(
+                "Agency nitrate audit",
+                "<p>The regional agency audited the river nitrate sample in July 2026.</p>",
+            )
+        },
+        inv_id,
+    )
+
     class MultiVersionRunner(Runner):
         async def command(self, job, stage, *args, input_data=b"", timeout):
             job.phase = stage
@@ -560,6 +573,8 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
                     return json.dumps(v2_run).encode()
                 if url == missing_url:
                     return json.dumps(v3_failed_run).encode()
+                if url == third_url:
+                    return json.dumps(v3_valid_run).encode()
                 raise AssertionError(f"unexpected url: {url}")
             if args[0] == "analyze":
                 bundle = analyze(json.loads(input_data), [])
@@ -626,7 +641,7 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
         assert v2_cand["artifact_version_id"] == v2_run["artifacts"][0]["version_id"]
         assert_exact_spans(v2)
 
-        # V3: publisher-refused contribution keeps V1+V2 artifacts and records not_collected.
+        # Zero-artifact contribution is rejected explicitly without modifying V1 or V2.
         assert (
             client.post(
                 f"{API}/{job_id}/contribute",
@@ -634,7 +649,23 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
             ).status_code
             == 202
         )
-        v3_status = finish(client, job_id, "partial")
+        rejected = finish(client, job_id, "failed")
+        assert rejected["error"] == "seed_unavailable"
+        assert rejected["latest_version"] == 2
+        assert len(rejected["versions"]) == 2
+        assert client.get(f"{API}/{job_id}/result").content == v2_bytes
+        assert client.get(f"{API}/{job_id}/versions/1").content == v1_bytes
+        assert client.get(f"{API}/{job_id}/versions/2").content == v2_bytes
+
+        # V3: valid second contribution chains from V2 while preserving V1 and V2 byte-for-byte.
+        assert (
+            client.post(
+                f"{API}/{job_id}/contribute",
+                json={"url": third_url, "evidence_request_id": req_id},
+            ).status_code
+            == 202
+        )
+        v3_status = finish(client, job_id, "complete")
         assert v3_status["latest_version"] == 3
         assert len(v3_status["versions"]) == 3
         assert client.get(f"{API}/{job_id}/versions/1").content == v1_bytes
@@ -643,14 +674,27 @@ def test_v1_v2_v3_history_redirects_failed_contribution_and_exact_spans(monkeypa
         assert client.get(f"{API}/{job_id}/versions/{v2['version_record_id']}").content == v2_bytes
 
         v3 = client.get(f"{API}/{job_id}/versions/3").json()
-        assert len(v3["run_result"]["artifacts"]) == 2
-        assert any(
-            lim["code"] == "fetch_failures" for lim in v3["run_result"]["coverage_limitations"]
+        assert (
+            v3["machine_version"]["changes"]["previous_version_id"]
+            == (v2["machine_version"]["machine_version_id"])
         )
+        assert v3["version_record_id"] != v2["version_record_id"]
+        assert len(v3["run_result"]["artifacts"]) == 3
         v3_req = next(r for r in v3["evidence_requests"]["requests"] if r["request_id"] == req_id)
         assert v3_req["gap"]["state"] == "open"
-        assert {item["collection"] for item in v3_req["candidate"]["items"]} == {
-            "stored",
-            "not_collected",
-        }
+        assert len(v3_req["candidate"]["items"]) == 2
+        assert all(item["collection"] == "stored" for item in v3_req["candidate"]["items"])
         assert_exact_spans(v3)
+
+        # Direct hosted reassemble payload rejects zero-artifact contributions too.
+        with pytest.raises(ValueError, match="zero stored artifacts"):
+            reassemble(
+                {
+                    "runs": [v1_run, v3_failed_run],
+                    "addressed": [{"request_id": req_id, "submitted_url": missing_url}],
+                    "previous_version": v1["machine_version"],
+                    "previous_evidence_requests": v1["evidence_requests"],
+                    "previous_version_record_id": v1["version_record_id"],
+                    "version_number": 2,
+                }
+            )
