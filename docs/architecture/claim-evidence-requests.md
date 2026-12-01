@@ -17,22 +17,30 @@ version still shows what was known at the time.
 
 ## Logic and scope
 
-`CLAIM_EVIDENCE_REQUESTS=true` on the demo API enables `civiscope-evidence-rules` version `3`.
+`CLAIM_EVIDENCE_REQUESTS=true` on the demo API enables `civiscope-evidence-rules` version `4`.
 The default serves version `2`. Both use `evidence-request-1`. The toggle is an API read and
 request-targeting setting. Existing collection, worker retrieval, historical storage and public
 request references use their existing contracts. A format-1 publication needs a stored seed with
 `text` and `passages`. Its other stored artifacts are the retrieval pool. `passage_structure` is
 optional and allows the same content filter used by retrieval.
 
-Version 3 scans the first 16 content passages of the seed, up to 1,000 characters per passage.
-It takes up to three distinct date or quantity candidates as exact sentences. It skips obvious
-questions and publication labels. A claim can still contain several assertions. Retrieval queries
-the claim's content words and numbers against at most 20 stored pages, with the same passage
-bounds. At least two shared content words are required for a related passage. It selects up to
-three related pages and shows one representative passage with repeated wording if found. Use an
-approved multilingual ranker in another iteration if the demo needs reliable cross-language
-matches. This version has been tested on authored examples, with no estimate of real-world
-precision or recall.
+For an already published `prq_` reference, `GET /public-requests/{ref}` uses the same setting as
+the current evidence-request endpoint. The resolved gap and permitted actions therefore agree
+with the request the citizen can address. Publishing a reference still requires the operator.
+
+Version 4 scans up to 16 content passages of the seed, up to 1,000 characters per passage, with
+body paragraphs first when structure is available. It takes up to three exact date or quantity
+claims. A scope exception such as “not all” retains the preceding sentence so its subject is
+visible. A measurement and its uncertainty can also share one span. A span can still contain
+several assertions. Publication and modification labels stay outside the claim selection.
+
+Retrieval queries the claim's content words and numbers against at most 20 stored pages, with
+the same passage bounds. Several shared content words are required for longer claims, and
+matching units improve the rank. A directive match also needs its stated condition when one is
+recognized. The CSS-only fallback recovers prose on pages that otherwise have no eligible body.
+It selects up to three related pages and shows one representative repeat when found. The
+[public-document replay](../evaluation/claim-evidence-request-replay.md) records the cases used
+for this revision and the limitations of lexical matching.
 
 Request IDs use the investigation, normalized seed URL and claim text with case and whitespace
 normalized. Updating the source version or moving the sentence preserves its request ID when its
@@ -71,7 +79,8 @@ roles added by this version are:
 | `repeated_claim` | A passage containing the same claim wording, after case and whitespace normalization | `artifact_version_id`, `label`, `span` |
 
 All three can carry `declared_published_at` and `connections` in their existing formats. `quote`
-appears only on `claim_passage`. `span` uses zero-based Unicode code-point offsets and an
+appears only on `claim_passage`. A legacy HTML time that matches an explicitly labelled modified
+date is omitted from these references. `span` uses zero-based Unicode code-point offsets and an
 exclusive `end`. JavaScript highlighting should use `Array.from(text)` or the existing passage
 builder so offsets still work after an emoji. The API checks that the quote matches those
 positions in the stored artifact before returning it.
@@ -84,7 +93,7 @@ references omitted for space. The fictional case is already in `citizen-fixture`
 ```json
 {
   "contract": "evidence-request-1",
-  "rules": {"name": "civiscope-evidence-rules", "version": "3"},
+  "rules": {"name": "civiscope-evidence-rules", "version": "4"},
   "version_record_id": "7d1c5f0e-0001-4a41-8e41-000000000001",
   "applied_revision": 1,
   "requests": [
@@ -140,6 +149,30 @@ V2 keeps the request ID and the open gap after a citizen submits the English par
    collection has `collection: "not_collected"` and no artifact link. Keep `Candidate received`
    and `Gap open` visible together. Historical cards use their own record ID and have no submit
    action. The disabled API and cases with no extracted claims keep the existing request view.
+
+The saved WMO V1 and V2 payloads use the same schema with `offline_replay: true` at the bundle
+level. In this replay, the Copernicus series is a related passage and an addressed candidate with
+the same artifact ID. Show the candidate update once, with its source link. Keep the two WMO
+sentences together in the quote so the qualifier remains attached to its subject. The rule
+version identifies the projection. `contract`, request kinds, and reference roles keep the
+same shape.
+
+### Analyzer and comparison handoff
+
+- J's offline analyzer takes the original format-1 `run_result`. On a tree containing these rules,
+  call `derive_requests(Publication(version, run, ..., version_record_id=record_id),
+  include_claims=True)` and assert that `rules.version` is `"4"`. Return `evidence_requests`,
+  `machine_version`, `version_record_id` and `run_result.artifacts` from the same publication.
+  The V1 and V2 replay bundles already contain assembled publications and go directly to the
+  reader and comparison adapter.
+- A's optional `claim_comparisons` sidecar uses `contract: "claim-comparison-1"`. Bind it by
+  `version_record_id` and join each `comparisons[].claim.request_id` to the request ID. Each
+  comparison carries `status`, `reason`, and evidence spans against that publication. Keep the
+  sidecar's `method` with the result. A repeated quote remains a shared-wording observation.
+- E can render the request when the sidecar is absent. With a matching sidecar, present the
+  comparison's method and reason alongside its result. The request's gap and candidate state
+  still come from `evidence_requests`. In the WMO replay the scoped claim comparison abstains
+  in both versions, while the V2 request records the Copernicus candidate and stays open.
 
 ## Reproduce the flow
 

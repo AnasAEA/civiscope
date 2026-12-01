@@ -27,7 +27,7 @@ CONTRACT = "evidence-request-1"
 RULES = MethodRef(name="civiscope-evidence-rules", version="2")
 """Version 2 tells shared wording from indirect connectivity and drops the copy wording of date
 requests. ``CONTRACT`` and every request key stay the same, so request IDs do not change."""
-CLAIM_RULES = MethodRef(name=RULES.name, version="3")
+CLAIM_RULES = MethodRef(name=RULES.name, version="4")
 
 Wording = Annotated[str, StringConstraints(min_length=1, max_length=600)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^erq_[0-9a-f]{32}$")]

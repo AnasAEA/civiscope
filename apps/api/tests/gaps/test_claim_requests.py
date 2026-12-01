@@ -1,6 +1,8 @@
+from civiscope_api.acquisition.extract import parse_declared_date
+from civiscope_api.contracts import ArtifactPassageStructure, ExtractedPassageMeta
 from civiscope_api.contracts.examples import example_artifact
 from civiscope_api.gaps import compare_request_status, derive_requests
-from civiscope_api.gaps.claims import extract_claims, match_claims
+from civiscope_api.gaps.claims import extract_claims, match_claims, reference_publication_date
 from civiscope_api.gaps.contracts import ReferenceRole, RequestKind
 
 
@@ -52,6 +54,101 @@ def test_extracts_temperature_with_no_space_before_unit():
     assert claim.kind == "quantity" and claim.span.quote == text
 
 
+def test_body_measurement_keeps_abbreviations_and_uncertainty():
+    text = (
+        "On Oct. 8, 2022, the observatory measured a change of 32 minutes, "
+        "calculated from the before and after orbital periods."
+    )
+    uncertainty = "This measurement had an uncertainty of 2 minutes."
+    seed = page(
+        "orbit",
+        f"The team observed debris 285 hours after impact.\n{text} {uncertainty}\n"
+        "This page was last modified on Sep 11, 2026 by the archive editors.",
+    )
+    claims = extract_claims(seed, (structure_for(seed, "div", "p", "p"),))
+    assert claims[0].span.quote == f"{text} {uncertainty}"
+    assert claims[0].kind == "quantity"
+    assert all("modified" not in claim.span.quote for claim in claims)
+    assert all(seed.supports(claim.span) for claim in claims)
+
+
+def test_claim_reference_does_not_relabel_a_matching_modified_date_as_publication():
+    text = "This page was last modified on Sep 11, 2026 by the archive editors."
+    stamp = parse_declared_date("2026-09-11T21:52:35Z", "html:time[datetime]")
+    artifact = example_artifact("https://docs.example/page", text, title="Docs", declared=stamp)
+    assert artifact.declared_published_at == stamp
+    assert reference_publication_date(artifact) is None
+    earlier = parse_declared_date("2026-09-10T12:00:00Z", "html:time[datetime]")
+    assert (
+        reference_publication_date(artifact.model_copy(update={"declared_published_at": earlier}))
+        == earlier
+    )
+    published = parse_declared_date("2026-09-11T12:00:00Z", "meta:article:published_time")
+    assert (
+        reference_publication_date(artifact.model_copy(update={"declared_published_at": published}))
+        == published
+    )
+
+
+def test_scope_exception_keeps_its_subject_and_leads_the_request_list():
+    subject = "All six series gave an annual record for global temperature in 2024."
+    exception = "But not all put the anomaly above 1.5°C for the common reference period."
+    seed = page("report", f"{QUANTITY}\n{DATE}\n{subject} {exception}")
+    (first, *_) = extract_claims(seed, ())
+    assert first.kind == "scope"
+    assert first.span.quote == f"{subject} {exception}"
+    repeated = page("second-url", f"Lead. {subject} {exception} More context follows.")
+    (match,) = match_claims([first], [repeated], (), seed_text=seed.text)
+    assert match.repeated is not None and match.repeated.quote == first.span.quote
+    assert repeated.supports(match.repeated)
+    assert match.related == ()
+
+
+def structure_for(artifact, *tags, css=False, semantic_chrome=False):
+    return ArtifactPassageStructure(
+        version_id=artifact.version_id,
+        content_digest=artifact.content_digest,
+        passages=tuple(
+            ExtractedPassageMeta(
+                block_tag=tag, css_chrome_match=css, in_chrome_container=semantic_chrome
+            )
+            for tag in tags
+        ),
+    )
+
+
+def test_retrieval_recovers_prose_from_css_only_flag_but_keeps_semantic_chrome_out():
+    seed = page("report", "The global average surface temperature was 1.55 °C above the baseline.")
+    text = (
+        "The station record gives the global average surface temperature as 1.60 °C "
+        "above the same pre-industrial baseline."
+    )
+    record = page("series", text)
+    menu = page("menu", text)
+    structure = (
+        structure_for(record, "p", css=True),
+        structure_for(menu, "p", css=True, semantic_chrome=True),
+    )
+    (match,) = match_claims(extract_claims(seed, ()), [record, menu], structure)
+    assert len(match.related) == 1 and record.supports(match.related[0])
+
+
+def test_directive_retrieval_requires_the_directive_and_its_condition():
+    seed = page(
+        "reference",
+        "When using preload, the max-age directive must be at least 31536000 (1 year), "
+        "and the includeSubDomains directive must be present.",
+    )
+    generic = page("generic", "Set the max-age directive for 1 year and enable includeSubDomains.")
+    other = page("other", "To preload the site, turn on includeSubDomains first.")
+    specific = page(
+        "specific",
+        "The preload service recommends a max-age directive of 2 years for this rollout.",
+    )
+    (match,) = match_claims(extract_claims(seed, ()), [generic, other, specific], ())
+    assert len(match.related) == 1 and specific.supports(match.related[0])
+
+
 def test_a_page_repeating_the_claim_can_have_a_separate_related_passage():
     seed = page("report", QUANTITY)
     mixed = page("record", f"{QUANTITY}\nLe laboratoire compare les niveaux de nitrate en amont.")
@@ -65,7 +162,7 @@ def test_claim_requests_are_opt_in_and_keep_existing_requests(journey):
     base = derive_requests(publication)
     enabled = derive_requests(publication, include_claims=True)
     assert base.rules.version == "2"
-    assert enabled.rules.version == "3"
+    assert enabled.rules.version == "4"
     assert enabled.requests[: len(base.requests)] == base.requests
     for request in base.model_dump(mode="json")["requests"]:
         assert all("quote" not in ref for ref in request["references"])
