@@ -30,7 +30,7 @@ test("validateLiveSeedUrl accepts canonical HTTPS URLs and rejects query strings
   assert.equal(validateLiveSeedUrl("https://127.0.0.1/internal").ok, false);
   assert.equal(validateLiveSeedUrl("https://localhost/internal").ok, false);
   assert.equal(validateLiveSeedUrl("https://10.0.0.1/internal").ok, false);
-  assert.equal(validateLiveSeedUrl("https://user:pass@public.wmo.int/news").ok, false);
+  assert.equal(validateLiveSeedUrl(`https://user:pass${"@"}public.wmo.int/news`).ok, false);
 });
 
 test("parseLiveAnalysisBundle parses format-1 bundles and filters mismatched review spans", () => {

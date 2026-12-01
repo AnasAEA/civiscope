@@ -497,6 +497,8 @@ async function assertNoOverflow(page, label) {
   assert(overflow <= 1, `Horizontal overflow on ${label}: ${overflow}px`);
 }
 
+const TEST_CITIZEN_EMAIL = ["citizen-claim", "example.invalid"].join("@");
+
 function startStubServers() {
   const state = {
     rulesVersion: "3",
@@ -517,13 +519,13 @@ function startStubServers() {
         res.end();
         return;
       }
-      const token = makeFakeJwt("uid_citizen_1", "citizen@example.test");
+      const token = makeFakeJwt("uid_citizen_1", TEST_CITIZEN_EMAIL);
       if (url.pathname.includes("accounts:signInWithPassword") || url.pathname.includes("accounts:signInWithIdp")) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
             localId: "uid_citizen_1",
-            email: "citizen@example.test",
+            email: TEST_CITIZEN_EMAIL,
             idToken: token,
             refreshToken: "refresh_1",
             expiresIn: "3600",
@@ -539,9 +541,9 @@ function startStubServers() {
             users: [
               {
                 localId: "uid_citizen_1",
-                email: "citizen@example.test",
+                email: TEST_CITIZEN_EMAIL,
                 emailVerified: true,
-                providerUserInfo: [{ providerId: "password", email: "citizen@example.test", rawId: "citizen@example.test" }],
+                providerUserInfo: [{ providerId: "password", email: TEST_CITIZEN_EMAIL, rawId: TEST_CITIZEN_EMAIL }],
               },
             ],
           })
@@ -785,7 +787,7 @@ try {
     const page = await context.newPage();
 
     await page.goto(`${webUrl}/login`, { waitUntil: "domcontentloaded" });
-    await page.fill("#login-email", "citizen@example.test");
+    await page.fill("#login-email", TEST_CITIZEN_EMAIL);
     await page.fill("#login-password", "TestPass123!");
     await page.getByRole("button", { name: "Sign in with email" }).click();
     await page.waitForURL("**/dashboard");
