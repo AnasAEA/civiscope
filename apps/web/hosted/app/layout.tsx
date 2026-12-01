@@ -7,6 +7,7 @@ import { WorkspaceNavigation } from "../components/primary-navigation";
 import { SiteFooter } from "../components/site/site-footer";
 import { SiteHeader } from "../components/site/site-header";
 import { citizenConfig } from "../lib/citizen-config";
+import { liveInvestigationConfig } from "../lib/live-config";
 import { workspaceConfig } from "../lib/workspace-config";
 import "./styles.css";
 
@@ -38,6 +39,13 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const hasWorkspace = workspaceConfig() !== null;
   const citizen = citizenConfig();
   const hasCitizen = citizen !== null;
+  const hasLiveDemo = liveInvestigationConfig() !== null;
+  const navItems = hasLiveDemo
+    ? [...NAV_ITEMS, { label: "Live", href: "/live" }]
+    : NAV_ITEMS;
+  const readLinks = hasLiveDemo
+    ? [...READ_LINKS, { label: "Live demo", href: "/live" }]
+    : READ_LINKS;
   const citizenLinks = citizen
     ? [
         { label: "Citizen dashboard", href: "/dashboard" },
@@ -57,13 +65,13 @@ export default async function Layout({ children }: { children: ReactNode }) {
         </a>
         <WorkspaceNavigation enabled={hasWorkspace} disabled={hasCitizen}>
           <SiteHeader
-            items={NAV_ITEMS}
+            items={navItems}
             secondary={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
             cta={hasCitizen ? { label: "Trace a link", href: "/dashboard" } : undefined}
           />
           <div className="flex-1">{children}</div>
           <SiteFooter
-            columns={hasCitizen ? [{ title: "Read", links: READ_LINKS }, { title: "Take part", links: citizenLinks }] : [{ title: "Read", links: READ_LINKS }]}
+            columns={hasCitizen ? [{ title: "Read", links: readLinks }, { title: "Take part", links: citizenLinks }] : [{ title: "Read", links: readLinks }]}
           />
         </WorkspaceNavigation>
       </body>

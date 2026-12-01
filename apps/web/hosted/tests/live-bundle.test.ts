@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseEvidenceRequests } from "../../lib/evidence-requests.ts";
+import { parseArtifact, parseInvestigation } from "../../lib/receipt-parse.ts";
+import {
+  LIVE_SEED_PRESETS,
+  parseLiveAnalysisBundle,
+  validateLiveSeedUrl,
+} from "../lib/live-bundle.ts";
+import { liveInvestigationConfig } from "../lib/live-config.ts";
+
+const PARSERS = { parseArtifact, parseInvestigation, parseEvidenceRequests };
+
+test("liveInvestigationConfig is disabled by default", () => {
+  assert.equal(liveInvestigationConfig({}), null);
+  assert.equal(liveInvestigationConfig({ HOSTED_LIVE_INVESTIGATION_ENABLED: "false" }), null);
+  const enabled = liveInvestigationConfig({ HOSTED_LIVE_INVESTIGATION_ENABLED: "true" });
+  assert.deepEqual(enabled, { enabled: true, runnerScript: null, replayDir: null });
+});
+
+test("validateLiveSeedUrl accepts canonical HTTPS URLs and rejects query strings, HTTP, and private hosts", () => {
+  for (const preset of LIVE_SEED_PRESETS) {
+    const res = validateLiveSeedUrl(preset.url);
+    assert.equal(res.ok, true, `Preset ${preset.id} should be valid`);
+  }
+  assert.equal(validateLiveSeedUrl("http://public.wmo.int/media/news/test").ok, false);
+  assert.equal(validateLiveSeedUrl("https://public.wmo.int/media/news/test?ref=1").ok, false);
+  assert.equal(validateLiveSeedUrl("https://public.wmo.int/media/news/test#top").ok, false);
+  assert.equal(validateLiveSeedUrl("https://127.0.0.1/internal").ok, false);
+  assert.equal(validateLiveSeedUrl("https://localhost/internal").ok, false);
+  assert.equal(validateLiveSeedUrl("https://10.0.0.1/internal").ok, false);
+  assert.equal(validateLiveSeedUrl("https://user:pass@public.wmo.int/news").ok, false);
+});
+
+test("parseLiveAnalysisBundle parses format-1 bundles and filters mismatched review spans", () => {
+  const text = "WMO confirms 2024 as warmest year; not all show the temperature anomaly above 1.5 °C.";
+  const quote = "not all show the temperature anomaly above 1.5 °C";
+  const start = Array.from(text.slice(0, text.indexOf(quote))).length;
+  const end = start + Array.from(quote).length;
+
+  const raw = {
+    format: 1,
+    analysis_seconds: 0.084,
+    version_record_id: "3d088655-1f4d-432d-9e91-fde718a14ed2",
+    run_result: {
+      status: "complete",
+      stop_reason: "page_budget_exhausted",
+      started_at: "2026-12-01T14:00:00Z",
+      finished_at: "2026-12-01T14:00:09Z",
+      request: {
+        seed_url: LIVE_SEED_PRESETS[0].url,
+      },
+      budget: {
+        page_fetches: 5,
+        max_page_fetches: 5,
+        elapsed_seconds: 9.6,
+        max_elapsed_seconds: 22,
+      },
+      acquisitions: [
+        {
+          requested_url: LIVE_SEED_PRESETS[0].url,
+          final_url: LIVE_SEED_PRESETS[0].url,
+          fetch_status: "fetched",
+          discovery_parent_url: null,
+        },
+        {
+          requested_url: "https://doi.org/10.1007/s00376-025-4541-3",
+          final_url: null,
+          fetch_status: "blocked_by_robots",
+          discovery_parent_url: LIVE_SEED_PRESETS[0].url,
+        },
+      ],
+      artifacts: [
+        {
+          artifact_id: "a1",
+          version_id: "av_wmo",
+          source_url: LIVE_SEED_PRESETS[0].url,
+          text_digest: "a".repeat(64),
+          title: "WMO confirms 2024 as warmest year",
+          text,
+          passages: [{ passage_id: "p1", start: 0, end: Array.from(text).length }],
+          provenance: {
+            connector: "public",
+            collected_at: "2026-12-01T14:00:02Z",
+            discovery_method: "seed",
+          },
+          declared_published_at: null,
+        },
+      ],
+    },
+    machine_version: null,
+    evidence_requests: null,
+    review_spans: [
+      {
+        source_url: LIVE_SEED_PRESETS[0].url,
+        span: { artifact_version_id: "av_wmo", start, end, quote },
+      },
+      {
+        source_url: LIVE_SEED_PRESETS[0].url,
+        span: { artifact_version_id: "av_wmo", start: 0, end: 5, quote: "WRONG" },
+      },
+    ],
+    source_overlap: [
+      {
+        kind: "common_outbound_link",
+        version_ids: ["av_wmo", "av_wmo_2"],
+        url: "https://climate.copernicus.eu/copernicus-2024-first-year-exceed-15degc-above-pre-industrial-level",
+      },
+    ],
+  };
+
+  const parsed = parseLiveAnalysisBundle(raw, PARSERS);
+  assert(parsed);
+  assert.equal(parsed.publishers.length, 2);
+  assert.equal(parsed.acquisitions[1]?.fetchStatus, "blocked_by_robots");
+  assert.equal(parsed.reviewSpans.length, 1);
+  assert.equal(parsed.reviewSpans[0]?.span.quote, quote);
+  assert.equal(parsed.sourceOverlap.length, 1);
+  assert.equal(parseLiveAnalysisBundle({ format: 2 }, PARSERS), null);
+});
