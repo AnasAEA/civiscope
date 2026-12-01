@@ -225,6 +225,23 @@ PY
 sed "s/@PROJECT@/$project/g" >> "$out/postgres-startup-citizen.sh" <<'BASH'
 
 # COS recreates /etc on boot. The stateful boot disk holds service configuration.
+# Live egress for the worker (deploy/google-cloud/live-egress) comes first, before any service
+# starts: its boot step fences the worker bridge Docker brought back, and puts back a hold or an
+# open live window (cutoff timer and drop-in), or contains the worker if the window ended. A hold
+# keeps the worker stopped, whatever worker.active says, and so does a boot step that failed.
+worker_held=false
+if [[ -e "$operations/live-egress-hold" || -e "$operations/worker.active.held" ]]; then
+  worker_held=true
+fi
+if [[ -r "$operations/live-egress/live-egress.sh" ]]; then
+  # The drop-ins boot writes belong to this unit.
+  install -m 0644 "$operations/civiscope-citizen-worker.service" /etc/systemd/system/
+  systemctl daemon-reload
+  bash "$operations/live-egress/live-egress.sh" boot || worker_held=true
+  if [[ -e "$operations/live-egress-hold" ]]; then
+    worker_held=true
+  fi
+fi
 if [[ -f "$operations/api.active" || -f "$operations/worker.active" ]]; then
   api_image=$(sed -n 's/^API_IMAGE=//p' "$operations/images.env")
   expected="europe-west9-docker.pkg.dev/@PROJECT@/citizen/api@sha256:"
@@ -238,14 +255,16 @@ if [[ -f "$operations/api.active" || -f "$operations/worker.active" ]]; then
       citizen-lookup@@PROJECT@.iam.gserviceaccount.com 10.82.13.2
     services+=(civiscope-citizen-api.service)
   fi
-  if [[ -f "$operations/worker.active" ]]; then
+  if [[ -f "$operations/worker.active" && "$worker_held" = false ]]; then
     services+=(civiscope-citizen-worker.service)
   fi
-  for service in "${services[@]}"; do
-    install -m 0644 "$operations/$service" /etc/systemd/system/
-  done
-  systemctl daemon-reload
-  systemctl start --no-block "${services[@]}"
+  if ((${#services[@]})); then
+    for service in "${services[@]}"; do
+      install -m 0644 "$operations/$service" /etc/systemd/system/
+    done
+    systemctl daemon-reload
+    systemctl start --no-block "${services[@]}"
+  fi
 fi
 BASH
 

@@ -1,5 +1,5 @@
-"""A stand-in VM for live-egress.sh: iptables, iptables-restore, ip6tables, docker, systemctl and
-conntrack, with their state in one JSON file. The scripts run unchanged under
+"""A stand-in VM for live-egress.sh: iptables, iptables-restore, ip6tables, docker, systemctl,
+conntrack and `ip link`, with their state in one JSON file. The scripts run unchanged under
 CIVISCOPE_HOST_ROOT, with these first in PATH.
 
 Only what the scripts use is here, close to how the real tools behave where it matters: a
@@ -12,13 +12,20 @@ FAKE_HOST_FAIL names a JSON list of injected failures, each {"cmd": prefix, "mod
 "skip": n, "times": m}: the n first matching calls go through, then the next m (all, without
 "times")
 * "fail": exits 1 and changes nothing;
+* "empty" (docker): exits 0 and prints nothing, as a daemon that lost track would;
+* "garbage" (docker): exits 0 and prints something that isn't an answer;
 * "orphan" (systemctl stop of the worker): the unit stops, its container keeps running, as
   when ExecStop fails and systemd kills only the `docker run` client.
+
+A container may carry a "state" other than running (paused, restarting), and "ghost_ports"
+adds ports on the worker bridge that Docker doesn't list: what the kernel sees, `ip` shows. A
+running worker container has a process under <root>/proc, as on the VM.
 """
 
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -207,9 +214,21 @@ def iptables_restore(args: list[str]) -> int:
 # docker
 
 
+def worker_process(running: bool) -> None:
+    """The worker's process in the host's process table, under the fake root."""
+    path = root() / "proc/4242/cmdline"
+    if running:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"python\0-m\0civiscope_api.worker\0")
+    else:
+        path.unlink(missing_ok=True)
+
+
 def container_died(state: dict, name: str) -> bool:
     """The container is gone. True if its unit was active: Restart=always starts it again."""
     state["containers"].pop(name, None)
+    if name == WORKER:
+        worker_process(False)
     for network in state["networks"].values():
         if name in network["containers"]:
             network["containers"].remove(name)
@@ -223,9 +242,15 @@ def docker(args: list[str]) -> int:
     command = "docker " + " ".join(args)
     with locked() as state:
         log(state, command)
-        if injected(command) == "fail":
+        mode = injected(command)
+        if mode == "fail":
             print("Cannot connect to the Docker daemon", file=sys.stderr)
             return 1
+        if mode == "empty":
+            return 0
+        if mode == "garbage":
+            print("WARNING: daemon is restarting, results may be incomplete")
+            return 0
         code = run_docker(state, args)
         restart = state.pop("restart", False)
     if restart:
@@ -282,11 +307,28 @@ def run_docker(state: dict, args: list[str]) -> int:
         networks.pop(name, None)
         return 0
     if args[0] == "ps":
-        wanted = option(args, "--filter") or ""
-        pattern = wanted.split("=", 1)[1] if wanted.startswith("name=") else ".*"
+        filters = [args[i + 1] for i, arg in enumerate(args) if arg == "--filter"]
+        fmt = option(args, "--format") or ""
         for name, container in containers.items():
-            if container["running"] and re.search(pattern, "/" + name):
-                print(f"id-{name}")
+            status = container.get("state", "running" if container["running"] else "exited")
+            if "--all" not in args and status not in ("running", "paused", "restarting"):
+                continue
+            matches = True
+            for item in filters:
+                key, value = item.split("=", 1)
+                if key == "name" and not re.search(value, "/" + name):
+                    matches = False
+                if key == "network" and container["network"] != value:
+                    matches = False
+            if not matches:
+                continue
+            full = hashlib.sha256(name.encode()).hexdigest()
+            if fmt == "{{.ID}} {{.State}}":
+                print(f"{full} {status}")
+            elif fmt == "{{.ID}} {{.Names}}":
+                print(f"{full} {name}")
+            else:
+                print(full if "--no-trunc" in args else full[:12])
         return 0
     if args[0] == "inspect":
         name = args[-1]
@@ -304,6 +346,8 @@ def run_docker(state: dict, args: list[str]) -> int:
         return 0
     if args[0] == "exec":
         return 0  # pg_isready
+    if args[:2] == ["image", "inspect"]:
+        return 0  # the startup script's check that the API image is pulled
     print(f"fake docker doesn't know {args}", file=sys.stderr)
     return 2
 
@@ -385,6 +429,7 @@ def start_worker() -> int:
             state["units"][WORKER] = "failed"
             return 1
         state["containers"][WORKER] = {"running": True, "network": network}
+        worker_process(True)
         if network != "none":
             state["networks"][network]["containers"].append(WORKER)
         state["units"][WORKER] = "active"
@@ -444,6 +489,31 @@ def conntrack(args: list[str]) -> int:
     return 0
 
 
+def ip(args: list[str]) -> int:
+    """`ip -o link show master <bridge>`: one line per port, as the kernel lists them."""
+    command = "ip " + " ".join(args)
+    with locked() as state:
+        log(state, command)
+        if injected(command) == "fail":
+            print("RTNETLINK answers: Operation not permitted", file=sys.stderr)
+            return 2
+        if args[:3] != ["-o", "link", "show"] or "master" not in args:
+            print(f"fake ip doesn't know {args}", file=sys.stderr)
+            return 2
+        bridge = args[args.index("master") + 1]
+        networks = [n for n in state["networks"].values() if n["bridge"] == bridge]
+        if not networks:
+            print(f'Device "{bridge}" does not exist.', file=sys.stderr)
+            return 1
+        ports = sum(len(n["containers"]) for n in networks) + state.get("ghost_ports", 0)
+        for number in range(ports):
+            print(
+                f"{40 + number}: veth{number}@if{3 + number}: <BROADCAST,MULTICAST,UP,LOWER_UP> "
+                f"mtu 1500 qdisc noqueue master {bridge} state UP mode DEFAULT group default"
+            )
+    return 0
+
+
 def main() -> int:
     tool, args = Path(sys.argv[1]).name, sys.argv[2:]
     if tool in ("iptables", "ip6tables"):
@@ -456,6 +526,8 @@ def main() -> int:
         return systemctl(args)
     if tool == "conntrack":
         return conntrack(args)
+    if tool == "ip":
+        return ip(args)
     print(f"fake host doesn't provide {tool}", file=sys.stderr)
     return 2
 
