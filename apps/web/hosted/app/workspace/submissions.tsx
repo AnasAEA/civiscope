@@ -61,7 +61,7 @@ function Fields({ id }: { id: string }) {
     <>
       <div className="field-group">
         <label className="field-label" htmlFor={`${id}-url`}>Source URL</label>
-        <input id={`${id}-url`} name="url" type="url" className="text-input" maxLength={2048} required />
+        <input id={`${id}-url`} name="url" type="url" className="field-input" maxLength={2048} required />
       </div>
       <div className="field-group">
         <label className="field-label" htmlFor={`${id}-note`}>Private note <span className="optional">(optional)</span></label>
@@ -97,7 +97,7 @@ export function ReportForm({ collections, ...props }: SubmitProps & {
         <fieldset disabled={submission.pending}>
           <div className="field-group">
             <label htmlFor="report-collection" className="field-label">Collection</label>
-            <select className="text-input" id="report-collection" name="collection">
+            <select className="field-input" id="report-collection" name="collection">
               {collections.map(({ collection_id, work }) => (
                 <option key={collection_id} value={collection_id}>
                   {collectionLabel(collection_id)}{work === "synthetic" ? " (synthetic demonstration)" : ""}
@@ -138,7 +138,7 @@ export function ContributionForm({ investigationId, requestId, ...props }: Submi
         <fieldset disabled={submission.pending}>
           <div className="field-group">
             <label htmlFor="contribution-code" className="field-label">Invitation code</label>
-            <input id="contribution-code" name="invitation" className="text-input" type="password"
+            <input id="contribution-code" name="invitation" className="field-input" type="password"
               minLength={47} maxLength={47} required />
           </div>
           <Fields id="contribution" />

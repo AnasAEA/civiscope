@@ -44,8 +44,8 @@ async function waitForHealth() {
 
 function startServer(env) {
   return spawn(
-    "corepack",
-    ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(PORT)],
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(PORT)],
     { cwd: process.cwd(), env: { ...process.env, ...env }, stdio: "pipe" },
   );
 }

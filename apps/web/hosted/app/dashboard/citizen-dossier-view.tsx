@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { EvidenceNeeded } from "@/components/evidence-needed";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import { parseEvidenceRequests, type EvidenceRequestsView } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
@@ -346,7 +346,7 @@ export function CitizenDossierView({
                             </label>
                             <textarea
                               id={`reject-reason-${relationshipId}`}
-                              className="text-input"
+                              className="field-input"
                               rows={3}
                               maxLength={1000}
                               value={rejectReason}

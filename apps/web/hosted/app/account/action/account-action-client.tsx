@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   applyCitizenEmailVerification,
   citizenAuth,
@@ -219,7 +219,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
           <input
             id="action-new-password"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="new-password"
             required
             aria-describedby={passwordInvalid ? "action-password-hint action-form-error" : "action-password-hint"}
@@ -239,7 +239,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
           <input
             id="action-confirm-password"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="new-password"
             required
             value={confirmPassword}

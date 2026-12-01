@@ -600,8 +600,8 @@ try {
   const apiUrl = await listen(apiStub.server);
 
   webProc = spawn(
-    "corepack",
-    ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
     {
       cwd: process.cwd(),
       env: {
@@ -651,7 +651,7 @@ try {
     "admin:config",
   ];
   await page.reload();
-  await page.getByRole("heading", { name: "Accounts (admin:accounts)" }).waitFor();
+  await page.getByRole("heading", { name: "Accounts", exact: true }).waitFor();
 
   // 2. Inspect account, suspend with reason/note/confirm, verify active restriction, lift suspension
   const citizenRow = page.locator("tr", { hasText: "@citizen-target01" });

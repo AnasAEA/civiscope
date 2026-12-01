@@ -1,34 +1,36 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 
-import { ibmPlexMono, ibmPlexSans } from "@/app/fonts";
-import { SiteHeader } from "@/components/ui/site-header";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { PrimaryNavigation, WorkspaceFooterLink, WorkspaceNavigation } from "../components/primary-navigation";
+import { fontVariables } from "@/app/fonts";
+import { WorkspaceNavigation } from "../components/primary-navigation";
+import { SiteFooter } from "../components/site/site-footer";
+import { SiteHeader } from "../components/site/site-header";
 import { citizenConfig } from "../lib/citizen-config";
 import { workspaceConfig } from "../lib/workspace-config";
-import "../../app/globals.css";
-import "./hosted.css";
+import "./styles.css";
 
-const BASE_NAV_ITEMS = [
+const NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Mission & team", href: "/mission" },
+  { label: "Method", href: "/method" },
+  { label: "About", href: "/mission" },
 ] as const;
 
-const CITIZEN_NAV_ITEMS = [
+const READ_LINKS = [
   { label: "Investigations", href: "/cases" },
-  { label: "Dashboard", href: "/dashboard" },
-  { label: "Sign in", href: "/login" },
-] as const;
+  { label: "Method", href: "/method" },
+  { label: "About", href: "/mission" },
+];
 
 export const metadata: Metadata = {
-  title: { default: "Civiscope | Public investigations", template: "%s | Civiscope" },
-  description: "Read public investigations and trace their findings to stored source evidence.",
+  title: { default: "Civiscope | Trace a story across the pages that pick it up", template: "%s | Civiscope" },
+  description:
+    "Civiscope saves a dated copy of the pages around a news article and shows which ones link to each other or repeat the same paragraph, with every passage one click away.",
   robots: { index: false, follow: false },
+  icons: { icon: "/civiscope-mark.svg" },
 };
+
+export const viewport: Viewport = { themeColor: "#ffffff", colorScheme: "light" };
 
 export default async function Layout({ children }: { children: ReactNode }) {
   // Only the build that serves nonced pages needs a render on every request.
@@ -36,51 +38,33 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const hasWorkspace = workspaceConfig() !== null;
   const citizen = citizenConfig();
   const hasCitizen = citizen !== null;
-  const navItems = hasCitizen ? CITIZEN_NAV_ITEMS : BASE_NAV_ITEMS;
+  const citizenLinks = citizen
+    ? [
+        { label: "Citizen dashboard", href: "/dashboard" },
+        ...(citizen.registration ? [{ label: "Create account", href: "/register" }] : []),
+        { label: "Sign in", href: "/login" },
+      ]
+    : [];
+
   return (
-    <html lang="en" className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}>
-      <body className="page-shell hosted-shell">
-        <a className="hosted-skip" href="#main">Skip to main content</a>
+    <html lang="en" className={fontVariables}>
+      <body className="hosted-shell flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink"
+        >
+          Skip to main content
+        </a>
         <WorkspaceNavigation enabled={hasWorkspace} disabled={hasCitizen}>
           <SiteHeader
-            linkedLogo
-            navigation={<PrimaryNavigation items={navItems} />}
-            contextLabel="Adopt AI 2026"
-            contextTone="info"
+            items={NAV_ITEMS}
+            secondary={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
+            cta={hasCitizen ? { label: "Trace a link", href: "/dashboard" } : undefined}
           />
-          {children}
-          <footer className="site-footer">
-            <div className="site-footer-inner">
-              <div className="footer-brand-col">
-                <div className="hosted-footer-context"><StatusBadge label="Adopt AI 2026" tone="info" /></div>
-                <p className="footer-note">
-                  <strong>Civiscope</strong> &middot; Public investigation reader. Built for Adopt AI Paris 2026
-                  (Challenge 4).
-                </p>
-                <p className="footer-subnote">
-                  Every finding links to its saved source passage. Direct connections and automatic suggestions stay
-                  visibly separate.
-                </p>
-              </div>
-              <nav className="footer-nav" aria-label="Footer">
-                <Link href="/cases">Investigations</Link>
-                {hasCitizen ? (
-                  <>
-                    <Link href="/dashboard">Citizen dashboard</Link>
-                    {citizen.registration ? <Link href="/register">Create account</Link> : null}
-                    <Link href="/login">Sign in</Link>
-                  </>
-                ) : (
-                  <>
-                    <Link href="/#how-it-works">How it works</Link>
-                    <Link href="/#boundaries">What we establish</Link>
-                  </>
-                )}
-                <Link href="/mission">Mission &amp; team</Link>
-                <WorkspaceFooterLink />
-              </nav>
-            </div>
-          </footer>
+          <div className="flex-1">{children}</div>
+          <SiteFooter
+            columns={hasCitizen ? [{ title: "Read", links: READ_LINKS }, { title: "Take part", links: citizenLinks }] : [{ title: "Read", links: READ_LINKS }]}
+          />
         </WorkspaceNavigation>
       </body>
     </html>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 
 // Google's own recovery flow. With password sign-in off, Civiscope has no reset or
 // verification mail to send, so this page only points there.
