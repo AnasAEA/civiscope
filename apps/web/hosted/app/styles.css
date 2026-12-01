@@ -377,6 +377,14 @@
   .citizen-kv { @apply grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg bg-muted/60 p-4 sm:grid-cols-2; }
   .citizen-kv dt { @apply text-[13px] text-muted-foreground; }
   .citizen-kv dd { @apply mt-0.5 text-[15px] font-medium; overflow-wrap: anywhere; }
+  .citizen-stored-source { @apply grid-cols-[minmax(0,1fr)] gap-3; }
+  .hosted-panel > .citizen-stored-source { @apply border-0 bg-transparent p-0 shadow-none; }
+  .citizen-stored-source h5 { @apply m-0 text-[16px] font-semibold leading-snug text-fg; }
+  .citizen-stored-source p { @apply m-0; overflow-wrap: anywhere; }
+  .citizen-stored-source a { @apply text-accent-deep underline decoration-accent-strong/40 underline-offset-4 hover:decoration-accent-deep; overflow-wrap: anywhere; }
+  .hosted-provenance, .citizen-source-provenance { @apply m-0 grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg bg-muted/60 p-4 sm:grid-cols-2; }
+  .hosted-provenance dt, .citizen-source-provenance dt { @apply text-[13px] text-muted-foreground; }
+  .hosted-provenance dd, .citizen-source-provenance dd { @apply mt-0.5 text-[14px] font-medium text-fg; overflow-wrap: anywhere; }
   .citizen-activity-list, .citizen-toggle-list { @apply grid gap-3; }
   .citizen-activity-item { @apply grid gap-1.5 rounded-lg border border-l-[3px] border-l-accent-strong bg-card px-4 py-3; }
   .citizen-activity-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-3; }
