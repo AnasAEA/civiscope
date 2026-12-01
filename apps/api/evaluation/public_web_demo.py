@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import sys
+from contextlib import suppress
 from dataclasses import replace
 from time import monotonic, perf_counter
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -54,7 +55,10 @@ def govuk_index_source(link_source: PublicLinkSource) -> CrossDomainSource:
         scheme="https", host="www.gov.uk", path_prefixes=("/api/search.json",)
     )
     policy = link_source.policy.model_copy(
-        update={"version": "1-govuk-index", "allowed_origins": (operator, government, index_origin)}
+        update={
+            "version": f"{link_source.policy.version}-govuk-index",
+            "allowed_origins": (operator, government, index_origin),
+        }
     )
     return CrossDomainSource(
         policy,
@@ -118,11 +122,17 @@ def validate_capture(payload: dict) -> InvestigationRunResult:
     if stored_format(payload) is not RunResultFormat.COMPATIBLE:
         raise ValueError("the demo expects a format-1 acquisition")
     run = InvestigationRunResult.model_validate(payload)
-    if (
-        run.request.source_policy.policy_id != "public-link-demo"
-        or run.connector is not ConnectorKind.PUBLIC
-    ):
+    if run.request.source_policy.policy_id != "public-link-demo":
         raise ValueError("the demo accepts only public-link-demo acquisitions")
+    # Older versions record seed-only scope wording and leave resolver HTTP out of the total.
+    link_source = PublicLinkSource.for_seed(run.request.seed_url)
+    current = [link_source.policy.ref]
+    with suppress(ValueError):  # GOV.UK seeds have no index arm
+        current.append(govuk_index_source(link_source).policy.ref)
+    if run.request.source_policy not in current or run.connector is not ConnectorKind.PUBLIC:
+        raise ValueError(
+            "the capture predates the current scope and request accounting; collect it again"
+        )
     acquisitions = {}
     links = set()
     for acquired in run.acquisitions:

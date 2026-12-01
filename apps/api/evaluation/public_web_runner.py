@@ -20,6 +20,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from public_web_demo import validate_capture
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -341,7 +342,9 @@ def create_app(runner: Runner, reader_origin: str) -> FastAPI:
     async def cancel(job_id: str):
         job = runner.get(job_id)
         if job.state not in TERMINAL:
-            job.cancel.set()
+            # Do not turn an in-flight cleanup retry for a finished job into a cancellation.
+            if job.phase != "finished":
+                job.cancel.set()
             job.state = "cancelling"
         elif job.slot_held:
             job.state = "cancelling"
@@ -381,6 +384,10 @@ def load_replays(options: list[str]) -> dict[str, bytes]:
             != captured.get("request", {}).get("investigation_id")
         ):
             raise ValueError("the saved machine version does not match its acquisition run")
+        try:
+            validate_capture(captured)
+        except ValueError as error:
+            raise ValueError(f"replay {name}: {error}") from error
         raw = json.dumps(captured).encode()
         if len(raw) > 8_000_000:
             raise ValueError("the replay run exceeds the analyzer input limit")

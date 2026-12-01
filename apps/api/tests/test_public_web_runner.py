@@ -1,8 +1,18 @@
+import asyncio
 import json
 import time
+from copy import deepcopy
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+
+from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.fetch import Fetcher, FetchOutcome
+from civiscope_api.acquisition.network import public_boundary
+from civiscope_api.acquisition.public_links import PublicLinkSource
+from civiscope_api.contracts import AcquisitionBudget, AcquisitionRequest, FetchStatus
+from civiscope_api.contracts.run_format import RunResultFormat, in_format, stored_payload
 
 URL = "https://public.wmo.int/news/public-article"
 ORIGIN = "http://127.0.0.1:3018"
@@ -123,3 +133,119 @@ def test_cancel_holds_slot_until_exact_resources_are_verified_absent(monkeypatch
         assert not finish(client, job, "cancelled")["slot_held"]
         assert runner.removals == [name, name, name, name]
         assert runner.containers == runner.networks == {unrelated}
+
+
+def test_repeated_delete_during_cleanup_retry_preserves_finished_result(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    from public_web_runner import Runner, create_app
+
+    class RetryCleanupRunner(Runner):
+        allow_cleanup = False
+        hold_retry: asyncio.Event | None = None
+        containers = set()
+        networks = set()
+
+        async def command(self, job, stage, *args, input_data=b"", timeout):
+            name = f"civiscope-demo-{job.id}-{stage}"
+            job.resources.add(name)
+            self.containers.add(name)
+            self.networks.add(name)
+            return json.dumps(
+                {
+                    "format": 1,
+                    "run_result": json.loads(input_data),
+                    "machine_version": IDENTITY,
+                    "evidence_requests": {"rules": {"version": "4"}},
+                }
+            ).encode()
+
+        async def docker(self, *args):
+            if self.hold_retry is not None and not self.hold_retry.is_set():
+                await self.hold_retry.wait()
+            resources = self.containers if args[0] == "container" else self.networks
+            if args[1] == "ls":
+                return "\n".join(sorted(resources)).encode()
+            if self.allow_cleanup:
+                resources.discard(args[-1])
+            return b""
+
+    runner = RetryCleanupRunner({"wmo": captured_run("partial")}, 1, "test")
+    with TestClient(create_app(runner, ORIGIN), base_url="http://127.0.0.1:8765") as client:
+        job_id = client.post(API, json={"mode": "replay", "replay": "wmo"}).json()["id"]
+        failed = finish(client, job_id, "failed")
+        assert failed["error"] == "cleanup_unverified" and failed["slot_held"]
+        assert failed["has_result"]
+
+        runner.allow_cleanup = True
+        release = asyncio.Event()
+        runner.hold_retry = release
+        assert client.delete(f"{API}/{job_id}").status_code == 202
+        assert client.delete(f"{API}/{job_id}").status_code == 202
+        runner.hold_retry = None
+        release.set()
+
+        recovered = finish(client, job_id, "partial")
+        assert not recovered["slot_held"]
+        assert recovered["error"] is None
+        assert recovered["has_result"]
+        assert client.get(f"{API}/{job_id}/result").json()["format"] == 1
+
+
+def test_load_replays_rejects_policy_v1_and_accepts_policy_v2(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    from public_web_runner import load_replays
+
+    seed = "https://bulletin.civiscope-demo.org/articles/water"
+
+    async def get(fetcher, url, *, internal_path=None, **_):
+        if internal_path:
+            return FetchOutcome(FetchStatus.HTTP_ERROR, url, http_status=404, requests_made=1)
+        body = (
+            b"<!doctype html><html><head><title>Water</title></head>"
+            b"<body><main><p>Public water report.</p></main></body></html>"
+        )
+        return FetchOutcome(
+            FetchStatus.FETCHED,
+            url,
+            final_url=url,
+            http_status=200,
+            content_type="text/html",
+            body=body,
+            requests_made=1,
+            bytes_received=len(body),
+        )
+
+    monkeypatch.setattr(Fetcher, "get", get)
+    adapter = PublicLinkSource.for_seed(seed)
+    req = AcquisitionRequest(
+        run_id="run-v2check",
+        investigation_id="demo-v2check",
+        seed_url=seed,
+        source_policy=adapter.policy.ref,
+        max_depth=0,
+        budget=AcquisitionBudget(
+            max_page_fetches=1,
+            max_discovery_requests=0,
+            max_elapsed_seconds=22,
+            max_concurrency=1,
+            max_retries_per_url=0,
+            max_response_bytes=1_000_000,
+        ),
+    )
+    run = asyncio.run(
+        collect(req, sources={adapter.policy.policy_id: adapter}, boundary=public_boundary())
+    )
+    v2_capture = stored_payload(in_format(run, RunResultFormat.COMPATIBLE))
+    v2_path = tmp_path / "v2.json"
+    v2_path.write_text(json.dumps(v2_capture))
+    assert "current" in load_replays([f"current={v2_path}"])
+
+    v1_capture = deepcopy(v2_capture)
+    old_policy = {"policy_id": "public-link-demo", "version": "1"}
+    v1_capture["request"]["source_policy"] = old_policy
+    for item in (*v1_capture["acquisitions"], *(a["provenance"] for a in v1_capture["artifacts"])):
+        item["source_policy"] = old_policy
+    v1_path = tmp_path / "v1.json"
+    v1_path.write_text(json.dumps(v1_capture))
+    with pytest.raises(ValueError, match="replay legacy: .*collect it again"):
+        load_replays([f"legacy={v1_path}"])

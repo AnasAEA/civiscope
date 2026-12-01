@@ -134,15 +134,17 @@ export function LivePublicWeb() {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let consecutiveFailures = 0;
+    let resultLoaded = false;
     const deadline = Date.now() + 70_000;
     async function poll() {
       try {
         const status = await request<Job>(`${jobs}/${jobId}`);
         if (disposed) return;
-        if (status.has_result) {
+        if (status.has_result && !resultLoaded) {
           const result = await request<Bundle>(`${jobs}/${jobId}/result`);
           if (disposed) return;
           setBundle(result);
+          resultLoaded = true;
         }
         consecutiveFailures = 0;
         setJob(status);
