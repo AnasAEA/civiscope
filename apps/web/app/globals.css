@@ -3550,3 +3550,132 @@ div[id] {
 .claim-quote .quote-link:hover {
   text-decoration-color: #067a70;
 }
+
+.live-hero--compact {
+  padding-bottom: 2.25rem;
+}
+
+.live-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.live-topbar .brand-text {
+  color: #ffffff;
+}
+
+.live-topbar .brand-text span {
+  color: #5eead4;
+}
+
+.live-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+
+.live-session-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f5f8;
+  font-size: 0.82rem;
+}
+
+.live-session-pill code {
+  background: transparent;
+  padding: 0;
+  color: #ffffff;
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.live-pill-btn {
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.live-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.live-invite-card {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.live-banner--info {
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.95rem;
+  border-radius: 0.5rem;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.live-alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.live-contributor-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.live-contributor-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #dde2e8;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+
+.live-contributor-item code {
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.live-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+@media (max-width: 639px) {
+  .live-access-row {
+    grid-template-columns: 1fr;
+  }
+}

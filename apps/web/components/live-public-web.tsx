@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { BrandLogo } from "@/app/brand-logo";
 import { ClaimComparisonPanel } from "@/components/claim-comparison-panel";
 import { EvidenceNeeded } from "@/components/evidence-needed";
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
@@ -22,6 +23,9 @@ import type { EvidenceSpan } from "@/lib/receipt-types";
 
 const runner = process.env.NEXT_PUBLIC_DEMO_RUNNER_ORIGIN ?? "http://127.0.0.1:8765";
 const hostedLive = runner === "/api/live";
+const PUBLIC_WEB_ORIGIN = "https://civiscope-citizen-web-667190067067.europe-west9.run.app";
+const HOSTED_MAX_VERSIONS = 3;
+const HOSTED_MAX_CONTRIBUTORS = 5;
 const jobsPath = "/v1/demo/jobs";
 
 const PARSERS = {
@@ -115,30 +119,50 @@ function isIntentionalBudgetCap(job: RunnerJob, bundle: ParsedLiveBundle): boole
   );
 }
 
-function runnerErrorMessage(code: string | null | undefined): string {
+class RunnerError extends Error {
+  code: string | null;
+  status: number;
+  retryAfter: string | null;
+
+  constructor(message: string, code: string | null, status: number, retryAfter: string | null = null) {
+    super(message);
+    this.name = "RunnerError";
+    this.code = code;
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
+function runnerErrorMessage(code: string | null | undefined, retryAfter?: string | null): string {
+  const retryHint = retryAfter && /^\d+$/.test(retryAfter) ? ` Retry after ${retryAfter} s.` : "";
   const labels: Record<string, string> = {
-    actor_rate_limit: "Too many requests. Wait before trying again.",
-    live_sign_in_required: "Your session expired. Reload the page and enter your invitation code.",
-    live_window_closed: "The live investigation session has ended.",
-    run_budget_exhausted: "The live investigation limit has been reached.",
-    request_budget_exhausted: "The live reader has reached its request limit.",
-    download_budget_exhausted: "The live reader has reached its evidence download limit.",
-    stale_version: "A newer version was published. Open it before contributing.",
-    source_already_present: "That URL is already in this investigation.",
-    owner_required: "Only the investigation owner can change access.",
-    cannot_cancel: "Only the owner or the person running the current job can cancel it.",
-    participant_limit: "This investigation already has five contributors.",
+    actor_rate_limit: `Rate limit reached for your session.${retryHint || " Wait before trying again."}`,
+    live_sign_in_required: "Your invitation session has expired. Reload the page and enter your invitation code.",
+    live_window_closed: "The hosted live investigation window has closed.",
+    run_budget_exhausted: "The hosted live investigation run quota has been reached for this window.",
+    request_budget_exhausted: "The hosted live reader has reached its request quota for this window.",
+    download_budget_exhausted: "The hosted live reader has reached its evidence download quota for this window.",
+    stale_version: "A newer version was published by another collaborator. Load the latest version before contributing.",
+    source_already_present: "That URL is already stored in this investigation.",
+    owner_required: "Only the investigation owner can grant or revoke contributor access.",
+    cannot_cancel: "Only the investigation owner or the participant running the active task can cancel it.",
+    participant_limit: `This investigation already has the maximum of ${HOSTED_MAX_CONTRIBUTORS} invited contributors.`,
+    invalid_participant: "Enter a valid 32-character lowercase hexadecimal participant ID.",
+    state_busy: "The investigation state store is busy. Try again in a moment.",
+    live_backend_unavailable: "The hosted investigation backend is temporarily unavailable. Try again shortly.",
     capacity: "The demo runner is busy (429 capacity). Cancel the current job or wait for a slot.",
     invalid_public_url: "Enter a canonical public HTTPS article URL without a query or fragment.",
-    seed_unavailable: "The original article could not be collected. Inspect the acquisition outcomes below.",
+    seed_unavailable: "The requested article could not be collected. Any previously published versions remain intact.",
     collecting_timeout: "Collection exceeded its 32 s watchdog limit.",
     analyzing_timeout: "Offline analysis exceeded its 12 s watchdog limit.",
-    collecting_failed: "The isolated collector could not complete its run.",
-    analyzing_failed: "The offline analyzer could not complete its run.",
+    collecting_failed: "The isolated collector could not complete its run. Any previously published versions remain intact.",
+    analyzing_failed: "The offline analyzer could not complete its run. Any previously published versions remain intact.",
     analyzing_invalid_output: "The offline analyzer returned an invalid format-1 bundle.",
     cleanup_unverified: "Docker cleanup could not be verified. Retry cleanup to release the slot.",
-    unknown_job: "This job is no longer available in runner memory. Start a new run.",
-    unknown_version: "That published version is not available in runner memory.",
+    unknown_job: hostedLive
+      ? "This investigation was not found or you do not have access to it."
+      : "This job is no longer available in runner memory. Start a new run.",
+    unknown_version: "That published version is not available for this investigation.",
     unknown_replay: "The requested offline replay is not configured on the runner.",
     unknown_evidence_request: "That evidence request ID was not found on the current version.",
     evidence_request_not_open: "That evidence request is no longer open for contributions.",
@@ -156,7 +180,9 @@ async function runnerRequest<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const body = (await response.json().catch(() => ({}))) as { detail?: string };
   if (!response.ok) {
-    throw new Error(runnerErrorMessage(body.detail));
+    const code = typeof body.detail === "string" ? body.detail : null;
+    const retryAfter = response.headers.get("retry-after");
+    throw new RunnerError(runnerErrorMessage(code, retryAfter), code, response.status, retryAfter);
   }
   return body as T;
 }
@@ -197,12 +223,15 @@ function LiveResultView({
   activeVersion,
   versions,
   canContribute,
+  versionCapReached,
   contributingRequestId,
   contribUrl,
   contribBusy,
   contribNotice,
   contribError,
+  contribStale,
   onSelectVersion,
+  onReloadLatest,
   onStartContribute,
   onChangeContribUrl,
   onSubmitContribute,
@@ -213,12 +242,15 @@ function LiveResultView({
   activeVersion: number;
   versions: PublishedVersionSummary[];
   canContribute: boolean;
+  versionCapReached: boolean;
   contributingRequestId: string | null;
   contribUrl: string;
   contribBusy: boolean;
   contribNotice: string;
   contribError: string;
+  contribStale: boolean;
   onSelectVersion: (version: number) => void;
+  onReloadLatest: () => void;
   onStartContribute: (requestId: string) => void;
   onChangeContribUrl: (value: string) => void;
   onSubmitContribute: (event: FormEvent<HTMLFormElement>) => void;
@@ -257,9 +289,19 @@ function LiveResultView({
           <div className="live-panel-head">
             <div className="live-badge-row">
               <strong>Published versions</strong>
-              <StatusBadge label={`Viewing V${activeVersion} of ${latestVersion}`} tone="info" />
+              <StatusBadge
+                label={
+                  hostedLive
+                    ? `Viewing V${activeVersion} of ${latestVersion} (max ${HOSTED_MAX_VERSIONS})`
+                    : `Viewing V${activeVersion} of ${latestVersion}`
+                }
+                tone="info"
+              />
               {activeVersionMeta?.submitted_url ? (
                 <StatusBadge label="Includes contributed source" tone="ok" />
+              ) : null}
+              {versionCapReached ? (
+                <StatusBadge label={`Version limit reached (${HOSTED_MAX_VERSIONS}/${HOSTED_MAX_VERSIONS})`} tone="warn" />
               ) : null}
             </div>
             <div className="live-version-bar" role="group" aria-label="Version selector">
@@ -292,6 +334,10 @@ function LiveResultView({
           {viewingHistorical ? (
             <p className="field-hint" role="note">
               You are viewing historical V{activeVersion}. Contributions are disabled on earlier versions; switch back to V{latestVersion} to submit a primary source.
+            </p>
+          ) : versionCapReached ? (
+            <p className="field-hint" role="note">
+              This hosted investigation has reached its {HOSTED_MAX_VERSIONS}-version limit. All published versions remain readable.
             </p>
           ) : null}
         </section>
@@ -348,7 +394,9 @@ function LiveResultView({
                 ? "Collection finished partially within publisher limits. Inspect acquisition outcomes and coverage limitations below."
                 : isReplay
                   ? "Replayed offline through the network-disabled analyzer from a saved capture. Original collection timestamps are preserved."
-                  : "Collected live in a network-fenced Docker container and analyzed offline with network access disabled."}
+                  : hostedLive
+                    ? "Collected live in an isolated Cloud Run task and analyzed in a network-disabled analyzer service."
+                    : "Collected live in a network-fenced Docker container and analyzed offline with network access disabled."}
         </p>
       </section>
 
@@ -416,9 +464,18 @@ function LiveResultView({
               </button>
             </div>
             {contribError ? (
-              <p role="alert" className="live-alert">
-                {contribError}
-              </p>
+              <div role="alert" className="live-alert live-alert-row">
+                <span>{contribError}</span>
+                {contribStale ? (
+                  <button
+                    type="button"
+                    className="live-btn live-btn--secondary"
+                    onClick={onReloadLatest}
+                  >
+                    Load latest version
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             <div className="live-badge-row">
               <button
@@ -430,7 +487,9 @@ function LiveResultView({
                 Cancel
               </button>
               <span className="field-hint">
-                Fetches the submitted page in an isolated container and reassembles V{latestVersion + 1} while preserving V{latestVersion}.
+                {hostedLive
+                  ? `Collects the submitted page in an isolated task and reassembles V${latestVersion + 1} while preserving V${latestVersion}.`
+                  : `Fetches the submitted page in an isolated container and reassembles V${latestVersion + 1} while preserving V${latestVersion}.`}
               </span>
             </div>
           </form>
@@ -626,6 +685,7 @@ export function LivePublicWeb({
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<number>(initialVersion ?? 1);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [runnerOffline, setRunnerOffline] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -635,16 +695,36 @@ export function LivePublicWeb({
   const [contribBusy, setContribBusy] = useState(false);
   const [contribNotice, setContribNotice] = useState("");
   const [contribError, setContribError] = useState("");
+  const [contribStale, setContribStale] = useState(false);
   const [preContribVersionCount, setPreContribVersionCount] = useState<number>(0);
 
+  // Hosted collaboration & access state
   const [member, setMember] = useState("");
+  const [contributors, setContributors] = useState<string[] | null>(null);
   const [accessNotice, setAccessNotice] = useState("");
+  const [accessError, setAccessError] = useState("");
   const [accessBusy, setAccessBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [accessDeniedJobId, setAccessDeniedJobId] = useState<string | null>(null);
 
   const active = isActiveJob(job) || (hostedLive && Boolean(job?.slot_held));
+  const running = isActiveJob(job);
   const slotHeld = Boolean(job?.slot_held);
+  const releasingSlot = hostedLive && !running && slotHeld;
   const jobId = job?.id;
   const versions = job?.versions ?? [];
+  const versionCapReached = hostedLive && versions.length >= HOSTED_MAX_VERSIONS;
+
+  const setRunnerFailure = useCallback((err: unknown, fallback: string) => {
+    if (err instanceof RunnerError) {
+      setError(err.message);
+      setErrorCode(err.code);
+    } else {
+      setError(err instanceof Error ? err.message : fallback);
+      setErrorCode(null);
+    }
+  }, []);
 
   const loadVersionBundle = useCallback(async (targetJobId: string, versionNumber: number | null) => {
     const path =
@@ -654,10 +734,49 @@ export function LivePublicWeb({
     const rawResult = await runnerRequest<unknown>(path);
     const parsed = parseLiveAnalysisBundle(rawResult, PARSERS);
     if (!parsed) {
-      throw new Error("The demo runner returned an unreadable format-1 bundle.");
+      throw new Error("The investigation service returned an unreadable format-1 bundle.");
     }
     return parsed;
   }, []);
+
+  const restoreJob = useCallback(
+    async (targetJobId: string, preferredVersion: number | null) => {
+      try {
+        const status = await runnerRequest<RunnerJob>(`${jobsPath}/${targetJobId}`);
+        setError("");
+        setErrorCode(null);
+        setAccessDeniedJobId(null);
+        setJob(status);
+        const availableVersions = status.versions ?? [];
+        const desiredVersion =
+          preferredVersion && availableVersions.some((v) => v.version === preferredVersion)
+            ? preferredVersion
+            : (status.latest_version ?? 1);
+        setSelectedVersion(desiredVersion);
+        if (status.has_result) {
+          const parsed = await loadVersionBundle(
+            status.id,
+            availableVersions.length > 0 ? desiredVersion : null
+          );
+          setBundle(parsed);
+          setUrl(parsed.seedUrl);
+          syncBrowserUrl(status.id, availableVersions.length > 0 ? desiredVersion : null);
+        }
+      } catch (err) {
+        if (hostedLive && err instanceof RunnerError && err.code === "unknown_job") {
+          setError("");
+          setErrorCode(null);
+          setAccessDeniedJobId(targetJobId);
+          setJob(null);
+          setBundle(null);
+        } else {
+          setAccessDeniedJobId(null);
+          setRunnerFailure(err, "Could not restore saved job.");
+        }
+      }
+    },
+    [loadVersionBundle, setRunnerFailure]
+  );
 
   // Initial load: fetch replays and restore ?job=...&v=... from URL when present
   useEffect(() => {
@@ -669,21 +788,30 @@ export function LivePublicWeb({
         setReplays(list);
         setReplay(list[0] ?? "");
       })
-      .catch(() => {
+      .catch((err) => {
         if (disposed) return;
         setRunnerOffline(true);
-        setError(
-          hostedLive
-            ? "The live investigation service is unavailable. Reload the page to try again."
-            : "Start the loopback runner to investigate a public article or replay a saved capture."
-        );
+        if (hostedLive && err instanceof RunnerError) {
+          setError(err.message);
+          setErrorCode(err.code);
+        } else {
+          setError(
+            hostedLive
+              ? "The live investigation service is unavailable. Reload the page to try again."
+              : "Start the loopback runner to investigate a public article or replay a saved capture."
+          );
+        }
       });
 
     if (initialJobId) {
       runnerRequest<RunnerJob>(`${jobsPath}/${initialJobId}`)
         .then(async (status) => {
           if (disposed) return;
+          setError("");
+          setErrorCode(null);
+          setAccessDeniedJobId(null);
           setJob(status);
+          setContributors(null);
           const availableVersions = status.versions ?? [];
           const desiredVersion =
             initialVersion && availableVersions.some((v) => v.version === initialVersion)
@@ -698,12 +826,21 @@ export function LivePublicWeb({
             if (!disposed) {
               setBundle(parsed);
               setUrl(parsed.seedUrl);
+              syncBrowserUrl(status.id, availableVersions.length > 0 ? desiredVersion : null);
             }
           }
         })
         .catch((err) => {
-          if (!disposed) {
-            setError(err instanceof Error ? err.message : "Could not restore saved job.");
+          if (disposed) return;
+          if (hostedLive && err instanceof RunnerError && err.code === "unknown_job") {
+            setError("");
+            setErrorCode(null);
+            setAccessDeniedJobId(initialJobId);
+            setJob(null);
+            setBundle(null);
+          } else {
+            setAccessDeniedJobId(null);
+            setRunnerFailure(err, "Could not restore saved job.");
           }
         });
     }
@@ -711,7 +848,7 @@ export function LivePublicWeb({
     return () => {
       disposed = true;
     };
-  }, [initialJobId, initialVersion, loadVersionBundle]);
+  }, [initialJobId, initialVersion, loadVersionBundle, setRunnerFailure]);
 
   // Poll active job (initial collection, replay, or contribution)
   useEffect(() => {
@@ -760,21 +897,25 @@ export function LivePublicWeb({
           }
           if (status.error) {
             setError(runnerErrorMessage(status.error));
+            setErrorCode(status.error);
           }
           return;
         }
       } catch (err) {
         if (disposed) return;
         consecutiveFailures += 1;
-        if (consecutiveFailures >= 5 || Date.now() > deadline) {
-          setError(
-            err instanceof Error ? err.message : "Lost connection to the local demo runner."
-          );
+        if (
+          (err instanceof RunnerError && (err.status === 401 || err.status === 404 || err.status === 429 || err.status === 503)) ||
+          consecutiveFailures >= 5 ||
+          Date.now() > deadline
+        ) {
+          setRunnerFailure(err, "Lost connection to the investigation service.");
           return;
         }
       }
       if (Date.now() > deadline) {
-        setError("Polling timed out waiting for the local demo runner.");
+        setError("Polling timed out waiting for the investigation service.");
+        setErrorCode(null);
         return;
       }
       timer = setTimeout(() => void poll(), hostedLive ? 2000 : 450);
@@ -785,15 +926,21 @@ export function LivePublicWeb({
       disposed = true;
       clearTimeout(timer);
     };
-  }, [active, jobId, loadVersionBundle, preContribVersionCount]);
+  }, [active, jobId, loadVersionBundle, preContribVersionCount, setRunnerFailure]);
 
   async function submitJob(
     payload: { mode: "live"; url: string } | { mode: "replay"; replay: string }
   ) {
     setError("");
+    setErrorCode(null);
+    setAccessDeniedJobId(null);
     setContribNotice("");
     setContribError("");
+    setContribStale(false);
     setContributingRequestId(null);
+    setContributors(null);
+    setAccessNotice("");
+    setAccessError("");
     setSubmitting(true);
     try {
       const started = await runnerRequest<RunnerJob>(jobsPath, {
@@ -802,11 +949,15 @@ export function LivePublicWeb({
         body: JSON.stringify(payload),
       });
       setBundle(null);
-      setSelectedVersion(1);
+      setSelectedVersion(started.latest_version ?? 1);
       setJob(started);
-      syncBrowserUrl(started.id, null);
+      syncBrowserUrl(started.id, started.versions && started.versions.length > 0 ? (started.latest_version ?? 1) : null);
+      if (started.has_result && !isActiveJob(started) && !(hostedLive && started.slot_held)) {
+        const parsed = await loadVersionBundle(started.id, null);
+        setBundle(parsed);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start demo job.");
+      setRunnerFailure(err, "Could not start investigation.");
     } finally {
       setSubmitting(false);
     }
@@ -817,6 +968,7 @@ export function LivePublicWeb({
     const checked = validateLiveSeedUrl(url);
     if (!checked.ok) {
       setError(checked.error);
+      setErrorCode(null);
       return;
     }
     void submitJob({ mode: "live", url: checked.url });
@@ -826,6 +978,7 @@ export function LivePublicWeb({
     event.preventDefault();
     if (!replay) {
       setError("Select a configured saved capture to replay.");
+      setErrorCode(null);
       return;
     }
     void submitJob({ mode: "replay", replay });
@@ -834,27 +987,30 @@ export function LivePublicWeb({
   async function handleCancel() {
     if (!jobId) return;
     setError("");
+    setErrorCode(null);
     try {
       const updated = await runnerRequest<RunnerJob>(`${jobsPath}/${jobId}`, {
         method: "DELETE",
       });
       setJob(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not cancel active job.");
+      setRunnerFailure(err, "Could not cancel active job.");
     }
   }
 
   async function handleSelectVersion(versionNumber: number) {
     if (!jobId) return;
     setError("");
+    setErrorCode(null);
     try {
       const parsed = await loadVersionBundle(jobId, versionNumber);
       setBundle(parsed);
       setSelectedVersion(versionNumber);
       setContributingRequestId(null);
+      setContribStale(false);
       syncBrowserUrl(jobId, versionNumber);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load selected version.");
+      setRunnerFailure(err, "Could not load selected version.");
     }
   }
 
@@ -863,6 +1019,7 @@ export function LivePublicWeb({
     if (!jobId || !contributingRequestId) return;
     setContribError("");
     setContribNotice("");
+    setContribStale(false);
     const checked = validateLiveSeedUrl(contribUrl);
     if (!checked.ok) {
       setContribError(checked.error);
@@ -877,54 +1034,147 @@ export function LivePublicWeb({
         body: JSON.stringify({
           url: checked.url,
           evidence_request_id: contributingRequestId,
-          ...(hostedLive ? {
-            version_record_id: versions.find((version) => version.version === selectedVersion)?.version_record_id,
-          } : {}),
+          ...(hostedLive
+            ? {
+                version_record_id: versions.find((version) => version.version === selectedVersion)
+                  ?.version_record_id,
+              }
+            : {}),
         }),
       });
       setJob(started);
+      if (!isActiveJob(started) && !(hostedLive && started.slot_held)) {
+        if (started.has_result) {
+          const parsed = await loadVersionBundle(started.id, null);
+          const latestVer = started.latest_version ?? versions.length;
+          setBundle(parsed);
+          setSelectedVersion(latestVer);
+          syncBrowserUrl(started.id, started.versions && started.versions.length > 0 ? latestVer : null);
+        }
+        const nextCount = started.versions?.length ?? 0;
+        if (nextCount > versions.length) {
+          const latestMeta = started.versions?.[nextCount - 1];
+          setContribNotice(
+            `Contribution incorporated into V${latestMeta?.version ?? nextCount}${
+              latestMeta?.submitted_url ? ` (${latestMeta.submitted_url})` : ""
+            }. Candidate received and Gap open remain visible together for review.`
+          );
+          setContributingRequestId(null);
+          setContribUrl("");
+          setContribError("");
+        } else if (started.error) {
+          setContribError(runnerErrorMessage(started.error));
+        }
+      }
     } catch (err) {
+      if (err instanceof RunnerError && err.code === "stale_version") {
+        setContribStale(true);
+      }
       setContribError(err instanceof Error ? err.message : "Could not submit contribution.");
     } finally {
       setContribBusy(false);
     }
   }
 
-  async function changeAccess(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function applyAccessChange(targetParticipant: string, action: "grant" | "revoke") {
     if (!jobId) return;
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ?? "grant";
+    const trimmed = targetParticipant.trim();
+    if (!/^[a-f0-9]{32}$/.test(trimmed)) {
+      setAccessError(runnerErrorMessage("invalid_participant"));
+      setAccessNotice("");
+      return;
+    }
     setAccessBusy(true);
     setAccessNotice("");
+    setAccessError("");
     try {
-      await runnerRequest(`${jobsPath}/${jobId}/access`, {
+      const updated = await runnerRequest<{ contributors?: string[] }>(`${jobsPath}/${jobId}/access`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ participant: member.trim(), action }),
+        body: JSON.stringify({ participant: trimmed, action }),
       });
-      setAccessNotice(action === "grant" ? "Participant access granted." : "Participant access revoked.");
-      setMember("");
-    } catch (error) {
-      setAccessNotice(error instanceof Error ? error.message : "Could not change access.");
+      if (Array.isArray(updated.contributors)) {
+        setContributors(updated.contributors);
+      }
+      setAccessNotice(
+        action === "grant"
+          ? `Access granted to ${trimmed}. Share the investigation link so they can collaborate.`
+          : `Access revoked for ${trimmed}.`
+      );
+      if (action === "grant") setMember("");
+    } catch (err) {
+      setAccessError(err instanceof Error ? err.message : "Could not update investigation access.");
     } finally {
       setAccessBusy(false);
     }
   }
 
+  async function changeAccess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const action =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "revoke"
+        ? "revoke"
+        : "grant";
+    await applyAccessChange(member, action);
+  }
+
+  async function copyToClipboard(text: string, which: "id" | "share") {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (which === "id") {
+        setCopiedId(true);
+        setTimeout(() => setCopiedId(false), 2000);
+      } else {
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2000);
+      }
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts; value stays visible in <code>.
+    }
+  }
+
   const visibleStages = job ? stagesForMode(job.mode) : [];
+  const shareUrl =
+    typeof window !== "undefined" && job
+      ? `${window.location.origin}/live-demo?job=${job.id}${versions.length > 0 ? `&v=${selectedVersion}` : ""}`
+      : job
+        ? `/live-demo?job=${job.id}`
+        : "";
 
   return (
     <div className="live-page-root">
       <section className="live-hero" aria-labelledby="live-hero-title">
         <div className="live-hero-inner">
-          <div className="live-badge-row">
-            <p className="live-hero-kicker">
-              {hostedLive ? "Live investigation" : "Local investigation demo"}
-            </p>
-            <Link href={hostedLive ? "https://civiscope-citizen-web-667190067067.europe-west9.run.app" : "/"} className="live-hero-back">
-              ← Civiscope
-            </Link>
+          <div className="live-topbar">
+            <BrandLogo linked />
+            <div className="live-topbar-actions">
+              {participant ? (
+                <div className="live-session-pill" data-section="hosted-session-pill">
+                  <span>Participant</span>
+                  <code>{participant}</code>
+                  <button
+                    type="button"
+                    className="live-pill-btn"
+                    onClick={() => void copyToClipboard(participant, "id")}
+                  >
+                    {copiedId ? "Copied" : "Copy ID"}
+                  </button>
+                </div>
+              ) : null}
+              {hostedLive ? (
+                <a href={PUBLIC_WEB_ORIGIN} className="live-hero-back">
+                  ← Back to Civiscope
+                </a>
+              ) : (
+                <Link href="/" className="live-hero-back">
+                  ← Civiscope
+                </Link>
+              )}
+            </div>
           </div>
+          <p className="live-hero-kicker">
+            {hostedLive ? "Hosted live investigation · Isolated service" : "Local investigation demo"}
+          </p>
           <h1 id="live-hero-title">Investigate a public article</h1>
           <p className="live-hero-lead">
             Start with a public HTTPS article. Follow its source links, inspect exact claims and submit primary evidence for the next version.
@@ -968,6 +1218,7 @@ export function LivePublicWeb({
                     onClick={() => {
                       setUrl(preset.url);
                       setError("");
+                      setErrorCode(null);
                     }}
                   >
                     {preset.label}
@@ -975,25 +1226,6 @@ export function LivePublicWeb({
                 ))}
               </div>
             </form>
-
-            {participant ? (
-              <section className="live-form-section" aria-label="Investigation access">
-                <p className="field-hint">Your participant ID is <code>{participant}</code>. Share this ID with an investigation owner to request access.</p>
-                {job?.can_manage_access ? (
-                  <form className="live-form-section" onSubmit={changeAccess}>
-                    <label className="live-label" htmlFor="live-member">Participant ID</label>
-                    <div className="live-url-row">
-                      <input className="live-input" id="live-member" value={member}
-                        onChange={(event) => setMember(event.target.value)} autoComplete="off"
-                        pattern="[a-f0-9]{32}" required />
-                      <button className="live-btn live-btn--primary" value="grant" disabled={accessBusy}>Grant access</button>
-                      <button className="live-btn live-btn--secondary" value="revoke" disabled={accessBusy}>Revoke access</button>
-                    </div>
-                    {accessNotice ? <p role="status">{accessNotice}</p> : null}
-                  </form>
-                ) : null}
-              </section>
-            ) : null}
 
             {replays.length > 0 ? (
               <form className="live-replay-row" onSubmit={handleReplaySubmit}>
@@ -1026,15 +1258,165 @@ export function LivePublicWeb({
             ) : null}
 
             {error ? (
-              <p role="alert" className="live-alert">
-                {error}
-              </p>
+              <div role="alert" className="live-alert live-alert-row" data-error-code={errorCode ?? undefined}>
+                <span>{error}</span>
+                {errorCode === "live_sign_in_required" ? (
+                  <button
+                    type="button"
+                    className="live-btn live-btn--secondary"
+                    onClick={() => window.location.reload()}
+                  >
+                    Reload to sign in
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
       </section>
 
       <div className="live-body-frame">
+        {accessDeniedJobId && participant ? (
+          <section
+            className="live-panel live-panel--warn"
+            aria-label="Investigation access required"
+            data-section="hosted-access-required"
+          >
+            <div className="live-panel-head">
+              <h2>Access required for this investigation</h2>
+              <StatusBadge label="Not authorized" tone="warn" />
+            </div>
+            <p className="live-subnote">
+              Investigation <code>{accessDeniedJobId}</code> was not found or has not been shared with your participant ID yet.
+            </p>
+            <p className="field-hint">
+              Share your participant ID <code>{participant}</code> with the investigation owner so they can grant you contributor access, then check again.
+            </p>
+            <div className="live-badge-row">
+              <button
+                type="button"
+                className="live-btn live-btn--primary"
+                onClick={() => void restoreJob(accessDeniedJobId, initialVersion)}
+              >
+                Check access again
+              </button>
+              <button
+                type="button"
+                className="live-btn live-btn--secondary"
+                onClick={() => void copyToClipboard(participant, "id")}
+              >
+                {copiedId ? "Participant ID copied" : "Copy participant ID"}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {participant && job ? (
+          <section
+            className="live-panel"
+            aria-label="Investigation access and collaboration"
+            data-section="hosted-access-panel"
+          >
+            <div className="live-panel-head">
+              <div className="live-badge-row">
+                <strong>Investigation access</strong>
+                {job.can_manage_access ? (
+                  <StatusBadge label="Investigation owner" tone="ok" />
+                ) : (
+                  <StatusBadge label="Invited contributor" tone="info" />
+                )}
+                {contributors !== null ? (
+                  <StatusBadge
+                    label={`${contributors.length} / ${HOSTED_MAX_CONTRIBUTORS} contributors`}
+                    tone="neutral"
+                  />
+                ) : null}
+              </div>
+              {shareUrl ? (
+                <button
+                  type="button"
+                  className="live-btn live-btn--secondary"
+                  onClick={() => void copyToClipboard(shareUrl, "share")}
+                >
+                  {copiedShare ? "Share link copied" : "Copy share link"}
+                </button>
+              ) : null}
+            </div>
+
+            {job.can_manage_access ? (
+              <div className="live-form-section">
+                <p className="field-hint">
+                  Grant access to another invited citizen by pasting their 32-character participant ID, then send them the investigation link. Up to {HOSTED_MAX_CONTRIBUTORS} contributors can collaborate on this investigation.
+                </p>
+                <form className="live-form-section" onSubmit={changeAccess}>
+                  <label className="live-label" htmlFor="live-member">
+                    Contributor participant ID
+                  </label>
+                  <div className="live-access-row">
+                    <input
+                      className="live-input"
+                      id="live-member"
+                      value={member}
+                      onChange={(event) => setMember(event.target.value)}
+                      autoComplete="off"
+                      placeholder="32-character participant ID"
+                      pattern="[a-f0-9]{32}"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="live-btn live-btn--primary"
+                      value="grant"
+                      disabled={accessBusy}
+                    >
+                      Grant access
+                    </button>
+                    <button
+                      type="submit"
+                      className="live-btn live-btn--secondary"
+                      value="revoke"
+                      disabled={accessBusy}
+                    >
+                      Revoke access
+                    </button>
+                  </div>
+                </form>
+                {accessError ? (
+                  <p role="alert" className="live-alert">
+                    {accessError}
+                  </p>
+                ) : null}
+                {accessNotice ? (
+                  <p role="status" className="live-notice live-notice--ok">
+                    {accessNotice}
+                  </p>
+                ) : null}
+                {contributors && contributors.length > 0 ? (
+                  <ul className="live-contributor-list" aria-label="Authorized contributors">
+                    {contributors.map((memberId) => (
+                      <li key={memberId} className="live-contributor-item">
+                        <code>{memberId}</code>
+                        <button
+                          type="button"
+                          className="live-btn live-btn--secondary"
+                          disabled={accessBusy}
+                          onClick={() => void applyAccessChange(memberId, "revoke")}
+                        >
+                          Revoke
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : (
+              <p className="field-hint">
+                You have contributor access to this shared investigation. You can inspect all published versions and submit primary sources for open claim requests. Only the investigation owner can manage access.
+              </p>
+            )}
+          </section>
+        ) : null}
+
         {job ? (
           <section
             className="live-panel"
@@ -1059,12 +1441,15 @@ export function LivePublicWeb({
                 <StatusBadge label={`State: ${job.state}`} tone={JOB_STATE_TONE[job.state]} />
                 <StatusBadge label={`Phase: ${job.phase}`} tone="neutral" />
                 <StatusBadge label={`Stage marker ${job.progress}`} tone="neutral" />
+                {releasingSlot ? (
+                  <StatusBadge label="Releasing execution slot..." tone="info" />
+                ) : null}
               </div>
               <div className="live-badge-row">
                 <span className="field-hint">
                   Elapsed: {job.elapsed_seconds.toFixed(1)} s
                 </span>
-                {active ? (
+                {running ? (
                   <button
                     type="button"
                     className="live-btn live-btn--danger"
@@ -1073,7 +1458,7 @@ export function LivePublicWeb({
                   >
                     {job.state === "cancelling" ? "Cancelling..." : "Cancel investigation"}
                   </button>
-                ) : slotHeld ? (
+                ) : !hostedLive && slotHeld ? (
                   <button
                     type="button"
                     className="live-btn live-btn--danger"
@@ -1111,7 +1496,9 @@ export function LivePublicWeb({
 
             {job.state === "cancelled" ? (
               <p className="field-hint">
-                Operation cancelled. Collector container and disposable network have been removed.
+                {hostedLive
+                  ? "Operation cancelled. The collection task has been stopped and prior published versions remain intact."
+                  : "Operation cancelled. Collector container and disposable network have been removed."}
               </p>
             ) : null}
           </section>
@@ -1123,16 +1510,27 @@ export function LivePublicWeb({
             job={job}
             activeVersion={selectedVersion}
             versions={versions}
-            canContribute={!active && !slotHeld && versions.length > 0}
+            canContribute={!active && !slotHeld && versions.length > 0 && !versionCapReached}
+            versionCapReached={versionCapReached}
             contributingRequestId={contributingRequestId}
             contribUrl={contribUrl}
             contribBusy={contribBusy || (active && job.mode === "contribute")}
             contribNotice={contribNotice}
             contribError={contribError}
+            contribStale={contribStale}
             onSelectVersion={(ver) => void handleSelectVersion(ver)}
+            onReloadLatest={() => {
+              if (jobId) {
+                setContribStale(false);
+                setContribError("");
+                setContributingRequestId(null);
+                void restoreJob(jobId, null);
+              }
+            }}
             onStartContribute={(reqId) => {
               setContributingRequestId(reqId);
               setContribError("");
+              setContribStale(false);
               setContribNotice("");
             }}
             onChangeContribUrl={setContribUrl}
@@ -1140,13 +1538,16 @@ export function LivePublicWeb({
             onCancelContribute={() => {
               setContributingRequestId(null);
               setContribError("");
+              setContribStale(false);
             }}
           />
-        ) : !job ? (
+        ) : !job && !accessDeniedJobId ? (
           <section className="live-panel" aria-label="Getting started">
             <h2>Start with the WMO 2024 temperature investigation</h2>
             <p className="live-subnote">
-              Click <strong>Investigate live</strong> to run a real network-fenced collection for the WMO 2024 article, or choose <strong>Replay offline</strong> to analyze a saved capture without network access.
+              {hostedLive
+                ? "Click Investigate live to run an isolated public-web collection for the WMO 2024 article, or paste any canonical public HTTPS article URL above. Once V1 publishes, you can invite another participant to contribute primary evidence for V2 and V3."
+                : "Click Investigate live to run a real network-fenced collection for the WMO 2024 article, or choose Replay offline to analyze a saved capture without network access."}
             </p>
           </section>
         ) : null}
