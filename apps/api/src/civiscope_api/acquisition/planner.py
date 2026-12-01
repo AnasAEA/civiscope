@@ -8,6 +8,7 @@ through the same policy, boundary and discovery budget as every other discovery 
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlencode
@@ -137,13 +138,17 @@ class JsonSearchIndex:
     def url(self, query: str) -> str:
         return f"{self.endpoint}?{urlencode([(self.query_param, query), *self.fixed_params])}"
 
-    def parse(self, body: bytes, search_url: str) -> list[Candidate]:
+    def parse(self, body: bytes, search_url: str, *, strict: bool = False) -> list[Candidate]:
         try:
-            results = json.loads(body).get(self.results_key, [])
+            results = json.loads(body).get(self.results_key)
         except (ValueError, AttributeError, RecursionError):
+            results = None
+        if not isinstance(results, list):
+            if strict:
+                raise ValueError("search index did not return a result list")
             return []
         candidates = []
-        for item in results[: self.max_results] if isinstance(results, list) else []:
+        for item in results[: self.max_results]:
             if not isinstance(item, dict):
                 continue
             link = item.get(self.link_key)
@@ -151,18 +156,22 @@ class JsonSearchIndex:
             if url is None:
                 continue
             title, summary = item.get(self.title_key), item.get(self.summary_key)
-            date = item.get(self.date_key)
+            raw_stamp = item.get(self.date_key)
+            stamp = None
+            if isinstance(raw_stamp, str) and raw_stamp.isprintable():
+                try:
+                    datetime.fromisoformat(raw_stamp.strip())
+                except ValueError:
+                    pass
+                else:
+                    stamp = parse_declared_date(raw_stamp, f"index:{self.date_key}")
             candidates.append(
                 Candidate(
                     url=url,
                     method=DiscoveryMethod.SEARCH_INDEX,
                     parent_url=search_url,
                     hint=" ".join(str(v)[:300] for v in (title, summary) if isinstance(v, str)),
-                    declared_published_at=(
-                        parse_declared_date(date, f"index:{self.date_key}")
-                        if isinstance(date, str)
-                        else None
-                    ),
+                    index_timestamp=stamp,
                 )
             )
         return candidates

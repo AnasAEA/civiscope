@@ -209,6 +209,7 @@ class Fetcher:
         internal_path: str | None = None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None = None,
         gated: bool = True,
+        redirect_allowed: Callable[[str], bool] | None = None,
     ) -> FetchOutcome:
         """Fetch ``url`` or explain why not. Never raises for a failure of the remote side.
 
@@ -217,11 +218,16 @@ class Fetcher:
         ``hop_allowed`` is asked about every redirect target (the robots.txt check); the caller
         checks the first URL itself. ``gated=False`` skips the concurrency gate for a request made
         on behalf of one that already holds it.
+        ``redirect_allowed`` can narrow the policy for redirect targets.
         """
         if not gated:
-            return await self._get(url, accept, deadline, internal_path, hop_allowed)
+            return await self._get(
+                url, accept, deadline, internal_path, hop_allowed, redirect_allowed
+            )
         async with self._gate:
-            return await self._get(url, accept, deadline, internal_path, hop_allowed)
+            return await self._get(
+                url, accept, deadline, internal_path, hop_allowed, redirect_allowed
+            )
 
     async def _get(
         self,
@@ -230,6 +236,7 @@ class Fetcher:
         deadline: float | None,
         internal_path: str | None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None,
+        redirect_allowed: Callable[[str], bool] | None,
     ) -> FetchOutcome:
         chain: list[str] = []
         requests_made = 0
@@ -253,6 +260,8 @@ class Fetcher:
             current = normal
             if not self._permitted(current, internal_path):
                 return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is outside the source policy")
+            if chain and redirect_allowed is not None and not redirect_allowed(current):
+                return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is outside the request scope")
             host = host_of(current)
             if not _parsers_agree(current):
                 return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is ambiguous and was refused")
