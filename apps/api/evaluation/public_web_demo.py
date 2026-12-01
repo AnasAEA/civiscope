@@ -21,6 +21,7 @@ from civiscope_api.acquisition.govuk import GOVUK_INDEX
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
+from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.contracts import (
     AcquisitionBudget,
     AcquisitionRequest,
@@ -193,6 +194,16 @@ def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
             for span in relationship.supporting_spans
         ):
             raise ValueError("analysis produced an invalid evidence span")
+    comparisons = None
+    if version and requests is not None:
+        # A's bounded comparison (#140) over the claim requests above, read against the
+        # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
+        comparisons = compare_requests(
+            requests.model_dump(mode="json"),
+            version_record_id=record_id,
+            machine_version_id=version.machine_version_id,
+            artifacts={ref.version_id: artifacts[ref.version_id] for ref in version.artifacts},
+        )
     by_url = {artifact.source_url: artifact for artifact in run.artifacts}
     reviewed = []
     for url, quote in quotes:
@@ -207,6 +218,7 @@ def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
         "machine_version": version,
         "version_record_id": record_id,
         "evidence_requests": requests,
+        "claim_comparisons": comparisons,
         "review_spans": reviewed,
         "source_overlap": [
             {"kind": item.kind, "version_ids": item.version_ids, "url": item.url}

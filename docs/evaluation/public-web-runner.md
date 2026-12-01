@@ -83,7 +83,10 @@ retries cleanup for that job. Keep polling while it reports `cancelling`. Capaci
 after a successful inventory confirms absence. The cleanup targets exact job resource names.
 
 The result carries `format: 1`, `run_result`, `machine_version`, `version_record_id`,
-`evidence_requests`, `review_spans`, `source_overlap`, and `analysis_seconds`. Use the existing
+`evidence_requests`, `claim_comparisons`, `review_spans`, `source_overlap`, and `analysis_seconds`.
+`claim_comparisons` is A's `claim-comparison-1` object for the claim requests in
+`evidence_requests`, read against the published artifacts only, or `null` when there is no machine
+version. See [claim evidence comparison](claim-evidence-comparison.md). Use the existing
 `parseInvestigation`, `parseArtifact`, and `parseEvidenceRequests` functions. Pass the parsed
 version and a map of artifact version ID to text to `InvestigationDossier`. Use the runner job ID
 in demo-only reader paths, and the bundle's `version_record_id` for the evidence-request parser.
