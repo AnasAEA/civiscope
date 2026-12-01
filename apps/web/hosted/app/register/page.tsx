@@ -18,7 +18,7 @@ export default function RegisterPage() {
     <AuthShell
       kicker="Citizen registration"
       title="Create your citizen account"
-      lead="Once your email is verified and registration is completed, you receive an opaque citizen handle and can participate in investigations."
+      lead="Verify your email and complete registration to get your citizen handle and start taking part in investigations."
       mode={clientConfig.mode}
       alternatePrompt="Already have a citizen account?"
       alternateHref="/login"

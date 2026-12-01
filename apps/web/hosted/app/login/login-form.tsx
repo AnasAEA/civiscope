@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { GoogleMark } from "@/hosted/components/google-mark";
 
-import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   mapFirebaseAuthError,
   signInCitizenWithEmail,
@@ -60,7 +60,6 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
     <>
       <div className="citizen-card-head">
         <h2>Sign in</h2>
-        <StatusBadge label="Google recommended" tone="info" />
       </div>
 
       <p className="hosted-subnote">
@@ -69,10 +68,11 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
 
       <button
         type="button"
-        className="button-primary auth-provider-btn"
+        className="button-secondary auth-provider-btn"
         disabled={busy !== null}
         onClick={handleGoogleSignIn}
       >
+        <GoogleMark />
         {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
       </button>
 
@@ -89,7 +89,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
             id="login-email"
             name="email"
             type="email"
-            className="text-input"
+            className="field-input"
             autoComplete="email"
             placeholder="Enter your email address"
             required
@@ -111,7 +111,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
             id="login-password"
             name="password"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="current-password"
             required
             value={password}
@@ -134,7 +134,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
           </p>
         ) : null}
 
-        <button type="submit" className="button-secondary auth-submit-btn" disabled={busy !== null}>
+        <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
           {busy === "email" ? "Signing in..." : "Sign in with email"}
         </button>
       </form>

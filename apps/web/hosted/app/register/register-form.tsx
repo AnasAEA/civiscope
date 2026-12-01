@@ -3,6 +3,7 @@
 import type { User } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { GoogleMark } from "@/hosted/components/google-mark";
 
 import { StatusBadge } from "@/hosted/components/status-badge";
 import {
@@ -202,11 +203,10 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     <>
       <div className="citizen-card-head">
         <h2>Create account</h2>
-        <StatusBadge label="Citizen tier" tone="info" />
       </div>
 
       <p className="hosted-subnote">
-        Civiscope assigns an opaque handle (<code>citizen-...</code>) at registration. Your email address is never
+        Civiscope gives you a public handle (<code>citizen-...</code>) at registration. Your email address is never
         shown to other participants.
       </p>
 
@@ -217,7 +217,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
         <select
           id="reg-locale"
           name="locale"
-          className="text-input"
+          className="field-input"
           value={locale}
           onChange={(event) => setLocale(event.target.value === "fr" ? "fr" : "en")}
         >
@@ -233,9 +233,8 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           onChange={(event) => setAcceptedTerms(event.target.checked)}
         />
         <span>
-          I accept the Civiscope citizen participation terms (<code>{config.termsVersion}</code>): submitted links are
-          checked against source profiles, citizen corrections are non-authoritative, and self-service accounts carry
-          no administrator grants.
+          I accept the Civiscope citizen participation terms (<code>{config.termsVersion}</code>): links I send are checked before
+          anything is collected, my corrections can be disputed and reviewed, and my account has no administrator rights.
         </span>
       </label>
 
@@ -250,11 +249,12 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
 
       <button
         type="button"
-        className="button-primary auth-provider-btn"
+        className="button-secondary auth-provider-btn"
         disabled={busy !== null}
         onClick={handleGoogleRegister}
       >
-        {busy === "google" ? "Opening Google sign-in..." : "Continue with Google (recommended)"}
+        <GoogleMark />
+        {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
       </button>
 
       <div className="auth-divider" role="separator">
@@ -270,7 +270,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             id="reg-email"
             name="email"
             type="email"
-            className="text-input"
+            className="field-input"
             autoComplete="email"
             placeholder="Enter your email address"
             maxLength={160}
@@ -288,7 +288,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             id="reg-password"
             name="password"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="new-password"
             required
             aria-describedby={passwordInvalid ? "reg-password-hint reg-form-error" : "reg-password-hint"}
@@ -309,7 +309,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             id="reg-confirm"
             name="confirm"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="new-password"
             required
             value={confirm}
@@ -323,7 +323,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           </p>
         ) : null}
 
-        <button type="submit" className="button-secondary auth-submit-btn" disabled={busy !== null}>
+        <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
           {busy === "email" ? "Creating account..." : "Create citizen account"}
         </button>
       </form>

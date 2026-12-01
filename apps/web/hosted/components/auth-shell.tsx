@@ -48,7 +48,7 @@ export function AuthShell({ kicker, title, lead, mode, children, alternatePrompt
 
       <aside aria-label="What a citizen account is for" className="lg:col-span-6 lg:col-start-7 xl:col-span-6 xl:col-start-7">
         <div className="relative hidden h-64 overflow-hidden rounded-xl bg-black lg:block">
-          <PhotoLayer name="readingRoom" position="object-[50%_45%]" />
+          <PhotoLayer name="readingRoom" position="object-[50%_45%]" eager />
         </div>
         <h2 className="mt-8 text-[20px] font-semibold tracking-[-0.01em] max-lg:mt-0">What an account is for</h2>
         <ul className="mt-5 grid gap-5">

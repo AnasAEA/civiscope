@@ -198,12 +198,12 @@
    */
   .field-group { @apply grid gap-2; }
   .field-label { @apply text-sm font-medium leading-none text-foreground; }
-  .text-input {
+  .field-input {
     @apply h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] text-foreground shadow-xs outline-none transition-[color,box-shadow]
       placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50
       disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20;
   }
-  textarea.text-input { @apply h-auto min-h-24 py-2.5 leading-relaxed; }
+  textarea.field-input { @apply h-auto min-h-24 py-2.5 leading-relaxed; }
   .button-primary, .button-secondary {
     @apply inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-[15px] font-medium outline-none
       transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50;
@@ -383,11 +383,12 @@
   .citizen-toggle-item input[type="checkbox"], .citizen-checkbox input { @apply mt-0.5 size-4 shrink-0 accent-[var(--color-accent-strong)]; }
   .citizen-checkbox { @apply flex items-start gap-3 text-[14px] leading-snug; }
   .citizen-filter-bar { @apply flex flex-wrap items-center gap-2; }
-  .citizen-filter-bar .text-input { @apply flex-[1_1_14rem]; }
+  .citizen-filter-bar .field-input { @apply flex-[1_1_14rem]; }
 
   /* Workspace */
   .workspace-toolbar { @apply my-2 flex flex-wrap items-center gap-x-4 gap-y-2; }
   .workspace-toolbar :is(h2, h3) { @apply text-[20px] font-semibold tracking-[-0.01em]; }
+  .workspace-toolbar > .field-input { @apply w-auto min-w-0 flex-[1_1_13rem]; }
   .workspace-form { @apply mt-4 grid gap-4; }
   .workspace-form fieldset { @apply m-0 grid min-w-0 gap-4 border-0 p-0; }
   .workspace-source-text { @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/60 p-4 font-serif text-[16px] leading-relaxed; }

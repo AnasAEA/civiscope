@@ -346,7 +346,7 @@ export function CitizenDossierView({
                             </label>
                             <textarea
                               id={`reject-reason-${relationshipId}`}
-                              className="text-input"
+                              className="field-input"
                               rows={3}
                               maxLength={1000}
                               value={rejectReason}

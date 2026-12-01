@@ -802,7 +802,7 @@ export function CitizenDashboard({
         </div>
         <p className="hosted-subnote">
           Your email (<code>{user.email}</code>) is verified. Choose your preferred language and accept the current
-          terms to receive your opaque citizen handle.
+          terms to receive your citizen handle.
         </p>
         <form className="auth-form" onSubmit={handleCompleteRegistration} noValidate>
           <div className="field-group">
@@ -811,7 +811,7 @@ export function CitizenDashboard({
             </label>
             <select
               id="dash-reg-locale"
-              className="text-input"
+              className="field-input"
               value={regLocale}
               onChange={(event) => setRegLocale(event.target.value === "fr" ? "fr" : "en")}
             >
@@ -1118,7 +1118,7 @@ export function CitizenDashboard({
                   </label>
                   <select
                     id="create-collection"
-                    className="text-input"
+                    className="field-input"
                     disabled={!canWrite || !me?.controls.investigations}
                     value={newCollection}
                     onChange={(event) => setNewCollection(event.target.value)}
@@ -1141,7 +1141,7 @@ export function CitizenDashboard({
                   <input
                     id="create-title"
                     type="text"
-                    className="text-input"
+                    className="field-input"
                     minLength={8}
                     maxLength={160}
                     disabled={!canWrite || !me?.controls.investigations}
@@ -1156,7 +1156,7 @@ export function CitizenDashboard({
                   <input
                     id="create-url"
                     type="url"
-                    className="text-input"
+                    className="field-input"
                     placeholder="https://..."
                     disabled={!canWrite || !me?.controls.investigations}
                     value={newUrl}
@@ -1169,7 +1169,7 @@ export function CitizenDashboard({
                   </label>
                   <textarea
                     id="create-note"
-                    className="text-input"
+                    className="field-input"
                     rows={3}
                     maxLength={2000}
                     disabled={!canWrite || !me?.controls.investigations}
@@ -1195,19 +1195,18 @@ export function CitizenDashboard({
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
                   <h2 id="reviews-heading">Citizen corrections &amp; comments</h2>
-                  <StatusBadge label="Non-authoritative" tone="inferred" />
+                  <StatusBadge label="Open to dispute" tone="inferred" />
                 </div>
                 <p className="hosted-subnote">
-                  Every citizen correction is attributed to a handle, shown next to the original machine-inferred
-                  relationship and reason, and remains disputable and withdrawable. Corrections are never presented as
-                  authoritative findings.
+                  Every citizen correction is signed with a handle, shown next to the model suggestion it corrects and its
+                  reason, and can be disputed or withdrawn. A correction is never presented as a verdict.
                 </p>
                 <form className="citizen-filter-bar" onSubmit={handleInspectInvestigation}>
                   <input
                     type="text"
-                    className="text-input"
-                    aria-label="Investigation UUID"
-                    placeholder="Investigation UUID"
+                    className="field-input"
+                    aria-label="Investigation ID"
+                    placeholder="Investigation ID"
                     disabled={!backendAvailable}
                     value={inspectInvId}
                     onChange={(event) => setInspectInvId(event.target.value)}
@@ -1271,7 +1270,7 @@ export function CitizenDashboard({
                               </label>
                               <select
                                 id="inv-dispute-reason"
-                                className="text-input"
+                                className="field-input"
                                 value={disputeReason}
                                 disabled={disputeBusy}
                                 onChange={(event) => {
@@ -1293,7 +1292,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id="inv-dispute-note"
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={disputeNote}
@@ -1377,7 +1376,7 @@ export function CitizenDashboard({
                           <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
                         </div>
                         <p>
-                          <strong>Original machine relationship:</strong> <code>{item.relationship_id}</code> (version{" "}
+                          <strong>Model suggestion:</strong> <code>{item.relationship_id}</code> (version{" "}
                           <code>{item.target_version_record_id.slice(0, 8)}</code>)
                         </p>
                         <p>
@@ -1444,7 +1443,7 @@ export function CitizenDashboard({
                               </label>
                               <select
                                 id={`corr-mod-reason-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 value={corrReqReason}
                                 disabled={corrReqBusy}
                                 onChange={(event) => {
@@ -1466,7 +1465,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id={`corr-mod-note-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={corrReqNote}
@@ -1507,7 +1506,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id={`corr-life-reason-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={corrLifeReason}
@@ -1585,12 +1584,12 @@ export function CitizenDashboard({
                   <form className="auth-form" onSubmit={handlePostComment}>
                     <div className="field-group">
                       <label className="field-label" htmlFor="comment-version-id">
-                        Target version record UUID
+                        Target version ID
                       </label>
                       <input
                         id="comment-version-id"
                         type="text"
-                        className="text-input"
+                        className="field-input"
                         disabled={!canWrite || !me?.controls.comments || Boolean(inspectedInvestigation?.locked)}
                         value={commentVersionId}
                         onChange={(event) => setCommentVersionId(event.target.value)}
@@ -1602,7 +1601,7 @@ export function CitizenDashboard({
                       </label>
                       <select
                         id="comment-stance"
-                        className="text-input"
+                        className="field-input"
                         disabled={!canWrite || !me?.controls.comments}
                         value={commentStance}
                         onChange={(event) =>
@@ -1621,7 +1620,7 @@ export function CitizenDashboard({
                       </label>
                       <textarea
                         id="comment-body"
-                        className="text-input"
+                        className="field-input"
                         rows={3}
                         maxLength={2000}
                         disabled={!canWrite || !me?.controls.comments}
@@ -1659,12 +1658,12 @@ export function CitizenDashboard({
                 <form className="auth-form" onSubmit={handleAddContribution} noValidate>
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-inv-id">
-                      Investigation UUID
+                      Investigation ID
                     </label>
                     <input
                       id="contrib-inv-id"
                       type="text"
-                      className="text-input"
+                      className="field-input"
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribInvId}
                       onChange={(event) => setContribInvId(event.target.value)}
@@ -1677,7 +1676,7 @@ export function CitizenDashboard({
                     <input
                       id="contrib-req-id"
                       type="text"
-                      className="text-input"
+                      className="field-input"
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribReqId}
                       onChange={(event) => setContribReqId(event.target.value)}
@@ -1690,7 +1689,7 @@ export function CitizenDashboard({
                     <input
                       id="contrib-url"
                       type="url"
-                      className="text-input"
+                      className="field-input"
                       placeholder="https://..."
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribUrl}
@@ -1703,7 +1702,7 @@ export function CitizenDashboard({
                     </label>
                     <textarea
                       id="contrib-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribNote}
@@ -1801,7 +1800,7 @@ export function CitizenDashboard({
                                     </label>
                                     <select
                                       id={`act-dispute-reason-${item.id}`}
-                                      className="text-input"
+                                      className="field-input"
                                       value={disputeReason}
                                       disabled={disputeBusy}
                                       onChange={(event) => {
@@ -1823,7 +1822,7 @@ export function CitizenDashboard({
                                     </label>
                                     <textarea
                                       id={`act-dispute-note-${item.id}`}
-                                      className="text-input"
+                                      className="field-input"
                                       rows={3}
                                       maxLength={1000}
                                       value={disputeNote}
@@ -2005,7 +2004,7 @@ export function CitizenDashboard({
                       <input
                         id="close-password"
                         type="password"
-                        className="text-input"
+                        className="field-input"
                         autoComplete="current-password"
                         disabled={!canWrite || me?.account_type === "administrator"}
                         value={closePassword}
@@ -2020,7 +2019,7 @@ export function CitizenDashboard({
                     <input
                       id="close-confirm"
                       type="text"
-                      className="text-input"
+                      className="field-input"
                       placeholder="close"
                       disabled={!canWrite || me?.account_type === "administrator"}
                       value={closeConfirm}

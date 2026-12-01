@@ -166,6 +166,14 @@ function createApiError(status: number, detail: string, retryAfter?: string): Ci
   return new CitizenApiError(status, detail, retryAfter);
 }
 
+const PERMISSION_LABELS: Record<string, string> = {
+  "admin:accounts": "Accounts",
+  "admin:moderation": "Moderation",
+  "admin:investigations": "Investigations",
+  "admin:audit": "Audit trail",
+  "admin:config": "Platform settings",
+};
+
 export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -631,7 +639,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     if (!api) return;
     const trimmedId = directTargetId.trim();
     if (!UUID_RE.test(trimmedId)) {
-      setActionError("Enter a valid target UUID.");
+      setActionError("Enter a valid target ID.");
       return;
     }
     if (!canApplyModerationAction(directAction, directTargetKind, permissions)) {
@@ -672,7 +680,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     if (!api || !hasPerm("admin:investigations")) return;
     const trimmedId = directInvId.trim();
     if (!UUID_RE.test(trimmedId)) {
-      setActionError("Enter a valid investigation UUID.");
+      setActionError("Enter a valid investigation ID.");
       return;
     }
     const noteCheck = validateAdminNote(directInvNote);
@@ -930,7 +938,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           </label>
           <select
             id="mod-action-reason"
-            className="text-input"
+            className="field-input"
             value={draft.reasonCode}
             onChange={(event) =>
               setActionDraft((prev) =>
@@ -951,7 +959,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           </label>
           <textarea
             id="mod-action-note"
-            className="text-input"
+            className="field-input"
             rows={2}
             maxLength={1000}
             value={draft.note}
@@ -999,9 +1007,9 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           <h1>Civiscope platform operations</h1>
           <div className="citizen-hero-badges">
             <StatusBadge label={`@${me.handle}`} tone="info" />
-            <StatusBadge label={`Access mode: ${me.access_mode}`} tone={readOnly ? "warn" : "ok"} />
+            <StatusBadge label={readOnly ? "Read only" : "Can make changes"} tone={readOnly ? "warn" : "ok"} />
             {me.admin_permissions.map((perm) => (
-              <StatusBadge key={perm} label={perm} tone="observed" />
+              <StatusBadge key={perm} label={PERMISSION_LABELS[perm] ?? perm} tone="neutral" />
             ))}
           </div>
         </div>
@@ -1037,7 +1045,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 <input
                   id="admin-reauth-password"
                   type="password"
-                  className="text-input"
+                  className="field-input"
                   value={reauthPassword}
                   onChange={(event) => setReauthPassword(event.target.value)}
                 />
@@ -1106,7 +1114,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 >
                   <select
                     aria-label="Filter by account status"
-                    className="text-input"
+                    className="field-input"
                     value={accountStatusFilter}
                     onChange={(event) => setAccountStatusFilter(event.target.value as "" | AdminAccountStatus)}
                   >
@@ -1119,7 +1127,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <input
                     type="text"
                     aria-label="Filter by handle"
-                    className="text-input"
+                    className="field-input"
                     placeholder="Exact handle (e.g. citizen-...)"
                     value={accountHandleFilter}
                     onChange={(event) => setAccountHandleFilter(event.target.value)}
@@ -1216,7 +1224,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <select
                       id="suspend-reason-code"
-                      className="text-input"
+                      className="field-input"
                       value={suspendDraft.reasonCode}
                       onChange={(event) =>
                         setSuspendDraft((prev) =>
@@ -1237,7 +1245,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <textarea
                       id="suspend-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       maxLength={1000}
                       value={suspendDraft.note}
@@ -1254,7 +1262,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     <input
                       id="suspend-ends-at"
                       type="datetime-local"
-                      className="text-input"
+                      className="field-input"
                       value={suspendDraft.endsAtLocal}
                       onChange={(event) =>
                         setSuspendDraft((prev) => (prev ? { ...prev, endsAtLocal: event.target.value } : null))
@@ -1391,7 +1399,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                         </label>
                         <textarea
                           id="lift-note"
-                          className="text-input"
+                          className="field-input"
                           rows={2}
                           maxLength={1000}
                           value={liftDraft.note}
@@ -1467,7 +1475,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               <div className="workspace-toolbar">
                 <select
                   aria-label="Queue state filter"
-                  className="text-input"
+                  className="field-input"
                   value={queueStateFilter}
                   onChange={(event) => setQueueStateFilter(event.target.value as AdminQueueStateFilter)}
                 >
@@ -1481,7 +1489,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 </select>
                 <select
                   aria-label="Queue kind filter"
-                  className="text-input"
+                  className="field-input"
                   value={queueKindFilter}
                   onChange={(event) => setQueueKindFilter(event.target.value as "" | "flag" | "dispute")}
                 >
@@ -1664,7 +1672,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                                   </label>
                                   <textarea
                                     id={`withdraw-dispute-${req.request_id}`}
-                                    className="text-input"
+                                    className="field-input"
                                     rows={2}
                                     maxLength={2000}
                                     value={activeDispute.reason}
@@ -1756,7 +1764,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                             </label>
                             <select
                               id={`resolve-outcome-${req.request_id}`}
-                              className="text-input"
+                              className="field-input"
                               value={activeResolve.outcome}
                               onChange={(event) =>
                                 setResolveDraft((prev) =>
@@ -1800,7 +1808,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                             </label>
                             <textarea
                               id={`resolve-note-${req.request_id}`}
-                              className="text-input"
+                              className="field-input"
                               rows={2}
                               maxLength={1000}
                               value={activeResolve.note}
@@ -1947,13 +1955,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <h3>Lock or unlock investigation by ID</h3>
                   <div className="field-group">
                     <label className="field-label" htmlFor="direct-inv-id">
-                      Investigation UUID
+                      Investigation ID
                     </label>
                     <input
                       id="direct-inv-id"
                       type="text"
-                      className="text-input"
-                      placeholder="UUID of the investigation"
+                      className="field-input"
+                      placeholder="ID of the investigation"
                       value={directInvId}
                       onChange={(event) => setDirectInvId(event.target.value)}
                     />
@@ -1961,7 +1969,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <div className="workspace-toolbar">
                     <select
                       aria-label="Investigation lock action"
-                      className="text-input"
+                      className="field-input"
                       value={directInvAction}
                       onChange={(event) => setDirectInvAction(event.target.value as "lock" | "unlock")}
                     >
@@ -1970,7 +1978,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </select>
                     <select
                       aria-label="Investigation lock reason"
-                      className="text-input"
+                      className="field-input"
                       value={directInvReason}
                       onChange={(event) => setDirectInvReason(event.target.value as AdminReasonCode)}
                     >
@@ -1987,7 +1995,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <textarea
                       id="direct-inv-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       maxLength={1000}
                       value={directInvNote}
@@ -2109,7 +2117,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                         </label>
                         <textarea
                           id="inv-withdraw-reason"
-                          className="text-input"
+                          className="field-input"
                           rows={2}
                           maxLength={2000}
                           value={withdrawDraft.reason}
@@ -2208,7 +2216,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 <div className="workspace-toolbar">
                   <select
                     aria-label="Target kind"
-                    className="text-input"
+                    className="field-input"
                     value={directTargetKind}
                     onChange={(event) => {
                       const nextKind = event.target.value as ModerationTargetKind;
@@ -2224,7 +2232,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </select>
                   <select
                     aria-label="Moderation action kind"
-                    className="text-input"
+                    className="field-input"
                     value={directAction}
                     onChange={(event) => setDirectAction(event.target.value as ModerationActionKind)}
                   >
@@ -2239,7 +2247,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </select>
                   <select
                     aria-label="Moderation reason code"
-                    className="text-input"
+                    className="field-input"
                     value={directReason}
                     onChange={(event) => setDirectReason(event.target.value as AdminReasonCode)}
                   >
@@ -2252,13 +2260,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="direct-target-id">
-                    Target UUID
+                    Target ID
                   </label>
                   <input
                     id="direct-target-id"
                     type="text"
-                    className="text-input"
-                    placeholder="UUID of the target"
+                    className="field-input"
+                    placeholder="ID of the target"
                     value={directTargetId}
                     onChange={(event) => setDirectTargetId(event.target.value)}
                   />
@@ -2269,7 +2277,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </label>
                   <textarea
                     id="direct-action-note"
-                    className="text-input"
+                    className="field-input"
                     rows={2}
                     maxLength={1000}
                     value={directNote}
