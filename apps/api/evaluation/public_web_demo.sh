@@ -2,6 +2,21 @@
 set -eu
 cd "$(dirname "$0")/.."
 image=civiscope-public-link-demo:local
+container=${CIVISCOPE_DEMO_CONTAINER:-civiscope-public-link-run-$$}
+network=
+child=
+
+remove_job() {
+    if test -n "$child"; then
+        # Stop the attached client before removing the container. It can wait on a stale attach.
+        kill -KILL "$child" 2>/dev/null || true
+        wait "$child" 2>/dev/null || true
+    fi
+    docker rm -f "$container" >/dev/null 2>&1 || true
+    if test -n "$network"; then
+        docker network rm "$network" >/dev/null
+    fi
+}
 
 case "${1:-}" in
     build)
@@ -16,20 +31,31 @@ case "${1:-}" in
         ;;
     collect)
         shift
-        network=$(docker network create --label civiscope.public-link-demo=1 \
-            "civiscope-public-link-demo-$$")
-        trap 'docker network rm "$network" >/dev/null' EXIT
-        docker run --rm --pull never --network "$network" --read-only --pids-limit 64 \
+        trap remove_job EXIT
+        trap 'exit 143' TERM INT
+        network=$(docker network create --label civiscope.public-link-demo=1 "$container")
+        docker run --name "$container" --rm --pull never --network "$network" \
+            --read-only --pids-limit 64 \
             --memory 256m --cpus 1 \
             --security-opt no-new-privileges --cap-drop ALL --cap-add NET_ADMIN \
-            --cap-add SETUID --cap-add SETGID --cap-add SETPCAP "$image" "$@"
+            --cap-add SETUID --cap-add SETGID --cap-add SETPCAP "$image" "$@" &
+        child=$!
+        wait "$child"
+        child=
         ;;
     analyze)
         shift
-        exec docker run --rm -i --pull never --network none --read-only --pids-limit 64 \
+        trap remove_job EXIT
+        trap 'exit 143' TERM INT
+        exec 3<&0
+        docker run --name "$container" --rm -i --pull never --network none \
+            --read-only --pids-limit 64 \
             --memory 256m --cpus 1 \
             --security-opt no-new-privileges --cap-drop ALL --user 65532:65532 \
-            --entrypoint python "$image" /demo/public_web_demo.py analyze "$@"
+            --entrypoint python "$image" /demo/public_web_demo.py analyze "$@" <&3 &
+        child=$!
+        wait "$child"
+        child=
         ;;
     *)
         echo "usage: $0 build | collect HTTPS_URL | analyze < run.json" >&2
