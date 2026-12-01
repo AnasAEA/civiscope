@@ -62,7 +62,7 @@ export default async function EvidencePage({ params }: {
           <h1 lang={lang} className="mt-5 max-w-[30ch] text-h2">{artifact.title}</h1>
           <p className="mt-4 text-lead text-fg-2">{artifact.publisher} · {hostOf(artifact.url)}</p>
           {fictional ? (
-            <p className="mt-3 text-[15px] text-fg-3">Fictional address {artifact.url}. It does not exist on the web.</p>
+            <p className="mt-3 text-[15px] text-fg-3">Fictional source address {artifact.url}. It does not exist on the web.</p>
           ) : (
             <a href={artifact.url} rel="noreferrer" className="link mt-4 inline-flex items-center gap-1 text-[15px] font-medium">
               Read the original at {artifact.publisher} <ArrowUpRight aria-hidden className="size-4" />
@@ -84,7 +84,7 @@ export default async function EvidencePage({ params }: {
         <h2 id="published-excerpts" className="mt-2 text-h3">Quoted passages</h2>
         <p className="mt-3 max-w-[75ch] text-[15px] leading-relaxed text-fg-2">
           {artifact.redistribution === "link_only"
-            ? `This source allows links only, so its words are not reproduced here. Read the original at ${artifact.publisher}.`
+            ? `Link-only reference: this source allows links only, so its words are not reproduced here. Read the original at ${artifact.publisher}.`
             : "Each passage is quoted exactly from the copy saved on the date above, and checked against it before publication."}
         </p>
         {citations.size === 0 && artifact.redistribution !== "link_only" ? (
@@ -115,8 +115,8 @@ export default async function EvidencePage({ params }: {
               Source attribution: {artifact.publisher}
               {artifact.license_name ? (
                 artifact.license_url
-                  ? <>, <a href={artifact.license_url} rel="noreferrer" className="link">{artifact.license_name}</a>.</>
-                  : <>, {artifact.license_name}.</>
+                  ? <> — <a href={artifact.license_url} rel="noreferrer" className="link">{artifact.license_name}</a>.</>
+                  : <> — {artifact.license_name}.</>
               ) : "."}
             </p>
           )}
