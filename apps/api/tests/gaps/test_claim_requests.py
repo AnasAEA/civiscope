@@ -187,3 +187,51 @@ def test_claim_requests_are_opt_in_and_keep_existing_requests(journey):
     )
     assert transition.change == "withdrawn"
     assert transition.current_gap == "unknown"
+
+
+def test_directive_retrieval_matches_hyphenated_directive_without_equals_or_directive_word():
+    seed = page(
+        "mdn",
+        "When using preload, the max-age directive must be at least 31536000 (1 year), "
+        "and the includeSubDomains directive must be present.",
+    )
+    preload_spec = page(
+        "hstspreload",
+        "To be eligible for the HSTS preload list, the max-age must be at least "
+        "31536000 seconds (1 year) and includeSubDomains must be set.",
+    )
+    generic = page("generic", "Set max-age to 31536000 seconds (1 year) for normal HTTPS sites.")
+    (match,) = match_claims(extract_claims(seed, ()), [preload_spec, generic], ())
+    assert len(match.related) == 1
+    assert preload_spec.supports(match.related[0])
+
+
+def test_retrieval_keeps_non_p_article_prose_when_later_comments_use_p_tags():
+    seed = page(
+        "mdn",
+        "When using preload, the max-age directive must be at least 31536000 (1 year), "
+        "and the includeSubDomains directive must be present.",
+    )
+    article_line = (
+        "For preload eligibility, the max-age must be at least 31536000 seconds (1 year) "
+        "with includeSubDomains enabled."
+    )
+    comments = "\n".join(f"Comment {i}: thanks for posting this update." for i in range(18))
+    blog = page("blog", f"{article_line}\n{comments}")
+    structure = (structure_for(blog, "div", *("p" for _ in range(18))),)
+    (match,) = match_claims(extract_claims(seed, ()), [blog], structure)
+    assert len(match.related) == 1
+    assert match.related[0].quote == article_line
+
+
+def test_reference_publication_date_omits_malformed_metadata_but_keeps_valid_unparsed_dates():
+    malformed = parse_declared_date("[node:created]", "meta:dcterms.created")
+    bad_iso = parse_declared_date("2024-13-45T99:00:00Z", "meta:date")
+    ixdtf = parse_declared_date("2025-01-10T03:00Z[Europe/London]", "html:time[datetime]")
+    date_only = parse_declared_date("2024-08-13", "meta:dcterms.date")
+    for bad in (malformed, bad_iso):
+        artifact = example_artifact("https://nist.example/pub", "Text.", title="NIST", declared=bad)
+        assert reference_publication_date(artifact) is None
+    for valid in (ixdtf, date_only):
+        artifact = example_artifact("https://met.example/pub", "Text.", title="Met", declared=valid)
+        assert reference_publication_date(artifact) == valid

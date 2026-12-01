@@ -7,7 +7,7 @@ import sys
 from contextlib import suppress
 from dataclasses import replace
 from time import monotonic, perf_counter
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import uuid4
 
 from pilot_dns import PublicDnsLookup
 
@@ -31,8 +31,8 @@ from civiscope_api.contracts import (
     CoverageLimitationCode,
     DiscoveryMethod,
     InvestigationRunResult,
+    MachineInvestigationVersion,
     OriginRule,
-    RunStatus,
 )
 from civiscope_api.contracts.run_format import (
     RunResultFormat,
@@ -40,13 +40,13 @@ from civiscope_api.contracts.run_format import (
     stored_format,
     stored_payload,
 )
-from civiscope_api.gaps import contracts as gap_contracts
-from civiscope_api.gaps.compare import compare_request_status
-from civiscope_api.gaps.contracts import EvidenceRequestSet
-from civiscope_api.gaps.rules import AddressedContribution, Publication, derive_requests
-from civiscope_api.investigation.pipeline import investigate
-from civiscope_api.investigation.retrieval import SeedAnchoredBM25
-from civiscope_api.reassembly import ContributionInput, union_run
+from civiscope_api.gaps.demo_reassembly import (
+    AssembledPublication,
+    DemoContribution,
+    publish_initial_version,
+    reassemble_version,
+)
+from civiscope_api.gaps.rules import AddressedContribution
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
@@ -198,67 +198,23 @@ def validate_capture(payload: dict) -> InvestigationRunResult:
     return run
 
 
-def _build_bundle(
-    run: InvestigationRunResult,
+def _bundle_from_publication(
+    publication: AssembledPublication,
     run_payload: dict,
     quotes: list[tuple[str, str]],
-    *,
-    included_runs: tuple[InvestigationRunResult, ...] = (),
-    addressed: tuple[AddressedContribution, ...] = (),
-    previous_requests: EvidenceRequestSet | None = None,
-    version_number: int = 1,
+    started: float,
 ) -> dict:
-    started = perf_counter()
-    version = investigate(run, SeedAnchoredBM25())
-    if version is None:
-        record_id = None
-    elif version_number == 1 and not addressed:
-        record_id = str(
-            uuid5(NAMESPACE_URL, f"civiscope-public-link-demo:{version.machine_version_id}")
-        )
-    else:
-        record_id = str(
-            uuid5(
-                NAMESPACE_URL,
-                f"civiscope-public-link-demo:{version.machine_version_id}:v{version_number}:{len(addressed)}",
-            )
-        )
-    requests_set = None
-    requests_output: EvidenceRequestSet | EvidenceRequestsResponse | None = None
-    if version:
-        if getattr(getattr(gap_contracts, "CLAIM_RULES", None), "version", None) != "4":
-            raise ValueError("the demo analysis needs claim rules v4 from #135 in the source tree")
-        requests_set = derive_requests(
-            Publication(
-                version,
-                run,
-                included_runs,
-                addressed=addressed,
-                version_record_id=record_id,
-            ),
-            include_claims=True,
-        )
-        if previous_requests is not None:
-            comparison = compare_request_status(previous_requests, requests_set)
-            requests_output = EvidenceRequestsResponse(
-                **requests_set.model_dump(),
-                comparison=comparison,
-            )
-        else:
-            requests_output = requests_set
+    run = publication.run
+    version = publication.machine_version
+    record_id = publication.version_record_id
+    requests_output = publication.evidence_requests
     artifacts = {artifact.version_id: artifact for artifact in run.artifacts}
-    for relationship in version.relationships if version else ():
-        if not all(
-            artifacts[span.artifact_version_id].supports(span)
-            for span in relationship.supporting_spans
-        ):
-            raise ValueError("analysis produced an invalid evidence span")
     comparisons = None
-    if version and requests_set is not None:
+    if version is not None and requests_output is not None and record_id is not None:
         # A's bounded comparison (#140) over the claim requests above, read against the
         # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
         comparisons = compare_requests(
-            requests_set.model_dump(mode="json"),
+            requests_output.model_dump(mode="json"),
             version_record_id=record_id,
             machine_version_id=version.machine_version_id,
             artifacts={ref.version_id: artifacts[ref.version_id] for ref in version.artifacts},
@@ -289,59 +245,76 @@ def _build_bundle(
 
 def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
     run = validate_capture(payload)
-    return _build_bundle(run, payload, quotes)
+    started = perf_counter()
+    publication = publish_initial_version(run)
+    return _bundle_from_publication(publication, payload, quotes, started)
 
 
-def reassemble(manifest: dict) -> dict:
-    """Reassemble V1 and contributed runs using D's union_run and recompute v4 requests."""
-    if not isinstance(manifest, dict):
-        raise ValueError("reassemble expects a JSON object manifest")
-    raw_runs = manifest.get("runs")
-    if not isinstance(raw_runs, list) or not raw_runs:
-        raise ValueError("reassemble requires at least one captured run")
-    runs = tuple(validate_capture(item) for item in raw_runs)
-    base = runs[0].request
-    for run in runs[1:]:
-        if run.request.investigation_id != base.investigation_id:
-            raise ValueError("all reassembled runs must belong to the same investigation")
-    raw_addressed = manifest.get("addressed") or []
-    if not isinstance(raw_addressed, list):
+def _parse_addressed(items: object) -> tuple[AddressedContribution, ...]:
+    if items is None:
+        return ()
+    if not isinstance(items, list):
         raise ValueError("addressed must be a list")
-    addressed = tuple(
+    return tuple(
         AddressedContribution(
             request_id=str(item["request_id"]),
             submitted_url=str(item["submitted_url"]),
         )
-        for item in raw_addressed
+        for item in items
+    )
+
+
+def reassemble(manifest: dict) -> dict:
+    """Reassemble V2+ using D's reusable demo_reassembly module."""
+    if not isinstance(manifest, dict):
+        raise ValueError("reassemble expects a JSON object manifest")
+    started = perf_counter()
+    if "initial_run" in manifest:
+        initial_run = validate_capture(manifest["initial_run"])
+        raw_contributions = manifest.get("contributions")
+        if not isinstance(raw_contributions, list):
+            raise ValueError("contributions must be a list")
+        contributions = tuple(
+            DemoContribution(
+                run=validate_capture(entry["run"]) if entry.get("run") is not None else None,
+                addressed=_parse_addressed(entry.get("addressed")),
+                outcome=entry.get("outcome"),
+            )
+            for entry in raw_contributions
+        )
+        extra_addressed = _parse_addressed(manifest.get("addressed"))
+    else:
+        raw_runs = manifest.get("runs")
+        if not isinstance(raw_runs, list) or not raw_runs:
+            raise ValueError("reassemble requires at least one captured run")
+        runs = tuple(validate_capture(item) for item in raw_runs)
+        initial_run = runs[0]
+        contributions = tuple(DemoContribution(run=run) for run in runs[1:])
+        extra_addressed = _parse_addressed(manifest.get("addressed"))
+
+    previous_version_raw = manifest.get("previous_version")
+    previous_version = (
+        MachineInvestigationVersion.model_validate(previous_version_raw)
+        if previous_version_raw is not None
+        else None
     )
     previous_raw = manifest.get("previous_evidence_requests")
     previous_requests = (
-        EvidenceRequestSet.model_validate(previous_raw) if previous_raw is not None else None
+        EvidenceRequestsResponse.model_validate(previous_raw) if previous_raw is not None else None
     )
-    version_number = int(manifest.get("version_number", len(runs)))
-    if version_number < 2:
-        raise ValueError("reassembled version_number must be at least 2")
-    inputs = tuple(
-        ContributionInput(
-            contribution_id=f"demo-contribution-{index}",
-            job_id=run.run_id,
-            outcome="succeeded" if run.status is RunStatus.COMPLETE else run.status.value,
-            run=run,
-        )
-        for index, run in enumerate(runs, start=1)
-    )
-    reassemble_request = base.model_copy(update={"run_id": f"run-{uuid4().hex}"})
-    union = union_run(reassemble_request, inputs)
-    union_payload = stored_payload(in_format(union, RunResultFormat.COMPATIBLE))
-    return _build_bundle(
-        union,
-        union_payload,
-        [],
-        included_runs=runs,
-        addressed=addressed,
+    previous_record_id = manifest.get("previous_version_record_id")
+    version_number = manifest.get("version_number")
+    publication = reassemble_version(
+        initial_run,
+        contributions,
+        addressed=extra_addressed,
+        previous_version=previous_version,
         previous_requests=previous_requests,
-        version_number=version_number,
+        previous_version_record_id=str(previous_record_id) if previous_record_id else None,
+        version_number=int(version_number) if version_number is not None else None,
     )
+    union_payload = stored_payload(in_format(publication.run, RunResultFormat.COMPATIBLE))
+    return _bundle_from_publication(publication, union_payload, [], started)
 
 
 def main() -> None:
