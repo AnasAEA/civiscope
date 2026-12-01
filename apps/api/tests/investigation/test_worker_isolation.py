@@ -1,9 +1,13 @@
 """The worker's analysis process: hung, crashed and cancelled retrieval cannot block later jobs."""
 
 import asyncio
+import errno
+import json
 import multiprocessing
+import os
 import threading
 import time
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -11,7 +15,7 @@ from retrieval_doubles import FirstPassages, KillsItsProcess, NeverReturns, Slee
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_corpus import acquisition_request, collect_corpus, load_corpus
-from civiscope_api.investigation import NoRetrieval
+from civiscope_api.investigation import NoRetrieval, isolation
 from civiscope_api.investigation.isolation import (
     AnalysisFailed,
     AnalysisProcess,
@@ -192,3 +196,184 @@ def test_the_version_is_assembled_by_the_parent_from_its_own_run():
     observed = [r for r in version.relationships if r.basis == "observed"]
     assert observed == list(run.relationships)
     assert version.coverage_limitations == run.coverage_limitations
+
+
+def _open_fd_count() -> int:
+    for path in (Path("/proc/self/fd"), Path("/dev/fd")):
+        if path.is_dir():
+            return len(os.listdir(path))
+    pytest.skip("no /proc/self/fd or /dev/fd directory available")
+
+
+def test_aborted_exchange_keeps_fd_exclusive_until_thread_exits(monkeypatch):
+    """A cancelled exchange retains close ownership of its pipe fd until its worker thread exits,
+    so the kernel cannot recycle that fd into the next child's pipe while the old thread runs."""
+    run = collected()
+    real_exchange = isolation._exchange
+    entered = threading.Event()
+    release = threading.Event()
+    exited = threading.Event()
+    observed: dict[str, int] = {}
+
+    def gated_exchange(connection, message, deadline):
+        if "fd1" not in observed:
+            observed["fd1"] = connection.fileno()
+            connection.send_bytes(message)
+            entered.set()
+            assert release.wait(5)
+            try:
+                observed["read_after_cancel"] = len(os.read(observed["fd1"], 4))
+            except OSError as error:
+                observed["fd1_errno"] = error.errno or 0
+            finally:
+                exited.set()
+            return None
+        observed["fd2"] = connection.fileno()
+        return real_exchange(connection, message, deadline)
+
+    monkeypatch.setattr(isolation, "_exchange", gated_exchange)
+    analysis = AnalysisProcess()
+
+    async def scenario():
+        try:
+            first = asyncio.create_task(analysis.investigate(run, Sleeps(2), timeout=5))
+            assert await asyncio.to_thread(entered.wait, 5)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            assert analysis.process is None
+
+            second = await analysis.investigate(run, FirstPassages(), timeout=10)
+            second_pid = analysis.process.pid
+            third = await analysis.investigate(run, NoRetrieval(), timeout=10)
+            assert analysis.process.pid == second_pid
+            return second, third
+        finally:
+            release.set()
+            assert await asyncio.to_thread(exited.wait, 5)
+
+    try:
+        second, third = asyncio.run(scenario())
+    finally:
+        release.set()
+        analysis.stop()
+
+    assert second.run_id == run.run_id
+    assert "machine_inferred" in {r.basis for r in second.relationships}
+    assert third.run_id == run.run_id
+    assert observed["fd1"] != observed["fd2"]
+    assert observed.get("read_after_cancel", 0) == 0
+
+    deadline = time.monotonic() + 2.0
+    while True:
+        try:
+            os.fstat(observed["fd1"])
+        except OSError as error:
+            assert error.errno == errno.EBADF
+            break
+        assert time.monotonic() < deadline, "aborted exchange leaked its pipe fd"
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize("stage", ["send", "poll", "recv"])
+def test_cancellation_during_exchange_stages_recovers_and_reuses_child(monkeypatch, stage):
+    run = collected()
+    real_exchange = isolation._exchange
+    at_stage = threading.Event()
+    release = threading.Event()
+    finished_first = threading.Event()
+    first_call = True
+
+    def staged_exchange(connection, message, deadline):
+        nonlocal first_call
+        if not first_call:
+            return real_exchange(connection, message, deadline)
+        first_call = False
+        try:
+            if stage == "send":
+                at_stage.set()
+                assert release.wait(5)
+                connection.send_bytes(message)
+                return None
+            connection.send_bytes(message)
+            if stage == "poll":
+                at_stage.set()
+                assert release.wait(5)
+                if not connection.poll(max(0.0, deadline - time.monotonic())):
+                    return None
+                return json.loads(connection.recv_bytes())
+            # stage == "recv": wait until the child has replied, then pause before recv_bytes.
+            assert connection.poll(5)
+            at_stage.set()
+            assert release.wait(5)
+            return json.loads(connection.recv_bytes())
+        finally:
+            finished_first.set()
+
+    monkeypatch.setattr(isolation, "_exchange", staged_exchange)
+    analysis = AnalysisProcess()
+    provider = FirstPassages() if stage == "recv" else Sleeps(2)
+
+    async def scenario():
+        try:
+            task = asyncio.create_task(analysis.investigate(run, provider, timeout=5))
+            assert await asyncio.to_thread(at_stage.wait, 5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert analysis.process is None
+            version = await analysis.investigate(run, FirstPassages(), timeout=10)
+            pid = analysis.process.pid
+            await analysis.investigate(run, NoRetrieval(), timeout=10)
+            assert analysis.process.pid == pid
+            return version
+        finally:
+            release.set()
+            assert await asyncio.to_thread(finished_first.wait, 5)
+
+    try:
+        version = asyncio.run(scenario())
+    finally:
+        release.set()
+        analysis.stop()
+
+    assert version.run_id == run.run_id
+    assert "machine_inferred" in {r.basis for r in version.relationships}
+
+
+def test_repeated_cancellations_and_shutdown_do_not_leak_fds_threads_or_children():
+    run = collected()
+    analysis = AnalysisProcess()
+
+    async def warm_then_cancel_repeatedly():
+        await analysis.investigate(run, FirstPassages(), timeout=10)
+        analysis.stop()
+        fds_before = _open_fd_count()
+        threads_before = threading.active_count()
+
+        for _ in range(4):
+            task = asyncio.create_task(analysis.investigate(run, Sleeps(2), timeout=10))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert analysis.process is None
+
+        version = await analysis.investigate(run, FirstPassages(), timeout=10)
+        analysis.stop()
+        # Allow any just-exiting exchange thread a brief moment to run owner.release().
+        deadline = time.monotonic() + 2.0
+        while _open_fd_count() > fds_before and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        return version, fds_before, threads_before
+
+    try:
+        version, fds_before, threads_before = asyncio.run(warm_then_cancel_repeatedly())
+    finally:
+        analysis.stop()
+
+    assert version.run_id == run.run_id
+    assert "machine_inferred" in {r.basis for r in version.relationships}
+    assert multiprocessing.active_children() == []
+    assert threading.active_count() <= threads_before + 1
+    assert _open_fd_count() <= fds_before
