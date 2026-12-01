@@ -349,6 +349,7 @@
   .citizen-hero h1 { @apply font-display text-h2 break-all; }
   .citizen-hero-identity { @apply grid min-w-0 gap-3; }
   .citizen-hero-badges { @apply flex flex-wrap gap-2; }
+  .citizen-hero-meta { @apply flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[15px] text-fg-2; }
   .citizen-hero-actions { @apply flex flex-wrap gap-2; }
 
   /* Sidebar of sections (a tab list) beside the content */
@@ -413,14 +414,14 @@
   .cs-diff-empty { @apply text-[15px] text-fg-2; }
 
   /* Status pills from the shared StatusBadge, matching the hosted shadcn Badge */
-  .cs-badge { @apply inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[13px] font-medium; }
-  .cs-badge--neutral { @apply border-border bg-secondary text-secondary-foreground; }
-  .cs-badge--info { @apply border-transparent bg-sky-100 text-sky-900; }
-  .cs-badge--ok { @apply border-transparent bg-emerald-100 text-emerald-900; }
-  .cs-badge--warn { @apply border-transparent bg-amber-100 text-amber-900; }
-  .cs-badge--danger { @apply border-transparent bg-red-100 text-red-900; }
-  .cs-badge--observed { @apply border-transparent bg-band text-accent-deep; }
-  .cs-badge--inferred { @apply border-dashed border-suggest/60 bg-background text-fg-2; }
+  .cs-badge { @apply inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium leading-5 ring-1 ring-inset; }
+  .cs-badge::before { content: ""; @apply size-1.5 shrink-0 rounded-full bg-current; }
+  .cs-badge--neutral, .cs-badge--info { @apply bg-slate-50 text-slate-700 ring-slate-500/20; }
+  .cs-badge--ok { @apply bg-emerald-50 text-emerald-700 ring-emerald-600/20; }
+  .cs-badge--warn { @apply bg-amber-50 text-amber-800 ring-amber-600/25; }
+  .cs-badge--danger { @apply bg-rose-50 text-rose-700 ring-rose-600/20; }
+  .cs-badge--observed { @apply bg-teal-50 text-teal-800 ring-teal-600/20; }
+  .cs-badge--inferred { @apply bg-white text-slate-600 ring-slate-400/40; }
 
   .spinner { @apply mt-0.5 size-5 shrink-0 animate-spin rounded-full border-2 border-line-2 border-t-accent-strong motion-reduce:animate-none motion-reduce:border-dashed; }
 }

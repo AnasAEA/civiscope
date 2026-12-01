@@ -1005,13 +1005,11 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
         <div className="citizen-hero-identity">
           <p className="hosted-kicker">Administrator console</p>
           <h1>Civiscope platform operations</h1>
-          <div className="citizen-hero-badges">
-            <StatusBadge label={`@${me.handle}`} tone="info" />
-            <StatusBadge label={readOnly ? "Read only" : "Can make changes"} tone={readOnly ? "warn" : "ok"} />
-            {me.admin_permissions.map((perm) => (
-              <StatusBadge key={perm} label={PERMISSION_LABELS[perm] ?? perm} tone="neutral" />
-            ))}
-          </div>
+          <p className="citizen-hero-meta">
+            <span>Signed in as @{me.handle}</span>
+            {readOnly ? <StatusBadge label="Read only" tone="warn" /> : <span>Can make changes</span>}
+            <span>Access: {me.admin_permissions.map((perm) => PERMISSION_LABELS[perm] ?? perm).join(", ")}</span>
+          </p>
         </div>
         <div className="citizen-hero-actions">
           <Link href="/dashboard" className="button-secondary">

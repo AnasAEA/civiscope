@@ -888,25 +888,19 @@ export function CitizenDashboard({
         <div className="citizen-hero-identity">
           <p className="hosted-kicker">Citizen dashboard</p>
           <h1>{me ? `@${me.handle}` : user.email ?? "Signed-in citizen"}</h1>
-          <div className="citizen-hero-badges">
-            <StatusBadge
-              label={user.emailVerified ? "Email verified" : "Unverified"}
-              tone={user.emailVerified ? "ok" : "warn"}
-            />
+          <p className="citizen-hero-meta">
+            {user.emailVerified ? <span>Email verified</span> : <StatusBadge label="Email not verified" tone="warn" />}
             {me ? (
               <>
-                <StatusBadge
-                  label={me.status === "suspended" ? "Suspended" : `Trust: ${me.trust}`}
-                  tone={me.status === "suspended" ? "danger" : "info"}
-                />
-                <StatusBadge label={`Locale: ${resolveCitizenLocale(me.locale)}`} tone="neutral" />
+                {me.status === "suspended" ? <StatusBadge label="Suspended" tone="danger" /> : <span>Trust: {me.trust}</span>}
+                <span>Locale: {resolveCitizenLocale(me.locale)}</span>
                 {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
               </>
             ) : (
               <StatusBadge label="Service unavailable" tone="warn" />
             )}
-            {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
-          </div>
+            {config.mode === "emulator" ? <span>Local sign-in emulator</span> : null}
+          </p>
         </div>
         <div className="citizen-hero-actions">
           {me?.account_type === "administrator" ? (
@@ -973,16 +967,18 @@ export function CitizenDashboard({
                   </div>
 
                   <section className="hosted-panel citizen-card">
-                    <h3>Platform controls</h3>
-                    <div className="citizen-hero-badges">
-                      {(Object.entries(me.controls) as [string, boolean][]).map(([key, enabled]) => (
-                        <StatusBadge
-                          key={key}
-                          label={`${key.charAt(0).toUpperCase()}${key.slice(1)} ${enabled ? "open" : "paused"}`}
-                          tone={enabled ? "ok" : "warn"}
-                        />
-                      ))}
-                    </div>
+                    <h3>Ways to take part</h3>
+                    {(() => {
+                      const controls = Object.entries(me.controls) as [string, boolean][];
+                      const paused = controls.filter(([, enabled]) => !enabled).map(([key]) => key);
+                      return paused.length === 0 ? (
+                        <p className="hosted-subnote">All open: {controls.map(([key]) => key).join(", ")}.</p>
+                      ) : (
+                        <p className="hosted-subnote">
+                          <StatusBadge label="Paused by operators" tone="warn" /> {paused.join(", ")}. Everything else is open.
+                        </p>
+                      );
+                    })()}
                   </section>
                 </>
               ) : (
