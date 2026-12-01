@@ -177,12 +177,14 @@ test("1. parseEvidenceRequests maps available requests, chronology titles, spans
         recordId: RECORD_ID,
         versionId: "av_seed",
         span: { start: 10, end: 40 },
+        role: "dated_page",
       },
       {
         label: "Archive : L'affaire de la boue bleue (archives.eco-lanceur.example)",
         recordId: RECORD_ID,
         versionId: "av_archive",
         span: { start: 5, end: 35 },
+        role: "dated_page",
       },
     ]);
     assert.deepEqual(req.candidate, {
@@ -289,4 +291,212 @@ test("3. parseEvidenceRequests rejects mismatched version_record_id, machine_ver
     parseEvidenceRequests(badLimitationBody, { recordId: RECORD_ID, version }),
     null
   );
+});
+
+test("4. parseEvidenceRequests parses v3 claim_primary_evidence references, code-point quotes, and transitions", () => {
+  const version = makeVersion();
+  const claimQuote = "Depuis 48 heures 🌊, l'usine relâche 5 000 litres.";
+  const claimCodePoints = Array.from(claimQuote).length;
+  const body = makeAvailableBody({
+    rules: { name: "civiscope-evidence-rules", version: "3" },
+    requests: [
+      {
+        request_id: "erq_7573e69a60ee45851f27b7ea2d870d95",
+        kind: "claim_primary_evidence",
+        type_label: "Primary evidence for a claim",
+        title: "Find the source of this figure",
+        reason: "The reported page states a quantitative claim.",
+        action: "Submit the original report, dataset or measurement record that gives the figure and its scope.",
+        target: null,
+        references: [
+          {
+            role: "claim_passage",
+            artifact_version_id: "av_seed",
+            label: "Reported page",
+            span: { start: 10, end: 10 + claimCodePoints },
+            quote: claimQuote,
+            declared_published_at: null,
+            connections: [],
+          },
+          {
+            role: "related_passage",
+            artifact_version_id: "av_english",
+            label: "global-eco.example",
+            span: { start: 20, end: 90 },
+            declared_published_at: null,
+            connections: ["direct_hyperlink"],
+          },
+          {
+            role: "repeated_claim",
+            artifact_version_id: "av_archive",
+            label: "archives.eco-lanceur.example",
+            span: { start: 5, end: 5 + claimCodePoints },
+            declared_published_at: null,
+            connections: ["shared_passage"],
+          },
+        ],
+        attempts: [],
+        limitation_codes: [],
+        gap: {
+          state: "open",
+          rule: "needs_review",
+          detail: "Someone needs to check whether a primary record addresses the claim.",
+        },
+        candidate: {
+          state: "received",
+          items: [
+            {
+              basis: "addressed",
+              collection: "stored",
+              artifact_version_id: "av_english",
+              label: "global-eco.example",
+            },
+          ],
+        },
+      },
+    ],
+    comparison: {
+      contract: "evidence-request-1",
+      investigation_id: version.investigation_id,
+      previous_machine_version_id: "mv_00000000000000000000000000000000",
+      current_machine_version_id: version.machine_version_id,
+      comparable: true,
+      transitions: [
+        {
+          request_id: "erq_7573e69a60ee45851f27b7ea2d870d95",
+          kind: "claim_primary_evidence",
+          change: "candidate_received",
+          previous_gap: "open",
+          current_gap: "open",
+          detail: "An addressed candidate arrived; the claim gap remains open for review.",
+        },
+      ],
+    },
+  });
+
+  const parsed = parseEvidenceRequests(body, { recordId: RECORD_ID, version });
+  assert.equal(parsed?.kind, "available");
+  assert.equal(parsed.rulesVersion, "3");
+  assert.equal(parsed.requests.length, 1);
+  const req = parsed.requests[0]!;
+  assert.equal(req.kind, "claim_primary_evidence");
+  assert.equal(req.gap, "open");
+  assert.equal(req.candidate?.sources.length, 1);
+  assert.equal(req.sources[0]?.role, "claim_passage");
+  assert.equal(req.sources[0]?.quote, claimQuote);
+  assert.deepEqual(req.sources[0]?.span, { start: 10, end: 10 + claimCodePoints });
+  assert.equal(req.sources[1]?.role, "related_passage");
+  assert.deepEqual(req.sources[1]?.connections, ["direct_hyperlink"]);
+  assert.equal(req.sources[2]?.role, "repeated_claim");
+  assert.equal(parsed.comparison?.comparable, true);
+  assert.equal(parsed.comparison?.transitions[0]?.kind, "claim_primary_evidence");
+  assert.equal(parsed.comparison?.transitions[0]?.change, "candidate_received");
+});
+
+test("5. parseEvidenceRequests rejects invalid claim_passage quote length or quote on non-claim roles", () => {
+  const version = makeVersion();
+  const claimQuote = "Depuis 48 heures 🌊, l'usine relâche 5 000 litres.";
+  const utf16Length = claimQuote.length; // longer than code-point length because of surrogate pair
+
+  const wrongLenBody = makeAvailableBody({
+    rules: { name: "civiscope-evidence-rules", version: "3" },
+    requests: [
+      {
+        ...makeAvailableBody().requests[0]!,
+        kind: "claim_primary_evidence",
+        references: [
+          {
+            role: "claim_passage",
+            artifact_version_id: "av_seed",
+            label: "Reported page",
+            span: { start: 0, end: utf16Length },
+            quote: claimQuote,
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(parseEvidenceRequests(wrongLenBody, { recordId: RECORD_ID, version }), null);
+
+  const quoteOnRelatedBody = makeAvailableBody({
+    rules: { name: "civiscope-evidence-rules", version: "3" },
+    requests: [
+      {
+        ...makeAvailableBody().requests[0]!,
+        kind: "claim_primary_evidence",
+        references: [
+          {
+            role: "related_passage",
+            artifact_version_id: "av_english",
+            label: "global-eco.example",
+            span: { start: 0, end: 5 },
+            quote: "hello",
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(parseEvidenceRequests(quoteOnRelatedBody, { recordId: RECORD_ID, version }), null);
+});
+
+test("6. parseEvidenceRequests supports v4 multi-sentence scope-qualifier claims", () => {
+  const version = makeVersion();
+  const multiSentenceQuote =
+    "All six datasets place 2024 as the warmest year on record. But not all show the temperature anomaly above 1.5 °C.";
+  const len = Array.from(multiSentenceQuote).length;
+  const body = makeAvailableBody({
+    rules: { name: "civiscope-evidence-rules", version: "4" },
+    requests: [
+      {
+        request_id: "erq_7573e69a60ee45851f27b7ea2d870d95",
+        kind: "claim_primary_evidence",
+        type_label: "Primary evidence for a claim",
+        title: "Find the source of this figure",
+        reason: "The reported page states a quantitative claim.",
+        action: "Submit the original dataset or measurement record.",
+        target: null,
+        references: [
+          {
+            role: "claim_passage",
+            artifact_version_id: "av_seed",
+            label: "Reported page",
+            span: { start: 100, end: 100 + len },
+            quote: multiSentenceQuote,
+            declared_published_at: null,
+            connections: [],
+          },
+          {
+            role: "related_passage",
+            artifact_version_id: "av_english",
+            label: "climate.copernicus.eu",
+            span: { start: 10, end: 80 },
+            declared_published_at: null,
+            connections: ["direct_hyperlink"],
+          },
+        ],
+        attempts: [],
+        limitation_codes: [],
+        gap: {
+          state: "open",
+          rule: "needs_review",
+          detail: "Someone needs to check whether a primary record addresses the claim.",
+        },
+        candidate: {
+          state: "received",
+          items: [
+            {
+              basis: "addressed",
+              collection: "stored",
+              artifact_version_id: "av_english",
+              label: "climate.copernicus.eu",
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const parsed = parseEvidenceRequests(body, { recordId: RECORD_ID, version });
+  assert.equal(parsed?.kind, "available");
+  assert.equal(parsed.rulesVersion, "4");
+  assert.equal(parsed.requests[0]?.sources[0]?.quote, multiSentenceQuote);
 });
