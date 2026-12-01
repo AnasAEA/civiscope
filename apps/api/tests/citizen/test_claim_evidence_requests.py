@@ -1,9 +1,13 @@
+from uuid import UUID
+
 import pytest
 from citizen_platform import platform_database, register
 from fastapi.testclient import TestClient
 from test_citizen_update_loop_integration import ENGLISH, get, work
 from test_hosted_api_integration import as_user
 
+from civiscope_api.checkpoint_store import connection
+from civiscope_api.hosted.operator import publish_request_ref
 from civiscope_api.hosted.sources import CITIZEN_FIXTURE
 from civiscope_api.main import create_app
 
@@ -41,6 +45,11 @@ def test_open_citizen_claim_request_stays_open_after_evidence_arrives(demo, fire
         request_id = claim["request_id"]
         assert claim["candidate"]["state"] == "none"
         assert claim["gap"]["state"] == "open"
+        with connection(platform.operator_settings) as conn:
+            ref = publish_request_ref(conn, UUID(investigation_id), request_id)
+        published = get(client, f"/public-requests/{ref}", bob)
+        assert published["gap"] == "open"
+        assert published["actions"] == ["read", "contribute"]
         source = next(ref for ref in claim["references"] if ref["role"] == "claim_passage")
         v1_path = f"{path}/versions/{v1['version_record_id']}"
         artifact = get(client, f"{v1_path}/artifacts/{source['artifact_version_id']}", bob)
@@ -52,6 +61,9 @@ def test_open_citizen_claim_request_stays_open_after_evidence_arrives(demo, fire
         default = get(disabled, f"{path}/evidence-requests", bob)
         assert default["rules"]["version"] == "2"
         assert all(req["kind"] != CLAIM_KIND for req in default["requests"])
+        disabled_ref = get(disabled, f"/public-requests/{ref}", bob)
+        assert disabled_ref["gap"] == "withdrawn"
+        assert disabled_ref["actions"] == ["read"]
 
         listing = get(client, "/investigations", bob)
         entry = next(i for i in listing["items"] if i["investigation_id"] == investigation_id)
@@ -82,3 +94,4 @@ def test_open_citizen_claim_request_stays_open_after_evidence_arrives(demo, fire
         changes = {item["request_id"]: item for item in v2["comparison"]["transitions"]}
         assert changes[request_id]["change"] == "candidate_received"
         assert get(client, f"{v1_path}/evidence-requests", bob) == historical_v1
+        assert get(client, f"/public-requests/{ref}", bob) == published

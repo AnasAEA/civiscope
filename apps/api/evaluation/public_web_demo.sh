@@ -23,6 +23,7 @@ case "${1:-}" in
         context=$(mktemp -d)
         trap 'rm -rf "$context"' EXIT
         uv export --locked --no-dev --no-editable --no-emit-project > "$context/requirements.txt"
+        # The image runs this checkout's own source, rules included.
         cp -R src "$context/src"
         cp evaluation/public_web_demo.Dockerfile "$context/Dockerfile"
         cp evaluation/public_web_demo.py evaluation/pilot_dns.py \

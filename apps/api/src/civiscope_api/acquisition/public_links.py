@@ -25,7 +25,7 @@ class PublicLinkSource:
         return cls(
             seed_url,
             external_url_policy(
-                seed_url, policy_id="public-link-demo", version="1", max_requests_per_host=6
+                seed_url, policy_id="public-link-demo", version="2", max_requests_per_host=6
             ),
         )
 
