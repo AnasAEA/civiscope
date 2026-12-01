@@ -234,10 +234,15 @@ if [[ -e "$operations/live-egress-hold" || -e "$operations/worker.active.held" ]
   worker_held=true
 fi
 if [[ -r "$operations/live-egress/live-egress.sh" ]]; then
-  # The drop-ins boot writes belong to this unit.
-  install -m 0644 "$operations/civiscope-citizen-worker.service" /etc/systemd/system/
-  systemctl daemon-reload
-  bash "$operations/live-egress/live-egress.sh" boot || worker_held=true
+  # The drop-ins boot writes belong to this unit. Any failure here holds the worker, and never
+  # stops the API from starting.
+  if ! {
+    install -m 0644 "$operations/civiscope-citizen-worker.service" /etc/systemd/system/ &&
+      systemctl daemon-reload &&
+      bash "$operations/live-egress/live-egress.sh" boot
+  }; then
+    worker_held=true
+  fi
   if [[ -e "$operations/live-egress-hold" ]]; then
     worker_held=true
   fi

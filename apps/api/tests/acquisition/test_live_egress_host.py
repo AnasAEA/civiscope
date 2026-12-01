@@ -466,12 +466,14 @@ def test_an_unclear_inventory_is_never_contained(host, contain_calls, case, wher
     assert "CONTAINMENT INCOMPLETE" in done.stderr
 
 
-def test_docker_losing_track_of_a_live_worker_is_not_contained(host):
+@pytest.mark.parametrize("stop", ["fail", "orphan"])
+def test_docker_losing_track_of_a_live_worker_is_not_contained(host, stop):
     """Docker answers, with nothing, while the worker survives every stop on the bridge: the
-    kernel's bridge port and the process table still show it."""
+    kernel's bridge port and the process table still show it. With "orphan" the unit is down,
+    so the container is all that's left (8384a50 said "contained" here)."""
     host.go_live()
     host.fail(
-        {"cmd": f"systemctl stop {WORKER}", "mode": "fail"},
+        {"cmd": f"systemctl stop {WORKER}", "mode": stop},
         {"cmd": f"docker kill {WORKER}", "mode": "fail"},
         {"cmd": f"docker rm -f {WORKER}", "mode": "fail"},
         {"cmd": "docker ps", "mode": "empty"},
