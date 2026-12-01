@@ -27,7 +27,12 @@ from civiscope_api.contracts import (
     TextSpan,
 )
 from civiscope_api.contracts.common import text_digest
-from civiscope_api.gaps.claims import claim_key, extract_claims, match_claims
+from civiscope_api.gaps.claims import (
+    claim_key,
+    extract_claims,
+    match_claims,
+    reference_publication_date,
+)
 from civiscope_api.gaps.contracts import (
     CLAIM_RULES,
     DIRECT_CONNECTIONS,
@@ -775,7 +780,7 @@ def _claim_requests(ctx: _Context) -> list[EvidenceRequest]:
     structure = ctx.publication.run.passage_structure
     claims = extract_claims(seed, structure)
     others = [artifact for vid, artifact in ctx.artifacts.items() if vid not in ctx.anchors]
-    matches = match_claims(claims, others, structure)
+    matches = match_claims(claims, others, structure, seed_text=seed.text)
     connections = _connections(ctx, ctx.anchors) if claims else {}
     kind = RequestKind.CLAIM_PRIMARY_EVIDENCE
     requests = []
@@ -793,7 +798,7 @@ def _claim_requests(ctx: _Context) -> list[EvidenceRequest]:
                 label=REPORTED_PAGE_LABEL,
                 span=TextSpan(start=claim.span.start, end=claim.span.end),
                 quote=claim.span.quote,
-                declared_published_at=seed.declared_published_at,
+                declared_published_at=reference_publication_date(seed),
             )
         ]
         passages = [(ReferenceRole.RELATED_PASSAGE, span) for span in match.related]
@@ -807,11 +812,17 @@ def _claim_requests(ctx: _Context) -> list[EvidenceRequest]:
                     artifact_version_id=artifact.version_id,
                     label=ctx.label(artifact.version_id),
                     span=TextSpan(start=span.start, end=span.end),
-                    declared_published_at=artifact.declared_published_at,
+                    declared_published_at=reference_publication_date(artifact),
                     connections=tuple(sorted(connections.get(artifact.version_id, ()))),
                 )
             )
-        if claim.kind == "date":
+        if claim.kind == "scope":
+            title = "Find records for the datasets in this claim"
+            action = (
+                "Submit a dataset or comparison table that identifies the series, reporting "
+                "period and baseline used."
+            )
+        elif claim.kind == "date":
             title = "Find a primary record for this date"
             action = (
                 "Submit a dated record, official notice or archived page for the event described."

@@ -36,7 +36,7 @@ def test_open_citizen_claim_request_stays_open_after_evidence_arrives(demo, fire
         work(settings)
 
         v1 = get(client, f"{path}/evidence-requests", bob)
-        assert v1["rules"]["version"] == "3"
+        assert v1["rules"]["version"] == "4"
         claim = next(req for req in v1["requests"] if req["kind"] == CLAIM_KIND)
         request_id = claim["request_id"]
         assert claim["candidate"]["state"] == "none"
