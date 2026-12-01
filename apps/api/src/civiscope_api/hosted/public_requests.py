@@ -66,10 +66,10 @@ def ref_for(conn, investigation_id: UUID, evidence_request_id: str | None) -> st
     return row["ref"] if row else None
 
 
-def gap_now(conn, investigation_id: UUID, evidence_request_id: str) -> Gap:
+def gap_now(conn, investigation_id: UUID, evidence_request_id: str, *, include_claims: bool) -> Gap:
     """The request's gap in the case's current requests. A request that is no longer derived
     from the current version is ``withdrawn``; no readable request set is ``unknown``."""
-    requests, _, _ = read_current_requests(conn, investigation_id)
+    requests, _, _ = read_current_requests(conn, investigation_id, include_claims=include_claims)
     if requests is None or requests.state != "available":
         return "unknown"
     for request in requests.requests:

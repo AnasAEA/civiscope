@@ -24,6 +24,10 @@ request references use their existing contracts. A format-1 publication needs a 
 `text` and `passages`. Its other stored artifacts are the retrieval pool. `passage_structure` is
 optional and allows the same content filter used by retrieval.
 
+For an already published `prq_` reference, `GET /public-requests/{ref}` uses the same setting as
+the current evidence-request endpoint. The resolved gap and permitted actions therefore agree
+with the request the citizen can address. Publishing a reference still requires the operator.
+
 Version 4 scans up to 16 content passages of the seed, up to 1,000 characters per passage, with
 body paragraphs first when structure is available. It takes up to three exact date or quantity
 claims. A scope exception such as “not all” retains the preceding sentence so its subject is
@@ -152,6 +156,23 @@ the same artifact ID. Show the candidate update once, with its source link. Keep
 sentences together in the quote so the qualifier remains attached to its subject. The rule
 version identifies the projection. `contract`, request kinds, and reference roles keep the
 same shape.
+
+### Analyzer and comparison handoff
+
+- J's offline analyzer takes the original format-1 `run_result`. On a tree containing these rules,
+  call `derive_requests(Publication(version, run, ..., version_record_id=record_id),
+  include_claims=True)` and assert that `rules.version` is `"4"`. Return `evidence_requests`,
+  `machine_version`, `version_record_id` and `run_result.artifacts` from the same publication.
+  The V1 and V2 replay bundles already contain assembled publications and go directly to the
+  reader and comparison adapter.
+- A's optional `claim_comparisons` sidecar uses `contract: "claim-comparison-1"`. Bind it by
+  `version_record_id` and join each `comparisons[].claim.request_id` to the request ID. Each
+  comparison carries `status`, `reason`, and evidence spans against that publication. Keep the
+  sidecar's `method` with the result. A repeated quote remains a shared-wording observation.
+- E can render the request when the sidecar is absent. With a matching sidecar, present the
+  comparison's method and reason alongside its result. The request's gap and candidate state
+  still come from `evidence_requests`. In the WMO replay the scoped claim comparison abstains
+  in both versions, while the V2 request records the Copernicus candidate and stays open.
 
 ## Reproduce the flow
 

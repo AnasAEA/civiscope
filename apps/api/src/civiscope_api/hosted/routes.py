@@ -333,7 +333,9 @@ def install_hosted_routes(app: FastAPI, settings: Settings, caller_dependency) -
                 from civiscope_api.citizen import policy
 
                 locked = policy.content_state(conn, "investigation", investigation_id).locked
-            gap = public_requests.gap_now(conn, investigation_id, request_id)
+            gap = public_requests.gap_now(
+                conn, investigation_id, request_id, include_claims=settings.claim_evidence_requests
+            )
         actions: list[public_requests.Action] = ["read"] if reader else []
         if gap == "open" and mode == "read_write":
             if open_mode:
