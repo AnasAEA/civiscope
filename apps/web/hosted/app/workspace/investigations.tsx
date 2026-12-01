@@ -383,14 +383,14 @@ function InvitationManager({ base, request, openRequests }: {
         <form onSubmit={issue} className="workspace-form">
           <fieldset disabled={pending}>
             <label htmlFor="invite-recipient" className="field-label">Recipient</label>
-            <select id="invite-recipient" name="recipient" className="text-input" defaultValue="" required>
+            <select id="invite-recipient" name="recipient" className="field-input" defaultValue="" required>
               <option value="">Choose a recipient</option>
               {recipients.map(({ principal_id, label }) => (
                 <option key={principal_id} value={principal_id}>{label || principal_id}</option>
               ))}
             </select>
             <label htmlFor="invite-request" className="field-label">Evidence request</label>
-            <select id="invite-request" className="text-input" value={requestId}
+            <select id="invite-request" className="field-input" value={requestId}
               onChange={(event) => setRequestId(event.target.value)}>
               <option value="">General contribution</option>
               {requestClosed ? <option value={requestId} disabled>Selected request is no longer available</option> : null}
@@ -466,7 +466,7 @@ function RejectSuggestion({ base, request, record, revision, onSaved }: {
       <form className="workspace-form" onSubmit={submit} onChange={() => { key.current = null; }}>
         <fieldset disabled={pending}>
           <label htmlFor="review-suggestion" className="field-label">Machine suggestion</label>
-          <select id="review-suggestion" name="suggestion" className="text-input" required defaultValue="">
+          <select id="review-suggestion" name="suggestion" className="field-input" required defaultValue="">
             <option value="">Choose a suggestion</option>
             {suggestions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>

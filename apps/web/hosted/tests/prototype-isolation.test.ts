@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { citizenConfig } from "../lib/citizen-config.ts";
+import { citizenConfig, toCitizenClientConfig } from "../lib/citizen-config.ts";
 
 const hostedCitizenEnv = {
   HOSTED_CITIZEN_ENABLED: "true",
@@ -98,5 +98,49 @@ test("emulator development mode requires loopback URLs and forbids HTTPS hosted 
       HOSTED_WEB_ORIGIN: "https://citizen.example",
     }),
     null,
+  );
+});
+
+test("password sign-in is off unless HOSTED_PASSWORD_AUTH_ENABLED is exactly true", () => {
+  const hosted = citizenConfig(hostedCitizenEnv);
+  assert(hosted);
+  assert.equal(hosted.passwordAuth, false);
+  assert.equal(toCitizenClientConfig(hosted).passwordAuthEnabled, false);
+
+  for (const value of ["false", "TRUE", "1", "yes", ""]) {
+    assert.equal(citizenConfig({ ...hostedCitizenEnv, HOSTED_PASSWORD_AUTH_ENABLED: value })?.passwordAuth, false, value);
+  }
+  const full = citizenConfig({ ...hostedCitizenEnv, HOSTED_PASSWORD_AUTH_ENABLED: "true" });
+  assert(full);
+  assert.equal(toCitizenClientConfig(full).passwordAuthEnabled, true);
+
+  // Same rule in emulator mode, where writes default to on.
+  const emulatorEnv = { HOSTED_CITIZEN_ENABLED: "true", HOSTED_FIREBASE_AUTH_EMULATOR_URL: "http://127.0.0.1:9099" };
+  assert.equal(citizenConfig(emulatorEnv)?.passwordAuth, false);
+  assert.equal(citizenConfig({ ...emulatorEnv, HOSTED_PASSWORD_AUTH_ENABLED: "true" })?.passwordAuth, true);
+});
+
+test("registration is offered only with both the web write switch and the registration mirror on", () => {
+  const cases: [Record<string, string>, boolean][] = [
+    [{}, false],
+    [{ HOSTED_REGISTRATION_ENABLED: "true" }, false],
+    [{ HOSTED_WORKSPACE_WRITES_ENABLED: "true" }, false],
+    [{ HOSTED_WORKSPACE_WRITES_ENABLED: "true", HOSTED_REGISTRATION_ENABLED: "false" }, false],
+    [{ HOSTED_WORKSPACE_WRITES_ENABLED: "false", HOSTED_REGISTRATION_ENABLED: "true" }, false],
+    [{ HOSTED_WORKSPACE_WRITES_ENABLED: "true", HOSTED_REGISTRATION_ENABLED: "true" }, true],
+  ];
+  for (const [flags, expected] of cases) {
+    const config = citizenConfig({ ...hostedCitizenEnv, ...flags });
+    assert(config, JSON.stringify(flags));
+    assert.equal(toCitizenClientConfig(config).registrationOpen, expected, JSON.stringify(flags));
+  }
+
+  const emulatorEnv = { HOSTED_CITIZEN_ENABLED: "true", HOSTED_FIREBASE_AUTH_EMULATOR_URL: "http://127.0.0.1:9099" };
+  assert.equal(citizenConfig(emulatorEnv)?.registration, false);
+  assert.equal(citizenConfig({ ...emulatorEnv, HOSTED_REGISTRATION_ENABLED: "true" })?.registration, true);
+  assert.equal(
+    citizenConfig({ ...emulatorEnv, HOSTED_REGISTRATION_ENABLED: "true", HOSTED_WORKSPACE_WRITES_ENABLED: "false" })
+      ?.registration,
+    false,
   );
 });

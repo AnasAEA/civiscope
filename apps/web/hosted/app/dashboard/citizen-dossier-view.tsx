@@ -3,11 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { EvidenceNeeded } from "@/components/evidence-needed";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
 import { parseEvidenceRequests, type EvidenceRequestsView } from "@/lib/evidence-requests";
-import { formatUtc } from "@/lib/investigation";
+import { classifyDeclaredDate, formatUtc, sourceFieldLabel } from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
-import type { ArtifactVersion } from "@/lib/receipt-types";
+import type { ArtifactVersion, DeclaredField } from "@/lib/receipt-types";
 import { parseHistory, parseVersion, type VersionRecord } from "@/lib/version-record";
 import { classifyAnalysisStatus } from "../../lib/analysis-transparency";
 import {
@@ -16,6 +16,7 @@ import {
   type CitizenApiClient,
   type CitizenInvestigationDetail,
 } from "../../lib/citizen-api";
+import { citizenEvidenceSource } from "../../lib/citizen-evidence";
 
 const UNAVAILABLE: EvidenceRequestsView = { kind: "unavailable" };
 
@@ -346,7 +347,7 @@ export function CitizenDossierView({
                             </label>
                             <textarea
                               id={`reject-reason-${relationshipId}`}
-                              className="text-input"
+                              className="field-input"
                               rows={3}
                               maxLength={1000}
                               value={rejectReason}
@@ -413,7 +414,7 @@ export function CitizenDossierView({
             <h4>Stored sources ({activeRecord.dossier.version.artifacts.length})</h4>
             <ul className="published-list">
               {activeRecord.dossier.version.artifacts.map(({ version_id, source_url }) => (
-                <li key={version_id} id={`citizen-stored-${version_id}`} className="hosted-panel">
+                <li key={`${activeRecord.id}:${version_id}`} id={`citizen-stored-${version_id}`} className="hosted-panel">
                   <CitizenStoredSource
                     api={api}
                     investigationId={investigationId}
@@ -436,6 +437,20 @@ export function CitizenDossierView({
   );
 }
 
+function DeclaredPublicationDate({ declared }: { declared: DeclaredField }) {
+  if (declared.kind === "none") return "No declared date in metadata";
+  if (declared.kind === "unreadable") return "The declared date could not be read.";
+  const date = classifyDeclaredDate(declared.value);
+  if (date.kind === "none") return "No declared date in metadata";
+  return (
+    <>
+      {date.kind === "exact" ? <time dateTime={date.iso}>{formatUtc(date.iso)}</time> : null}
+      {date.kind === "exact" ? " " : null}
+      <span>“{date.raw}” ({date.kind === "notExact" ? "no exact time, " : null}from {sourceFieldLabel(date.sourceField)})</span>
+    </>
+  );
+}
+
 function CitizenStoredSource({
   api,
   investigationId,
@@ -449,7 +464,10 @@ function CitizenStoredSource({
   artifactId: string;
   label: string;
 }) {
-  const [artifact, setArtifact] = useState<ArtifactVersion | null>(null);
+  const [opened, setOpened] = useState<{
+    source: NonNullable<ReturnType<typeof citizenEvidenceSource>>;
+    artifact: ArtifactVersion | null;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -457,11 +475,13 @@ function CitizenStoredSource({
     setBusy(true);
     setError("");
     try {
-      const parsed = parseArtifact(
-        await api.getVersionArtifact(investigationId, versionRecordId, artifactId),
-      );
-      if (!parsed) throw new Error("Stored source could not be parsed.");
-      setArtifact(parsed);
+      const body = await api.getVersionArtifact(investigationId, versionRecordId, artifactId);
+      const source = citizenEvidenceSource(body, artifactId);
+      const artifact = source?.kind === "stored" ? parseArtifact(body) : null;
+      if (!source || (source.kind === "stored" && !artifact)) {
+        throw new Error("Stored source could not be parsed.");
+      }
+      setOpened({ source, artifact });
     } catch (err) {
       setError(mapCitizenApiError(err));
     } finally {
@@ -469,21 +489,57 @@ function CitizenStoredSource({
     }
   }
 
-  return artifact ? (
-    <div>
-      <h5>{artifact.title ?? label}</h5>
-      <p className="workspace-source-text">{artifact.text}</p>
-      <button type="button" className="button-secondary" onClick={() => setArtifact(null)}>
-        Close stored text
-      </button>
-    </div>
-  ) : (
+  if (!opened) return (
     <div>
       <p className="hosted-subnote">{label}</p>
       <button type="button" className="button-secondary" disabled={busy} onClick={() => void openSource()}>
         {busy ? "Opening..." : "Read stored text"}
       </button>
       {error ? <p role="alert" className="form-alert">{error}</p> : null}
+    </div>
+  );
+
+  const { source, artifact } = opened;
+  return (
+    <div className="citizen-card citizen-stored-source">
+      {source.kind === "restricted" ? <p className="hosted-subnote">Stored text is unavailable.</p> : (
+        <>
+          {artifact?.title ? <h5>{artifact.title}</h5> : null}
+          <p className="hosted-subnote">
+            {source.fictional ? "Fictional source address" : "Original source"}{" "}
+            {source.href ? <a href={source.href} rel="noreferrer">{source.address}</a> : <code>{source.address}</code>}
+          </p>
+          {artifact ? (
+            <dl className="hosted-provenance citizen-source-provenance">
+              <div>
+                <dt>Collected</dt>
+                <dd>{artifact.provenance.collected_at
+                  ? <time dateTime={artifact.provenance.collected_at}>{formatUtc(artifact.provenance.collected_at)}</time>
+                  : "Unknown"}</dd>
+              </div>
+              <div>
+                <dt>Declared publication date</dt>
+                <dd><DeclaredPublicationDate declared={artifact.declared} /></dd>
+              </div>
+            </dl>
+          ) : null}
+          {source.licence ? (
+            <p className="hosted-subnote">
+              {source.govukAttribution ? "Contains public sector information licensed under the " : "Licence "}
+              {source.licence.href
+                ? <a href={source.licence.href} rel="noreferrer">{source.licence.name}</a>
+                : source.licence.name}.
+            </p>
+          ) : null}
+          {source.kind === "link_only" ? <p className="hosted-subnote">Link-only reference. Read the original for the text.</p> : null}
+          {artifact ? <p className="workspace-source-text">{artifact.text}</p> : null}
+        </>
+      )}
+      <div>
+        <button type="button" className="button-secondary" onClick={() => setOpened(null)}>
+          Close stored text
+        </button>
+      </div>
     </div>
   );
 }

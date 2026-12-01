@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import type { BadgeTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
+import { DashboardShell } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
   ADMIN_REASON_CODES,
@@ -48,11 +50,12 @@ import {
   type PlatformControls,
 } from "../../lib/citizen-api";
 import {
+  citizenIdToken,
   mapFirebaseAuthError,
   primarySignInProvider,
   reauthenticateCitizen,
   signOutCitizen,
-  subscribeCitizenAuth,
+  subscribeCitizenSession,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 
@@ -164,6 +167,14 @@ function createApiError(status: number, detail: string, retryAfter?: string): Ci
   return new CitizenApiError(status, detail, retryAfter);
 }
 
+const PERMISSION_LABELS: Record<string, string> = {
+  "admin:accounts": "Accounts",
+  "admin:moderation": "Moderation",
+  "admin:investigations": "Investigations",
+  "admin:audit": "Audit trail",
+  "admin:config": "Platform settings",
+};
+
 export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -230,26 +241,31 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   const [busy, setBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeCitizenAuth(config, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+    return subscribeCitizenSession(
+      config,
+      (nextUser) => {
+        setUser(nextUser);
+        setAuthReady(true);
+      },
+      setProviderNotice,
+    );
   }, [config]);
 
   const getToken = useCallback(
     (forceRefresh?: boolean) => {
       if (!user) return Promise.reject(new Error("Sign in required"));
-      return user.getIdToken(forceRefresh);
+      return citizenIdToken(config, user, forceRefresh);
     },
-    [user],
+    [config, user],
   );
 
   const api = useMemo(() => {
     if (!user) return null;
-    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
-  }, [user]);
+    return createCitizenApiClient((forceRefresh) => citizenIdToken(config, user, forceRefresh));
+  }, [config, user]);
 
   const loadMe = useCallback(async () => {
     if (!user || !api) {
@@ -257,7 +273,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
       return;
     }
     if (!config.apiConfigured) {
-      setLoadError("Firebase authentication is active, but no citizen backend API origin is configured yet.");
+      setLoadError("You are signed in, but the administrator service is not connected on this site yet.");
       setLoading(false);
       return;
     }
@@ -473,7 +489,8 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     setReauthBusy(true);
     try {
       await reauthenticateCitizen(user, reauthPassword || undefined);
-      await user.getIdToken(true);
+      // The retry below forces no refresh of its own, so the fresh token is checked here.
+      await citizenIdToken(config, user, true);
       const retry = pendingReauth;
       setReauthPassword("");
       setNeedsReauth(false);
@@ -629,7 +646,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     if (!api) return;
     const trimmedId = directTargetId.trim();
     if (!UUID_RE.test(trimmedId)) {
-      setActionError("Enter a valid target UUID.");
+      setActionError("Enter a valid target ID.");
       return;
     }
     if (!canApplyModerationAction(directAction, directTargetKind, permissions)) {
@@ -670,7 +687,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     if (!api || !hasPerm("admin:investigations")) return;
     const trimmedId = directInvId.trim();
     if (!UUID_RE.test(trimmedId)) {
-      setActionError("Enter a valid investigation UUID.");
+      setActionError("Enter a valid investigation ID.");
       return;
     }
     const noteCheck = validateAdminNote(directInvNote);
@@ -844,8 +861,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           <StatusBadge label="Server-enforced" tone="danger" />
         </div>
         <p className="hosted-subnote">
-          Sign in with an operator-granted administrator account to access P0 moderation and control routes.
+          Sign in with an operator-granted administrator account to use moderation and platform controls.
         </p>
+        {providerNotice ? (
+          <p role="status" className="hosted-subnote">
+            {providerNotice}
+          </p>
+        ) : null}
         <Link href="/login" className="button-primary">
           Sign in
         </Link>
@@ -857,8 +879,8 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
     return (
       <section className="hosted-panel citizen-card">
         <div className="citizen-card-head">
-          <h1>Administrator API unavailable</h1>
-          <StatusBadge label="Backend required" tone="warn" />
+          <h1>Administrator service unavailable</h1>
+          <StatusBadge label="Service required" tone="warn" />
         </div>
         <p role="status">{loadError}</p>
         <div className="workspace-toolbar">
@@ -928,7 +950,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           </label>
           <select
             id="mod-action-reason"
-            className="text-input"
+            className="field-input"
             value={draft.reasonCode}
             onChange={(event) =>
               setActionDraft((prev) =>
@@ -949,7 +971,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           </label>
           <textarea
             id="mod-action-note"
-            className="text-input"
+            className="field-input"
             rows={2}
             maxLength={1000}
             value={draft.note}
@@ -984,18 +1006,22 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
   }
 
   return (
-    <>
+    <DashboardShell
+      eyebrow="Administrator console"
+      tablistLabel="Administrator sections"
+      sections={ADMIN_NAV.map((item) => ({ id: item.id, label: item.label, disabled: !item.allowed || readOnly }))}
+      active={section}
+      onSelect={(id) => setSection(id as AdminSection)}
+    >
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Administrator console (P0)</p>
+          <p className="hosted-kicker">Administrator console</p>
           <h1>Civiscope platform operations</h1>
-          <div className="citizen-hero-badges">
-            <StatusBadge label={`@${me.handle}`} tone="info" />
-            <StatusBadge label={`Access mode: ${me.access_mode}`} tone={readOnly ? "warn" : "ok"} />
-            {me.admin_permissions.map((perm) => (
-              <StatusBadge key={perm} label={perm} tone="observed" />
-            ))}
-          </div>
+          <p className="citizen-hero-meta">
+            <span>Signed in as @{me.handle}</span>
+            {readOnly ? <StatusBadge label="Read only" tone="warn" /> : <span>Can make changes</span>}
+            <span>Access: {me.admin_permissions.map((perm) => PERMISSION_LABELS[perm] ?? perm).join(", ")}</span>
+          </p>
         </div>
         <div className="citizen-hero-actions">
           <Link href="/dashboard" className="button-secondary">
@@ -1009,8 +1035,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
 
       {readOnly ? (
         <div className="hosted-banner-note" role="alert">
-          <strong>Read-only mode active:</strong> Per the P0 contract, no <code>/admin/*</code> routes are served while
-          hosted access is read-only.
+          <strong>Read-only mode active:</strong> administrator actions are switched off while the site is read-only.
         </div>
       ) : null}
 
@@ -1030,7 +1055,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 <input
                   id="admin-reauth-password"
                   type="password"
-                  className="text-input"
+                  className="field-input"
                   value={reauthPassword}
                   onChange={(event) => setReauthPassword(event.target.value)}
                 />
@@ -1077,33 +1102,16 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
         </p>
       ) : null}
 
-      <div className="platform-shell">
-        <nav className="platform-rail" role="tablist" aria-label="Administrator sections">
-          {ADMIN_NAV.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={section === item.id}
-              disabled={!item.allowed || readOnly}
-              className="platform-rail-btn"
-              onClick={() => setSection(item.id)}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
         <div className="platform-content">
           {section === "accounts" && hasPerm("admin:accounts") ? (
             <section className="citizen-stack">
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
-                  <h2>Accounts (admin:accounts)</h2>
+                  <h2>Accounts</h2>
                   <StatusBadge label="No emails exposed" tone="observed" />
                 </div>
                 <p className="hosted-subnote">
-                  P0 restrictions support <code>suspended</code> only. Administrator accounts are managed by the
+                  Restrictions support suspension only. Administrator accounts are managed by the
                   infrastructure operator.
                 </p>
 
@@ -1116,7 +1124,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 >
                   <select
                     aria-label="Filter by account status"
-                    className="text-input"
+                    className="field-input"
                     value={accountStatusFilter}
                     onChange={(event) => setAccountStatusFilter(event.target.value as "" | AdminAccountStatus)}
                   >
@@ -1129,7 +1137,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <input
                     type="text"
                     aria-label="Filter by handle"
-                    className="text-input"
+                    className="field-input"
                     placeholder="Exact handle (e.g. citizen-...)"
                     value={accountHandleFilter}
                     onChange={(event) => setAccountHandleFilter(event.target.value)}
@@ -1226,7 +1234,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <select
                       id="suspend-reason-code"
-                      className="text-input"
+                      className="field-input"
                       value={suspendDraft.reasonCode}
                       onChange={(event) =>
                         setSuspendDraft((prev) =>
@@ -1247,7 +1255,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <textarea
                       id="suspend-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       maxLength={1000}
                       value={suspendDraft.note}
@@ -1264,7 +1272,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     <input
                       id="suspend-ends-at"
                       type="datetime-local"
-                      className="text-input"
+                      className="field-input"
                       value={suspendDraft.endsAtLocal}
                       onChange={(event) =>
                         setSuspendDraft((prev) => (prev ? { ...prev, endsAtLocal: event.target.value } : null))
@@ -1401,7 +1409,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                         </label>
                         <textarea
                           id="lift-note"
-                          className="text-input"
+                          className="field-input"
                           rows={2}
                           maxLength={1000}
                           value={liftDraft.note}
@@ -1467,7 +1475,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "moderation" && hasPerm("admin:moderation") ? (
             <section className="citizen-stack">
               <div className="citizen-card-head">
-                <h2>Moderation queue (admin:moderation)</h2>
+                <h2>Moderation queue</h2>
                 <StatusBadge label={`${modRequests.length} shown`} tone="warn" />
               </div>
               <p className="hosted-subnote">
@@ -1477,7 +1485,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               <div className="workspace-toolbar">
                 <select
                   aria-label="Queue state filter"
-                  className="text-input"
+                  className="field-input"
                   value={queueStateFilter}
                   onChange={(event) => setQueueStateFilter(event.target.value as AdminQueueStateFilter)}
                 >
@@ -1491,7 +1499,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 </select>
                 <select
                   aria-label="Queue kind filter"
-                  className="text-input"
+                  className="field-input"
                   value={queueKindFilter}
                   onChange={(event) => setQueueKindFilter(event.target.value as "" | "flag" | "dispute")}
                 >
@@ -1674,7 +1682,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                                   </label>
                                   <textarea
                                     id={`withdraw-dispute-${req.request_id}`}
-                                    className="text-input"
+                                    className="field-input"
                                     rows={2}
                                     maxLength={2000}
                                     value={activeDispute.reason}
@@ -1766,7 +1774,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                             </label>
                             <select
                               id={`resolve-outcome-${req.request_id}`}
-                              className="text-input"
+                              className="field-input"
                               value={activeResolve.outcome}
                               onChange={(event) =>
                                 setResolveDraft((prev) =>
@@ -1810,7 +1818,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                             </label>
                             <textarea
                               id={`resolve-note-${req.request_id}`}
-                              className="text-input"
+                              className="field-input"
                               rows={2}
                               maxLength={1000}
                               value={activeResolve.note}
@@ -1957,13 +1965,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <h3>Lock or unlock investigation by ID</h3>
                   <div className="field-group">
                     <label className="field-label" htmlFor="direct-inv-id">
-                      Investigation UUID
+                      Investigation ID
                     </label>
                     <input
                       id="direct-inv-id"
                       type="text"
-                      className="text-input"
-                      placeholder="UUID of the investigation"
+                      className="field-input"
+                      placeholder="ID of the investigation"
                       value={directInvId}
                       onChange={(event) => setDirectInvId(event.target.value)}
                     />
@@ -1971,7 +1979,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   <div className="workspace-toolbar">
                     <select
                       aria-label="Investigation lock action"
-                      className="text-input"
+                      className="field-input"
                       value={directInvAction}
                       onChange={(event) => setDirectInvAction(event.target.value as "lock" | "unlock")}
                     >
@@ -1980,7 +1988,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </select>
                     <select
                       aria-label="Investigation lock reason"
-                      className="text-input"
+                      className="field-input"
                       value={directInvReason}
                       onChange={(event) => setDirectInvReason(event.target.value as AdminReasonCode)}
                     >
@@ -1997,7 +2005,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                     </label>
                     <textarea
                       id="direct-inv-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       maxLength={1000}
                       value={directInvNote}
@@ -2119,7 +2127,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                         </label>
                         <textarea
                           id="inv-withdraw-reason"
-                          className="text-input"
+                          className="field-input"
                           rows={2}
                           maxLength={2000}
                           value={withdrawDraft.reason}
@@ -2212,14 +2220,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               >
                 <h2>Apply moderation action</h2>
                 <p className="hosted-subnote">
-                  P0 hide/restore targets are <code>investigation</code>, <code>correction</code>, and{" "}
-                  <code>comment</code> (contribution hiding is P1). Lock/unlock targets <code>investigation</code> only
-                  and requires <code>admin:investigations</code>.
+                  Hide and restore apply to investigations, corrections and comments. Lock and unlock apply to investigations only
+                  and need the investigations permission.
                 </p>
                 <div className="workspace-toolbar">
                   <select
                     aria-label="Target kind"
-                    className="text-input"
+                    className="field-input"
                     value={directTargetKind}
                     onChange={(event) => {
                       const nextKind = event.target.value as ModerationTargetKind;
@@ -2235,7 +2242,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </select>
                   <select
                     aria-label="Moderation action kind"
-                    className="text-input"
+                    className="field-input"
                     value={directAction}
                     onChange={(event) => setDirectAction(event.target.value as ModerationActionKind)}
                   >
@@ -2250,7 +2257,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </select>
                   <select
                     aria-label="Moderation reason code"
-                    className="text-input"
+                    className="field-input"
                     value={directReason}
                     onChange={(event) => setDirectReason(event.target.value as AdminReasonCode)}
                   >
@@ -2263,13 +2270,13 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="direct-target-id">
-                    Target UUID
+                    Target ID
                   </label>
                   <input
                     id="direct-target-id"
                     type="text"
-                    className="text-input"
-                    placeholder="UUID of the target"
+                    className="field-input"
+                    placeholder="ID of the target"
                     value={directTargetId}
                     onChange={(event) => setDirectTargetId(event.target.value)}
                   />
@@ -2280,7 +2287,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
                   </label>
                   <textarea
                     id="direct-action-note"
-                    className="text-input"
+                    className="field-input"
                     rows={2}
                     maxLength={1000}
                     value={directNote}
@@ -2306,7 +2313,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
               {actionDraft && actionDraft.source === "actions" ? renderModerationActionForm(actionDraft) : null}
 
               <section className="hosted-panel citizen-card">
-                <h2>Moderation action history (GET /admin/moderation-actions)</h2>
+                <h2>Moderation action history</h2>
                 <ul className="citizen-activity-list">
                   {modActions.map((act) => (
                     <li key={act.action_id} className="citizen-activity-item">
@@ -2378,10 +2385,10 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "controls" && hasPerm("admin:config") ? (
             <section className="hosted-panel citizen-card">
               <div className="citizen-card-head">
-                <h2>Platform pause controls (admin:config)</h2>
-                <StatusBadge label="P0 pauses only" tone="info" />
+                <h2>Platform pause controls</h2>
+                <StatusBadge label="Pauses only" tone="info" />
               </div>
-              <p className="hosted-subnote">Quota values are set at deployment and are not editable in P0.</p>
+              <p className="hosted-subnote">Quota values are set at deployment and cannot be edited here.</p>
               {pendingControlToggle ? (
                 <div className="hosted-panel" aria-label="Confirm platform control change">
                   <p className="hosted-subnote">
@@ -2433,7 +2440,7 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
           {section === "audit" && hasPerm("admin:audit") ? (
             <section className="hosted-panel citizen-card">
               <div className="citizen-card-head">
-                <h2>Audit trail (admin:audit)</h2>
+                <h2>Audit trail</h2>
                 <button
                   type="button"
                   className="button-secondary"
@@ -2461,7 +2468,6 @@ export function AdminDashboard({ config }: { config: CitizenClientConfig }) {
             </section>
           ) : null}
         </div>
-      </div>
-    </>
+    </DashboardShell>
   );
 }

@@ -101,10 +101,11 @@ Four changes to today's handler, in the citizen build:
 ## What the browser does with Firebase directly
 
 - Sign-up, sign-in (password or `signInWithPopup` with Google), `sendEmailVerification`,
-  `sendPasswordResetEmail`, sign-out. Firebase client sign-up is closed outside the staffed
-  registration window, so a new account or a first Google sign-in fails with
-  `ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation`) and the web app shows its generic
-  error. Existing accounts sign in normally ([Registration](citizen-platform.md#registration)).
+  `sendPasswordResetEmail`, sign-out. While Firebase client sign-up is closed, a new account or
+  a first Google sign-in fails with `ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation`)
+  and the web app says registration is closed. Existing accounts sign in normally. With
+  `HOSTED_PASSWORD_AUTH_ENABLED` off (the hackathon setting) the browser only uses
+  `signInWithPopup` with Google and sign-out ([Registration](citizen-platform.md#registration)).
 - Persistence, set before sign-in: `browserSessionPersistence` by default,
   `browserLocalPersistence` when "Keep me signed in on this device" is ticked. Never
   `inMemoryPersistence`.

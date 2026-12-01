@@ -51,6 +51,7 @@ def gate_for(settings) -> HostedGate:
             workload_audience=settings.hosted_workload_audience,
             workload_subject=settings.hosted_workload_subject,
             open_participation=settings.hosted_participation == "open",
+            sign_in_providers=settings.hosted_sign_in_providers,
         ),
         settings,
     )

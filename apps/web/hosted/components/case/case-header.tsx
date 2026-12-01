@@ -1,0 +1,123 @@
+import { CircleHelp, FileText, Link2, ListOrdered, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+
+import { Badge } from "@/components/primitives/badge";
+import { Card } from "@/components/primitives/card";
+import { cn } from "@/lib/utils";
+import type { Investigation, Publication } from "../../lib/catalog-contract";
+import { caseStats, hubOf, NumWord, plural } from "../../lib/case-view";
+
+export const CASE_TABS = [
+  { value: "overview", label: "Overview" },
+  { value: "pages", label: "Pages" },
+  { value: "connections", label: "Connections" },
+  { value: "evidence", label: "Evidence needed" },
+] as const;
+export type CaseTab = (typeof CASE_TABS)[number]["value"];
+
+export function parseTab(value: string | string[] | undefined): CaseTab {
+  const tab = Array.isArray(value) ? value[0] : value;
+  return CASE_TABS.some((item) => item.value === tab) ? (tab as CaseTab) : "overview";
+}
+
+type Stat = { label: string; value: number; note: string; Icon: LucideIcon; tint: string; tile: string };
+
+/** Case header: where you are, what kind of case it is, the four headline numbers, then the sections. */
+export function CaseHeader({ investigation, version, tab, base }: {
+  investigation: Investigation;
+  version: Publication;
+  tab: CaseTab;
+  base: string;
+}) {
+  const stats = caseStats(version);
+  const hub = hubOf(version);
+  const fictional = investigation.material === "fictional";
+  const observedAllHub = version.relationships
+    .filter((r) => r.basis === "observed")
+    .every((r) => r.from === hub.id || r.to === hub.id);
+
+  const cards: Stat[] = [
+    {
+      label: "Pages saved", value: stats.pages, Icon: FileText, tint: "from-teal-50", tile: "bg-teal-100 text-teal-700",
+      note: stats.unreachable ? `${NumWord(stats.unreachable)} more could not be saved` : "All pages in scope were saved",
+    },
+    {
+      label: plural(stats.observed, "Observed connection"), value: stats.observed, Icon: Link2, tint: "from-emerald-50", tile: "bg-emerald-100 text-emerald-700",
+      note: stats.observed && observedAllHub ? `All lead back to ${hub.publisher}` : "Links and repeated passages",
+    },
+    {
+      label: plural(stats.suggestions, "Model suggestion"), value: stats.suggestions, Icon: ListOrdered, tint: "from-indigo-50", tile: "bg-indigo-100 text-indigo-700",
+      note: stats.rejected ? `${NumWord(stats.rejected)} more rejected by a reviewer` : "Ranked, never scored",
+    },
+    {
+      label: plural(stats.openRequests, "Open request"), value: stats.openRequests, Icon: CircleHelp, tint: "from-amber-50", tile: "bg-amber-100 text-amber-800",
+      note: stats.openRequests ? "Evidence anyone can help find" : "Nothing asked for yet",
+    },
+  ];
+
+  const counts: Partial<Record<CaseTab, number>> = {
+    pages: stats.pages,
+    connections: version.relationships.length,
+    evidence: version.requests?.items.length ?? 0,
+  };
+
+  return (
+    <header className="border-b border-line">
+      <div className="frame pt-8 md:pt-10">
+        <nav aria-label="Breadcrumb" className="text-sm text-fg-3">
+          <ol className="flex flex-wrap items-center gap-2">
+            <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">Investigations</Link></li>
+            <li aria-hidden>/</li>
+            <li><span aria-current="page" className="text-fg-2">{investigation.title}</span></li>
+          </ol>
+        </nav>
+
+        <div className="mt-8 flex flex-wrap gap-2">
+          <Badge variant="secondary">{fictional ? "Demo case, fictional sites" : "Public sources"}</Badge>
+          {version.status === "partial" ? <Badge variant="outline" className="border-warn/40 text-warn">Partly collected</Badge> : null}
+        </div>
+        <h1 className="mt-5 text-h1">{investigation.title}</h1>
+        <p className="mt-5 max-w-[62ch] text-lead text-fg-2">{investigation.summary}</p>
+        <p className="mt-3 max-w-[70ch] text-[15px] text-fg-3">
+          <span className="font-medium text-fg-2">The question it follows.</span> {investigation.question}
+        </p>
+
+        <dl className="mt-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {cards.map(({ label, value, note, Icon, tint, tile }) => (
+            <Card key={label} className={cn("gap-2 bg-linear-to-b to-card px-4 py-4 sm:px-5 sm:py-5", tint)}>
+              <dt className="flex items-start justify-between gap-3 text-sm font-medium text-muted-foreground">
+                {label}
+                <span className={cn("inline-flex size-9 shrink-0 items-center justify-center rounded-lg max-sm:hidden", tile)}>
+                  <Icon aria-hidden className="size-4.5" />
+                </span>
+              </dt>
+              <dd className="font-display text-[30px] font-semibold leading-none tracking-[-0.02em] tabular-nums sm:text-[36px]">{value}</dd>
+              <dd className="text-[13px] leading-snug text-muted-foreground sm:text-sm">{note}</dd>
+            </Card>
+          ))}
+        </dl>
+
+        <nav aria-label="Case sections" className="-mb-px mt-10 flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {CASE_TABS.map((item) => {
+            const active = item.value === tab;
+            return (
+              <Link
+                key={item.value}
+                href={item.value === "overview" ? base : `${base}?tab=${item.value}`}
+                aria-current={active ? "page" : undefined}
+                scroll={false}
+                className={cn(
+                  "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 pb-1 text-[15px] transition-colors",
+                  active ? "border-accent-strong font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg",
+                )}
+              >
+                {item.label}
+                {counts[item.value] !== undefined ? <span className="text-[13px] tabular-nums text-fg-3">{counts[item.value]}</span> : null}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+  );
+}

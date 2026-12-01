@@ -1,36 +1,38 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- next/image adds an inline style, which the strict style CSP forbids */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export default function NotFound() {
-  const pathname = usePathname() ?? "";
-  const evidenceMatch = pathname.match(/^\/cases\/([a-z0-9][a-z0-9-]{0,63})\/versions\/([0-9]+)\/evidence\/.+/);
+import { Button } from "@/components/primitives/button";
 
-  if (evidenceMatch) {
-    const [, slug, version] = evidenceMatch;
-    return (
-      <main id="main" tabIndex={-1} className="hosted-main">
-        <section className="hosted-panel">
-          <h1>Evidence item not found</h1>
-          <p>This evidence identifier is not part of Version {version} of this dossier.</p>
-          <p>
-            <Link href={`/cases/${slug}/versions/${version}`}>← Back to Version {version} dossier</Link>
-            {" · "}
-            <Link href="/cases">Browse investigations</Link>
-          </p>
-        </section>
-      </main>
-    );
-  }
+const EVIDENCE = /^\/cases\/([a-z0-9][a-z0-9-]{0,63})\/versions\/([0-9]+)\/evidence\/.+/;
+
+export default function NotFound() {
+  const match = (usePathname() ?? "").match(EVIDENCE);
+  const [title, body, back] = match
+    ? ["This saved page is not part of the case", `Version ${match[2]} of this case holds no page at this address.`, { href: `/cases/${match[1]}/versions/${match[2]}`, label: `Back to version ${match[2]}` }]
+    : ["This page is not part of Civiscope", "The address may be mistyped, or the case may not be published yet.", { href: "/", label: "Home" }];
 
   return (
-    <main id="main" tabIndex={-1} className="hosted-main">
-      <section className="hosted-panel">
-        <h1>Publication not found</h1>
-        <p>This address has no public record.</p>
-        <Link href="/cases">Browse investigations</Link>
-      </section>
+    <main id="main" tabIndex={-1} className="relative flex min-h-[72svh] items-center overflow-hidden bg-black">
+      <div className="absolute inset-0 overflow-hidden bg-black">
+        <img
+          src="/media/loop-earth-aurora-dawn-poster.webp"
+          alt=""
+          className="media-cover object-[50%_60%]"
+        />
+        <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.92)_0%,rgb(8_9_11/0.75)_45%,rgb(8_9_11/0.35)_100%)]" />
+      </div>
+      <div className="frame relative z-10 py-24">
+        <p className="text-[15px] font-medium text-white/70">Page not found</p>
+        <h1 className="mt-4 max-w-[18ch] text-h1 text-white">{title}</h1>
+        <p className="mt-5 max-w-[48ch] text-lead text-white/85">{body}</p>
+        <div className="mt-9 flex flex-wrap gap-3">
+          <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Browse investigations</Link></Button>
+          <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white"><Link href={back.href}>{back.label}</Link></Button>
+        </div>
+      </div>
     </main>
   );
 }

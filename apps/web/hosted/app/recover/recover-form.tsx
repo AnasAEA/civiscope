@@ -4,7 +4,6 @@ import type { User } from "firebase/auth";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { StatusBadge } from "@/components/ui/status-badge";
 import {
   mapFirebaseAuthError,
   requestCitizenPasswordReset,
@@ -100,7 +99,6 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
           <div className="citizen-card">
             <div className="citizen-card-head">
               <h2>Check your email</h2>
-              <StatusBadge label="Neutral response" tone="info" />
             </div>
             <p role="status">{RESET_NEUTRAL_MESSAGE}</p>
             <p className="hosted-subnote">
@@ -125,7 +123,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
               <input
                 id="recover-email"
                 type="email"
-                className="text-input"
+                className="field-input"
                 autoComplete="email"
                 placeholder="Enter your email address"
                 required

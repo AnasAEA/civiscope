@@ -468,6 +468,11 @@ export function createIdempotencyKey(prefix = "civ"): string {
   return `${prefix}_${hex}`;
 }
 
+// The API answers "Registration is closed" for both its deployment switch and the
+// administrators' pause, so the copy doesn't say which one it was.
+export const REGISTRATION_CLOSED_MESSAGE =
+  "Registration is closed right now, so Civiscope can't create new citizen accounts. Public investigations stay readable without an account.";
+
 export function mapCitizenApiError(error: unknown): string {
   if (!(error instanceof CitizenApiError)) {
     return "The platform could not complete this request. Try again shortly.";
@@ -485,7 +490,7 @@ export function mapCitizenApiError(error: unknown): string {
     case "Registration required":
       return "Complete your citizen registration before using this feature.";
     case "Registration is closed":
-      return "New citizen registrations are currently paused by administrators.";
+      return REGISTRATION_CLOSED_MESSAGE;
     case "Sign-in methods need review":
       return "Your sign-in methods need operator review. Please contact us; do not link accounts manually.";
     case "Account suspended":
@@ -572,6 +577,11 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
       token = await getToken(options?.forceRefresh);
     } catch (err) {
       const code = err && typeof err === "object" && "code" in err ? err.code : null;
+      // A session refused by the Google-only check (session-provider.ts): it is signed out
+      // already, and its message says why.
+      if (code === "civiscope/session-not-allowed" && err instanceof Error) {
+        throw new CitizenApiError(401, err.message);
+      }
       if (code === "auth/user-disabled") throw new CitizenApiError(403, "Account suspended");
       if (code === "auth/user-token-expired" || code === "auth/invalid-user-token") {
         throw new CitizenApiError(401, "Valid sign-in required");

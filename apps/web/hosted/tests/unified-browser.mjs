@@ -168,7 +168,7 @@ try {
   const menu = alice.getByRole("button", { name: "Menu", exact: true });
   await menu.press("Enter");
   const destinations = alice.getByRole("navigation", { name: "Primary" }).getByRole("link");
-  assert.deepEqual(await destinations.allTextContents(), ["Investigations", "How it works", "Mission & team", "Workspace"]);
+  assert.deepEqual(await destinations.allTextContents(), ["Investigations", "Method", "About", "Workspace"]);
   assert(await destinations.evaluateAll((links) => links.every((link) => link.getBoundingClientRect().height >= 44)));
   await alice.screenshot({ path: join(output, "mobile-menu-320.png"), animations: "disabled" });
   await menu.press("Escape");

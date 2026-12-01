@@ -66,5 +66,6 @@ See the [documentation index](docs/README.md) and the [contribution guide](CONTR
 
 ## Licensing
 
-The repository is private. The team has yet to choose a project license. IBM Plex Sans and Mono
-carry their own [SIL Open Font License and copyright notice](apps/web/app/fonts/OFL.txt).
+The repository is private. The team has yet to choose a project license. Inter, Google Sans Flex
+and Newsreader carry their own [SIL Open Font License and copyright notices](apps/web/app/fonts/OFL.txt).
+Photographs come from Unsplash and Earth imagery from NASA; the credits are listed in the site footer.

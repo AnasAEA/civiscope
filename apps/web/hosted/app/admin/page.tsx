@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Administrator console",
   description:
-    "Civiscope P0 administrator console for accounts, moderation queue, actions, platform pause controls, and audit trail.",
+    "Civiscope administrator console for accounts, moderation queue, actions, platform pause controls, and audit trail.",
 };
 
 export default function AdminPage() {

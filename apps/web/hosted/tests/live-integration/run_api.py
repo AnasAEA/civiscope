@@ -154,6 +154,8 @@ def main() -> None:
         hosted_access_mode="read_write",
         hosted_participation="open",
         hosted_registration_enabled=True,
+        # The acceptance run signs in with password through the emulator.
+        hosted_sign_in_providers=("google.com", "password"),
         hosted_terms_version=TERMS,
         hosted_identity_project_id=PROJECT_ID,
         hosted_workload_audience="https://api.example.invalid",

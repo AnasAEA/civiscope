@@ -235,12 +235,21 @@ Package 2 lists those fields as its first commit and A reviews the list.
 Google sign-in starts at step 4. The account pages are ours, Firebase sends the mail.
 
 Step 1 only works while Firebase client sign-up is open. The deployment keeps it closed
-(**Enable create (sign-up)** off, `disabledUserSignup: true`) except during the staffed
-registration window, so a new password account or a first Google sign-in gets
-`ADMIN_ONLY_OPERATION`, and the web app shows its generic error. Existing accounts sign in
-normally. Civiscope's own switch, `HOSTED_REGISTRATION_ENABLED` and the registration pause,
-is separate, and both have to be open for someone new to register
-([runbook](citizen-deployment.md#verify-closed-signup-in-stage-c-and-at-d-closeout)).
+(**Enable create (sign-up)** off, `disabledUserSignup: true`) through C and again for
+containment and after the cutoff, so a new password account or a first Google sign-in gets
+`ADMIN_ONLY_OPERATION` (`auth/admin-restricted-operation` in the SDK), and the web app says
+registration is closed. Existing accounts sign in normally. From D1 until the 5 December
+cutoff it is open for Google only. Civiscope's own switch, `HOSTED_REGISTRATION_ENABLED` and
+the registration pause, is separate, and both have to be open for someone new to register
+([runbook](citizen-deployment.md#hosted-acceptance-and-gono-go)).
+
+For the hackathon, e-mail/password sign-up and account e-mail are deferred: the web runs with
+`HOSTED_PASSWORD_AUTH_ENABLED` unset, so the account pages offer Google only, `/recover` points to
+Google Account recovery and `/account/action` drops its code without using it. Steps 1 to 3 above
+then don't happen, and a Google sign-in starts at step 4. The web also hides registration unless
+its write switch and its copy of `HOSTED_REGISTRATION_ENABLED` are on. These are page choices,
+not checks: Firebase and the API still decide, and setting the web flag to `true` brings the
+password pages back as they were.
 
 - A replay by an already registered identity gets `200` with the existing
   `{principal_id, handle}`. `locale` is ignored and `terms_version` is only checked for new
@@ -262,7 +271,11 @@ Today `verify_id_token(check_revoked=True)` does one account lookup per request.
 lookup and do the checks ourselves, in the auth dependency, before the database:
 
 1. Signature, project, issuer, audience, `auth_time`, no tenant (as today).
-2. `sign_in_provider` is `password` or `google.com`.
+2. `sign_in_provider` is one the deployment allows in `HOSTED_SIGN_IN_PROVIDERS`: `google.com`
+   only by default and for the hackathon, `google.com` and `password` once password sign-in
+   comes back. Otherwise `401 Valid sign-in required`, before any lookup. This is about how the
+   session signed in: a Google session of an account that also has a password linked passes,
+   and check 5 still applies to it.
 3. `email_verified` is true in the token, otherwise `403 Email verification required`.
 4. `get_user(uid)`: disabled is `403` (today's detail), a token issued before the account's
    valid-since time is `401` (firebase-admin's own rule).
@@ -751,8 +764,8 @@ Firebase settings, done at provisioning: e-mail/password and Google only; one ac
 e-mail and enumeration protection on (helpful, not relied on); authorized domains limited to
 the platform origin and the auth domain; browser API key restricted to the origin and the
 Identity Toolkit and Secure Token APIs; verification and reset templates in French and English
-pointing at `/account/action`; client sign-up off outside the staffed registration window
-([Registration](#registration)); Blaze plan, no Identity Platform upgrade in P0 unless the
+pointing at `/account/action`; client sign-up off except from D1 to the cutoff, and
+Email/Password off from D1 ([Registration](#registration)); Blaze plan, no Identity Platform upgrade in P0 unless the
 sign-up setting needs it, which is a separate approval. Mail comes from
 the project's `firebaseapp.com` sender, which university and company mailboxes may put in spam,
 hence Google sign-in first at the venue.

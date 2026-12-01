@@ -132,12 +132,21 @@ jobs:
       - run: corepack pnpm exec playwright install --with-deps --only-shell chromium
       - run: corepack pnpm test:hosted:licence-browser
       - run: corepack pnpm test:hosted:citizen-browser
+        env:
+          CIVISCOPE_SCREENSHOT_DIR: ${{ runner.temp }}/citizen-evidence
       - run: corepack pnpm test:hosted:admin-browser
+      - run: corepack pnpm test:hosted:auth-modes-browser
       # Hosted citizen mode only starts from the synthetic (nonce CSP) build, which CI didn't
       # build before. It reuses the reader build's cache and replaces it in hosted/.next.
       - run: HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted
       - run: node hosted/tests/assert-isolated-build.mjs hosted/.next
       - run: node hosted/tests/citizen-csp-origin.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: citizen-evidence-screenshots
+          path: ${{ runner.temp }}/citizen-evidence/citizen-evidence-*.png
+          if-no-files-found: error
+          retention-days: 7
 
   smoke:
     name: End-to-end smoke test

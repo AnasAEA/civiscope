@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { buttonVariants } from "@/components/primitives/button";
+import { cn } from "@/lib/utils";
+import { PrimaryNavigation, type NavItem } from "../primary-navigation";
+import { Logo } from "./logo";
+
+/** Pages whose first section is a full-bleed photo or video: the header starts transparent over it. */
+const OVERLAY_PATHS = new Set(["/", "/method", "/mission"]);
+
+export type HeaderAction = { label: string; href: string };
+
+/**
+ * Sticky site header. Over a dark hero it is transparent with light text, and turns solid white once the
+ * page scrolls. `.cs-header` is kept as a stable hook for the browser tests.
+ */
+export function SiteHeader({
+  items,
+  secondary,
+  cta,
+}: {
+  items: readonly NavItem[];
+  secondary?: HeaderAction;
+  cta?: HeaderAction;
+}) {
+  const pathname = usePathname() ?? "/";
+  const overlay = OVERLAY_PATHS.has(pathname);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const mobileActions = [...(secondary ? [secondary] : []), ...(cta ? [cta] : [])];
+
+  return (
+    <header className={cn("cs-header site-header sticky top-0 z-40 text-fg", overlay && !scrolled && "on-dark is-top")}>
+      <div className="frame flex h-16 items-center gap-6 md:gap-10">
+        <Logo />
+        <PrimaryNavigation items={items} mobileActions={mobileActions} />
+        <div className="ml-auto flex items-center gap-4">
+          {secondary ? (
+            <Link href={secondary.href} className="hidden text-[15px] text-fg-2 transition-colors hover:text-fg md:inline">
+              {secondary.label}
+            </Link>
+          ) : null}
+          {cta ? (
+            <Link href={cta.href} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 sm:inline-flex")}>
+              {cta.label}
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}

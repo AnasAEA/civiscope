@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { GoogleMark } from "@/hosted/components/google-mark";
 
-import { StatusBadge } from "@/components/ui/status-badge";
 import {
   mapFirebaseAuthError,
   signInCitizenWithEmail,
@@ -56,23 +56,73 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
     }
   }
 
+  const rememberMeRow = (
+    <label className="auth-checkbox-row">
+      <input
+        type="checkbox"
+        checked={rememberMe}
+        onChange={(event) => setRememberMe(event.target.checked)}
+      />
+      <span>Keep me signed in on this device (leave unchecked on shared computers)</span>
+    </label>
+  );
+
+  const errorAlert = error ? (
+    <p role="alert" className="form-alert">
+      {error}
+    </p>
+  ) : null;
+
+  if (!config.passwordAuthEnabled) {
+    return (
+      <>
+        <div className="citizen-card-head">
+          <h2>Sign in</h2>
+        </div>
+
+        <p className="hosted-subnote">
+          Civiscope signs you in with your Google Account. Use the same Google Account you registered with.
+        </p>
+
+        {rememberMeRow}
+        {errorAlert}
+
+        <button
+          type="button"
+          className="button-primary auth-provider-btn"
+          disabled={busy !== null}
+          onClick={handleGoogleSignIn}
+        >
+          <GoogleMark />
+          {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
+        </button>
+
+        <p className="hosted-subnote">
+          <Link href="/recover" className="auth-inline-link">
+            Can&apos;t sign in to your Google Account?
+          </Link>
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="citizen-card-head">
         <h2>Sign in</h2>
-        <StatusBadge label="Google recommended" tone="info" />
       </div>
 
       <p className="hosted-subnote">
-        Google sign-in is the fastest option at the venue (no verification email required).
+        Google sign-in is the fastest option: no verification email is needed.
       </p>
 
       <button
         type="button"
-        className="button-primary auth-provider-btn"
+        className="button-secondary auth-provider-btn"
         disabled={busy !== null}
         onClick={handleGoogleSignIn}
       >
+        <GoogleMark />
         {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
       </button>
 
@@ -89,7 +139,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
             id="login-email"
             name="email"
             type="email"
-            className="text-input"
+            className="field-input"
             autoComplete="email"
             placeholder="Enter your email address"
             required
@@ -111,7 +161,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
             id="login-password"
             name="password"
             type="password"
-            className="text-input"
+            className="field-input"
             autoComplete="current-password"
             required
             value={password}
@@ -119,22 +169,10 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
           />
         </div>
 
-        <label className="auth-checkbox-row">
-          <input
-            type="checkbox"
-            checked={rememberMe}
-            onChange={(event) => setRememberMe(event.target.checked)}
-          />
-          <span>Keep me signed in on this device (leave unchecked on shared computers)</span>
-        </label>
+        {rememberMeRow}
+        {errorAlert}
 
-        {error ? (
-          <p role="alert" className="form-alert">
-            {error}
-          </p>
-        ) : null}
-
-        <button type="submit" className="button-secondary auth-submit-btn" disabled={busy !== null}>
+        <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
           {busy === "email" ? "Signing in..." : "Sign in with email"}
         </button>
       </form>

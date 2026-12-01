@@ -9,15 +9,15 @@ ARG HOSTED_READER_BUILD_PROFILE=reader
 RUN HOSTED_READER_BUILD_PROFILE="$HOSTED_READER_BUILD_PROFILE" corepack pnpm build:hosted \
     && node hosted/tests/assert-isolated-build.mjs hosted/.next \
     && cp -R hosted/.next/static hosted/.next/standalone/hosted/.next/static \
-    && cp -R public hosted/.next/standalone/hosted/public
+    && cp -R hosted/public hosted/.next/standalone/hosted/public
 
 FROM node:22-bookworm-slim
 WORKDIR /srv
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=8080
 COPY --from=build --chown=node:node /src/apps/web/hosted/.next/standalone/ ./
-# The IBM Plex WOFF2 files ship in hosted/.next/static/media, and the OFL says its notice
-# has to go with every copy of them.
-COPY --from=build /src/apps/web/app/fonts/OFL.txt /srv/licenses/IBM-Plex-OFL.txt
+# The Inter, Google Sans Flex and Newsreader WOFF2 files ship in hosted/.next/static/media, and
+# the OFL says its notice has to go with every copy of them.
+COPY --from=build /src/apps/web/app/fonts/OFL.txt /srv/licenses/fonts-OFL.txt
 USER node
 EXPOSE 8080
 CMD ["node", "hosted/server.js"]

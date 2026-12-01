@@ -2,9 +2,9 @@
 
 Invited participation (the rehearsal): Google sign-in only, and ``verify_id_token`` with
 ``check_revoked=True`` does the account lookup. Open participation (the citizen platform,
-citizen-platform.md "What we check on every request"): password or Google sign-in, one
-``get_user`` per request and our own checks on that record, all before any database
-connection.
+citizen-platform.md "What we check on every request"): the sign-in methods the deployment
+allows (Google only by default, password too when listed), one ``get_user`` per request and
+our own checks on that record, all before any database connection.
 """
 
 import json
@@ -32,8 +32,11 @@ TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 CLOCK_SKEW_SECONDS = 30
 PROVIDER_TIMEOUT_SECONDS = 5
 METADATA_OVERRIDES = ("GCE_METADATA_HOST", "GCE_METADATA_IP", "GCE_METADATA_ROOT")
-# Open participation only. Invited participation keeps Google sign-in only.
+# Open participation only: the methods an account may have linked (linked_methods_agree).
+# Which of them a session may have signed in with is the deployment's choice, see
+# HOSTED_SIGN_IN_PROVIDERS. Invited participation keeps Google sign-in only.
 OPEN_PROVIDERS = frozenset({"password", "google.com"})
+GOOGLE_ONLY = ("google.com",)
 FIREBASE_TOKEN_FILE = Path("/run/civiscope-credentials/firebase.json")
 _firebase_app_lock = Lock()
 
@@ -92,9 +95,19 @@ def _bearer(header: str) -> str:
 
 
 class FirebaseIdentity:
-    def __init__(self, project_id: str, *, open_participation: bool = False):
+    def __init__(
+        self,
+        project_id: str,
+        *,
+        open_participation: bool = False,
+        sign_in_providers: tuple[str, ...] = GOOGLE_ONLY,
+    ):
         if not project_id or project_id != project_id.strip():
             raise ValueError("A Firebase project ID is required")
+        if "google.com" not in sign_in_providers or not OPEN_PROVIDERS.issuperset(
+            sign_in_providers
+        ):
+            raise ValueError(f"Unsupported sign-in providers: {sorted(sign_in_providers)}")
         if "FIREBASE_AUTH_EMULATOR_HOST" in os.environ:
             raise ValueError("Hosted identity cannot use the Firebase Auth emulator")
         if "GOOGLE_APPLICATION_CREDENTIALS" in os.environ:
@@ -104,6 +117,7 @@ class FirebaseIdentity:
         self._project_id = project_id
         self._issuer = f"https://securetoken.google.com/{project_id}"
         self._open = open_participation
+        self._sign_in_providers = frozenset(sign_in_providers)
         with _firebase_app_lock:
             self._app = _firebase_app(project_id)
 
@@ -168,7 +182,10 @@ class FirebaseIdentity:
             or not isinstance(subject, str)
             or not 0 < len(subject) <= 128
             or not isinstance(firebase, dict)
-            or firebase.get("sign_in_provider") not in OPEN_PROVIDERS
+            # How this session signed in, from the verified token. A password session is
+            # refused in Google-only mode before any lookup, even on an account that also has
+            # Google linked; the account's linked methods are checked below, separately.
+            or firebase.get("sign_in_provider") not in self._sign_in_providers
             or "tenant" in firebase
             or type(auth_time) is not int
             or not 0 < auth_time <= time.time() + CLOCK_SKEW_SECONDS
@@ -219,6 +236,7 @@ class HostedIdentity:
         workload_audience: str,
         workload_subject: str,
         open_participation: bool = False,
+        sign_in_providers: tuple[str, ...] = GOOGLE_ONLY,
     ):
         if not workload_audience or workload_audience != workload_audience.strip():
             raise ValueError("A fixed workload audience is required")
@@ -227,7 +245,11 @@ class HostedIdentity:
         self._audience = workload_audience
         self._subject = workload_subject
         self._request = partial(Request(), timeout=PROVIDER_TIMEOUT_SECONDS, allow_redirects=False)
-        self._firebase = FirebaseIdentity(project_id, open_participation=open_participation)
+        self._firebase = FirebaseIdentity(
+            project_id,
+            open_participation=open_participation,
+            sign_in_providers=sign_in_providers,
+        )
 
     def authenticate(self, headers: Mapping[str, str]) -> HostedSubject:
         token = _bearer(headers.get(WORKLOAD_HEADER, ""))

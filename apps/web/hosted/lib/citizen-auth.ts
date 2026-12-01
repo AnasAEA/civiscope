@@ -12,6 +12,7 @@ import {
   GoogleAuthProvider,
   initializeAuth,
   onAuthStateChanged,
+  onIdTokenChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   sendEmailVerification,
@@ -29,6 +30,9 @@ import {
 
 import type { CitizenClientConfig } from "./citizen-config";
 import { passwordPolicyError, passwordPolicyHint } from "./citizen-password";
+import { SessionProviderError, validatedIdToken } from "./session-provider";
+
+export { PASSWORD_SESSION_ENDED_MESSAGE, SESSION_CHECK_FAILED_MESSAGE } from "./session-provider";
 
 const CITIZEN_APP_NAME = "civiscope-citizen";
 const connectedEmulators = new WeakSet<Auth>();
@@ -36,6 +40,12 @@ const connectedEmulators = new WeakSet<Auth>();
 export const RESET_NEUTRAL_MESSAGE = "If an account exists for this address, we sent a link";
 export const CLOSE_DELETE_RECOVERY_MESSAGE =
   "Your Civiscope account is closed. To free your address for a new account, contact us";
+// Firebase answers ADMIN_ONLY_OPERATION when client sign-up is off (disabledUserSignup) and
+// the person has no Firebase account yet, for a first Google sign-in as well as a password sign-up.
+export const SIGN_UP_CLOSED_MESSAGE =
+  "Registration is closed right now, so no new account can be created. If you already have a Civiscope account, sign in with the one you registered with.";
+export const GOOGLE_UNVERIFIED_MESSAGE =
+  "Google still reports this address as unverified. Verify it in your Google Account, then check again.";
 
 export function citizenAuth(config: CitizenClientConfig): Auth {
   const existing = getApps().find((app) => app.name === CITIZEN_APP_NAME);
@@ -77,6 +87,80 @@ export function subscribeCitizenAuth(
   callback: (user: User | null) => void,
 ): () => void {
   return onAuthStateChanged(citizenAuth(config), callback);
+}
+
+const rejectionListeners = new Set<(message: string) => void>();
+
+/**
+ * The only way the pages get an ID token for the API (requests, retries, forced refreshes and the
+ * refresh before account closure). See validatedIdToken: in Google-only mode the returned token
+ * is the one whose sign-in method was checked.
+ *
+ * A session refused here is signed out, and the page showing it is told why (subscribeCitizenSession).
+ * Nothing is sent with it. Whether an old token still works is up to the API, which refuses
+ * password tokens itself in Google-only mode (HOSTED_SIGN_IN_PROVIDERS).
+ */
+export async function citizenIdToken(
+  config: CitizenClientConfig,
+  user: User,
+  forceRefresh = false,
+): Promise<string> {
+  try {
+    return await validatedIdToken(config.passwordAuthEnabled, user, forceRefresh);
+  } catch (error) {
+    if (error instanceof SessionProviderError) {
+      const auth = citizenAuth(config);
+      // Only this session. If someone else signed in on this tab since, they stay signed in.
+      if (auth.currentUser === user) await signOut(auth).catch(() => {});
+      for (const listener of rejectionListeners) listener(error.message);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Keeps the dashboard and admin console in step with the session, including changes made in
+ * another tab (Firebase copies a same-account session in and only fires onIdTokenChanged). This is
+ * for what the page shows. It does not authorize anything: requests check their own token in
+ * citizenIdToken.
+ *
+ * In Google-only mode a session is shown once citizenIdToken has accepted it, and checked again
+ * whenever its refresh token changes, which is when a different session was copied in. An ordinary
+ * refresh keeps the refresh token, so it isn't checked again (and a check that refreshes the
+ * token doesn't start another one). `onRejected` gets the reason when a session is refused, here
+ * or by a request.
+ */
+export function subscribeCitizenSession(
+  config: CitizenClientConfig,
+  onUser: (user: User | null) => void,
+  onRejected: (message: string) => void,
+): () => void {
+  rejectionListeners.add(onRejected);
+  let session: string | null = null;
+  const unsubscribe = onIdTokenChanged(citizenAuth(config), (nextUser) => {
+    if (!nextUser || config.passwordAuthEnabled) {
+      session = null;
+      onUser(nextUser);
+      return;
+    }
+    const refreshToken = nextUser.refreshToken;
+    if (refreshToken === session) return;
+    session = refreshToken;
+    void citizenIdToken(config, nextUser).then(
+      () => {
+        // A newer session (or unmount) took over while the token was read.
+        if (session === refreshToken) onUser(nextUser);
+      },
+      () => {
+        if (session === refreshToken) onUser(null);
+      },
+    );
+  });
+  return () => {
+    session = null;
+    rejectionListeners.delete(onRejected);
+    unsubscribe();
+  };
 }
 
 export async function applyCitizenPersistence(auth: Auth, rememberMe: boolean): Promise<void> {
@@ -139,9 +223,12 @@ export async function resendCitizenVerification(user: User): Promise<void> {
   await sendEmailVerification(user, actionSettings("/dashboard"));
 }
 
-export async function reloadAndRefreshCitizenToken(user: User): Promise<{ emailVerified: boolean; token: string }> {
+export async function reloadAndRefreshCitizenToken(
+  config: CitizenClientConfig,
+  user: User,
+): Promise<{ emailVerified: boolean; token: string }> {
   await user.reload();
-  const token = await user.getIdToken(true);
+  const token = await citizenIdToken(config, user, true);
   return { emailVerified: user.emailVerified, token };
 }
 
@@ -220,7 +307,8 @@ export async function executeAccountClosure(
   password?: string,
 ): Promise<CloseAccountOutcome> {
   await reauthenticateCitizen(user, password);
-  await user.getIdToken(true);
+  // Refuses a session that isn't Google in Google-only mode before anything is sent.
+  await citizenIdToken(config, user, true);
   await callCloseEndpoint();
   try {
     await user.delete();
@@ -257,6 +345,10 @@ export function mapFirebaseAuthError(error: unknown): string {
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements":
       return "Password does not meet the minimum security requirements.";
+    case "auth/admin-restricted-operation":
+      return SIGN_UP_CLOSED_MESSAGE;
+    case "auth/operation-not-allowed":
+      return "This sign-in method isn't available on Civiscope right now.";
     case "auth/user-disabled":
       return "This account has been disabled. Contact the platform operator if you need help.";
     case "auth/too-many-requests":

@@ -65,6 +65,8 @@ export function syntheticCsp(policy: SyntheticSecurity, nonce: string): string {
     `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data:",
     "font-src 'self'",
+    // The home hero and the 404 page play self-hosted, muted background video.
+    "media-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
