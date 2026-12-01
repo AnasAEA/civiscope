@@ -15,12 +15,13 @@ from civiscope_api.claim_comparison.rules import (
     read_claim,
     read_evidence,
 )
+from civiscope_api.claim_comparison.statements import Statement, compare_passage, read_statement
 from civiscope_api.contracts import ArtifactVersion, EvidenceSpan, MethodRef
 from civiscope_api.contracts.common import ContractModel, Identifier, ShortText
 
 Status = Literal["supports", "contradicts", "abstains"]
 Relationship = Literal["supports", "contradicts", "insufficient", "repeated"]
-METHOD = MethodRef(name="civiscope-bounded-claim-comparison", version="1")
+METHOD = MethodRef(name="civiscope-bounded-claim-comparison", version="2")
 MAX_CANDIDATES = 32
 
 
@@ -76,7 +77,11 @@ def _artifact_for(span: EvidenceSpan, artifacts: Mapping[str, ArtifactVersion]) 
     return artifact
 
 
-def _difference(claim: Reading | None, artifact: ArtifactVersion, quote: str) -> Difference:
+def _difference(
+    claim: Reading | Statement | None, artifact: ArtifactVersion, quote: str
+) -> Difference:
+    if isinstance(claim, Statement):
+        return compare_passage(claim, quote)
     if claim is None:
         return Difference("insufficient", "unsupported_claim", "The claim is outside these rules.")
     text = normalized(quote)
@@ -113,7 +118,9 @@ def _difference(claim: Reading | None, artifact: ArtifactVersion, quote: str) ->
 
 def _summary(evidence: Sequence[EvidenceComparison]) -> tuple[Status, str]:
     relationships = {item.relationship for item in evidence}
-    if {"supports", "contradicts"} <= relationships:
+    if {"supports", "contradicts"} <= relationships or any(
+        item.reason == "conflicting_evidence" for item in evidence
+    ):
         return "abstains", "conflicting_evidence"
     if "contradicts" in relationships:
         return "contradicts", "matching_scope_with_difference"
@@ -134,7 +141,7 @@ def compare_claim(
         raise ValueError(f"claim comparison accepts at most {MAX_CANDIDATES} candidate passages")
     reported_artifact = _artifact_for(claim.span, artifacts) if claim.span is not None else None
     repeated_spans = {candidate.span for candidate in candidates if candidate.repeated_claim}
-    reading = read_claim(claim.text)
+    reading = read_claim(claim.text) or read_statement(claim.text)
     claim_key = re.escape(normalized(claim.text).rstrip("."))
     repeat_pattern = re.compile(rf"(?<!\w){claim_key}(?!\w)")
     evidence: list[EvidenceComparison] = []
