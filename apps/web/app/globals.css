@@ -230,14 +230,14 @@ a:hover {
   padding: 0.65rem 1.45rem;
   background: var(--brand-teal);
   border: 1px solid var(--brand-teal);
-  color: var(--text-on-accent);
+  color: #ffffff;
   font-size: 0.94rem;
 }
 
 .button-primary:hover:not(:disabled) {
   background: var(--brand-teal-hover);
   border-color: var(--brand-teal-hover);
-  color: var(--text-on-accent);
+  color: #ffffff;
 }
 
 .button-primary:disabled {
@@ -3457,4 +3457,96 @@ div[id] {
   border-radius: 8px;
   border: 1px solid #dde3ea;
   background: #ffffff;
+}
+
+.live-hero-back {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.live-panel--info {
+  border-color: rgba(6, 122, 112, 0.3);
+  background: #f4f9fa;
+}
+
+.live-panel--info .field-hint {
+  color: #2f4348;
+}
+
+.live-version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.live-contribute-card {
+  border-color: #067a70;
+  background: #f2fbf9;
+}
+
+.live-notice {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+}
+
+.live-notice--ok {
+  border: 1px solid rgba(6, 122, 112, 0.35);
+  background: #ecfdf8;
+  color: #114b42;
+}
+
+.other-requests-disclosure {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #dde3ea;
+  background: #f8fafc;
+}
+
+.other-requests-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+  color: #343b44;
+}
+
+.other-requests-disclosure[open] .other-requests-summary {
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .claim-comparison-panel {
+    padding: 0.65rem 0.7rem;
+    overflow-wrap: break-word;
+  }
+
+  .claim-comparison-item {
+    padding: 0.6rem 0.65rem;
+    overflow-wrap: break-word;
+  }
+}
+
+.claim-source-link {
+  color: #067a70;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.claim-quote .quote-link {
+  color: #0b0d10;
+  text-decoration: underline;
+  text-decoration-color: rgba(6, 122, 112, 0.45);
+  text-underline-offset: 4px;
+}
+
+.claim-quote .quote-link:hover {
+  text-decoration-color: #067a70;
 }

@@ -147,6 +147,24 @@ export function hostAndPath(url: string): string {
   }
 }
 
+const PLAUSIBLE_YEAR_RE = /\b(?:19|20)\d{2}\b/;
+const MALFORMED_RAW_DATE_RE = /[\[\]{}<>]|^P(?:T|\d)|^\s*0000[-/]|(?:invalid|undefined|null|nan)/i;
+
+function isPlausibleDeclaredDateRaw(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 64) {
+    return false;
+  }
+  if (MALFORMED_RAW_DATE_RE.test(trimmed)) {
+    return false;
+  }
+  // Unparsed ISO-like timestamps (containing 'T' between date and time) that failed Date.parse are malformed.
+  if (/\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    return false;
+  }
+  return PLAUSIBLE_YEAR_RE.test(trimmed);
+}
+
 export function classifyDeclaredDate(
   d: DeclaredDate | null
 ): Exclude<ResolvedDeclaredDate, { readonly kind: "unknown" }> {
@@ -162,6 +180,9 @@ export function classifyDeclaredDate(
       raw: d.raw,
       sourceField: d.source_field,
     };
+  }
+  if (!isPlausibleDeclaredDateRaw(d.raw)) {
+    return { kind: "none" };
   }
   return {
     kind: "notExact",

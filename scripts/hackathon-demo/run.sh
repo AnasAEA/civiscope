@@ -85,10 +85,18 @@ web_origin="http://127.0.0.1:${web_port}"
 runner_pid="$(cat /tmp/civiscope-rehearsal-runner.pid)"
 rm -f /tmp/civiscope-rehearsal-runner.pid
 
+runner_ready="false"
 for _ in $(seq 1 40); do
-  if curl -fsS "${runner_origin}/v1/demo/replays" >/dev/null 2>&1; then break; fi
+  if curl -fsS "${runner_origin}/v1/demo/replays" >/dev/null 2>&1; then
+    runner_ready="true"
+    break
+  fi
   sleep 0.25
 done
+if [ "$runner_ready" != "true" ]; then
+  echo "Runner failed to become ready at ${runner_origin}" >&2
+  exit 1
+fi
 
 (
   cd "$root/apps/web"
@@ -100,7 +108,7 @@ web_pid="$(cat /tmp/civiscope-rehearsal-web.pid)"
 rm -f /tmp/civiscope-rehearsal-web.pid
 
 for _ in $(seq 1 40); do
-  if curl -fsS "${web_origin}/live" >/dev/null 2>&1; then break; fi
+  if curl -fsS "${web_origin}/live-demo" >/dev/null 2>&1; then break; fi
   sleep 0.25
 done
 

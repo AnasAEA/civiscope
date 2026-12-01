@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { ClaimComparisonPanel } from "@/components/claim-comparison-panel";
 import { EvidenceNeeded } from "@/components/evidence-needed";
@@ -30,9 +30,17 @@ const PARSERS = {
   parseClaimComparisonSidecar,
 };
 
+export type PublishedVersionSummary = {
+  version: number;
+  version_record_id: string;
+  machine_version_id: string;
+  evidence_request_id?: string | null;
+  submitted_url?: string | null;
+};
+
 export type RunnerJob = {
   id: string;
-  mode: "live" | "replay";
+  mode: "live" | "replay" | "contribute";
   state: "running" | "cancelling" | "complete" | "partial" | "failed" | "cancelled";
   phase: "queued" | "collecting" | "analyzing" | "finished";
   progress: number;
@@ -40,24 +48,13 @@ export type RunnerJob = {
   timings?: Record<string, number>;
   has_result: boolean;
   error: string | null;
-  // The runner keeps the slot until it has verified the job's containers are gone.
   slot_held: boolean;
+  latest_version?: number | null;
+  versions?: PublishedVersionSummary[];
 };
 
 const isActiveJob = (job: RunnerJob | null) =>
   job?.state === "running" || job?.state === "cancelling";
-
-const RUNNER_STAGES: readonly {
-  phase: RunnerJob["phase"];
-  marker: number;
-  label: string;
-  liveOnly?: boolean;
-}[] = [
-  { phase: "queued", marker: 0, label: "Queued (stage 0)" },
-  { phase: "collecting", marker: 25, label: "Collecting public links (stage 25)", liveOnly: true },
-  { phase: "analyzing", marker: 75, label: "Offline BM25 & gap analysis (stage 75)" },
-  { phase: "finished", marker: 100, label: "Finished (stage 100)" },
-];
 
 const STAGE_ORDER: Record<RunnerJob["phase"], number> = {
   queued: 0,
@@ -65,6 +62,30 @@ const STAGE_ORDER: Record<RunnerJob["phase"], number> = {
   analyzing: 2,
   finished: 3,
 };
+
+function stagesForMode(mode: RunnerJob["mode"]) {
+  if (mode === "replay") {
+    return [
+      { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
+      { phase: "analyzing" as const, marker: 75, label: "Offline BM25, v4 claims & comparison (stage 75)" },
+      { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+    ];
+  }
+  if (mode === "contribute") {
+    return [
+      { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
+      { phase: "collecting" as const, marker: 25, label: "Collecting submitted primary source (stage 25)" },
+      { phase: "analyzing" as const, marker: 75, label: "Reassembling next version & v4 claims (stage 75)" },
+      { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+    ];
+  }
+  return [
+    { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
+    { phase: "collecting" as const, marker: 25, label: "Collecting public links (stage 25)" },
+    { phase: "analyzing" as const, marker: 75, label: "Offline BM25, v4 claims & comparison (stage 75)" },
+    { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+  ];
+}
 
 const FETCH_OUTCOME_TONE: Record<string, BadgeTone> = {
   fetched: "ok",
@@ -79,10 +100,18 @@ const JOB_STATE_TONE: Record<RunnerJob["state"], BadgeTone> = {
   running: "info",
   cancelling: "warn",
   complete: "ok",
-  partial: "warn",
+  partial: "info",
   failed: "danger",
   cancelled: "neutral",
 };
+
+function isIntentionalBudgetCap(job: RunnerJob, bundle: ParsedLiveBundle): boolean {
+  return (
+    job.state === "partial" &&
+    (bundle.stopReason === "page_budget_exhausted" ||
+      bundle.stopReason === "time_budget_exhausted")
+  );
+}
 
 function runnerErrorMessage(code: string | null | undefined): string {
   const labels: Record<string, string> = {
@@ -93,9 +122,15 @@ function runnerErrorMessage(code: string | null | undefined): string {
     analyzing_timeout: "Offline analysis exceeded its 12 s watchdog limit.",
     collecting_failed: "The isolated collector could not complete its run.",
     analyzing_failed: "The offline analyzer could not complete its run.",
+    analyzing_invalid_output: "The offline analyzer returned an invalid format-1 bundle.",
     cleanup_unverified: "Docker cleanup could not be verified. Retry cleanup to release the slot.",
     unknown_job: "This job is no longer available in runner memory. Start a new run.",
+    unknown_version: "That published version is not available in runner memory.",
     unknown_replay: "The requested offline replay is not configured on the runner.",
+    unknown_evidence_request: "That evidence request ID was not found on the current version.",
+    evidence_request_not_open: "That evidence request is no longer open for contributions.",
+    job_not_ready: "Wait for the active job to finish before submitting a source.",
+    no_published_version: "No published version is available to contribute against.",
   };
   return (code && labels[code]) || "The local demo runner could not complete the request.";
 }
@@ -113,40 +148,154 @@ async function runnerRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-function artifactHref(jobId: string, versionId: string, span?: { start: number; end: number }): string {
+function syncBrowserUrl(jobId: string | null, version: number | null) {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams();
+  if (jobId) params.set("job", jobId);
+  if (jobId && version !== null) params.set("v", String(version));
+  const next = params.toString() ? `/live-demo?${params.toString()}` : "/live-demo";
+  if (window.location.pathname + window.location.search !== next) {
+    window.history.replaceState(null, "", next);
+  }
+}
+
+function artifactHref(
+  jobId: string,
+  versionId: string,
+  span?: { start: number; end: number },
+  version?: number | null
+): string {
   const base = `/live-demo/${jobId}/artifacts/${encodeURIComponent(versionId)}`;
-  return span ? `${base}?start=${span.start}&end=${span.end}` : base;
+  const params = new URLSearchParams();
+  if (span) {
+    params.set("start", String(span.start));
+    params.set("end", String(span.end));
+  }
+  if (version !== null && version !== undefined) {
+    params.set("v", String(version));
+  }
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
 }
 
 function LiveResultView({
   bundle,
   job,
+  activeVersion,
+  versions,
+  canContribute,
+  contributingRequestId,
+  contribUrl,
+  contribBusy,
+  contribNotice,
+  contribError,
+  onSelectVersion,
+  onStartContribute,
+  onChangeContribUrl,
+  onSubmitContribute,
+  onCancelContribute,
 }: {
   bundle: ParsedLiveBundle;
   job: RunnerJob;
+  activeVersion: number;
+  versions: PublishedVersionSummary[];
+  canContribute: boolean;
+  contributingRequestId: string | null;
+  contribUrl: string;
+  contribBusy: boolean;
+  contribNotice: string;
+  contribError: string;
+  onSelectVersion: (version: number) => void;
+  onStartContribute: (requestId: string) => void;
+  onChangeContribUrl: (value: string) => void;
+  onSubmitContribute: (event: FormEvent<HTMLFormElement>) => void;
+  onCancelContribute: () => void;
 }) {
   const isReplay = job.mode === "replay";
+  const budgetCapped = isIntentionalBudgetCap(job, bundle);
+  const latestVersion = versions.length > 0 ? versions[versions.length - 1]!.version : activeVersion;
+  const viewingHistorical = versions.length > 1 && activeVersion < latestVersion;
+  const activeVersionMeta = versions.find((item) => item.version === activeVersion) ?? null;
+
   const standaloneComparisons =
     bundle.claimComparisons?.comparisons.filter((entry) => entry.requestId === null) ?? [];
 
   const spanHref = (span: EvidenceSpan) =>
-    artifactHref(job.id, span.artifact_version_id, { start: span.start, end: span.end });
+    artifactHref(job.id, span.artifact_version_id, { start: span.start, end: span.end }, activeVersion);
+
+  const contributingRequest =
+    contributingRequestId && bundle.evidenceRequests?.kind === "available"
+      ? bundle.evidenceRequests.requests.find((req) => req.id === contributingRequestId) ?? null
+      : null;
+
+  const provenanceToneClass =
+    job.state === "failed"
+      ? "live-panel--danger"
+      : budgetCapped
+        ? "live-panel--info"
+        : job.state === "partial" || isReplay
+          ? "live-panel--warn"
+          : "live-panel--ok";
 
   return (
     <div className="live-results-stack">
+      {versions.length > 0 ? (
+        <section className="live-panel" aria-label="Investigation versions">
+          <div className="live-panel-head">
+            <div className="live-badge-row">
+              <strong>Published versions</strong>
+              <StatusBadge label={`Viewing V${activeVersion} of ${latestVersion}`} tone="info" />
+              {activeVersionMeta?.submitted_url ? (
+                <StatusBadge label="Includes contributed source" tone="ok" />
+              ) : null}
+            </div>
+            <div className="live-version-bar" role="group" aria-label="Version selector">
+              {versions.map((ver) => (
+                <button
+                  key={ver.version}
+                  type="button"
+                  className={
+                    ver.version === activeVersion
+                      ? "live-btn live-btn--primary"
+                      : "live-btn live-btn--secondary"
+                  }
+                  aria-pressed={ver.version === activeVersion}
+                  onClick={() => onSelectVersion(ver.version)}
+                >
+                  Open V{ver.version}
+                </button>
+              ))}
+              {viewingHistorical ? (
+                <button
+                  type="button"
+                  className="live-btn live-btn--secondary"
+                  onClick={() => onSelectVersion(latestVersion)}
+                >
+                  Back to latest (V{latestVersion})
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {viewingHistorical ? (
+            <p className="field-hint" role="note">
+              You are viewing historical V{activeVersion}. Contributions are disabled on earlier versions; switch back to V{latestVersion} to submit a primary source.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {contribNotice ? (
+        <p role="status" className="live-notice live-notice--ok">
+          {contribNotice}
+        </p>
+      ) : null}
+
       <section
-        className={`live-panel ${
-          job.state === "failed"
-            ? "live-panel--danger"
-            : job.state === "partial"
-              ? "live-panel--warn"
-              : isReplay
-                ? "live-panel--warn"
-                : "live-panel--ok"
-        }`}
+        className={`live-panel ${provenanceToneClass}`}
         aria-label="Run provenance"
         data-live-mode={isReplay ? "offline_replay" : "live_acquisition"}
         data-job-state={job.state}
+        data-stop-reason={bundle.stopReason}
       >
         <div className="live-panel-head">
           <div className="live-badge-row">
@@ -156,11 +305,15 @@ function LiveResultView({
               }
               tone={isReplay ? "warn" : "ok"}
             />
-            <StatusBadge
-              label={`Job ${job.state}`}
-              tone={JOB_STATE_TONE[job.state]}
-            />
-            <StatusBadge label={`Run ${bundle.runStatus}`} tone="neutral" />
+            {budgetCapped ? (
+              <StatusBadge label="Budget limit reached (intentional cap)" tone="info" />
+            ) : (
+              <StatusBadge
+                label={`Job ${job.state}`}
+                tone={JOB_STATE_TONE[job.state]}
+              />
+            )}
+            <StatusBadge label={`Version V${activeVersion}`} tone="neutral" />
             <StatusBadge label={`Format ${bundle.format}`} tone="neutral" />
           </div>
           {bundle.finishedAt ? (
@@ -174,13 +327,15 @@ function LiveResultView({
           Seed URL: <code>{bundle.seedUrl}</code>
         </p>
         <p className="field-hint">
-          {job.state === "partial"
-            ? "Collection finished partially within budget or publisher limits. Inspect acquisition outcomes and coverage limitations below."
-            : job.state === "failed"
-              ? runnerErrorMessage(job.error)
-              : isReplay
-                ? "Replayed offline through the network-disabled analyzer from a saved capture. Original collection timestamps are preserved."
-                : "Collected live in a network-fenced Docker container and analyzed offline with network access disabled."}
+          {job.state === "failed"
+            ? runnerErrorMessage(job.error)
+            : budgetCapped
+              ? "Collection stopped intentionally at the demo budget (5 fetches / 5 origins / 22 s). This is a planned safety bound, not a collection failure."
+              : job.state === "partial"
+                ? "Collection finished partially within publisher limits. Inspect acquisition outcomes and coverage limitations below."
+                : isReplay
+                  ? "Replayed offline through the network-disabled analyzer from a saved capture. Original collection timestamps are preserved."
+                  : "Collected live in a network-fenced Docker container and analyzed offline with network access disabled."}
         </p>
       </section>
 
@@ -208,6 +363,106 @@ function LiveResultView({
           </span>
         </div>
       </section>
+
+      {contributingRequestId ? (
+        <section
+          className="live-panel live-contribute-card"
+          aria-label="Submit primary source contribution"
+          data-section="live-contribution-form"
+        >
+          <div className="live-panel-head">
+            <h2>Submit primary source for claim request</h2>
+            <code>{contributingRequestId}</code>
+          </div>
+          {contributingRequest ? (
+            <p className="live-subnote">
+              <strong>{contributingRequest.title}:</strong> {contributingRequest.action}
+            </p>
+          ) : null}
+          <form className="live-form-section" onSubmit={onSubmitContribute}>
+            <label className="live-label" htmlFor="live-contrib-url">
+              Primary source URL (canonical HTTPS, no query string)
+            </label>
+            <div className="live-url-row">
+              <input
+                id="live-contrib-url"
+                type="url"
+                className="live-input"
+                value={contribUrl}
+                disabled={contribBusy}
+                onChange={(event) => onChangeContribUrl(event.target.value)}
+                placeholder="https://climate.copernicus.eu/..."
+                required
+              />
+              <button
+                type="submit"
+                className="live-btn live-btn--primary"
+                disabled={contribBusy}
+              >
+                {contribBusy ? "Submitting..." : "Collect source & create next version"}
+              </button>
+            </div>
+            {contribError ? (
+              <p role="alert" className="live-alert">
+                {contribError}
+              </p>
+            ) : null}
+            <div className="live-badge-row">
+              <button
+                type="button"
+                className="live-btn live-btn--secondary"
+                disabled={contribBusy}
+                onClick={onCancelContribute}
+              >
+                Cancel
+              </button>
+              <span className="field-hint">
+                Fetches the submitted page in an isolated container and reassembles V{latestVersion + 1} while preserving V{latestVersion}.
+              </span>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {bundle.evidenceRequests ? (
+        <section className="live-panel" aria-label="Evidence requests">
+          <h2>Evidence requests</h2>
+          <EvidenceNeeded
+            sequence={activeVersion}
+            hasPreviousVersion={activeVersion > 1}
+            state={bundle.evidenceRequests}
+            claimComparisons={bundle.claimComparisons}
+            sourceHref={(source) =>
+              artifactHref(job.id, source.versionId, source.span, activeVersion)
+            }
+            onContribute={
+              canContribute && !viewingHistorical
+                ? (requestId) => onStartContribute(requestId)
+                : undefined
+            }
+          />
+        </section>
+      ) : null}
+
+      {bundle.claimComparisons && standaloneComparisons.length > 0 ? (
+        <section className="live-panel" aria-label="Bounded claim comparisons">
+          <h2>Bounded claim comparison</h2>
+          <p className="field-hint">
+            Explicit rule-based comparison over stored spans, separate from lexical relevance.
+          </p>
+          <div className="live-results-stack">
+            {standaloneComparisons.map((entry) => (
+              <ClaimComparisonPanel
+                key={entry.claimId}
+                comparison={entry}
+                method={bundle.claimComparisons!.method}
+                showClaimText
+                spanHref={spanHref}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section
         className="live-panel"
@@ -282,10 +537,7 @@ function LiveResultView({
                     <blockquote className="live-quote">“{item.span.quote}”</blockquote>
                     <div className="live-quote-meta">
                       <code>{item.sourceUrl}</code>
-                      <Link
-                        href={spanHref(item.span)}
-                        className="quote-link"
-                      >
+                      <Link href={spanHref(item.span)} className="quote-link">
                         Inspect passage ({item.span.start}–{item.span.end})
                       </Link>
                     </div>
@@ -322,26 +574,6 @@ function LiveResultView({
         </section>
       ) : null}
 
-      {bundle.claimComparisons && standaloneComparisons.length > 0 ? (
-        <section className="live-panel" aria-label="Bounded claim comparisons">
-          <h2>Bounded claim comparison</h2>
-          <p className="field-hint">
-            Explicit rule-based comparison over stored spans, separate from lexical relevance.
-          </p>
-          <div className="live-results-stack">
-            {standaloneComparisons.map((entry) => (
-              <ClaimComparisonPanel
-                key={entry.claimId}
-                comparison={entry}
-                method={bundle.claimComparisons!.method}
-                showClaimText
-                spanHref={spanHref}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       {bundle.investigation ? (
         <section className="live-panel" aria-label="Assembled format-1 dossier">
           <InvestigationDossier
@@ -350,7 +582,7 @@ function LiveResultView({
             dropped={bundle.investigation.dropped}
             machineVersion={null}
             artifactTexts={bundle.artifactTexts}
-            historyAvailable={false}
+            historyAvailable={versions.length > 1}
           />
         </section>
       ) : (
@@ -361,52 +593,106 @@ function LiveResultView({
           </p>
         </section>
       )}
-
-      {bundle.evidenceRequests ? (
-        <section className="live-panel" aria-label="Evidence requests">
-          <h2>Evidence requests</h2>
-          <EvidenceNeeded
-            sequence={1}
-            hasPreviousVersion={false}
-            state={bundle.evidenceRequests}
-            claimComparisons={bundle.claimComparisons}
-            sourceHref={(source) => artifactHref(job.id, source.versionId, source.span)}
-          />
-        </section>
-      ) : null}
     </div>
   );
 }
 
-export function LivePublicWeb() {
+export function LivePublicWeb({
+  initialJobId = null,
+  initialVersion = null,
+}: {
+  initialJobId?: string | null;
+  initialVersion?: number | null;
+}) {
   const [url, setUrl] = useState<string>(LIVE_SEED_PRESETS[0].url);
   const [replays, setReplays] = useState<string[]>([]);
   const [replay, setReplay] = useState("");
   const [job, setJob] = useState<RunnerJob | null>(null);
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<number>(initialVersion ?? 1);
   const [error, setError] = useState("");
   const [runnerOffline, setRunnerOffline] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // Contribution state
+  const [contributingRequestId, setContributingRequestId] = useState<string | null>(null);
+  const [contribUrl, setContribUrl] = useState("");
+  const [contribBusy, setContribBusy] = useState(false);
+  const [contribNotice, setContribNotice] = useState("");
+  const [contribError, setContribError] = useState("");
+  const [preContribVersionCount, setPreContribVersionCount] = useState<number>(0);
+
   const active = isActiveJob(job);
   const slotHeld = Boolean(job?.slot_held);
   const jobId = job?.id;
+  const versions = job?.versions ?? [];
 
+  const loadVersionBundle = useCallback(async (targetJobId: string, versionNumber: number | null) => {
+    const path =
+      versionNumber !== null
+        ? `${jobsPath}/${targetJobId}/versions/${versionNumber}`
+        : `${jobsPath}/${targetJobId}/result`;
+    const rawResult = await runnerRequest<unknown>(path);
+    const parsed = parseLiveAnalysisBundle(rawResult, PARSERS);
+    if (!parsed) {
+      throw new Error("The demo runner returned an unreadable format-1 bundle.");
+    }
+    return parsed;
+  }, []);
+
+  // Initial load: fetch replays and restore ?job=...&v=... from URL when present
   useEffect(() => {
+    let disposed = false;
     runnerRequest<{ replays: string[] }>("/v1/demo/replays")
       .then(({ replays: list }) => {
+        if (disposed) return;
         setRunnerOffline(false);
         setReplays(list);
         setReplay(list[0] ?? "");
       })
       .catch(() => {
+        if (disposed) return;
         setRunnerOffline(true);
         setError(
           "Start J's loopback demo runner (public_web_runner.py) to run live public-web acquisition or replay a saved capture."
         );
       });
-  }, []);
 
+    if (initialJobId) {
+      runnerRequest<RunnerJob>(`${jobsPath}/${initialJobId}`)
+        .then(async (status) => {
+          if (disposed) return;
+          setJob(status);
+          const availableVersions = status.versions ?? [];
+          const desiredVersion =
+            initialVersion && availableVersions.some((v) => v.version === initialVersion)
+              ? initialVersion
+              : (status.latest_version ?? 1);
+          setSelectedVersion(desiredVersion);
+          if (status.has_result) {
+            const parsed = await loadVersionBundle(
+              status.id,
+              availableVersions.length > 0 ? desiredVersion : null
+            );
+            if (!disposed) {
+              setBundle(parsed);
+              setUrl(parsed.seedUrl);
+            }
+          }
+        })
+        .catch((err) => {
+          if (!disposed) {
+            setError(err instanceof Error ? err.message : "Could not restore saved job.");
+          }
+        });
+    }
+
+    return () => {
+      disposed = true;
+    };
+  }, [initialJobId, initialVersion, loadVersionBundle]);
+
+  // Poll active job (initial collection, replay, or contribution)
   useEffect(() => {
     if (!jobId || !active) return;
     let disposed = false;
@@ -420,21 +706,37 @@ export function LivePublicWeb() {
         const status = await runnerRequest<RunnerJob>(`${jobsPath}/${jobId}`);
         if (disposed) return;
         consecutiveFailures = 0;
-        if (status.has_result && !resultLoaded) {
-          const rawResult = await runnerRequest<unknown>(`${jobsPath}/${jobId}/result`);
+        const latestVer = status.latest_version ?? 1;
+        const isFinished = !isActiveJob(status);
+
+        if (status.has_result && (!resultLoaded || isFinished)) {
+          const parsed = await loadVersionBundle(status.id, null);
           if (disposed) return;
-          const parsed = parseLiveAnalysisBundle(rawResult, PARSERS);
-          if (!parsed) {
-            setError("The demo runner returned an unreadable format-1 bundle.");
-          } else {
-            setBundle(parsed);
-          }
+          setBundle(parsed);
+          setSelectedVersion(latestVer);
+          syncBrowserUrl(status.id, status.versions && status.versions.length > 0 ? latestVer : null);
           resultLoaded = true;
         }
         setJob(status);
-        // The result can arrive before the runner has verified cleanup, so keep polling
-        // until the job ends: it may still end as cleanup_unverified with the slot held.
-        if (!isActiveJob(status)) {
+        if (isFinished) {
+          if (status.mode === "contribute") {
+            const nextCount = status.versions?.length ?? 0;
+            if (nextCount > preContribVersionCount) {
+              const latestMeta = status.versions?.[nextCount - 1];
+              setContribNotice(
+                `Contribution incorporated into V${latestMeta?.version ?? latestVer}${
+                  latestMeta?.submitted_url ? ` (${latestMeta.submitted_url})` : ""
+                }. Candidate received and Gap open remain visible together for review.`
+              );
+              setContributingRequestId(null);
+              setContribUrl("");
+              setContribError("");
+            } else if (status.state === "cancelled") {
+              setContribError("Contribution cancelled. Previous version remains intact.");
+            } else if (status.error) {
+              setContribError(runnerErrorMessage(status.error));
+            }
+          }
           if (status.error) {
             setError(runnerErrorMessage(status.error));
           }
@@ -462,10 +764,15 @@ export function LivePublicWeb() {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [active, jobId]);
+  }, [active, jobId, loadVersionBundle, preContribVersionCount]);
 
-  async function submitJob(payload: { mode: "live"; url: string } | { mode: "replay"; replay: string }) {
+  async function submitJob(
+    payload: { mode: "live"; url: string } | { mode: "replay"; replay: string }
+  ) {
     setError("");
+    setContribNotice("");
+    setContribError("");
+    setContributingRequestId(null);
     setSubmitting(true);
     try {
       const started = await runnerRequest<RunnerJob>(jobsPath, {
@@ -474,7 +781,9 @@ export function LivePublicWeb() {
         body: JSON.stringify(payload),
       });
       setBundle(null);
+      setSelectedVersion(1);
       setJob(started);
+      syncBrowserUrl(started.id, null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start demo job.");
     } finally {
@@ -514,21 +823,66 @@ export function LivePublicWeb() {
     }
   }
 
-  const visibleStages =
-    job?.mode === "replay"
-      ? RUNNER_STAGES.filter((stage) => !stage.liveOnly)
-      : RUNNER_STAGES;
+  async function handleSelectVersion(versionNumber: number) {
+    if (!jobId) return;
+    setError("");
+    try {
+      const parsed = await loadVersionBundle(jobId, versionNumber);
+      setBundle(parsed);
+      setSelectedVersion(versionNumber);
+      setContributingRequestId(null);
+      syncBrowserUrl(jobId, versionNumber);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load selected version.");
+    }
+  }
+
+  async function handleSubmitContribute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!jobId || !contributingRequestId) return;
+    setContribError("");
+    setContribNotice("");
+    const checked = validateLiveSeedUrl(contribUrl);
+    if (!checked.ok) {
+      setContribError(checked.error);
+      return;
+    }
+    setContribBusy(true);
+    setPreContribVersionCount(versions.length);
+    try {
+      const started = await runnerRequest<RunnerJob>(`${jobsPath}/${jobId}/contribute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: checked.url,
+          evidence_request_id: contributingRequestId,
+        }),
+      });
+      setJob(started);
+    } catch (err) {
+      setContribError(err instanceof Error ? err.message : "Could not submit contribution.");
+    } finally {
+      setContribBusy(false);
+    }
+  }
+
+  const visibleStages = job ? stagesForMode(job.mode) : [];
 
   return (
     <div className="live-page-root">
       <section className="live-hero" aria-labelledby="live-hero-title">
         <div className="live-hero-inner">
-          <p className="live-hero-kicker">
-            Isolated live demonstration · Loopback Docker runner · Separate from citizen store
-          </p>
+          <div className="live-badge-row">
+            <p className="live-hero-kicker">
+              Isolated live demonstration · Loopback Docker runner · Separate from citizen store
+            </p>
+            <Link href="/" className="live-hero-back">
+              ← Home
+            </Link>
+          </div>
           <h1 id="live-hero-title">Investigate a public article</h1>
           <p className="live-hero-lead">
-            Submit a canonical public HTTPS article URL to J&apos;s loopback Docker runner for network-fenced link acquisition and offline BM25 analysis, or replay a saved format-1 capture offline.
+            Submit a canonical public HTTPS article URL to the loopback Docker runner for network-fenced link acquisition, v4 claim extraction, bounded claim comparison, and versioned primary-source contributions.
           </p>
 
           <div className="live-form-card">
@@ -542,7 +896,7 @@ export function LivePublicWeb() {
                   type="url"
                   className="live-input"
                   value={url}
-                  disabled={submitting || runnerOffline}
+                  disabled={submitting || runnerOffline || slotHeld}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://public.wmo.int/media/news/..."
                   required
@@ -587,7 +941,7 @@ export function LivePublicWeb() {
                     id="live-replay-select"
                     className="live-input"
                     value={replay}
-                    disabled={submitting || runnerOffline}
+                    disabled={submitting || runnerOffline || slotHeld}
                     onChange={(event) => setReplay(event.target.value)}
                   >
                     {replays.map((name) => (
@@ -629,8 +983,14 @@ export function LivePublicWeb() {
             <div className="live-panel-head">
               <div className="live-badge-row">
                 <StatusBadge
-                  label={job.mode === "live" ? "Live mode" : "Offline replay mode"}
-                  tone={job.mode === "live" ? "ok" : "warn"}
+                  label={
+                    job.mode === "live"
+                      ? "Live mode"
+                      : job.mode === "contribute"
+                        ? "Contribution mode"
+                        : "Offline replay mode"
+                  }
+                  tone={job.mode === "replay" ? "warn" : "ok"}
                 />
                 <StatusBadge label={`State: ${job.state}`} tone={JOB_STATE_TONE[job.state]} />
                 <StatusBadge label={`Phase: ${job.phase}`} tone="neutral" />
@@ -649,9 +1009,7 @@ export function LivePublicWeb() {
                   >
                     {job.state === "cancelling" ? "Cancelling..." : "Cancel investigation"}
                   </button>
-                ) : null}
-                {!active && slotHeld ? (
-                  // A DELETE on a finished job that still holds its slot retries the cleanup.
+                ) : slotHeld ? (
                   <button
                     type="button"
                     className="live-btn live-btn--danger"
@@ -689,14 +1047,37 @@ export function LivePublicWeb() {
 
             {job.state === "cancelled" ? (
               <p className="field-hint">
-                Investigation cancelled. Collector container and disposable network have been removed.
+                Operation cancelled. Collector container and disposable network have been removed.
               </p>
             ) : null}
           </section>
         ) : null}
 
         {bundle && job ? (
-          <LiveResultView bundle={bundle} job={job} />
+          <LiveResultView
+            bundle={bundle}
+            job={job}
+            activeVersion={selectedVersion}
+            versions={versions}
+            canContribute={!active && !slotHeld && versions.length > 0}
+            contributingRequestId={contributingRequestId}
+            contribUrl={contribUrl}
+            contribBusy={contribBusy || (active && job.mode === "contribute")}
+            contribNotice={contribNotice}
+            contribError={contribError}
+            onSelectVersion={(ver) => void handleSelectVersion(ver)}
+            onStartContribute={(reqId) => {
+              setContributingRequestId(reqId);
+              setContribError("");
+              setContribNotice("");
+            }}
+            onChangeContribUrl={setContribUrl}
+            onSubmitContribute={(event) => void handleSubmitContribute(event)}
+            onCancelContribute={() => {
+              setContributingRequestId(null);
+              setContribError("");
+            }}
+          />
         ) : !job ? (
           <section className="live-panel" aria-label="Getting started">
             <h2>Start with the WMO 2024 temperature investigation</h2>
@@ -715,18 +1096,27 @@ export function LiveArtifact({
   versionId,
   start,
   end,
+  version = null,
 }: {
   jobId: string;
   versionId: string;
   start: number | null;
   end: number | null;
+  version?: number | null;
 }) {
   const [artifact, setArtifact] = useState<ReturnType<typeof parseArtifact>>(null);
   const [error, setError] = useState("");
 
+  const backHref =
+    version !== null ? `/live-demo?job=${jobId}&v=${version}` : `/live-demo?job=${jobId}`;
+
   useEffect(() => {
     let disposed = false;
-    runnerRequest<unknown>(`${jobsPath}/${jobId}/result`)
+    const endpoint =
+      version !== null
+        ? `${jobsPath}/${jobId}/versions/${version}`
+        : `${jobsPath}/${jobId}/result`;
+    runnerRequest<unknown>(endpoint)
       .then((raw) => {
         if (disposed) return;
         const parsed = parseLiveAnalysisBundle(raw, PARSERS);
@@ -745,7 +1135,7 @@ export function LiveArtifact({
     return () => {
       disposed = true;
     };
-  }, [jobId, versionId]);
+  }, [jobId, version, versionId]);
 
   if (error) {
     return (
@@ -753,8 +1143,8 @@ export function LiveArtifact({
         <p role="alert" className="live-alert">
           {error}
         </p>
-        <Link href="/live-demo" className="quote-link">
-          Back to live investigation
+        <Link href={backHref} className="quote-link">
+          ← Back to live investigation
         </Link>
       </div>
     );
@@ -771,13 +1161,13 @@ export function LiveArtifact({
   return (
     <div className="live-body-frame">
       <p>
-        <Link href="/live-demo" className="quote-link">
+        <Link href={backHref} className="quote-link">
           ← Back to live investigation
         </Link>
       </p>
       <EvidenceReaderContent
         artifact={artifact}
-        baseReaderHref={`/live-demo/${jobId}/artifacts/${encodeURIComponent(versionId)}`}
+        baseReaderHref={artifactHref(jobId, versionId, undefined, version)}
         span={span}
         requested={start !== null || end !== null}
       />

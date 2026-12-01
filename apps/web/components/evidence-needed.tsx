@@ -47,13 +47,13 @@ function SourceLinkItem({
         {onSelectSource ? (
           <a
             href={href}
-            className="quote-link"
+            className="claim-source-link"
             onClick={() => onSelectSource(source)}
           >
             {source.label}
           </a>
         ) : (
-          <Link href={href} className="quote-link">
+          <Link href={href} className="claim-source-link">
             {source.label}
           </Link>
         )}
@@ -159,19 +159,33 @@ function ClaimRequestBody({
 
       {claimSource?.quote ? (
         <figure className="claim-quote-block" data-section="claim-passage">
-          <blockquote className="claim-quote">“{claimSource.quote}”</blockquote>
-          <figcaption className="claim-quote-attribution">
-            <span>Exact sentence from</span>{" "}
+          <blockquote className="claim-quote">
             {onSelectSource ? (
               <a
                 href={sourceHref(claimSource)}
                 className="quote-link"
                 onClick={() => onSelectSource(claimSource)}
               >
-                {claimSource.label}
+                “{claimSource.quote}”
               </a>
             ) : (
               <Link href={sourceHref(claimSource)} className="quote-link">
+                “{claimSource.quote}”
+              </Link>
+            )}
+          </blockquote>
+          <figcaption className="claim-quote-attribution">
+            <span>Exact sentence from</span>{" "}
+            {onSelectSource ? (
+              <a
+                href={sourceHref(claimSource)}
+                className="claim-source-link"
+                onClick={() => onSelectSource(claimSource)}
+              >
+                {claimSource.label}
+              </a>
+            ) : (
+              <Link href={sourceHref(claimSource)} className="claim-source-link">
                 {claimSource.label}
               </Link>
             )}
@@ -489,33 +503,63 @@ export function EvidenceNeeded({
           ) : null}
 
           {otherRequests.length > 0 ? (
-            <div data-section="general-evidence-requests">
-              {claimRequests.length > 0 ? (
-                <h3 className="claim-secondary-heading">Other evidence requests</h3>
-              ) : null}
-              <ul className="evidence-request-list">
-                {otherRequests.map((request) => (
-                  <li key={request.id}>
-                    <EvidenceRequestCard
-                      title={request.title}
-                      gap={request.gap}
-                      kind={request.kind}
-                      requestId={request.id}
-                      candidateReceived={Boolean(request.candidate)}
-                      heading={claimRequests.length > 0 ? "h4" : "h3"}
-                    >
-                      <GeneralRequestBody
-                        request={request}
-                        sourceHref={sourceHref}
-                        onSelectSource={onSelectSource}
-                        contributionHref={contributionHref}
-                        onContribute={onContribute}
-                      />
-                    </EvidenceRequestCard>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            claimRequests.length > 0 ? (
+              <details
+                className="other-requests-disclosure"
+                data-section="general-evidence-requests"
+              >
+                <summary className="other-requests-summary">
+                  Other evidence requests ({otherRequests.length})
+                </summary>
+                <ul className="evidence-request-list">
+                  {otherRequests.map((request) => (
+                    <li key={request.id}>
+                      <EvidenceRequestCard
+                        title={request.title}
+                        gap={request.gap}
+                        kind={request.kind}
+                        requestId={request.id}
+                        candidateReceived={Boolean(request.candidate)}
+                        heading="h4"
+                      >
+                        <GeneralRequestBody
+                          request={request}
+                          sourceHref={sourceHref}
+                          onSelectSource={onSelectSource}
+                          contributionHref={contributionHref}
+                          onContribute={onContribute}
+                        />
+                      </EvidenceRequestCard>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : (
+              <div data-section="general-evidence-requests">
+                <ul className="evidence-request-list">
+                  {otherRequests.map((request) => (
+                    <li key={request.id}>
+                      <EvidenceRequestCard
+                        title={request.title}
+                        gap={request.gap}
+                        kind={request.kind}
+                        requestId={request.id}
+                        candidateReceived={Boolean(request.candidate)}
+                        heading="h3"
+                      >
+                        <GeneralRequestBody
+                          request={request}
+                          sourceHref={sourceHref}
+                          onSelectSource={onSelectSource}
+                          contributionHref={contributionHref}
+                          onContribute={onContribute}
+                        />
+                      </EvidenceRequestCard>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
           ) : null}
 
           {state.requests.length === 0 && state.incomplete.length === 0 ? (
