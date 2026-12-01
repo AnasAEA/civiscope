@@ -1,0 +1,35 @@
+name: Live deployment images
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/live-images.yml"
+      - "deploy/google-cloud/live/**"
+      - "apps/api/evaluation/public_web_*.py"
+      - "apps/web/app/api/live/**"
+      - "apps/web/lib/live-hosted-session.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: Build and verify Linux AMD64 images
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          bash -n deploy/google-cloud/live/cloud.sh
+          LIVE_PROJECT=civiscope-live-test deploy/google-cloud/live/cloud.sh plan
+      - run: docker build --platform linux/amd64 -t civiscope-live-api:ci -f deploy/google-cloud/live/api.Dockerfile .
+      - run: docker build --platform linux/amd64 -t civiscope-live-web:ci -f deploy/google-cloud/live/web.Dockerfile .
+      - run: |
+          docker run --rm --network none --entrypoint python civiscope-live-api:ci \
+            -c 'from public_web_live import analyzer_from_env; assert analyzer_from_env()'
+          docker run --rm --network none --entrypoint node civiscope-live-web:ci \
+            -e 'const p=require("./.next/server/app-paths-manifest.json"); if (!p["/api/live/[...path]/route"]) process.exit(1)'

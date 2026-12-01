@@ -21,6 +21,7 @@ import { parseArtifact, parseInvestigation } from "@/lib/receipt-parse";
 import type { EvidenceSpan } from "@/lib/receipt-types";
 
 const runner = process.env.NEXT_PUBLIC_DEMO_RUNNER_ORIGIN ?? "http://127.0.0.1:8765";
+const hostedLive = runner === "/api/live";
 const jobsPath = "/v1/demo/jobs";
 
 const PARSERS = {
@@ -49,6 +50,7 @@ export type RunnerJob = {
   has_result: boolean;
   error: string | null;
   slot_held: boolean;
+  can_manage_access?: boolean;
   latest_version?: number | null;
   versions?: PublishedVersionSummary[];
 };
@@ -115,6 +117,17 @@ function isIntentionalBudgetCap(job: RunnerJob, bundle: ParsedLiveBundle): boole
 
 function runnerErrorMessage(code: string | null | undefined): string {
   const labels: Record<string, string> = {
+    actor_rate_limit: "Too many requests. Wait before trying again.",
+    live_sign_in_required: "Your session expired. Reload the page and enter your invitation code.",
+    live_window_closed: "The live investigation session has ended.",
+    run_budget_exhausted: "The live investigation limit has been reached.",
+    request_budget_exhausted: "The live reader has reached its request limit.",
+    download_budget_exhausted: "The live reader has reached its evidence download limit.",
+    stale_version: "A newer version was published. Open it before contributing.",
+    source_already_present: "That URL is already in this investigation.",
+    owner_required: "Only the investigation owner can change access.",
+    cannot_cancel: "Only the owner or the person running the current job can cancel it.",
+    participant_limit: "This investigation already has five contributors.",
     capacity: "The demo runner is busy (429 capacity). Cancel the current job or wait for a slot.",
     invalid_public_url: "Enter a canonical public HTTPS article URL without a query or fragment.",
     seed_unavailable: "The original article could not be collected. Inspect the acquisition outcomes below.",
@@ -132,14 +145,14 @@ function runnerErrorMessage(code: string | null | undefined): string {
     job_not_ready: "Wait for the active job to finish before submitting a source.",
     no_published_version: "No published version is available to contribute against.",
   };
-  return (code && labels[code]) || "The local demo runner could not complete the request.";
+  return (code && labels[code]) || "The investigation service could not complete the request.";
 }
 
 async function runnerRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(runner + path, {
     ...init,
     cache: "no-store",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(hostedLive ? 20_000 : 8000),
   });
   const body = (await response.json().catch(() => ({}))) as { detail?: string };
   if (!response.ok) {
@@ -600,9 +613,11 @@ function LiveResultView({
 export function LivePublicWeb({
   initialJobId = null,
   initialVersion = null,
+  participant = null,
 }: {
   initialJobId?: string | null;
   initialVersion?: number | null;
+  participant?: string | null;
 }) {
   const [url, setUrl] = useState<string>(LIVE_SEED_PRESETS[0].url);
   const [replays, setReplays] = useState<string[]>([]);
@@ -611,7 +626,7 @@ export function LivePublicWeb({
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<number>(initialVersion ?? 1);
   const [error, setError] = useState("");
-  const [runnerOffline, setRunnerOffline] = useState(false);
+  const [runnerOffline, setRunnerOffline] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   // Contribution state
@@ -622,7 +637,11 @@ export function LivePublicWeb({
   const [contribError, setContribError] = useState("");
   const [preContribVersionCount, setPreContribVersionCount] = useState<number>(0);
 
-  const active = isActiveJob(job);
+  const [member, setMember] = useState("");
+  const [accessNotice, setAccessNotice] = useState("");
+  const [accessBusy, setAccessBusy] = useState(false);
+
+  const active = isActiveJob(job) || (hostedLive && Boolean(job?.slot_held));
   const slotHeld = Boolean(job?.slot_held);
   const jobId = job?.id;
   const versions = job?.versions ?? [];
@@ -654,7 +673,9 @@ export function LivePublicWeb({
         if (disposed) return;
         setRunnerOffline(true);
         setError(
-          "Start J's loopback demo runner (public_web_runner.py) to run live public-web acquisition or replay a saved capture."
+          hostedLive
+            ? "The live investigation service is unavailable. Reload the page to try again."
+            : "Start the loopback runner to investigate a public article or replay a saved capture."
         );
       });
 
@@ -699,7 +720,7 @@ export function LivePublicWeb({
     let timer: ReturnType<typeof setTimeout>;
     let consecutiveFailures = 0;
     let loadedVersion: number | undefined;
-    const deadline = Date.now() + 70_000;
+    const deadline = Date.now() + (hostedLive ? 130_000 : 70_000);
 
     async function poll() {
       try {
@@ -707,7 +728,7 @@ export function LivePublicWeb({
         if (disposed) return;
         consecutiveFailures = 0;
         const latestVer = status.latest_version ?? 1;
-        const isFinished = !isActiveJob(status);
+        const isFinished = !isActiveJob(status) && !(hostedLive && status.slot_held);
 
         if (status.has_result && loadedVersion !== latestVer) {
           const parsed = await loadVersionBundle(status.id, null);
@@ -756,7 +777,7 @@ export function LivePublicWeb({
         setError("Polling timed out waiting for the local demo runner.");
         return;
       }
-      timer = setTimeout(() => void poll(), 450);
+      timer = setTimeout(() => void poll(), hostedLive ? 2000 : 450);
     }
 
     timer = setTimeout(() => void poll(), 200);
@@ -856,6 +877,9 @@ export function LivePublicWeb({
         body: JSON.stringify({
           url: checked.url,
           evidence_request_id: contributingRequestId,
+          ...(hostedLive ? {
+            version_record_id: versions.find((version) => version.version === selectedVersion)?.version_record_id,
+          } : {}),
         }),
       });
       setJob(started);
@@ -863,6 +887,27 @@ export function LivePublicWeb({
       setContribError(err instanceof Error ? err.message : "Could not submit contribution.");
     } finally {
       setContribBusy(false);
+    }
+  }
+
+  async function changeAccess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!jobId) return;
+    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ?? "grant";
+    setAccessBusy(true);
+    setAccessNotice("");
+    try {
+      await runnerRequest(`${jobsPath}/${jobId}/access`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participant: member.trim(), action }),
+      });
+      setAccessNotice(action === "grant" ? "Participant access granted." : "Participant access revoked.");
+      setMember("");
+    } catch (error) {
+      setAccessNotice(error instanceof Error ? error.message : "Could not change access.");
+    } finally {
+      setAccessBusy(false);
     }
   }
 
@@ -874,15 +919,15 @@ export function LivePublicWeb({
         <div className="live-hero-inner">
           <div className="live-badge-row">
             <p className="live-hero-kicker">
-              Isolated live demonstration · Loopback Docker runner · Separate from citizen store
+              {hostedLive ? "Live investigation" : "Local investigation demo"}
             </p>
-            <Link href="/" className="live-hero-back">
-              ← Home
+            <Link href={hostedLive ? "https://civiscope-citizen-web-667190067067.europe-west9.run.app" : "/"} className="live-hero-back">
+              ← Civiscope
             </Link>
           </div>
           <h1 id="live-hero-title">Investigate a public article</h1>
           <p className="live-hero-lead">
-            Submit a canonical public HTTPS article URL to the loopback Docker runner for network-fenced link acquisition, v4 claim extraction, bounded claim comparison, and versioned primary-source contributions.
+            Start with a public HTTPS article. Follow its source links, inspect exact claims and submit primary evidence for the next version.
           </p>
 
           <div className="live-form-card">
@@ -910,7 +955,7 @@ export function LivePublicWeb({
                 </button>
               </div>
               <p className="field-hint">
-                Budget: 5 fetches, 5 origins, depth 2, 22 s inner wall budget, zero retries. Analyzer runs with <code>--network none</code>.
+                Each initial run can fetch up to five pages across five origins, with a 22-second collection limit.
               </p>
 
               <div className="live-seed-pills" role="group" aria-label="Example article URLs">
@@ -930,6 +975,25 @@ export function LivePublicWeb({
                 ))}
               </div>
             </form>
+
+            {participant ? (
+              <section className="live-form-section" aria-label="Investigation access">
+                <p className="field-hint">Your participant ID is <code>{participant}</code>. Share this ID with an investigation owner to request access.</p>
+                {job?.can_manage_access ? (
+                  <form className="live-form-section" onSubmit={changeAccess}>
+                    <label className="live-label" htmlFor="live-member">Participant ID</label>
+                    <div className="live-url-row">
+                      <input className="live-input" id="live-member" value={member}
+                        onChange={(event) => setMember(event.target.value)} autoComplete="off"
+                        pattern="[a-f0-9]{32}" required />
+                      <button className="live-btn live-btn--primary" value="grant" disabled={accessBusy}>Grant access</button>
+                      <button className="live-btn live-btn--secondary" value="revoke" disabled={accessBusy}>Revoke access</button>
+                    </div>
+                    {accessNotice ? <p role="status">{accessNotice}</p> : null}
+                  </form>
+                ) : null}
+              </section>
+            ) : null}
 
             {replays.length > 0 ? (
               <form className="live-replay-row" onSubmit={handleReplaySubmit}>

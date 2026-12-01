@@ -142,6 +142,10 @@ export default async function Home() {
   const pair = version ? datePair(version) : null;
   const stats = version ? caseStats(version) : null;
   const citizen = citizenPlatformEnabled();
+  const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
+  const liveHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
+    ? `${liveOrigin}/live-demo`
+    : null;
   const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
 
   return (
@@ -169,6 +173,11 @@ export default async function Home() {
               ) : (
                 <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Read the cases</Link></Button>
               )}
+              {liveHref ? (
+                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
+                  <a href={liveHref}>Investigate a public article</a>
+                </Button>
+              ) : null}
               {demo ? (
                 <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
                   <Link href={caseHref(demo.slug)}>Open the demo case</Link>

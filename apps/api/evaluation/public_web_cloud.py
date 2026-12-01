@@ -1,0 +1,225 @@
+"""Cloud Storage, Cloud Run jobs and metadata tokens for the live plane, over REST.
+
+Each backend has a local stand-in with the same methods, used by the tests and the local
+rehearsal. Nothing here needs a key file: on Cloud Run the tokens come from the metadata server.
+"""
+
+import base64
+import json
+import re
+from dataclasses import dataclass
+from time import time
+from typing import Literal, Protocol
+from urllib.parse import quote
+
+import aiohttp
+
+METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default"
+STORAGE = "https://storage.googleapis.com"
+RUN = "https://run.googleapis.com/v2"
+
+
+class CloudError(Exception):
+    """A Google API call failed or answered something we can't use."""
+
+
+class Tokens:
+    """Short-lived access and identity tokens from the metadata server."""
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        self.session = session
+        self._access: tuple[str, float] | None = None
+        self._identity: dict[str, tuple[str, float]] = {}
+
+    async def access_token(self) -> str:
+        if self._access and time() < self._access[1]:
+            return self._access[0]
+        async with self.session.get(
+            f"{METADATA}/token",
+            headers={"Metadata-Flavor": "Google"},
+            timeout=aiohttp.ClientTimeout(total=3),
+            allow_redirects=False,
+        ) as response:
+            if response.status != 200:
+                raise CloudError(f"metadata token {response.status}")
+            body = await response.json()
+        self._access = (body["access_token"], time() + int(body["expires_in"]) - 60)
+        return self._access[0]
+
+    async def identity_token(self, audience: str) -> str:
+        cached = self._identity.get(audience)
+        if cached and time() < cached[1]:
+            return cached[0]
+        async with self.session.get(
+            f"{METADATA}/identity",
+            params={"audience": audience},
+            headers={"Metadata-Flavor": "Google"},
+            timeout=aiohttp.ClientTimeout(total=3),
+            allow_redirects=False,
+        ) as response:
+            if response.status != 200:
+                raise CloudError(f"metadata identity {response.status}")
+            token = (await response.text()).strip()
+        self._identity[audience] = (token, jwt_claims(token).get("exp", 0) - 60)
+        return token
+
+
+def jwt_claims(token: str) -> dict:
+    """The payload of a JWT, without checking the signature.
+
+    Used only to cache tokens from the metadata server. Cloud Run verifies callers at ingress.
+    """
+    parts = token.split(".")
+    if len(parts) != 3 or len(token) > 8192:
+        return {}
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded))
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+class Store(Protocol):
+    async def read(self, name: str) -> tuple[bytes | None, str]: ...
+    async def write(self, name: str, data: bytes, *, generation: str) -> None: ...
+
+
+class GcsStore:
+    """One private bucket through the Cloud Storage JSON API."""
+
+    def __init__(self, session: aiohttp.ClientSession, tokens: Tokens, bucket: str) -> None:
+        self.session, self.tokens, self.bucket = session, tokens, bucket
+
+    async def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {await self.tokens.access_token()}"}
+
+    async def read(self, name: str) -> tuple[bytes | None, str]:
+        # The XML API documents the generation response header on a media read.
+        url = f"{STORAGE}/{self.bucket}/{quote(name, safe='/')}"
+        async with self.session.get(
+            url,
+            headers=await self._headers(),
+            timeout=aiohttp.ClientTimeout(total=5),
+            allow_redirects=False,
+        ) as response:
+            if response.status == 404:
+                return None, "0"
+            generation = response.headers.get("x-goog-generation", "")
+            if response.status != 200 or not generation.isdecimal():
+                raise CloudError(f"storage read {response.status}")
+            return await response.read(), generation
+
+    async def write(self, name: str, data: bytes, *, generation: str) -> None:
+        async with self.session.post(
+            f"{STORAGE}/upload/storage/v1/b/{self.bucket}/o",
+            params={"uploadType": "media", "name": name, "ifGenerationMatch": generation},
+            data=data,
+            headers=await self._headers() | {"Content-Type": "application/json"},
+            timeout=aiohttp.ClientTimeout(total=8),
+            allow_redirects=False,
+        ) as response:
+            if response.status == 412:
+                raise FileExistsError(name)
+            if response.status != 200:
+                raise CloudError(f"storage write {response.status}")
+
+
+class MemoryStore:
+    """Generation checks with the same contract as the bucket, for local tests."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+
+    async def read(self, name: str) -> tuple[bytes | None, str]:
+        return self.objects.get(name, (None, "0"))
+
+    async def write(self, name: str, data: bytes, *, generation: str) -> None:
+        _, current = await self.read(name)
+        if current != generation:
+            raise FileExistsError(name)
+        self.objects[name] = (data, str(int(current) + 1))
+
+
+Outcome = Literal["running", "succeeded", "failed", "cancelled"]
+
+
+@dataclass(frozen=True)
+class Execution:
+    name: str
+    outcome: Outcome
+
+    @property
+    def done(self) -> bool:
+        return self.outcome != "running"
+
+
+class Executions(Protocol):
+    async def start(self, args: list[str]) -> str: ...
+
+    async def get(self, name: str) -> Execution: ...
+
+    async def cancel(self, name: str) -> None: ...
+
+
+class CloudRunJobs:
+    """Executions of one Cloud Run job through the Run Admin API v2."""
+
+    def __init__(
+        self, session: aiohttp.ClientSession, tokens: Tokens, job: str, timeout_seconds: int
+    ) -> None:
+        # job is the full name: projects/P/locations/R/jobs/J
+        self.session, self.tokens, self.job = session, tokens, job
+        self.timeout_seconds = timeout_seconds
+
+    async def _call(self, method: str, url: str, body: dict | None = None) -> dict:
+        async with self.session.request(
+            method,
+            url,
+            json=body,
+            headers={"Authorization": f"Bearer {await self.tokens.access_token()}"},
+            timeout=aiohttp.ClientTimeout(total=7),
+            allow_redirects=False,
+        ) as response:
+            payload = await response.json(content_type=None)
+            if not 200 <= response.status < 300 or not isinstance(payload, dict):
+                raise CloudError(f"run {method} {response.status}")
+            return payload
+
+    async def start(self, args: list[str]) -> str:
+        operation = await self._call(
+            "POST",
+            f"{RUN}/{self.job}:run",
+            {
+                "overrides": {
+                    "containerOverrides": [{"args": args}],
+                    "taskCount": 1,
+                    "timeout": f"{self.timeout_seconds}s",
+                }
+            },
+        )
+        name = operation.get("metadata", {}).get("name", "")
+        parts = name.split("/")
+        expected = self.job.split("/")
+        if (
+            len(parts) != 8
+            or parts[0] != "projects"
+            or parts[2:6] != expected[2:6]
+            or parts[6] != "executions"
+            or not re.fullmatch(r"[a-z0-9-]{1,63}", parts[7])
+        ):
+            raise CloudError("run did not name the execution")
+        return f"{self.job}/executions/{parts[7]}"
+
+    async def get(self, name: str) -> Execution:
+        execution = await self._call("GET", f"{RUN}/{name}")
+        if not execution.get("completionTime"):
+            return Execution(name, "running")
+        if execution.get("succeededCount", 0) >= 1:
+            return Execution(name, "succeeded")
+        if execution.get("cancelledCount", 0) >= 1:
+            return Execution(name, "cancelled")
+        return Execution(name, "failed")
+
+    async def cancel(self, name: str) -> None:
+        await self._call("POST", f"{RUN}/{name}:cancel", {})
