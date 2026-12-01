@@ -182,7 +182,7 @@ def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
     requests = None
     if version:
         if getattr(getattr(gap_contracts, "CLAIM_RULES", None), "version", None) != "4":
-            raise ValueError("build the demo image with the pinned rules v4 before analysis")
+            raise ValueError("the demo analysis needs claim rules v4 from #135 in the source tree")
         requests = derive_requests(
             Publication(version, run, (), version_record_id=record_id), include_claims=True
         )

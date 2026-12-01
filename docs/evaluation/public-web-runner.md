@@ -12,7 +12,6 @@ Run from the root of #138 in two terminals. Use the same `127.0.0.1` origin for 
 
 ```sh
 cd apps/api
-git fetch --no-tags origin refs/pull/135/head
 sh evaluation/public_web_demo.sh build
 uv run --locked --offline python evaluation/public_web_runner.py \
   --replay wmo=/absolute/path/to/wmo-analysis.json
@@ -95,8 +94,9 @@ to test live instead of replay. Set `DEMO_READER_URL` to test another local Next
 
 ## Rules v4 with D
 
-The demo build copies D's rules and passage-scoring modules from #135 at
-`18cafe67f779253d37652573fa0c4854834d9a8b` into the offline image. The analyzer calls the rules
+The demo image is built from the checkout's own source, which carries D's rules and
+passage-scoring modules from #135 (claim rules v4 since `18cafe6`). Before #135 was in the same
+tree, the build copied those four modules from `18cafe6` instead. The analyzer calls the rules
 with claims enabled and the runner checks v4 on the returned bundle. Replaying WMO gave 29 requests
 including three open claim requests anchored at `[2677,2866)`, `[900,991)`, and `[394,579)`.
 The original run ID matches the machine version and every artifact. The redesigned reader rendered
