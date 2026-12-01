@@ -329,6 +329,7 @@
   .optional { @apply text-[13px] font-normal text-fg-3; }
   .field-hint { @apply text-[13px] leading-snug text-fg-3; }
   .invitation-code { @apply block w-full font-mono text-[13px] leading-snug font-medium; overflow-wrap: anywhere; word-break: break-all; }
+  textarea.invitation-code { field-sizing: content; @apply min-h-56 sm:min-h-24; }
 
   /* Cards, notices and stacks */
   .hosted-panel, .citizen-card, .workspace-card, .workspace-onboarding, .workspace-sign-in, .evidence-request-card, .cs-version-card, .cs-state-panel {
