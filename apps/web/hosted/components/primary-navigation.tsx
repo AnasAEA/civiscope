@@ -62,7 +62,13 @@ function isActive(pathname: string, href: string) {
  * Primary navigation: inline links from 768px, a toggled panel below it. The panel closes on navigation,
  * on Escape (focus returns to the toggle) and when focus leaves it.
  */
-export function PrimaryNavigation({ items }: { items: readonly NavItem[] }) {
+export function PrimaryNavigation({
+  items,
+  mobileActions = [],
+}: {
+  items: readonly NavItem[];
+  mobileActions?: readonly NavItem[];
+}) {
   const hasWorkspace = useContext(WorkspaceNavigationContext);
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
@@ -115,6 +121,23 @@ export function PrimaryNavigation({ items }: { items: readonly NavItem[] }) {
               className={cn(
                 "text-[15px] transition-colors hover:text-fg",
                 "max-md:flex max-md:h-12 max-md:items-center max-md:border-b max-md:border-line max-md:text-[17px]",
+                active ? "font-medium text-fg" : "text-fg-2",
+              )}
+            >
+              {label}
+            </Link>
+          );
+        })}
+        {mobileActions.map(({ href, label }) => {
+          const active = isActive(pathname, href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              onClick={() => setOpen(false)}
+              className={cn(
+                "md:hidden flex h-12 items-center border-b border-line text-[17px] transition-colors hover:text-fg",
                 active ? "font-medium text-fg" : "text-fg-2",
               )}
             >

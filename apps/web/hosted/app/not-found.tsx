@@ -1,10 +1,10 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- next/image adds an inline style, which the strict style CSP forbids */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Button } from "@/components/primitives/button";
-import { VideoBackdrop } from "../components/site/video-backdrop";
 
 const EVIDENCE = /^\/cases\/([a-z0-9][a-z0-9-]{0,63})\/versions\/([0-9]+)\/evidence\/.+/;
 
@@ -16,14 +16,14 @@ export default function NotFound() {
 
   return (
     <main id="main" tabIndex={-1} className="relative flex min-h-[72svh] items-center overflow-hidden bg-black">
-      <VideoBackdrop
-        video="/media/loop-earth-aurora-dawn.mp4"
-        poster={{ webp: "/media/loop-earth-aurora-dawn-poster.webp", jpg: "/media/loop-earth-aurora-dawn-poster.webp" }}
-        position="object-[50%_60%]"
-        controlsClassName="bottom-5 right-[max(var(--gutter),calc((100%_-_var(--container))/2))]"
-      >
+      <div className="absolute inset-0 overflow-hidden bg-black">
+        <img
+          src="/media/loop-earth-aurora-dawn-poster.webp"
+          alt=""
+          className="media-cover object-[50%_60%]"
+        />
         <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.92)_0%,rgb(8_9_11/0.75)_45%,rgb(8_9_11/0.35)_100%)]" />
-      </VideoBackdrop>
+      </div>
       <div className="frame relative z-10 py-24">
         <p className="text-[15px] font-medium text-white/70">Page not found</p>
         <h1 className="mt-4 max-w-[18ch] text-h1 text-white">{title}</h1>

@@ -38,11 +38,13 @@ export function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const mobileActions = [...(secondary ? [secondary] : []), ...(cta ? [cta] : [])];
+
   return (
     <header className={cn("cs-header site-header sticky top-0 z-40 text-fg", overlay && !scrolled && "on-dark is-top")}>
       <div className="frame flex h-16 items-center gap-6 md:gap-10">
         <Logo />
-        <PrimaryNavigation items={items} />
+        <PrimaryNavigation items={items} mobileActions={mobileActions} />
         <div className="ml-auto flex items-center gap-4">
           {secondary ? (
             <Link href={secondary.href} className="hidden text-[15px] text-fg-2 transition-colors hover:text-fg md:inline">

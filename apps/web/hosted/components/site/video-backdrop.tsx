@@ -62,9 +62,11 @@ export function VideoBackdrop({ video, poster, still, position = "object-[50%_35
         {poster.webp ? <source srcSet={poster.webp} type="image/webp" /> : null}
         <img src={poster.jpg} alt="" fetchPriority="high" className={cn("media-cover", position)} />
       </picture>
-      <video ref={ref} aria-hidden="true" tabIndex={-1} muted loop playsInline preload="metadata" poster={poster.jpg} className={cn("motion-video media-cover", position)}>
-        <source src={video} type="video/mp4" />
-      </video>
+      {!reduce ? (
+        <video ref={ref} aria-hidden="true" tabIndex={-1} muted loop playsInline preload="metadata" poster={poster.jpg} className={cn("motion-video media-cover", position)}>
+          <source src={video} type="video/mp4" />
+        </video>
+      ) : null}
       {children}
       {!reduce && playing !== null ? (
         <button

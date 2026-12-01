@@ -22,17 +22,19 @@ export function SiteFooter({ columns }: { columns: Column[] }) {
             Demo cases use fictional websites, labelled as such on every page.
           </p>
         </div>
-        {columns.map((column, index) => (
-          <nav key={column.title} aria-label={column.title} className="md:col-span-3 lg:col-span-2">
-            <p className="label mb-4">{column.title}</p>
-            <ul className="grid gap-3">
-              {column.links.map((link) => (
-                <li key={link.href}><Link href={link.href} className={LINK}>{link.label}</Link></li>
-              ))}
-              {index === columns.length - 1 ? <li><WorkspaceFooterLink className={LINK} /></li> : null}
-            </ul>
-          </nav>
-        ))}
+        <nav aria-label="Footer" className="contents">
+          {columns.map((column, index) => (
+            <div key={column.title} className="md:col-span-3 lg:col-span-2">
+              <p className="label mb-4">{column.title}</p>
+              <ul className="grid gap-3">
+                {column.links.map((link) => (
+                  <li key={link.href}><Link href={link.href} className={LINK}>{link.label}</Link></li>
+                ))}
+                {index === columns.length - 1 ? <li><WorkspaceFooterLink className={LINK} /></li> : null}
+              </ul>
+            </div>
+          ))}
+        </nav>
       </div>
       <div className="border-t border-line">
         <div className="frame grid gap-3 py-8 text-[13px] leading-relaxed text-fg-3 md:grid-cols-12 md:gap-8">

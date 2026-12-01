@@ -152,6 +152,7 @@ export default async function AboutPage() {
         <div className="frame section-y">
           <div className="grid gap-12 lg:grid-cols-12 lg:gap-8">
             <div className="lg:col-span-7">
+              <span id="participation" className="scroll-mt-20" />
               <h2 id="governance-title" className="text-h2">How the work is governed</h2>
               <dl className="mt-10 border-t border-line-2">
                 {governance.map(([term, detail]) => (
