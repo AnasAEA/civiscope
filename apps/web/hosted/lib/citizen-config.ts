@@ -50,8 +50,15 @@ export type CitizenRuntimeConfig = {
   writes: boolean;
   publicRequests: boolean;
   termsVersion: string;
+  passwordAuth: boolean;
+  registration: boolean;
 };
 
+/**
+ * What the browser gets. `passwordAuthEnabled` and `registrationOpen` only choose which forms
+ * the pages show. Firebase's provider and sign-up settings and the API's registration switch
+ * and pause decide what actually works.
+ */
 export type CitizenClientConfig = {
   mode: "hosted" | "emulator";
   firebase: FirebaseOptions;
@@ -59,6 +66,8 @@ export type CitizenClientConfig = {
   writes: boolean;
   termsVersion: string;
   apiConfigured: boolean;
+  passwordAuthEnabled: boolean;
+  registrationOpen: boolean;
 };
 
 const DEFAULT_TERMS_VERSION = "2026-12-01";
@@ -73,6 +82,19 @@ export function loopbackOrigin(value: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Both default to off. Email/password stays hidden unless `HOSTED_PASSWORD_AUTH_ENABLED=true`.
+ * `HOSTED_REGISTRATION_ENABLED` mirrors the API's switch of the same name, and registration is
+ * only offered when the web write switch is on as well, since the handler refuses every
+ * mutation otherwise.
+ */
+function authPages(env: Environment, writes: boolean) {
+  return {
+    passwordAuth: env.HOSTED_PASSWORD_AUTH_ENABLED === "true",
+    registration: writes && env.HOSTED_REGISTRATION_ENABLED === "true",
+  };
 }
 
 /**
@@ -105,6 +127,7 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
     const validDevOrigin = env.HOSTED_WEB_ORIGIN ? loopbackOrigin(env.HOSTED_WEB_ORIGIN) : null;
     if (env.HOSTED_WEB_ORIGIN && !validDevOrigin) return null;
 
+    const writes = env.HOSTED_WORKSPACE_WRITES_ENABLED !== "false";
     return {
       mode: "emulator",
       api: validDevApi,
@@ -116,9 +139,10 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
         projectId: env.HOSTED_FIREBASE_PROJECT_ID || "demo-civiscope",
       },
       emulatorUrl: validEmulator,
-      writes: env.HOSTED_WORKSPACE_WRITES_ENABLED !== "false",
+      writes,
       publicRequests: env.HOSTED_PUBLIC_REQUESTS_ENABLED === "true",
       termsVersion,
+      ...authPages(env, writes),
     };
   }
 
@@ -138,6 +162,7 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
   if (!api || !hostedOrigin || !audience || !apiKey || !authDomain || !projectId) return null;
   if (api === hostedOrigin || !/^[a-z0-9.-]+$/i.test(authDomain)) return null;
 
+  const writes = env.HOSTED_WORKSPACE_WRITES_ENABLED === "true";
   return {
     mode: "hosted",
     api,
@@ -145,9 +170,10 @@ export function citizenConfig(env: Environment = process.env): CitizenRuntimeCon
     audience,
     firebase: { apiKey, authDomain, projectId },
     emulatorUrl: null,
-    writes: env.HOSTED_WORKSPACE_WRITES_ENABLED === "true",
+    writes,
     publicRequests: env.HOSTED_PUBLIC_REQUESTS_ENABLED === "true",
     termsVersion,
+    ...authPages(env, writes),
   };
 }
 
@@ -159,5 +185,7 @@ export function toCitizenClientConfig(config: CitizenRuntimeConfig): CitizenClie
     writes: config.writes,
     termsVersion: config.termsVersion,
     apiConfigured: config.api !== null,
+    passwordAuthEnabled: config.passwordAuth,
+    registrationOpen: config.registration,
   };
 }

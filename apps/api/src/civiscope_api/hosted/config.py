@@ -85,9 +85,14 @@ def participation_problems(settings) -> list[str]:
     """The open citizen platform (docs/architecture/citizen-platform.md). Its database checks
     (marked open, issuer listed) are in hosted/environment.py."""
     if settings.hosted_participation != "open":
+        problems = []
         if settings.hosted_registration_enabled:
-            return ["HOSTED_REGISTRATION_ENABLED needs HOSTED_PARTICIPATION=open"]
-        return []
+            problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_PARTICIPATION=open")
+        if "password" in settings.hosted_sign_in_providers:
+            # Invited sign-in is Google only in hosted_identity, so this would read as allowed
+            # when it isn't.
+            problems.append("password sign-in in HOSTED_SIGN_IN_PROVIDERS needs open participation")
+        return problems
     problems = []
     if settings.hosted_registration_enabled and settings.hosted_terms_version is None:
         problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_TERMS_VERSION")

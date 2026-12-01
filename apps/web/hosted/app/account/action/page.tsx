@@ -5,24 +5,35 @@ import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-confi
 import { AccountActionClient } from "./account-action-client";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Account action",
-  description: "Verify your Civiscope email address or complete a password reset.",
-};
+
+export function generateMetadata() {
+  const passwordAuth = citizenConfig()?.passwordAuth ?? false;
+  return {
+    title: "Account action",
+    description: passwordAuth
+      ? "Verify your Civiscope email address or complete a password reset."
+      : "Civiscope account email links are not in use.",
+  };
+}
 
 export default function AccountActionPage() {
   const runtime = citizenConfig();
   if (!runtime) notFound();
   const clientConfig = toCitizenClientConfig(runtime);
+  const passwordAuth = clientConfig.passwordAuthEnabled;
   return (
     <AuthShell
       kicker="Account action"
-      title="Email verification & password reset"
-      lead="One-time account codes are processed directly on Civiscope and removed from the browser URL immediately."
+      title={passwordAuth ? "Email verification & password reset" : "Account email link"}
+      lead={
+        passwordAuth
+          ? "One-time account codes are processed directly on Civiscope and removed from the browser URL immediately."
+          : "One-time account codes are removed from the browser URL immediately and are not processed while Civiscope uses Google sign-in only."
+      }
       mode={clientConfig.mode}
-      alternatePrompt="Need another link?"
+      alternatePrompt={passwordAuth ? "Need another link?" : "Can't sign in?"}
       alternateHref="/recover"
-      alternateLabel="Go to account recovery"
+      alternateLabel={passwordAuth ? "Go to account recovery" : "Google Account recovery"}
     >
       <AccountActionClient config={clientConfig} />
     </AuthShell>

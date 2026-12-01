@@ -98,6 +98,11 @@ class Settings(BaseSettings):
     hosted_participation: Literal["invited", "open"] = "invited"
     # Open mode only. Off unless the deployment turns it on; administrators can pause it too.
     hosted_registration_enabled: bool = False
+    # Open mode only: the sign-in methods a session may have used, read from the verified ID
+    # token's firebase.sign_in_provider. Google only unless the deployment also lists password.
+    # It is about this session, not the account: a Google session of an account that also has a
+    # password linked passes. Invited participation is Google only whatever this says.
+    hosted_sign_in_providers: tuple[Literal["google.com", "password"], ...] = ("google.com",)
     hosted_registrations_per_hour: int = Field(default=60, ge=1, le=10_000)
     hosted_terms_version: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,40}$")
     # A token whose sign-in (auth_time) is older than this is refused, whatever the browser keeps.
@@ -107,6 +112,15 @@ class Settings(BaseSettings):
     )
     hosted_open_investigations_per_hour: int = Field(default=20, ge=1, le=10_000)
     hosted_open_comments_per_hour: int = Field(default=300, ge=1, le=100_000)
+
+    @field_validator("hosted_sign_in_providers")
+    @classmethod
+    def _google_and_each_once(cls, providers: tuple[str, ...]) -> tuple[str, ...]:
+        if "google.com" not in providers or len(set(providers)) != len(providers):
+            raise ValueError(
+                'HOSTED_SIGN_IN_PROVIDERS is ["google.com"] or ["google.com", "password"]'
+            )
+        return providers
 
     @field_validator("hosted_open_limits")
     @classmethod

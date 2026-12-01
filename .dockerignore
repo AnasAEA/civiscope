@@ -1,0 +1,9 @@
+# Keep the Docker build context to source files: dependencies and build output are created inside the image,
+# and a host node_modules (for example a Windows one) would break native packages in the Linux build.
+**/node_modules
+**/.next
+**/__pycache__
+**/.venv
+.git
+notes
+apps/api/evaluation/generated_benchmark_20_families

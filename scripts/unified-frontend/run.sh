@@ -83,7 +83,7 @@ PY
 
 (cd "$web" && corepack pnpm install --frozen-lockfile && HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted)
 cp -R "$web/hosted/.next/static" "$web/hosted/.next/standalone/hosted/.next/static"
-cp -R "$web/public" "$web/hosted/.next/standalone/hosted/public"
+cp -R "$web/hosted/public" "$web/hosted/.next/standalone/hosted/public"
 node --require "$harness/metadata.cjs" "$web/hosted/.next/standalone/hosted/server.js" &
 web_pid=$!
 node "$harness/edge.cjs" &

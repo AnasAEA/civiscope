@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { StatePanel } from "@/components/ui/state-panel";
-import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import type { BadgeTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/hosted/components/status-badge";
+import { DashboardShell, Meter } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
   activityDisputableAction,
@@ -17,6 +19,7 @@ import {
   formatCorrectionAction,
   investigationLockDisputableAction,
   mapCitizenApiError,
+  REGISTRATION_CLOSED_MESSAGE,
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
@@ -34,13 +37,15 @@ import {
   type MyModerationRequestItem,
 } from "../../lib/citizen-api";
 import {
+  citizenIdToken,
   executeAccountClosure,
+  GOOGLE_UNVERIFIED_MESSAGE,
   mapFirebaseAuthError,
   primarySignInProvider,
   reloadAndRefreshCitizenToken,
   resendCitizenVerification,
   signOutCitizen,
-  subscribeCitizenAuth,
+  subscribeCitizenSession,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import type {
@@ -181,24 +186,29 @@ export function CitizenDashboard({
   const [closeBusy, setCloseBusy] = useState(false);
   const [closeNotice, setCloseNotice] = useState("");
   const [closeError, setCloseError] = useState("");
+  const [providerNotice, setProviderNotice] = useState("");
 
   useEffect(() => {
-    return subscribeCitizenAuth(config, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+    return subscribeCitizenSession(
+      config,
+      (nextUser) => {
+        setUser(nextUser);
+        setAuthReady(true);
+      },
+      setProviderNotice,
+    );
   }, [config]);
 
   const api = useMemo(() => {
     if (!user) return null;
-    return createCitizenApiClient((forceRefresh) => user.getIdToken(forceRefresh));
-  }, [user]);
+    return createCitizenApiClient((forceRefresh) => citizenIdToken(config, user, forceRefresh));
+  }, [config, user]);
 
   const loadAccount = useCallback(async () => {
     if (!user || !api) return;
     if (!user.emailVerified) {
       try {
-        const refreshed = await reloadAndRefreshCitizenToken(user);
+        const refreshed = await reloadAndRefreshCitizenToken(config, user);
         if (!refreshed.emailVerified) {
           setAccountState({ kind: "unverified" });
           return;
@@ -211,7 +221,7 @@ export function CitizenDashboard({
     if (!config.apiConfigured) {
       setAccountState({
         kind: "backend_unavailable",
-        message: "Firebase authentication is active, but no citizen backend API origin is configured yet.",
+        message: "You are signed in, but the citizen service is not connected on this site yet.",
       });
       return;
     }
@@ -253,7 +263,7 @@ export function CitizenDashboard({
       }
       setAccountState({
         kind: "backend_unavailable",
-        message: "Backend citizen API is currently unavailable.",
+        message: "The citizen service is unavailable right now.",
       });
     }
   }, [api, config, newCollection, user]);
@@ -309,9 +319,13 @@ export function CitizenDashboard({
     setVerifyNotice("");
     setRegError("");
     try {
-      const { emailVerified } = await reloadAndRefreshCitizenToken(user);
+      const { emailVerified } = await reloadAndRefreshCitizenToken(config, user);
       if (!emailVerified) {
-        setVerifyNotice("Email is still unverified. Open the link from your inbox, then check again.");
+        setVerifyNotice(
+          config.passwordAuthEnabled
+            ? "Email is still unverified. Open the link from your inbox, then check again."
+            : GOOGLE_UNVERIFIED_MESSAGE,
+        );
         return;
       }
       await loadAccount();
@@ -719,9 +733,13 @@ export function CitizenDashboard({
           {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
         </div>
         <p className="hosted-subnote">
-          Public catalog investigations remain readable without an account. Sign in with Google or email and password
-          to access citizen participation, follows, private receipts, and account controls.
+          Public catalog investigations remain readable without an account. Sign in with{" "}
+          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation,
+          follows, private receipts, and account controls.
         </p>
+        {config.registrationOpen ? null : (
+          <p className="hosted-subnote">New citizen registrations are closed right now.</p>
+        )}
         {closeNotice ? (
           <p role="status" className="hosted-panel">
             {closeNotice}
@@ -732,13 +750,20 @@ export function CitizenDashboard({
             {sessionNotice}
           </p>
         ) : null}
+        {providerNotice ? (
+          <p role="status" className="hosted-panel">
+            {providerNotice}
+          </p>
+        ) : null}
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
-          <Link href="/register" className="button-secondary">
-            Create citizen account
-          </Link>
+          {config.registrationOpen ? (
+            <Link href="/register" className="button-secondary">
+              Create citizen account
+            </Link>
+          ) : null}
           <Link href="/cases" className="button-secondary">
             Browse public dossiers
           </Link>
@@ -767,22 +792,63 @@ export function CitizenDashboard({
           </div>
           <StatusBadge label="Unverified" tone="warn" />
         </div>
-        <p className="hosted-subnote">
-          Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
-          session below.
-        </p>
+        {config.passwordAuthEnabled ? (
+          <p className="hosted-subnote">
+            Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
+            session below.
+          </p>
+        ) : (
+          <p className="hosted-subnote">
+            Signed in as <code>{user.email}</code>, but your Google Account reports this address as unverified.
+            Civiscope doesn&apos;t send verification emails, so verify the address in your Google Account, then check
+            again.
+          </p>
+        )}
         {verifyNotice ? <p role="status" className="hosted-subnote">{verifyNotice}</p> : null}
         {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
         <div className="workspace-toolbar">
           <button type="button" className="button-primary" onClick={handleRefreshVerification}>
-            I have verified my email
+            {config.passwordAuthEnabled ? "I have verified my email" : "Check again"}
           </button>
-          <button type="button" className="button-secondary" onClick={handleResendVerification}>
-            Resend verification email
-          </button>
+          {config.passwordAuthEnabled ? (
+            <button type="button" className="button-secondary" onClick={handleResendVerification}>
+              Resend verification email
+            </button>
+          ) : null}
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
             Sign out
           </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (accountState.kind === "registration_required" && !config.registrationOpen) {
+    // Signed in to Firebase but no Civiscope account, and the deployment doesn't offer
+    // registration. Nothing is sent: the API would refuse it anyway.
+    return (
+      <section className="hosted-panel citizen-card" aria-labelledby="registration-closed-title">
+        <div className="citizen-card-head">
+          <div>
+            <p className="hosted-kicker">Registration closed</p>
+            <h1 id="registration-closed-title">No Civiscope account for this sign-in</h1>
+          </div>
+          <StatusBadge label="Registration closed" tone="warn" />
+        </div>
+        <p role="status" className="hosted-subnote">
+          {REGISTRATION_CLOSED_MESSAGE}
+        </p>
+        <p className="hosted-subnote">
+          Signed in as <code>{user.email}</code>. If you registered with another account, sign out and sign in with
+          that one.
+        </p>
+        <div className="workspace-toolbar">
+          <button type="button" className="button-primary" onClick={() => void signOutCitizen(config)}>
+            Sign out
+          </button>
+          <Link href="/cases" className="button-secondary">
+            Browse public dossiers
+          </Link>
         </div>
       </section>
     );
@@ -800,7 +866,7 @@ export function CitizenDashboard({
         </div>
         <p className="hosted-subnote">
           Your email (<code>{user.email}</code>) is verified. Choose your preferred language and accept the current
-          terms to receive your opaque citizen handle.
+          terms to receive your citizen handle.
         </p>
         <form className="auth-form" onSubmit={handleCompleteRegistration} noValidate>
           <div className="field-group">
@@ -809,7 +875,7 @@ export function CitizenDashboard({
             </label>
             <select
               id="dash-reg-locale"
-              className="text-input"
+              className="field-input"
               value={regLocale}
               onChange={(event) => setRegLocale(event.target.value === "fr" ? "fr" : "en")}
             >
@@ -859,6 +925,9 @@ export function CitizenDashboard({
   const isSuspended = me?.status === "suspended";
   const isReadOnly = me?.access_mode === "read_only";
   const canWrite = backendAvailable && !isSuspended && !isReadOnly && config.writes;
+  // Session cut and closure are writes too, so they follow the web switch and the API's mode.
+  // A suspended account can still cut its sessions, so this one doesn't look at suspension.
+  const accountWritesOpen = backendAvailable && !isReadOnly && config.writes;
   const provider = primarySignInProvider(user);
 
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
@@ -872,30 +941,33 @@ export function CitizenDashboard({
   ];
 
   return (
-    <>
+    <DashboardShell
+      eyebrow="Citizen dashboard"
+      tablistLabel="Citizen dashboard sections"
+      sections={NAV_ITEMS}
+      active={section}
+      onSelect={(id) => {
+        setSection(id as DashboardSection);
+        if (id === "activity" || id === "explore") void loadLists();
+      }}
+    >
       <header className="citizen-hero">
         <div className="citizen-hero-identity">
           <p className="hosted-kicker">Citizen dashboard</p>
           <h1>{me ? `@${me.handle}` : user.email ?? "Signed-in citizen"}</h1>
-          <div className="citizen-hero-badges">
-            <StatusBadge
-              label={user.emailVerified ? "Email verified" : "Unverified"}
-              tone={user.emailVerified ? "ok" : "warn"}
-            />
+          <p className="citizen-hero-meta">
+            {user.emailVerified ? <span>Email verified</span> : <StatusBadge label="Email not verified" tone="warn" />}
             {me ? (
               <>
-                <StatusBadge
-                  label={me.status === "suspended" ? "Suspended" : `Trust: ${me.trust}`}
-                  tone={me.status === "suspended" ? "danger" : "info"}
-                />
-                <StatusBadge label={`Locale: ${resolveCitizenLocale(me.locale)}`} tone="neutral" />
+                {me.status === "suspended" ? <StatusBadge label="Suspended" tone="danger" /> : <span>Trust: {me.trust}</span>}
+                <span>Locale: {resolveCitizenLocale(me.locale)}</span>
                 {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
               </>
             ) : (
-              <StatusBadge label="Backend API unavailable" tone="warn" />
+              <StatusBadge label="Service unavailable" tone="warn" />
             )}
-            {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
-          </div>
+            {config.mode === "emulator" ? <span>Local sign-in emulator</span> : null}
+          </p>
         </div>
         <div className="citizen-hero-actions">
           {me?.account_type === "administrator" ? (
@@ -904,7 +976,7 @@ export function CitizenDashboard({
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Public dossiers
+            Published cases
           </Link>
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
             Sign out
@@ -914,9 +986,8 @@ export function CitizenDashboard({
 
       {accountState.kind === "backend_unavailable" ? (
         <div className="hosted-banner-note" role="status">
-          <strong>Firebase authentication is working; backend citizen API is unavailable:</strong>{" "}
-          {accountState.message} Authenticated write actions and live citizen endpoints stay disabled until the
-          backend foundation is mounted.
+          <strong>You are signed in, but the citizen service is unavailable:</strong>{" "}
+          {accountState.message} Reading still works; actions that change a case stay off until the service is back.
         </div>
       ) : null}
 
@@ -935,73 +1006,53 @@ export function CitizenDashboard({
         </div>
       ) : null}
 
-      <div className="platform-shell">
-        <nav className="platform-rail" role="tablist" aria-label="Citizen dashboard sections">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={section === item.id}
-              className="platform-rail-btn"
-              onClick={() => {
-                setSection(item.id);
-                if (item.id === "activity" || item.id === "explore") {
-                  void loadLists();
-                }
-              }}
-            >
-              <span>{item.label}</span>
-              {item.count !== undefined ? <span className="citizen-tab-count">{item.count}</span> : null}
-            </button>
-          ))}
-        </nav>
-
         <div className="platform-content">
           {section === "overview" ? (
             <section className="citizen-stack" aria-labelledby="overview-heading">
               <div className="citizen-card-head">
-                <h2 id="overview-heading">Account overview &amp; P0 quotas</h2>
-                <StatusBadge label={backendAvailable ? "Live API" : "Auth only"} tone={backendAvailable ? "ok" : "warn"} />
+                <h2 id="overview-heading">Your account and daily allowance</h2>
+                <StatusBadge label={backendAvailable ? "Connected" : "Sign-in only"} tone={backendAvailable ? "ok" : "warn"} />
               </div>
 
               {me ? (
                 <>
-                  <dl className="published-metrics">
-                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key) => {
+                  <div className="grid gap-x-10 gap-y-6 rounded-xl border bg-card p-5 shadow-sm sm:grid-cols-2 md:p-6">
+                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
                       const bucket = me.limits[key];
+                      const tints = ["teal", "indigo", "violet", "amber", "rose"] as const;
                       return (
-                        <div key={key}>
-                          <dt>{LIMIT_LABELS[key]}</dt>
-                          <dd>
-                            {bucket.used} / {bucket.limit}
-                            <span className="hosted-subnote">
-                              {bucket.resets_at ? ` resets ${formatUtc(bucket.resets_at)}` : " (window clear)"}
-                            </span>
-                          </dd>
-                        </div>
+                        <Meter
+                          key={key}
+                          label={LIMIT_LABELS[key]}
+                          used={bucket.used}
+                          limit={bucket.limit}
+                          tint={tints[index % tints.length]}
+                          note={bucket.resets_at ? `Resets ${formatUtc(bucket.resets_at)}` : "Nothing used in the last 24 hours"}
+                        />
                       );
                     })}
-                  </dl>
+                  </div>
 
                   <section className="hosted-panel citizen-card">
-                    <h3>Platform controls</h3>
-                    <div className="citizen-hero-badges">
-                      {(Object.entries(me.controls) as [string, boolean][]).map(([key, enabled]) => (
-                        <StatusBadge
-                          key={key}
-                          label={`${key}: ${enabled ? "open" : "paused"}`}
-                          tone={enabled ? "ok" : "warn"}
-                        />
-                      ))}
-                    </div>
+                    <h3>Ways to take part</h3>
+                    {(() => {
+                      const controls = Object.entries(me.controls) as [string, boolean][];
+                      const paused = controls.filter(([, enabled]) => !enabled).map(([key]) => key);
+                      return paused.length === 0 ? (
+                        <p className="hosted-subnote">All open: {controls.map(([key]) => key).join(", ")}.</p>
+                      ) : (
+                        <p className="hosted-subnote">
+                          <StatusBadge label="Paused by operators" tone="warn" /> {paused.join(", ")}. Everything else is open.
+                        </p>
+                      );
+                    })()}
                   </section>
                 </>
               ) : (
                 <StatePanel
                   kind="empty"
-                  title="Waiting for backend citizen API"
-                  description="Your Firebase session is active. Once GET /me is available, your citizen handle, rolling 24-hour quotas, and platform controls will appear here."
+                  title="Waiting for the citizen service"
+                  description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
                 />
               )}
             </section>
@@ -1115,10 +1166,10 @@ export function CitizenDashboard({
                 <StatusBadge
                   label={
                     !backendAvailable
-                      ? "Backend unavailable"
+                      ? "Service unavailable"
                       : !me?.controls.investigations
                         ? "Paused by admins"
-                        : "POST /investigations"
+                        : "Open"
                   }
                   tone={canWrite && me?.controls.investigations ? "info" : "warn"}
                 />
@@ -1126,11 +1177,11 @@ export function CitizenDashboard({
               <form className="auth-form" onSubmit={handleCreateInvestigation} noValidate>
                 <div className="field-group">
                   <label className="field-label" htmlFor="create-collection">
-                    Collection (from GET /me)
+                    Collection
                   </label>
                   <select
                     id="create-collection"
-                    className="text-input"
+                    className="field-input"
                     disabled={!canWrite || !me?.controls.investigations}
                     value={newCollection}
                     onChange={(event) => setNewCollection(event.target.value)}
@@ -1142,7 +1193,7 @@ export function CitizenDashboard({
                         </option>
                       ))
                     ) : (
-                      <option value="">No collections available until backend responds</option>
+                      <option value="">No collections available until the service responds</option>
                     )}
                   </select>
                 </div>
@@ -1153,7 +1204,7 @@ export function CitizenDashboard({
                   <input
                     id="create-title"
                     type="text"
-                    className="text-input"
+                    className="field-input"
                     minLength={8}
                     maxLength={160}
                     disabled={!canWrite || !me?.controls.investigations}
@@ -1168,7 +1219,7 @@ export function CitizenDashboard({
                   <input
                     id="create-url"
                     type="url"
-                    className="text-input"
+                    className="field-input"
                     placeholder="https://..."
                     disabled={!canWrite || !me?.controls.investigations}
                     value={newUrl}
@@ -1181,7 +1232,7 @@ export function CitizenDashboard({
                   </label>
                   <textarea
                     id="create-note"
-                    className="text-input"
+                    className="field-input"
                     rows={3}
                     maxLength={2000}
                     disabled={!canWrite || !me?.controls.investigations}
@@ -1207,19 +1258,18 @@ export function CitizenDashboard({
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
                   <h2 id="reviews-heading">Citizen corrections &amp; comments</h2>
-                  <StatusBadge label="Non-authoritative" tone="inferred" />
+                  <StatusBadge label="Open to dispute" tone="inferred" />
                 </div>
                 <p className="hosted-subnote">
-                  Every citizen correction is attributed to a handle, shown next to the original machine-inferred
-                  relationship and reason, and remains disputable and withdrawable. Corrections are never presented as
-                  authoritative findings.
+                  Every citizen correction is signed with a handle, shown next to the model suggestion it corrects and its
+                  reason, and can be disputed or withdrawn. A correction is never presented as a verdict.
                 </p>
                 <form className="citizen-filter-bar" onSubmit={handleInspectInvestigation}>
                   <input
                     type="text"
-                    className="text-input"
-                    aria-label="Investigation UUID"
-                    placeholder="Investigation UUID"
+                    className="field-input"
+                    aria-label="Investigation ID"
+                    placeholder="Investigation ID"
                     disabled={!backendAvailable}
                     value={inspectInvId}
                     onChange={(event) => setInspectInvId(event.target.value)}
@@ -1283,7 +1333,7 @@ export function CitizenDashboard({
                               </label>
                               <select
                                 id="inv-dispute-reason"
-                                className="text-input"
+                                className="field-input"
                                 value={disputeReason}
                                 disabled={disputeBusy}
                                 onChange={(event) => {
@@ -1305,7 +1355,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id="inv-dispute-note"
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={disputeNote}
@@ -1389,7 +1439,7 @@ export function CitizenDashboard({
                           <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
                         </div>
                         <p>
-                          <strong>Original machine relationship:</strong> <code>{item.relationship_id}</code> (version{" "}
+                          <strong>Model suggestion:</strong> <code>{item.relationship_id}</code> (version{" "}
                           <code>{item.target_version_record_id.slice(0, 8)}</code>)
                         </p>
                         <p>
@@ -1456,7 +1506,7 @@ export function CitizenDashboard({
                               </label>
                               <select
                                 id={`corr-mod-reason-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 value={corrReqReason}
                                 disabled={corrReqBusy}
                                 onChange={(event) => {
@@ -1478,7 +1528,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id={`corr-mod-note-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={corrReqNote}
@@ -1519,7 +1569,7 @@ export function CitizenDashboard({
                               </label>
                               <textarea
                                 id={`corr-life-reason-${item.correction_id}`}
-                                className="text-input"
+                                className="field-input"
                                 rows={3}
                                 maxLength={1000}
                                 value={corrLifeReason}
@@ -1597,12 +1647,12 @@ export function CitizenDashboard({
                   <form className="auth-form" onSubmit={handlePostComment}>
                     <div className="field-group">
                       <label className="field-label" htmlFor="comment-version-id">
-                        Target version record UUID
+                        Target version ID
                       </label>
                       <input
                         id="comment-version-id"
                         type="text"
-                        className="text-input"
+                        className="field-input"
                         disabled={!canWrite || !me?.controls.comments || Boolean(inspectedInvestigation?.locked)}
                         value={commentVersionId}
                         onChange={(event) => setCommentVersionId(event.target.value)}
@@ -1614,7 +1664,7 @@ export function CitizenDashboard({
                       </label>
                       <select
                         id="comment-stance"
-                        className="text-input"
+                        className="field-input"
                         disabled={!canWrite || !me?.controls.comments}
                         value={commentStance}
                         onChange={(event) =>
@@ -1633,7 +1683,7 @@ export function CitizenDashboard({
                       </label>
                       <textarea
                         id="comment-body"
-                        className="text-input"
+                        className="field-input"
                         rows={3}
                         maxLength={2000}
                         disabled={!canWrite || !me?.controls.comments}
@@ -1671,12 +1721,12 @@ export function CitizenDashboard({
                 <form className="auth-form" onSubmit={handleAddContribution} noValidate>
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-inv-id">
-                      Investigation UUID
+                      Investigation ID
                     </label>
                     <input
                       id="contrib-inv-id"
                       type="text"
-                      className="text-input"
+                      className="field-input"
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribInvId}
                       onChange={(event) => setContribInvId(event.target.value)}
@@ -1689,7 +1739,7 @@ export function CitizenDashboard({
                     <input
                       id="contrib-req-id"
                       type="text"
-                      className="text-input"
+                      className="field-input"
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribReqId}
                       onChange={(event) => setContribReqId(event.target.value)}
@@ -1702,7 +1752,7 @@ export function CitizenDashboard({
                     <input
                       id="contrib-url"
                       type="url"
-                      className="text-input"
+                      className="field-input"
                       placeholder="https://..."
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribUrl}
@@ -1715,7 +1765,7 @@ export function CitizenDashboard({
                     </label>
                     <textarea
                       id="contrib-note"
-                      className="text-input"
+                      className="field-input"
                       rows={2}
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribNote}
@@ -1759,7 +1809,7 @@ export function CitizenDashboard({
           {section === "activity" ? (
             <section className="citizen-grid-2" aria-labelledby="activity-heading">
               <div className="hosted-panel citizen-card">
-                <h2 id="activity-heading">Your activity (GET /me/activity)</h2>
+                <h2 id="activity-heading">Your activity</h2>
                 {disputeNotice && section === "activity" ? (
                   <p role="status" className="hosted-subnote">{disputeNotice}</p>
                 ) : null}
@@ -1813,7 +1863,7 @@ export function CitizenDashboard({
                                     </label>
                                     <select
                                       id={`act-dispute-reason-${item.id}`}
-                                      className="text-input"
+                                      className="field-input"
                                       value={disputeReason}
                                       disabled={disputeBusy}
                                       onChange={(event) => {
@@ -1835,7 +1885,7 @@ export function CitizenDashboard({
                                     </label>
                                     <textarea
                                       id={`act-dispute-note-${item.id}`}
-                                      className="text-input"
+                                      className="field-input"
                                       rows={3}
                                       maxLength={1000}
                                       value={disputeNote}
@@ -1870,13 +1920,13 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No activity recorded yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "No activity recorded yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
               </div>
 
               <div className="hosted-panel citizen-card">
-                <h2>Followed investigations (GET /me/follows)</h2>
+                <h2>Followed investigations</h2>
                 {follows.length ? (
                   <ul className="citizen-activity-list">
                     {follows.map((item) => (
@@ -1888,11 +1938,11 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
 
-                <h3>Your moderation requests (GET /me/moderation-requests)</h3>
+                <h3>Your moderation requests</h3>
                 {myModerationRequests.length ? (
                   <ul className="citizen-activity-list">
                     {myModerationRequests.map((req) => (
@@ -1920,7 +1970,7 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable until backend API is connected."}
+                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable while the citizen service is offline."}
                   </p>
                 )}
               </div>
@@ -1945,11 +1995,11 @@ export function CitizenDashboard({
               <section className="hosted-panel citizen-card" aria-labelledby="account-info-heading">
                 <div className="citizen-card-head">
                   <h2 id="account-info-heading">Account details</h2>
-                  <StatusBadge label="P0 read-only profile" tone="neutral" />
+                  <StatusBadge label="Read-only profile" tone="neutral" />
                 </div>
                 <dl className="citizen-kv">
                   <div>
-                    <dt>Email (Firebase only)</dt>
+                    <dt>Email (private)</dt>
                     <dd>{user.email ?? "Unknown"}</dd>
                   </div>
                   <div>
@@ -1985,17 +2035,21 @@ export function CitizenDashboard({
                 </div>
 
                 <div className="workspace-toolbar">
-                  <Link href="/recover" className="button-secondary">
-                    Reset password
-                  </Link>
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    disabled={!backendAvailable || sessionBusy}
-                    onClick={handleRevokeSessions}
-                  >
-                    {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
-                  </button>
+                  {config.passwordAuthEnabled ? (
+                    <Link href="/recover" className="button-secondary">
+                      Reset password
+                    </Link>
+                  ) : null}
+                  {accountWritesOpen ? (
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={sessionBusy}
+                      onClick={handleRevokeSessions}
+                    >
+                      {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
+                    </button>
+                  ) : null}
                 </div>
                 {sessionNotice ? (
                   <p role="status" className="hosted-subnote">
@@ -2003,63 +2057,70 @@ export function CitizenDashboard({
                   </p>
                 ) : null}
 
-                <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
-                  <h3>Close citizen account</h3>
-                  <p className="hosted-subnote">
-                    Closing reauthenticates your session (5-minute window), calls <code>POST /me/close</code>, deletes
-                    your Firebase user, and signs you out. Your opaque handle and past content remain attributed for
-                    audit integrity.
+                {accountWritesOpen ? null : (
+                  <p role="status" className="hosted-subnote">
+                    Civiscope is read-only right now, so signing out your other devices and closing your account
+                    are unavailable. The Sign out button at the top of the page ends the session in this browser.
                   </p>
-                  {provider === "password" ? (
+                )}
+
+                {accountWritesOpen ? (
+                  <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
+                    <h3>Close citizen account</h3>
+                    <p className="hosted-subnote">
+                      Closing asks you to sign in again, deletes your sign-in account and signs you out. Your handle and past
+                      contributions stay on the record, so what a case says remains traceable.
+                    </p>
+                    {provider === "password" ? (
+                      <div className="field-group">
+                        <label className="field-label" htmlFor="close-password">
+                          Current password (for recent sign-in check)
+                        </label>
+                        <input
+                          id="close-password"
+                          type="password"
+                          className="field-input"
+                          autoComplete="current-password"
+                          disabled={!canWrite || me?.account_type === "administrator"}
+                          value={closePassword}
+                          onChange={(event) => setClosePassword(event.target.value)}
+                        />
+                      </div>
+                    ) : null}
                     <div className="field-group">
-                      <label className="field-label" htmlFor="close-password">
-                        Current password (for recent sign-in check)
+                      <label className="field-label" htmlFor="close-confirm">
+                        Type <code>close</code> to confirm
                       </label>
                       <input
-                        id="close-password"
-                        type="password"
-                        className="text-input"
-                        autoComplete="current-password"
+                        id="close-confirm"
+                        type="text"
+                        className="field-input"
+                        placeholder="close"
                         disabled={!canWrite || me?.account_type === "administrator"}
-                        value={closePassword}
-                        onChange={(event) => setClosePassword(event.target.value)}
+                        value={closeConfirm}
+                        onChange={(event) => setCloseConfirm(event.target.value)}
                       />
                     </div>
-                  ) : null}
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="close-confirm">
-                      Type <code>close</code> to confirm
-                    </label>
-                    <input
-                      id="close-confirm"
-                      type="text"
-                      className="text-input"
-                      placeholder="close"
-                      disabled={!canWrite || me?.account_type === "administrator"}
-                      value={closeConfirm}
-                      onChange={(event) => setCloseConfirm(event.target.value)}
-                    />
-                  </div>
-                  {closeError ? <p role="alert" className="form-alert">{closeError}</p> : null}
-                  {closeNotice ? <p role="status" className="hosted-subnote">{closeNotice}</p> : null}
-                  <button
-                    type="submit"
-                    className="button-secondary"
-                    disabled={
-                      !canWrite ||
-                      me?.account_type === "administrator" ||
-                      closeConfirm.trim().toLowerCase() !== "close" ||
-                      closeBusy
-                    }
-                  >
-                    {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
-                  </button>
-                </form>
+                    {closeError ? <p role="alert" className="form-alert">{closeError}</p> : null}
+                    {closeNotice ? <p role="status" className="hosted-subnote">{closeNotice}</p> : null}
+                    <button
+                      type="submit"
+                      className="button-secondary"
+                      disabled={
+                        !canWrite ||
+                        me?.account_type === "administrator" ||
+                        closeConfirm.trim().toLowerCase() !== "close" ||
+                        closeBusy
+                      }
+                    >
+                      {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
+                    </button>
+                  </form>
+                ) : null}
               </section>
             </div>
           ) : null}
         </div>
-      </div>
-    </>
+    </DashboardShell>
   );
 }

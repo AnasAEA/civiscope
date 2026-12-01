@@ -117,15 +117,17 @@ def test_the_token_checks_come_first(open_platform, firebase):
     api = client(open_platform)
     firebase.account("unverified", token_email_verified=False)
     firebase.account("phone", sign_in_provider="phone")
+    # Google only here (the default): a password session is refused from the token.
+    firebase.account("password", sign_in_provider="password")
     firebase.account(
         "linked",
-        sign_in_provider="password",
-        providers=[("password", address("linked")), ("google.com", address("someone-else"))],
+        providers=[("google.com", address("linked")), ("password", address("someone-else"))],
     )
     firebase.account("old", auth_time=int(time.time()) - 31 * 24 * 3600)
     expected = {
         "unverified": (403, "Email verification required"),
         "phone": (401, "Valid sign-in required"),
+        "password": (401, "Valid sign-in required"),
         "linked": (403, "Sign-in methods need review"),
         "old": (401, "Valid sign-in required"),
     }
@@ -134,12 +136,7 @@ def test_the_token_checks_come_first(open_platform, firebase):
         assert (response.status_code, response.json()) == (status, {"detail": detail}), subject
         assert registered(open_platform, subject) is None
     # Capitals in the token's address, not in the record's: still the same address.
-    firebase.account(
-        "mixed",
-        sign_in_provider="password",
-        token_email=address("Mixed.Case"),
-        email=address("mixed.case"),
-    )
+    firebase.account("mixed", token_email=address("Mixed.Case"), email=address("mixed.case"))
     assert api.post("/me/registration", headers=as_user("mixed"), json=body()).status_code == 201
 
 
