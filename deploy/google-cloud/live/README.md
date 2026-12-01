@@ -130,8 +130,15 @@ The local fallback remains `scripts/hackathon-demo/run.sh <policy-v2-capture.jso
 At the cutoff or on incident, run `deploy/google-cloud/live/cloud.sh close`. Verify public
 invocation returns 403, then check executions and cancel any active task in the live project.
 The gateway and analyzer keep their private policies. For a live-only rollback, return traffic
-to the previous verified revision and use its recorded image digests. Leave the older Gate D
-revisions and database unchanged.
+to the previous verified revision and use its recorded image digests. Apply the same rollback to
+the gateway or analyzer if their contract changed.
+
+```bash
+gcloud run services update-traffic civiscope-live-web --project "$LIVE_PROJECT" \
+  --region europe-west9 --to-revisions="$LIVE_PRIOR_WEB_REVISION=100"
+gcloud run jobs executions list --job=civiscope-live-collect --project "$LIVE_PROJECT" \
+  --region europe-west9
+```
 
 The storage bucket versions the small control and quota objects. Result and capture objects are
 immutable, with noncurrent objects retained seven days and payloads deleted after 14 days.

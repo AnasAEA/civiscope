@@ -88,7 +88,12 @@ case "$command" in
     fi
     if ! g compute networks subnets describe "$subnet" --region "$region" >/dev/null 2>&1; then
       g compute networks subnets create "$subnet" --network "$network" --region "$region" \
-        --range=10.63.0.0/26 --no-enable-private-ip-google-access
+        --range=10.63.0.0/26
+    fi
+    if [[ "$(g compute networks subnets describe "$subnet" --region "$region" \
+      --format='value(privateIpGoogleAccess)')" == True ]]; then
+      echo "Disable Private Google Access on the dedicated analysis subnet." >&2
+      exit 2
     fi
     # Deny the analyzer ordinary IPv4 egress independent of default routes.
     if ! g compute firewall-rules describe live-analyzer-deny >/dev/null 2>&1; then
