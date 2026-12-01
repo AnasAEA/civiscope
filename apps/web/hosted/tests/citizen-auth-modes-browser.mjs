@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
@@ -433,21 +434,32 @@ function listen(server) {
   });
 }
 
-async function waitForUrl(url, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.status < 500) return;
-    } catch {
-      // retry
-    }
-    await delay(250);
+// Whether anything still accepts connections on the web port.
+function webPortOpen() {
+  return new Promise((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port: WEB_PORT });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}
+
+// `next start` runs under corepack and pnpm, so the server is a grandchild of the process spawned
+// here. startWeb gives the three their own process group, and this says whether any is left.
+function groupRunning(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
   }
-  throw new Error(`Timed out waiting for ${url}`);
 }
 
 async function startWeb(authUrl, apiUrl, flags) {
+  // A server left from the previous case would answer /healthz, and the browser, for this one.
+  assert.equal(await webPortOpen(), false, `Port ${WEB_PORT} still answers before the next server starts`);
   const proc = spawn(
     "corepack",
     ["pnpm", "exec", "next", "start", "hosted", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
@@ -467,17 +479,53 @@ async function startWeb(authUrl, apiUrl, flags) {
         ...flags,
       },
       stdio: "pipe",
+      detached: true,
     },
   );
-  await waitForUrl(`${WEB_URL}/healthz`);
-  return proc;
+  let output = "";
+  for (const stream of [proc.stdout, proc.stderr]) {
+    stream.on("data", (chunk) => {
+      output += chunk;
+    });
+  }
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    // Exiting here means it never served, for example because the port was taken.
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      throw new Error(`next start exited before serving:\n${output}`);
+    }
+    try {
+      const res = await fetch(`${WEB_URL}/healthz`);
+      if (res.status < 500) return proc;
+    } catch {
+      // still starting
+    }
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${WEB_URL}/healthz:\n${output}`);
+    await delay(250);
+  }
 }
 
+// Stops the whole process group and waits until it is gone and the port refuses connections.
+// corepack exiting says nothing about the Next server under it.
 async function stopWeb(proc) {
-  if (!proc || proc.exitCode !== null) return;
-  const exited = new Promise((resolve) => proc.once("exit", resolve));
-  proc.kill("SIGTERM");
-  await Promise.race([exited, delay(5000)]);
+  if (!proc) return;
+  for (const [signal, timeoutMs] of [
+    ["SIGTERM", 10_000],
+    ["SIGKILL", 5_000],
+  ]) {
+    try {
+      process.kill(-proc.pid, signal);
+    } catch {
+      // already gone
+    }
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!groupRunning(proc.pid) && !(await webPortOpen())) return;
+      await delay(100);
+    }
+    console.log(`The web server didn't stop after ${signal}`);
+  }
+  throw new Error(`The web server on port ${WEB_PORT} didn't stop`);
 }
 
 async function newPage(browser) {
@@ -1086,6 +1134,15 @@ try {
       const tabA = await context.newPage();
       const tabAErrors = [];
       tabA.on("pageerror", (err) => tabAErrors.push(err.message));
+      // This context opened its /login page under case 4's full-provider server. Before anything
+      // else, it has to be served this case's configuration: Google only, registration open.
+      await tabA.goto(`${WEB_URL}/register`);
+      await tabA.getByRole("heading", { level: 1, name: "Create your citizen account" }).waitFor();
+      await tabA.getByRole("button", { name: "Continue with Google", exact: true }).waitFor();
+      await assertNoPasswordUi(tabA, "/register served for case 6");
+      await tabA.goto(`${WEB_URL}/login`);
+      await tabA.getByRole("button", { name: "Continue with Google", exact: true }).waitFor();
+      await assertNoPasswordUi(tabA, "/login served for case 6");
       await signInWithGoogleToDashboard(tabA, authUrl, "citizen-linked01", true);
       await tabA.reload();
       await tabA.getByRole("heading", { name: "@citizen-linked01" }).waitFor();
@@ -1291,7 +1348,8 @@ try {
   console.log("PASS: citizen sign-in modes browser regression");
 } finally {
   if (browser) await browser.close();
-  await stopWeb(webProc);
+  // Don't let a stop failure hide the error that got us here.
+  await stopWeb(webProc).catch((err) => console.error(err.message));
   authStub.server.close();
   apiStub.server.close();
 }
