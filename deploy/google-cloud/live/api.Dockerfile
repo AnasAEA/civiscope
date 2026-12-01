@@ -10,9 +10,9 @@ RUN uv export --locked --no-dev --no-editable --no-emit-project > /tmp/requireme
 FROM python:3.13-slim
 COPY --from=build /install /usr/local
 WORKDIR /srv
-COPY apps/api/src /srv/src
+COPY apps/api/src /srv/apps/api/src
 COPY apps/api/evaluation/public_web_cloud.py apps/api/evaluation/public_web_live.py \
     apps/api/evaluation/public_web_demo.py apps/api/evaluation/pilot_dns.py /srv/
-ENV PYTHONPATH=/srv/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
+ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 USER 65532:65532
 ENTRYPOINT ["python", "/srv/public_web_live.py"]

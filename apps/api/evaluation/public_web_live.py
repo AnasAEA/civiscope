@@ -15,7 +15,15 @@ from uuid import uuid4
 import aiohttp
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from public_web_cloud import CloudError, CloudRunJobs, Executions, GcsStore, Store, Tokens
+from public_web_cloud import (
+    CloudError,
+    CloudRunJobs,
+    Executions,
+    GcsStore,
+    RunRejected,
+    Store,
+    Tokens,
+)
 from public_web_demo import acquire, validate_capture
 
 from civiscope_api.acquisition.public_links import PublicLinkSource
@@ -321,6 +329,19 @@ class LiveJobs:
             execution = await self.executions.start(
                 ["collect", job_id, job_operation, nonce, url, "single" if existing else "seed"]
             )
+        except RunRejected:
+
+            def rejected(state):
+                job = self.job(state, job_id)
+                if job["operation"] == job_operation and not job["execution"]:
+                    if job["state"] == "cancelling":
+                        finished(job, "cancelled")
+                    else:
+                        finished(job, "failed", "collecting_failed")
+                    state["active"] = None
+                return job
+
+            return summary(await self.change(rejected), actor)
         except (aiohttp.ClientError, TimeoutError, ValueError, CloudError):
             # A timed-out start may still create a billable execution. Never replay it.
             return summary(reserved, actor)
@@ -333,7 +354,11 @@ class LiveJobs:
                     job["phase"] = "collecting"
             return job
 
-        return summary(await self.change(record), actor)
+        recorded = await self.change(record)
+        if recorded["state"] == "cancelling":
+            with suppress(aiohttp.ClientError, TimeoutError, CloudError):
+                await self.executions.cancel(execution)
+        return summary(recorded, actor)
 
     async def callback(
         self, job_id: str, nonce: str, operation: str, execution: str, capture: dict

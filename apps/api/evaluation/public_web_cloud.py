@@ -23,6 +23,10 @@ class CloudError(Exception):
     """A Google API call failed or answered something we can't use."""
 
 
+class RunRejected(CloudError):
+    """Cloud Run explicitly refused the request to start a task."""
+
+
 class Tokens:
     """Short-lived access and identity tokens from the metadata server."""
 
@@ -181,6 +185,12 @@ class CloudRunJobs:
             timeout=aiohttp.ClientTimeout(total=7),
             allow_redirects=False,
         ) as response:
+            if (
+                method == "POST"
+                and url.endswith(":run")
+                and response.status in (400, 401, 403, 404)
+            ):
+                raise RunRejected(f"run refused the request ({response.status})")
             payload = await response.json(content_type=None)
             if not 200 <= response.status < 300 or not isinstance(payload, dict):
                 raise CloudError(f"run {method} {response.status}")
