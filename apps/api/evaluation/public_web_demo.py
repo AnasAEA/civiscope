@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import socket
 import sys
 from contextlib import suppress
 from dataclasses import replace
@@ -288,6 +289,8 @@ def reassemble(manifest: dict) -> dict:
         if not isinstance(raw_runs, list) or not raw_runs:
             raise ValueError("reassemble requires at least one captured run")
         runs = tuple(validate_capture(item) for item in raw_runs)
+        if any(not run.artifacts for run in runs[1:]):
+            raise ValueError("contribution yielded zero stored artifacts")
         initial_run = runs[0]
         contributions = tuple(DemoContribution(run=run) for run in runs[1:])
         extra_addressed = _parse_addressed(manifest.get("addressed"))
@@ -315,6 +318,16 @@ def reassemble(manifest: dict) -> dict:
     )
     union_payload = stored_payload(in_format(publication.run, RunResultFormat.COMPATIBLE))
     return _bundle_from_publication(publication, union_payload, [], started)
+
+
+def _disable_network_sockets() -> None:
+    """Defense-in-depth guard so offline analyze/reassemble cannot open sockets."""
+
+    def blocked(*_args, **_kwargs):
+        raise RuntimeError("network access is disabled during offline analysis")
+
+    socket.socket = blocked  # type: ignore[assignment]
+    socket.create_connection = blocked  # type: ignore[assignment]
 
 
 def main() -> None:
@@ -346,6 +359,7 @@ def main() -> None:
                 )
             )
         else:
+            _disable_network_sockets()
             data = sys.stdin.buffer.read(MAX_BUNDLE_BYTES + 1)
             if len(data) > MAX_BUNDLE_BYTES:
                 raise ValueError("acquisition bundle exceeds the demo input limit")
