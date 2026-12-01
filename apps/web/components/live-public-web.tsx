@@ -698,7 +698,7 @@ export function LivePublicWeb({
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let consecutiveFailures = 0;
-    let resultLoaded = false;
+    let loadedVersion: number | undefined;
     const deadline = Date.now() + 70_000;
 
     async function poll() {
@@ -709,13 +709,13 @@ export function LivePublicWeb({
         const latestVer = status.latest_version ?? 1;
         const isFinished = !isActiveJob(status);
 
-        if (status.has_result && (!resultLoaded || isFinished)) {
+        if (status.has_result && loadedVersion !== latestVer) {
           const parsed = await loadVersionBundle(status.id, null);
           if (disposed) return;
           setBundle(parsed);
           setSelectedVersion(latestVer);
           syncBrowserUrl(status.id, status.versions && status.versions.length > 0 ? latestVer : null);
-          resultLoaded = true;
+          loadedVersion = latestVer;
         }
         setJob(status);
         if (isFinished) {

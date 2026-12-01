@@ -24,6 +24,7 @@ try {
   const bundle = await (await resultResponse).json();
   assert.equal(bundle.evidence_requests.rules.version, "4");
   assert.equal(bundle.machine_version.run_id, bundle.run_result.request.run_id);
+  assert.equal(bundle.run_result.request.source_policy.version, "2");
   for (const artifact of bundle.run_result.artifacts) {
     assert.equal(artifact.provenance.run_id, bundle.run_result.request.run_id);
   }
@@ -35,6 +36,7 @@ try {
   await highlight.waitFor();
   assert.equal(await highlight.innerText(), quoteText);
   const dns = bundle.run_result.coverage_limitations.find(({ detail }) => detail.includes("DNS-over-HTTPS"));
+  assert.ok(dns, "the capture predates DNS-over-HTTPS accounting");
   console.log(JSON.stringify({
     mode: live ? "live" : "replay",
     dossier_seconds: Math.round(dossierSeconds * 100) / 100,

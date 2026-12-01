@@ -14,7 +14,7 @@ Run from the root of #138 in two terminals. Use the same `127.0.0.1` origin for 
 cd apps/api
 sh evaluation/public_web_demo.sh build
 uv run --locked --offline python evaluation/public_web_runner.py \
-  --replay wmo=/absolute/path/to/wmo-analysis.json
+  --replay wmo=/absolute/path/to/wmo-analysis-v2.json
 ```
 
 ```sh
@@ -34,17 +34,21 @@ freeing the slot. The runner needs a local Unix Docker socket, and the analyzer 
 A replay path is configured by the operator at startup. It can contain a raw format-1 run or a
 previous analysis bundle with a `run_result`. Replay keeps the original request, run ID, timestamps,
 counters and acquisition records. It verifies artifact provenance and captured hyperlink parents
-before reanalysis. It does not repeat acquisition or reviewer-selected quotes. For the
-saved result from the live WMO trial, use `wmo-analysis.json` in the local hackathon rehearsal archive.
+before reanalysis. It does not repeat acquisition or reviewer-selected quotes. The runner
+refuses a replay at startup unless it was collected by this collector (`public-link-demo`
+version 2). The 14:22 `wmo-analysis.json` in the rehearsal archive is version 1: its scope note
+names only the WMO seed, and its HTTP total leaves out the resolver. Collect WMO again with
+`sh evaluation/public_web_demo.sh collect`, analyze it, and replay that `wmo-analysis-v2.json`.
+Its four artifacts have the same version IDs and text as the version 1 capture, so the quoted
+offsets stay the same. Run, investigation and request IDs are new.
 
 The browser check on redesign commit `1438588` reached the live WMO dossier in **13.01 s** and
 the replay dossier in **2.56 s**, measured from submission to the displayed dossier. The live
 run counted 20 HTTP sends including 10 DNS-over-HTTPS sends. Both runs emitted v4 and opened
 an exact quote highlight. Cancelling an active collector took
 **0.37 s**, including verification that the container and network were gone. A second submission
-while it was active returned 429. Historical captures retain their original scope wording and
-HTTP counters. New captures report admitted and fetched URL counts per origin, and include resolver
-HTTP in the total. The collector disables implicit retries and checks the deadline while waiting
+while it was active returned 429. Captures report admitted and fetched URL counts per origin,
+and include resolver HTTP in the total. The collector disables implicit retries and checks the deadline while waiting
 for permits, during redirects and immediately before sending headers.
 
 ## Request and result contract for E
@@ -108,10 +112,10 @@ including three open claim requests anchored at `[2677,2866)`, `[900,991)`, and 
 The original run ID matches the machine version and every artifact. The redesigned reader rendered
 the v4 results. [D handoff](https://github.com/AnasAEA/civiscope/pull/135#issuecomment-7323302249)
 
-To reanalyze the historical capture without the browser, run from `apps/api`:
+To reanalyze a version 2 capture without the browser, run from `apps/api`:
 
 ```sh
-jq '.run_result' /absolute/path/to/wmo-analysis.json | sh evaluation/public_web_demo.sh analyze
+jq '.run_result' /absolute/path/to/wmo-analysis-v2.json | sh evaluation/public_web_demo.sh analyze
 ```
 
 ## Link-poor articles
