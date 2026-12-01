@@ -44,7 +44,8 @@ case "${1:-}" in
         wait "$child"
         child=
         ;;
-    analyze)
+    analyze|reassemble)
+        command=$1
         shift
         trap remove_job EXIT
         trap 'exit 143' TERM INT
@@ -53,13 +54,13 @@ case "${1:-}" in
             --read-only --pids-limit 64 \
             --memory 256m --cpus 1 \
             --security-opt no-new-privileges --cap-drop ALL --user 65532:65532 \
-            --entrypoint python "$image" /demo/public_web_demo.py analyze "$@" <&3 &
+            --entrypoint python "$image" /demo/public_web_demo.py "$command" "$@" <&3 &
         child=$!
         wait "$child"
         child=
         ;;
     *)
-        echo "usage: $0 build | collect HTTPS_URL | analyze < run.json" >&2
+        echo "usage: $0 build | collect HTTPS_URL | analyze < run.json | reassemble < manifest.json" >&2
         exit 2
         ;;
 esac

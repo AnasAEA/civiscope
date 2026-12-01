@@ -107,3 +107,11 @@ def test_public_links_admit_an_anchored_public_origin_with_exact_provenance(monk
     mismatched_parent["acquisitions"][1]["discovery_parent_url"] = EVIDENCE
     with pytest.raises(ValueError, match="captured parent"):
         validate_capture(mismatched_parent)
+    # A version 1 capture keeps the seed-only scope wording and leaves DNS out of the HTTP total.
+    historical = deepcopy(capture)
+    old_policy = {"policy_id": "public-link-demo", "version": "1"}
+    historical["request"]["source_policy"] = old_policy
+    for item in (*historical["acquisitions"], *(a["provenance"] for a in historical["artifacts"])):
+        item["source_policy"] = old_policy
+    with pytest.raises(ValueError, match="collect it again"):
+        validate_capture(historical)
