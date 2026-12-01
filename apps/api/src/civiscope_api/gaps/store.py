@@ -114,6 +114,8 @@ def _load_for_job(
     version_record_id: UUID,
     row: dict,
     job_id: UUID,
+    *,
+    include_claims: bool,
 ) -> EvidenceRequestSet:
     ids = {
         "machine_version_id": row["machine_version_id"],
@@ -144,12 +146,17 @@ def _load_for_job(
             included_runs=_included_runs(conn, investigation_id, job, run),
             addressed=_addressed_contributions(conn, investigation_id, job),
             version_record_id=str(row["version_record_id"]),
-        )
+        ),
+        include_claims=include_claims,
     )
 
 
 def read_requests(
-    conn: psycopg.Connection, investigation_id: UUID, version_record_id: UUID
+    conn: psycopg.Connection,
+    investigation_id: UUID,
+    version_record_id: UUID,
+    *,
+    include_claims: bool = False,
 ) -> EvidenceRequestSet | None:
     """The requests of one immutable publication, or None when the publication does not exist."""
     row = conn.execute(
@@ -159,11 +166,13 @@ def read_requests(
     ).fetchone()
     if row is None:
         return None
-    return _load_for_job(conn, investigation_id, version_record_id, row, row["job_id"])
+    return _load_for_job(
+        conn, investigation_id, version_record_id, row, row["job_id"], include_claims=include_claims
+    )
 
 
 def read_current_requests(
-    conn: psycopg.Connection, investigation_id: UUID
+    conn: psycopg.Connection, investigation_id: UUID, *, include_claims: bool = False
 ) -> tuple[EvidenceRequestSet | None, UUID | None, UUID | None]:
     """Requests for the investigation's latest applied job, covering unchanged reruns too.
 
@@ -191,4 +200,7 @@ def read_current_requests(
     if row is None:
         return None, None, None
     job_id = inv["applied_job_id"] or row["job_id"]
-    return _load_for_job(conn, investigation_id, record_id, row, job_id), record_id, job_id
+    result = _load_for_job(
+        conn, investigation_id, record_id, row, job_id, include_claims=include_claims
+    )
+    return result, record_id, job_id

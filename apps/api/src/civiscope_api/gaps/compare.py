@@ -69,6 +69,15 @@ def _transition(
                 GapState.UNKNOWN,
                 detail=TRUNCATED_OMITTED_DETAIL,
             )
+        if previous.kind is RequestKind.CLAIM_PRIMARY_EVIDENCE:
+            return _make(
+                request,
+                RequestChange.WITHDRAWN,
+                previous.gap.state,
+                GapState.UNKNOWN,
+                detail="This version no longer lists the claim in its extracted requests. "
+                "Its review state is unknown.",
+            )
         return _make(request, RequestChange.WITHDRAWN, previous.gap.state, GapState.UNKNOWN)
 
     before, after = previous.gap.state, current.gap.state

@@ -27,6 +27,7 @@ CONTRACT = "evidence-request-1"
 RULES = MethodRef(name="civiscope-evidence-rules", version="2")
 """Version 2 tells shared wording from indirect connectivity and drops the copy wording of date
 requests. ``CONTRACT`` and every request key stay the same, so request IDs do not change."""
+CLAIM_RULES = MethodRef(name=RULES.name, version="3")
 
 Wording = Annotated[str, StringConstraints(min_length=1, max_length=600)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^erq_[0-9a-f]{32}$")]
@@ -42,6 +43,8 @@ class RequestKind(StrEnum):
     say which page came first or that one copied another."""
     INSUFFICIENT_INDEPENDENT_CORROBORATION = "insufficient_independent_corroboration"
     """No stored page is established as independent of the reported page. Always true in v1."""
+    CLAIM_PRIMARY_EVIDENCE = "claim_primary_evidence"
+    """Ask for a primary record that can be used to check a quoted claim."""
 
 
 KIND_ORDER = {kind: index for index, kind in enumerate(RequestKind)}
@@ -50,6 +53,7 @@ KIND_LABELS = {
     RequestKind.INACCESSIBLE_DOCUMENT: "Inaccessible document",
     RequestKind.CONFLICTING_PUBLICATION_DATE: "Conflicting publication date",
     RequestKind.INSUFFICIENT_INDEPENDENT_CORROBORATION: "Independent corroboration",
+    RequestKind.CLAIM_PRIMARY_EVIDENCE: "Primary evidence for a claim",
 }
 
 
@@ -111,6 +115,9 @@ class ReferenceRole(StrEnum):
     """Reached through recorded shared-text relationships, with no observed direct connection."""
     UNCONNECTED_PAGE = "unconnected_page"
     """No observed connection to the reported page. That does NOT make it independent."""
+    CLAIM_PASSAGE = "claim_passage"
+    RELATED_PASSAGE = "related_passage"
+    REPEATED_CLAIM = "repeated_claim"
 
 
 ROLE_ORDER = {role: index for index, role in enumerate(ReferenceRole)}
@@ -143,6 +150,17 @@ class EvidenceRef(ContractModel):
     span: TextSpan | None = None
     declared_published_at: DeclaredDate | None = None
     connections: tuple[Connection, ...] = ()
+    quote: Wording | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _claim_quote(self) -> Self:
+        if (self.quote is not None) != (self.role is ReferenceRole.CLAIM_PASSAGE):
+            raise ValueError("only a claim passage carries an inline quote")
+        if self.quote is not None and (
+            self.span is None or len(self.quote) != self.span.end - self.span.start
+        ):
+            raise ValueError("claim quote length must match its span")
+        return self
 
 
 class AttemptOutcome(StrEnum):
@@ -281,6 +299,9 @@ class EvidenceRequest(ContractModel):
             raise ValueError("document requests, and only they, name a target")
         if self.type_label != KIND_LABELS[self.kind]:
             raise ValueError("type_label must be the kind's label")
+        claims = sum(r.role is ReferenceRole.CLAIM_PASSAGE for r in self.references)
+        if claims != (1 if self.kind is RequestKind.CLAIM_PRIMARY_EVIDENCE else 0):
+            raise ValueError("a claim request must cite exactly one claim passage")
         if self.gap.state is GapState.RESOLVED and not any(
             r.role is ReferenceRole.RESOLVING_PAGE for r in self.references
         ):

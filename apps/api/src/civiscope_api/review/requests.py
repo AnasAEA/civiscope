@@ -42,6 +42,11 @@ def _references_within_publication(
                 artifact = run_artifacts.get(ref.artifact_version_id)
                 if artifact is None or not 0 <= ref.span.start < ref.span.end <= len(artifact.text):
                     return False
+                if (
+                    ref.quote is not None
+                    and artifact.text[ref.span.start : ref.span.end] != ref.quote
+                ):
+                    return False
         for item in req.candidate.items:
             if (
                 item.artifact_version_id is not None
@@ -96,7 +101,7 @@ def _validate_against_job(
 
 
 def _validated_parent_set(
-    conn, investigation_id: UUID, parent_version_record_id: UUID | None
+    conn, investigation_id: UUID, parent_version_record_id: UUID | None, *, include_claims: bool
 ) -> EvidenceRequestSet | None:
     if parent_version_record_id is None:
         return None
@@ -105,7 +110,9 @@ def _validated_parent_set(
            WHERE investigation_id = %s AND version_record_id = %s""",
         (investigation_id, parent_version_record_id),
     ).fetchone()
-    parent = read_requests(conn, investigation_id, parent_version_record_id)
+    parent = read_requests(
+        conn, investigation_id, parent_version_record_id, include_claims=include_claims
+    )
     if parent_row is None or parent is None:
         return unavailable(
             str(investigation_id),
@@ -134,13 +141,23 @@ def read_evidence_requests(
         if row is None:
             raise ReviewError(404, "Resource not found")
 
-        current = read_requests(conn, investigation_id, version_record_id)
+        current = read_requests(
+            conn,
+            investigation_id,
+            version_record_id,
+            include_claims=settings.claim_evidence_requests,
+        )
         if current is None:
             raise ReviewError(404, "Resource not found")
         current = _validate_against_job(
             conn, investigation_id, version_record_id, row["job_id"], current
         )
-        previous = _validated_parent_set(conn, investigation_id, row["previous_version_record_id"])
+        previous = _validated_parent_set(
+            conn,
+            investigation_id,
+            row["previous_version_record_id"],
+            include_claims=settings.claim_evidence_requests,
+        )
         comparison = compare_request_status(previous, current)
 
         return EvidenceRequestsResponse(
@@ -164,7 +181,9 @@ def read_current_evidence_requests(
     """
     with checkpoint_store.connection(settings) as conn:
         investigation, _, _ = authorize_scope(conn, token, investigation_id)
-        current, record_id, job_id = read_current_requests(conn, investigation_id)
+        current, record_id, job_id = read_current_requests(
+            conn, investigation_id, include_claims=settings.claim_evidence_requests
+        )
         if current is None or record_id is None or job_id is None:
             empty = unavailable(str(investigation_id), Unavailable.PROVENANCE_MISSING)
             return EvidenceRequestsResponse(
@@ -180,7 +199,9 @@ def read_current_evidence_requests(
         ).fetchone()
         parent_id = row["previous_version_record_id"] if row is not None else None
         current = _validate_against_job(conn, investigation_id, record_id, job_id, current)
-        previous = _validated_parent_set(conn, investigation_id, parent_id)
+        previous = _validated_parent_set(
+            conn, investigation_id, parent_id, include_claims=settings.claim_evidence_requests
+        )
         comparison = compare_request_status(previous, current)
 
         return EvidenceRequestsResponse(
