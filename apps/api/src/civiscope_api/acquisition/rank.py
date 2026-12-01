@@ -20,6 +20,7 @@ _STOPWORD_TEXT = """
 """
 _STOPWORDS = frozenset(_STOPWORD_TEXT.split())
 SEED_TERM_LIMIT = 60
+MIN_DISCOVERY_RELEVANCE = 0.2
 
 
 def terms(text: str) -> list[str]:

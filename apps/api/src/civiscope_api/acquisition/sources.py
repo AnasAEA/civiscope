@@ -22,12 +22,16 @@ class Candidate:
     parent_url: str
     hint: str = ""
     declared_published_at: DeclaredDate | None = None
+    index_timestamp: DeclaredDate | None = None
 
 
 class DiscoveryContext(Protocol):
     seed: ArtifactVersion
     seed_feed_urls: tuple[str, ...]
     vocabulary: frozenset[str]
+
+    @property
+    def discovery_requests_left(self) -> int: ...
 
     async def fetch(self, url: str, *, accept: frozenset[str]) -> bytes | None:
         """Fetch one discovery document within policy and budget. None when it is unavailable."""
