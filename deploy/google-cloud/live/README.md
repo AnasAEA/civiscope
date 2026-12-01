@@ -92,18 +92,20 @@ Once the approved live project exists, these create new alerts. If matching aler
 update them in the billing console with the same scope instead of creating duplicates.
 
 ```bash
-gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" \
+gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" --billing-project="$LIVE_PROJECT" \
   --display-name='Civiscope live • gross alert' --budget-amount=35EUR \
   --filter-projects="projects/$LIVE_PROJECT_NUMBER" \
   --credit-types-treatment=exclude-all-credits --start-date=2026-12-01 --end-date=2026-12-06 \
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.8 --threshold-rule=percent=1
-gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" \
+gcloud billing budgets create --billing-account="$LIVE_BILLING_ACCOUNT" --billing-project="$LIVE_PROJECT" \
   --display-name='Civiscope hackathon • combined gross alert' --budget-amount=62.50EUR \
   --filter-projects="$CIVISCOPE_BUDGET_PROJECTS" \
   --credit-types-treatment=exclude-all-credits --start-date=2026-11-28 --end-date=2026-12-06 \
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.8 --threshold-rule=percent=1
 ```
 
+Export the two created budget IDs as `LIVE_PROJECT_BUDGET_ID` and `LIVE_TOTAL_BUDGET_ID`.
+The deploy and open commands verify the account, amount, project scope and credit exclusion.
 Set `CIVISCOPE_BUDGET_PROJECTS` to the comma-separated `projects/NUMBER` resources included
 in the existing projection and the dedicated live project. Budget dates cover the selected
 days. The shutdown below enforces the event’s exact UTC cutoff.

@@ -413,6 +413,10 @@ try {
       error: record.error,
       slot_held: record.slot_held,
       can_manage_access: actor === record.owner,
+      can_cancel: actor === record.owner,
+      max_versions: 3,
+      max_contributors: 5,
+      contributors: actor === record.owner ? [...record.contributors] : [],
       latest_version: record.versions.length || null,
       versions: record.versions.map((v) => ({
         version: v.version,

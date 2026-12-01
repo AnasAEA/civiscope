@@ -18,14 +18,14 @@ function error(code: number, detail: string, extra?: HeadersInit) {
 
 function permit(actor: string) {
   const now = Date.now();
-  if (usage.size >= 128 && !usage.has(actor)) {
+  if (usage.size >= 256 && !usage.has(actor)) {
     for (const [id, counter] of usage) {
       if (counter.time < now - 60_000) usage.delete(id);
     }
-    if (usage.size >= 128) return false;
+    if (usage.size >= 256) return false;
   }
-  const bucket = usage.get(actor) ?? { tokens: 10, time: now };
-  const tokens = Math.min(10, bucket.tokens + (now - bucket.time) / 800);
+  const bucket = usage.get(actor) ?? { tokens: 25, time: now };
+  const tokens = Math.min(25, bucket.tokens + (now - bucket.time) / 200);
   usage.set(actor, { time: now, tokens: tokens >= 1 ? tokens - 1 : tokens });
   return tokens >= 1;
 }

@@ -48,6 +48,37 @@ require_window() {
     exit 2
   fi
 }
+require_billing_controls() {
+  local account_id project_number project_budget total_budget
+  account_id="${LIVE_BILLING_ACCOUNT:?Set LIVE_BILLING_ACCOUNT to the authorized EUR account}"
+  project_budget="${LIVE_PROJECT_BUDGET_ID:?Set the live gross alert ID}"
+  total_budget="${LIVE_TOTAL_BUDGET_ID:?Set the combined gross alert ID}"
+  project_number="$(g projects describe "$project" --format='value(projectNumber)')"
+  g billing projects describe "$project" --format=json |
+    jq -e --arg account "billingAccounts/$account_id" \
+      '.billingEnabled and .billingAccountName == $account' >/dev/null
+  for budget in "$project_budget" "$total_budget"; do
+    g billing budgets describe "$budget" --billing-account "$account_id" \
+      --billing-project "$project" --format=json |
+      jq -e --arg project "projects/$project_number" --arg budget "$budget" \
+        --arg scoped "$project_budget" '
+          .budgetFilter as $filter | .amount.specifiedAmount as $money |
+          $filter.creditTypesTreatment == "EXCLUDE_ALL_CREDITS" and
+          ($filter.projects | index($project) != null) and
+          ($money.currencyCode == "EUR") and
+          (if $budget == $scoped then
+            ($filter.projects | length) == 1 and ($money.units | tonumber) == 35 and
+            ($money.nanos // 0) == 0
+          else
+            ($filter.projects | index("projects/667190067067") != null) and
+            ($money.units | tonumber) == 62 and ($money.nanos // 0) == 500000000
+          end)' >/dev/null
+  done
+  if [[ "$project_budget" == "$total_budget" ]]; then
+    echo "Use separate live and combined gross alerts." >&2
+    exit 2
+  fi
+}
 require_images() {
   for image in "${LIVE_API_IMAGE:-}" "${LIVE_WEB_IMAGE:-}"; do
     if [[ "$image" != "$registry/"* || ! "${image##*@sha256:}" =~ ^[a-f0-9]{64}$ || "$image" != *@sha256:* ]]; then
@@ -65,7 +96,7 @@ case "$command" in
   prepare)
     g services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
       storage.googleapis.com compute.googleapis.com iam.googleapis.com firestore.googleapis.com \
-      cloudscheduler.googleapis.com
+      cloudscheduler.googleapis.com billingbudgets.googleapis.com
     for identity in web gateway collector analyzer cutoff; do
       if ! g iam service-accounts describe "$(account "$identity")" >/dev/null 2>&1; then
         g iam service-accounts create "live-$identity"
@@ -132,6 +163,7 @@ case "$command" in
   deploy)
     require_window
     require_images
+    require_billing_controls
     common_args="--factory,--host,0.0.0.0,--port,8080,--no-access-log"
     private_service "$analysis" analyzer "$LIVE_API_IMAGE" \
       --command=uvicorn --args="^|^public_web_live:analyzer_from_env|--factory|--host|0.0.0.0|--port|8080|--no-access-log" \
@@ -188,6 +220,7 @@ case "$command" in
     ;;
   open)
     require_window
+    require_billing_controls
     for service in "$web" "$gateway" "$analysis"; do
       enabled="$(g scheduler jobs describe "cutoff-$service" --location="$region" --format='value(state)')"
       if [[ "$enabled" != ENABLED ]]; then

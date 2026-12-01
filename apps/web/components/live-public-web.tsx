@@ -24,8 +24,6 @@ import type { EvidenceSpan } from "@/lib/receipt-types";
 const runner = process.env.NEXT_PUBLIC_DEMO_RUNNER_ORIGIN ?? "http://127.0.0.1:8765";
 const hostedLive = runner === "/api/live";
 const PUBLIC_WEB_ORIGIN = "https://civiscope-citizen-web-667190067067.europe-west9.run.app";
-const HOSTED_MAX_VERSIONS = 3;
-const HOSTED_MAX_CONTRIBUTORS = 5;
 const jobsPath = "/v1/demo/jobs";
 
 const PARSERS = {
@@ -55,6 +53,10 @@ export type RunnerJob = {
   error: string | null;
   slot_held: boolean;
   can_manage_access?: boolean;
+  can_cancel?: boolean;
+  max_versions?: number;
+  max_contributors?: number;
+  contributors?: string[];
   latest_version?: number | null;
   versions?: PublishedVersionSummary[];
 };
@@ -146,7 +148,7 @@ function runnerErrorMessage(code: string | null | undefined, retryAfter?: string
     source_already_present: "That URL is already stored in this investigation.",
     owner_required: "Only the investigation owner can grant or revoke contributor access.",
     cannot_cancel: "Only the investigation owner or the participant running the active task can cancel it.",
-    participant_limit: `This investigation already has the maximum of ${HOSTED_MAX_CONTRIBUTORS} invited contributors.`,
+    participant_limit: "This investigation has reached its contributor limit.",
     invalid_participant: "Enter a valid 32-character lowercase hexadecimal participant ID.",
     state_busy: "The investigation state store is busy. Try again in a moment.",
     live_backend_unavailable: "The hosted investigation backend is temporarily unavailable. Try again shortly.",
@@ -291,8 +293,8 @@ function LiveResultView({
               <strong>Published versions</strong>
               <StatusBadge
                 label={
-                  hostedLive
-                    ? `Viewing V${activeVersion} of ${latestVersion} (max ${HOSTED_MAX_VERSIONS})`
+                  hostedLive && job.max_versions
+                    ? `Viewing V${activeVersion} of ${latestVersion} (max ${job.max_versions})`
                     : `Viewing V${activeVersion} of ${latestVersion}`
                 }
                 tone="info"
@@ -301,7 +303,7 @@ function LiveResultView({
                 <StatusBadge label="Includes contributed source" tone="ok" />
               ) : null}
               {versionCapReached ? (
-                <StatusBadge label={`Version limit reached (${HOSTED_MAX_VERSIONS}/${HOSTED_MAX_VERSIONS})`} tone="warn" />
+                <StatusBadge label={`Version limit reached (${job.max_versions}/${job.max_versions})`} tone="warn" />
               ) : null}
             </div>
             <div className="live-version-bar" role="group" aria-label="Version selector">
@@ -337,7 +339,7 @@ function LiveResultView({
             </p>
           ) : versionCapReached ? (
             <p className="field-hint" role="note">
-              This hosted investigation has reached its {HOSTED_MAX_VERSIONS}-version limit. All published versions remain readable.
+              This hosted investigation has reached its {job.max_versions}-version limit. All published versions remain readable.
             </p>
           ) : null}
         </section>
@@ -714,7 +716,8 @@ export function LivePublicWeb({
   const releasingSlot = hostedLive && !running && slotHeld;
   const jobId = job?.id;
   const versions = job?.versions ?? [];
-  const versionCapReached = hostedLive && versions.length >= HOSTED_MAX_VERSIONS;
+  const versionCapReached = hostedLive && job?.max_versions !== undefined
+    && versions.length >= job.max_versions;
 
   const setRunnerFailure = useCallback((err: unknown, fallback: string) => {
     if (err instanceof RunnerError) {
@@ -1327,7 +1330,9 @@ export function LivePublicWeb({
                 )}
                 {contributors !== null ? (
                   <StatusBadge
-                    label={`${contributors.length} / ${HOSTED_MAX_CONTRIBUTORS} contributors`}
+                    label={job.max_contributors
+                      ? `${contributors.length} / ${job.max_contributors} contributors`
+                      : `${contributors.length} contributors`}
                     tone="neutral"
                   />
                 ) : null}
@@ -1346,7 +1351,7 @@ export function LivePublicWeb({
             {job.can_manage_access ? (
               <div className="live-form-section">
                 <p className="field-hint">
-                  Grant access to another invited citizen by pasting their 32-character participant ID, then send them the investigation link. Up to {HOSTED_MAX_CONTRIBUTORS} contributors can collaborate on this investigation.
+                  Grant access to another invited citizen by pasting their 32-character participant ID, then send them the investigation link. {job.max_contributors ? `Up to ${job.max_contributors} contributors can collaborate.` : null}
                 </p>
                 <form className="live-form-section" onSubmit={changeAccess}>
                   <label className="live-label" htmlFor="live-member">
@@ -1449,7 +1454,7 @@ export function LivePublicWeb({
                 <span className="field-hint">
                   Elapsed: {job.elapsed_seconds.toFixed(1)} s
                 </span>
-                {running ? (
+                {running && (!hostedLive || job.can_cancel !== false) ? (
                   <button
                     type="button"
                     className="live-btn live-btn--danger"
@@ -1546,7 +1551,7 @@ export function LivePublicWeb({
             <h2>Start with the WMO 2024 temperature investigation</h2>
             <p className="live-subnote">
               {hostedLive
-                ? "Click Investigate live to run an isolated public-web collection for the WMO 2024 article, or paste any canonical public HTTPS article URL above. Once V1 publishes, you can invite another participant to contribute primary evidence for V2 and V3."
+                ? "Click Investigate live to run an isolated public-web collection for the WMO 2024 article, or paste any canonical public HTTPS article URL above. Once V1 publishes, you can invite another participant to contribute primary evidence for later versions."
                 : "Click Investigate live to run a real network-fenced collection for the WMO 2024 article, or choose Replay offline to analyze a saved capture without network access."}
             </p>
           </section>

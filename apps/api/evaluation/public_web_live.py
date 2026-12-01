@@ -121,6 +121,7 @@ def summary(job: dict, actor: str | None = None) -> dict:
         "can_manage_access": actor == job["owner"],
         "latest_version": len(job["versions"]) or None,
         "max_versions": MAX_VERSIONS,
+        "max_contributors": MAX_PARTICIPANTS,
         "can_cancel": actor in (job["owner"], job["actor"]),
         "contributors": job["contributors"] if actor == job["owner"] else [],
         "versions": [
