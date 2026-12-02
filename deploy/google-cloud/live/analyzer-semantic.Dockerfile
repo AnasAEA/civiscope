@@ -45,15 +45,16 @@ COPY apps/api/evaluation/public_web_cloud.py apps/api/evaluation/public_web_live
 ARG VERIFIER=verifier-deberta-base-fever
 COPY apps/api/evaluation/semantic_pipeline/verify_bundle.py /tmp/
 COPY apps/api/evaluation/semantic_pipeline/model-bundle.json /srv/models/
-# Hash every shipped file once. The analyzer then checks sizes, the small files and the bundle
-# fingerprint against /srv/models/model-bundle.json at every request.
+# Hash every shipped file once at build. SEMANTIC_VERIFY_DIGESTS=1 makes the analyzer hash every
+# file again at each request too, the weights included, so the fingerprint in the bundle is
+# checked and not only recorded.
 RUN PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 python /tmp/verify_bundle.py /srv/models --verifier "$VERIFIER" \
         --expect /srv/models/model-bundle.json \
     && rm /tmp/verify_bundle.py
 ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 \
     CLAIM_COMPARISON_PROFILE=semantic SEMANTIC_MODEL_DIR=/srv/models \
     SEMANTIC_VERIFIER=$VERIFIER SEMANTIC_VERIFIER_PRECISION=fp32 \
-    SEMANTIC_RETRIEVAL_PRECISION=int8 SEMANTIC_THREADS=4 \
+    SEMANTIC_RETRIEVAL_PRECISION=int8 SEMANTIC_THREADS=4 SEMANTIC_VERIFY_DIGESTS=1 \
     HF_HUB_OFFLINE=1
 USER 65532:65532
 ENTRYPOINT ["python", "/srv/public_web_live.py"]
