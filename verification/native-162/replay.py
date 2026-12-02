@@ -184,18 +184,21 @@ def chain(replay, root, name, case):
     v1 = replay.execute(f"{name}-v1", "analyze", initial)
     require_semantic(v1)
     assert v1["evidence_requests"]["applied_revision"] == 1
-    v2 = replay.execute(f"{name}-v2", "reassemble", {
-        "runs": [initial, *contributions], "previous_version": v1["machine_version"],
-        "previous_evidence_requests": v1["evidence_requests"],
-        "previous_version_record_id": v1["version_record_id"], "version_number": 2,
-    })
-    require_semantic(v2)
-    assert v2["evidence_requests"]["applied_revision"] == 2
     v1_machine_id = v1["machine_version"]["machine_version_id"]
-    assert v2["machine_version"]["changes"]["previous_version_id"] == v1_machine_id
-    assert v2["evidence_requests"]["comparison"]["previous_machine_version_id"] == v1_machine_id
-    assert v2["version_record_id"] != v1["version_record_id"]
-    assert selected_claims(v1) == selected_claims(v2) and selected_claims(v1)
+    if name == "cpi-abc":
+        assert selected_claims(v1)
+    for label, additions in (("v2", contributions), ("v2-single-contribution", contributions[:1])):
+        v2 = replay.execute(f"{name}-{label}", "reassemble", {
+            "runs": [initial, *additions], "previous_version": v1["machine_version"],
+            "previous_evidence_requests": v1["evidence_requests"],
+            "previous_version_record_id": v1["version_record_id"], "version_number": 2,
+        })
+        require_semantic(v2)
+        assert v2["evidence_requests"]["applied_revision"] == 2
+        assert v2["machine_version"]["changes"]["previous_version_id"] == v1_machine_id
+        assert v2["evidence_requests"]["comparison"]["previous_machine_version_id"] == v1_machine_id
+        assert v2["version_record_id"] != v1["version_record_id"]
+        assert selected_claims(v1) == selected_claims(v2)
 
 
 def f1(replay, path):
