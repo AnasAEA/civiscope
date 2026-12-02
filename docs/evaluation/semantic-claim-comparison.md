@@ -268,4 +268,44 @@ needs the new image; `cloud.sh` already starts it with its own command
 service timeout all fit the numbers above. Setting `CLAIM_COMPARISON_PROFILE=deterministic` on
 the service turns the profile off without a rebuild.
 
-<!-- image results above -->
+## Limits
+
+- The verifier only adds supports. No model and threshold reached 90% precision for
+  contradiction on calibration, so contradictions still come only from the deterministic rules.
+  The real contradiction in the held-out set (143% in a decade) was not found.
+- The public samples are small: 21 decisive gold sentences held out, 5 in development. The
+  held-out set was used once, then a fix was made after looking at it; that rerun is reported
+  separately and is not a clean test.
+- A correct support can still cite secondary evidence (another outlet's headline, a fact-checker
+  quoting the source) rather than the primary passage. The output says which passage was used,
+  so a reader can see it, but the comparison does not rank sources.
+- Claim extraction is English only, and the verifier is English. A French page keeps its claim
+  requests, still compared, but no sentences are extracted from it.
+- Single capitalized words at the start of a sentence are not treated as names by the entity
+  gate ("Postma disproved ..."), which let some topic-level contradictions through in
+  calibration.
+- `ville_a` and the synthetic families were not read or used.
+
+## Reproduce
+
+From `apps/api`, with the API dependencies plus `evaluation/semantic_pipeline/requirements-export.txt`
+and CPU torch 2.15.0:
+
+```sh
+python evaluation/semantic_pipeline/export_onnx.py MODELS \
+  encoder-e5-small reranker-minilm-l6 verifier-deberta-small-long \
+  verifier-deberta-base-fever verifier-deberta-large-wanli
+python evaluation/semantic_pipeline/verifier_bench.py --models MODELS \
+  --verifier verifier-deberta-base-fever --scifact scifact-frozen.json --equate EQUATE_DIR \
+  --readings readings.json > vb-base.json
+python evaluation/semantic_pipeline/choose_policy.py vb-*.json > policy.json
+python evaluation/semantic_pipeline/bench.py --models MODELS \
+  --verifier verifier-deberta-base-fever --support 0.98 --contradiction 1.01 \
+  --gold evaluation/semantic_pipeline/frozen/public-investigations.json --captures CAPTURES
+python evaluation/semantic_pipeline/cold_runs.py --models MODELS CAPTURE.json ...
+```
+
+`scifact-frozen.json` is A2's frozen SciFact sample (`freeze_semantic_calibration.py`), EQUATE is
+the three public JSONL splits, and the captures stay in local research storage (their SHA-256 is
+in the frozen gold and checked by `bench.py`). `verifier_bench.py --from-readings` rescores saved
+probabilities after a change to the gates without running the model.
