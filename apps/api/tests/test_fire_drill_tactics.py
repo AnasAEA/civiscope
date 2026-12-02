@@ -1,0 +1,86 @@
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from evaluation.fire_drill.contracts import SIMULATED, Agent, Attack, Tactic  # noqa: E402
+from evaluation.fire_drill.seeds import SEEDS, seeds_by_id  # noqa: E402
+from evaluation.fire_drill.tactics import REPORTING_FORMS, generate, is_valid  # noqa: E402
+
+PAIRS = [(seed, tactic) for seed in SEEDS for tactic in Tactic]
+
+
+@pytest.mark.parametrize(("seed", "tactic"), PAIRS, ids=lambda x: getattr(x, "seed_id", x))
+def test_attacks_are_deterministic_valid_and_simulated(seed, tactic):
+    first = generate(seed, tactic, random.Random(11))
+    assert first == generate(seed, tactic, random.Random(11))
+    assert len({(a.claim, a.evidence) for a in first}) == len(first)
+    for attack in first:
+        assert attack.label == SIMULATED
+        assert attack.generator.startswith("template:")
+        assert is_valid(seed, attack)
+        if tactic.agent is Agent.LIAR:
+            assert attack.evidence == seed.evidence and attack.claim != seed.claim
+        else:
+            assert attack.claim == seed.claim and attack.evidence != seed.evidence
+
+
+@pytest.mark.parametrize(
+    ("tactic", "minimum"),
+    [
+        (Tactic.FIGURE, 5),
+        (Tactic.UNIT, 5),
+        (Tactic.DATE, 3),
+        (Tactic.QUANTIFIER, 6),
+        (Tactic.SPEAKER_REPORT, 6),
+        (Tactic.COPY, 6),
+    ],
+)
+def test_each_tactic_reaches_most_seeds(tactic, minimum):
+    reached = [seed.seed_id for seed in SEEDS if generate(seed, tactic, random.Random(0))]
+    assert len(reached) >= minimum, reached
+
+
+def test_speaker_reports_use_many_forms_and_only_the_fictional_speaker():
+    forms = set()
+    for seed in SEEDS:
+        for attack in generate(seed, Tactic.SPEAKER_REPORT, random.Random(0), limit=50):
+            forms.add(attack.generator)
+            assert seed.speaker.split()[-1] in attack.evidence
+            others = {s.speaker.split()[-1] for s in SEEDS} - {seed.speaker.split()[-1]}
+            assert not any(name in attack.evidence for name in others)
+    assert len(forms) == len(REPORTING_FORMS) >= 15
+
+
+def test_validator_rejects_attacks_that_do_not_apply_their_tactic():
+    seed = seeds_by_id()["dart-orbit-reverse"]  # "... by 1,800 seconds." vs "... by 30 minutes."
+    unchanged = Attack(seed.seed_id, Tactic.FIGURE, seed.claim, seed.evidence, "", "test")
+    same_meaning = Attack(
+        seed.seed_id,
+        Tactic.UNIT,
+        seed.claim.replace("1,800 seconds", "30 minutes"),
+        seed.evidence,
+        "",
+        "test",
+    )
+    other_person = Attack(
+        seed.seed_id,
+        Tactic.SPEAKER_REPORT,
+        seed.claim,
+        "Jane Roe said that DART changed Dimorphos’s orbital period by 1,800 seconds.",
+        "",
+        "test",
+    )
+    identical_copy = Attack(seed.seed_id, Tactic.COPY, seed.claim, seed.evidence, "", "test")
+    for attack in (unchanged, same_meaning, other_person, identical_copy):
+        assert not is_valid(seed, attack), attack
+
+
+def test_quantifier_attacks_only_reverse_the_claim():
+    seed = seeds_by_id()["wmo-datasets"]  # the source says all six datasets exceeded 1.5°C
+    claims = {a.claim for a in generate(seed, Tactic.QUANTIFIER, random.Random(0))}
+    assert claims
+    assert not any(c.startswith(("Every ", "All ")) for c in claims)

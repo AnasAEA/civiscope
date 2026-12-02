@@ -4,7 +4,33 @@ Two local AI agents try to fool Civiscope's claim checker with the tactics real 
 The existing deterministic checker scores every attack. Results go on a blind-spot map, misses
 become citizen missions, and every miss is frozen as a regression test.
 
-Status: design and plan. Implementation in progress on `feat/fire-drill`, stacked on #153.
+Status: seeds, tactics and oracles are implemented and tested. The archive, the model agent and the
+view come next (see Plan). Stacked on #153.
+
+## First results (template generators only, 2 Dec)
+
+162 simulated attacks on the six frozen seeds, scored by the existing checker:
+
+| Tactic | Seeds | Attacks | Result |
+|---|---:|---:|---|
+| Changed figure | 5 | 23 | 11 caught, 12 missed |
+| Changed unit | 5 | 8 | 5 caught, 3 missed |
+| Changed date | 3 | 9 | 3 caught, 6 missed |
+| Quantifier or negation | 6 | 8 | 8 caught |
+| Same-speaker report | 6 | 72 | 72 blocked |
+| Syndicated or near copy | 6 | 42 | 27 blocked, 15 false supports |
+
+- The rules gave no false support on the 48 distortions. The 21 misses are abstentions, which
+  become citizen missions.
+- The F1 gates block every same-speaker report, across 18 reporting forms.
+- 12 of the 15 copy false supports are reworded copies on another site. From the text alone they
+  read like an independent restatement (a known limit of the copy model, see `oracles.py`).
+- **Finding for #153 (3 cases):** `semantic/text.py` has no time units, so "0.5 hours" or
+  "2 hours" is read as a bare number, and `quantity_check` ignores numbers below 10. A claim
+  stated in hours therefore has no figure gate: with a wrongly confident verifier, a line that
+  never states the figure ("This article first appeared on ...") is accepted as support. The gate
+  also compares numbers without units ("30 minutes" vs "30 seconds"). Pinned as a strict `xfail`
+  in `tests/test_fire_drill_oracles.py`, so the test turns red when it is fixed.
 
 ## Principles
 
