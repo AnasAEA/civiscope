@@ -1,0 +1,64 @@
+name: Unified hosted web image
+
+on:
+  push:
+    branches: [verification/unified-web-11c31bf]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Export pinned unified web from the release tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 11c31bf3628f4d3a64c38df5aaa9d6e4d03d5d27
+      - run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          commit="$(git rev-parse HEAD)"
+          tree="$(git rev-parse "HEAD^{tree}")"
+          test "$commit" = 11c31bf3628f4d3a64c38df5aaa9d6e4d03d5d27
+          test "$tree" = e7a73674d183cd6887724c0a5c23abad137d7608
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+          docker buildx create --name unified-web --driver docker-container --use
+
+          base=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+          mkdir images
+          name=civiscope-unified-citizen-web
+          archive="$name.tar"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.revision=$commit" \
+            --label "org.civiscope.source.tree=$tree" \
+            --file deploy/google-cloud/reader.Dockerfile \
+            --build-context "node:22-bookworm-slim=docker-image://$base" \
+            --build-arg HOSTED_READER_BUILD_PROFILE=synthetic \
+            --tag "$name" --output "type=oci,dest=images/$archive" .
+          digest="$(skopeo inspect --format '{{.Digest}}' "oci-archive:images/$archive")"
+          skopeo copy "oci-archive:images/$archive" "docker-daemon:$name:release"
+          test "$(docker inspect --format '{{.Os}}/{{.Architecture}}' "$name:release")" = linux/amd64
+          docker run --rm --network none --entrypoint node "$name:release" -e '
+            const assert = require("node:assert/strict");
+            const routes = require("/srv/hosted/.next/server/app-paths-manifest.json");
+            for (const route of ["/dashboard/page", "/investigations/[id]/page", "/api/investigations/[...path]/route"]) {
+              assert(routes[route], route);
+            }
+            assert(!Object.keys(routes).some(route => /^\/(?:live|live-demo|api\/live)(?:\/|$)/.test(route)));
+          '
+          jq -n --arg commit "$commit" --arg tree "$tree" --arg run "$GITHUB_RUN_ID" \
+            --arg base "$base" --arg archive "$archive" --arg digest "$digest" \
+            '{source_commit:$commit, source_tree:$tree, run:$run, platform:"linux/amd64",
+              node_base:$base, profile:"synthetic", image:{archive:$archive, manifest_digest:$digest}}' > images/release.json
+          (cd images && sha256sum ./*.tar release.json > SHA256SUMS)
+          cat images/release.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: civiscope-unified-citizen-web-amd64-11c31bf
+          path: images/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
