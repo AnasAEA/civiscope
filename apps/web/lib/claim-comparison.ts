@@ -298,7 +298,7 @@ export function comparisonProfileSummary(
     return "Deterministic rule comparison over stored passages (semantic profile fell back to deterministic rules) — distinct from lexical relevance. Claim gaps stay open for human review.";
   }
   if (profile?.used === "semantic" || isSemanticComparisonMethod(method)) {
-    return "Hybrid bounded comparison: deterministic rules check every passage first, then a gated semantic verifier reads unaddressed passages — distinct from lexical relevance and never a factual probability. Claim gaps stay open for human review.";
+    return "Hybrid bounded comparison: deterministic rules check the selected passages first, then a gated semantic verifier reads unaddressed passages — distinct from lexical relevance and never a factual probability. Claim gaps stay open for human review.";
   }
   return "Deterministic rule comparison over stored passages — distinct from lexical relevance. Claim gaps stay open for human review.";
 }

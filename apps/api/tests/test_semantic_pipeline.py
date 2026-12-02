@@ -53,7 +53,7 @@ def test_model_inventory_rejects_same_size_config_change(tmp_path):
         _record(tmp_path, "model.onnx", True)
 
 
-@pytest.mark.parametrize("attribution", ["said", "wrote that", "stated", "announced"])
+@pytest.mark.parametrize("attribution", ["said", "wrote that", "stated", "announced that"])
 def test_a_report_from_the_same_speaker_remains_repetition(attribution):
     claim = "The city opened 24 public libraries in 2024."
     premise = f"Mayor Isabel Hernandez {attribution} the city opened 24 public libraries in 2024."
@@ -91,6 +91,35 @@ def test_same_site_near_copy_keeps_different_numbers_and_other_publishers_distin
     assert (
         source_repetition(
             claim, None, premise.replace("24", "31"), "https://news.example/tag", seed
+        )
+        is None
+    )
+
+
+def test_speaker_attribution_does_not_match_an_observer():
+    claim = "The park board approved the bond on Tuesday."
+    independent = (
+        "Official minutes confirm the bond was approved by the park board on Tuesday. "
+        "Jordan Lee attended as an observer."
+    )
+    paraphrase = "According to Jordan Lee, the bond was approved by the park board on Tuesday."
+    source = "https://records.example/minutes"
+    reported = "https://news.example/article"
+    assert (
+        source_repetition(
+            claim, "Jordan Lee said the board had voted.", independent, source, reported
+        )
+        is None
+    )
+    assert (
+        source_repetition(
+            claim, "Jordan Lee announced the vote results.", paraphrase, source, reported
+        )
+        == "same_speaker_report"
+    )
+    assert (
+        source_repetition(
+            claim, "Morgan Lee announced the vote results.", paraphrase, source, reported
         )
         is None
     )

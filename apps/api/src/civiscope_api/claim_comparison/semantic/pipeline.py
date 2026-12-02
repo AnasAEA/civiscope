@@ -77,10 +77,14 @@ _REPORTED_CLAIM = re.compile(
 _TITLE_PREFIX = re.compile(r"^(?:the|an?|in|on|at|from|according to) ", re.I)
 _REPEAT_TRIGRAM_SHARE = 0.8
 _SAME_SITE_TRIGRAM_SHARE = 0.6
-_NAME = r"[A-Z][\w’'-]*(?:\s+[A-Z][\w’'-]*){0,7}"
+_NAME_WORD = r"[A-Z][\w’'-]+"
+_NAME = rf"{_NAME_WORD}(?:\s+{_NAME_WORD}){{0,7}}"
+_NAME_PATTERN = re.compile(rf"\b{_NAME}\b")
+_CONTEXT_SUBJECT = re.compile(rf"^(?P<speaker>{_NAME})(?=\s+[a-z])")
 _SPEAKER_ATTRIBUTION = re.compile(
-    rf"\b(?:[Aa]ccording to\s+(?P<according>{_NAME})"
-    rf"|(?P<leading>{_NAME})\s+(?:said|says|wrote|stated|claimed|reported|[a-z-]+\s+that)\b"
+    rf"\b(?:[Aa]ccording to\s+(?P<according>[^,.;:]{{1,120}})"
+    rf"|(?P<leading>{_NAME})\s+(?:said|says|wrote|stated|claimed|reported)\b"
+    rf'|(?P<quoted>{_NAME})\s+[a-z-]+(?:\s+that\b|\s*[:“"])'
     rf"|(?:said|says|wrote|stated|claimed|reported)\s+(?P<trailing>{_NAME}))"
 )
 
@@ -222,6 +226,16 @@ def overlap(claim: str, premise: str) -> float:
     return len(wanted & _content(premise)) / len(wanted) if wanted else 0.0
 
 
+def _attributed_speakers(text: str) -> set[tuple[str, ...]]:
+    return {
+        tuple(words(name)[-2:])
+        for attribution in _SPEAKER_ATTRIBUTION.finditer(text)
+        for group in attribution.groups()
+        if group
+        for name in _NAME_PATTERN.findall(group)
+    }
+
+
 def source_repetition(
     claim: str, context: str | None, premise: str, source_url: str, reported_url: str
 ) -> str | None:
@@ -229,15 +243,23 @@ def source_repetition(
     if not years(claim) <= years(premise) or quantity_check(claim, premise):
         return None
 
-    attribution = " ".join(part for part in (context, claim) if part)
-    speakers = {
-        words(name)[-1]
-        for match in _SPEAKER_ATTRIBUTION.finditer(attribution)
-        for name in match.groups()
-        if name
-    }
-    if speakers and overlap(claim, premise) >= 0.65 and speakers.intersection(words(premise)):
-        return "same_speaker_report"
+    speakers = _attributed_speakers(claim)
+    if context:
+        context_speakers = _attributed_speakers(context)
+        # A linked context can introduce its speaker before the claim itself is quoted.
+        if not context_speakers and (subject := _CONTEXT_SUBJECT.match(context)):
+            name = tuple(words(subject["speaker"])[-2:])
+            if len(name) == 2:
+                context_speakers.add(name)
+        speakers.update(context_speakers)
+    if speakers and overlap(claim, premise) >= 0.65:
+        for speaker in _attributed_speakers(premise):
+            if any(
+                speaker[-1] == original[-1]
+                and (min(len(speaker), len(original)) == 1 or speaker == original)
+                for original in speakers
+            ):
+                return "same_speaker_report"
 
     source_host = host_of(source_url).removeprefix("www.")
     reported_host = host_of(reported_url).removeprefix("www.")
@@ -319,7 +341,7 @@ class SemanticComparator:
         )
         material = "|".join([*(f"{r.repository}@{r.revision}" for r in models.records), thresholds])
         self.method = MethodRef(
-            name=METHOD_NAME, version=f"4-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
+            name=METHOD_NAME, version=f"5-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
         )
 
     # -- claims ---------------------------------------------------------------------------
