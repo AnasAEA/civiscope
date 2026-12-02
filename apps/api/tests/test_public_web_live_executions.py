@@ -15,7 +15,7 @@ from pathlib import Path
 from time import time
 
 import aiohttp
-import httpx
+import httpx2
 import pytest
 from aiohttp import web
 
@@ -128,8 +128,8 @@ async def gateway(live_modules, blobs, metadata):
         )
         app = hosted.service()
         hosted.gateway_routes(app, lambda: live, KEY, JOB)
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://gateway") as client:
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url="http://gateway") as client:
             yield live, client
 
 
@@ -138,7 +138,7 @@ async def stored(metadata, name: str) -> dict:
     return json.loads(data)
 
 
-async def start(client, actor: str) -> httpx.Response:
+async def start(client, actor: str) -> httpx2.Response:
     return await client.post(API, headers=as_actor(actor), json={"mode": "live", "url": SEED})
 
 
