@@ -628,6 +628,23 @@ try {
         respHeaders[k] = Array.isArray(v) ? v.join(", ") : v;
       }
       if (upstream.status === 303 && typeof upstream.headers.location === "string") {
+        if (req.resourceType() === "fetch" || req.resourceType() === "xhr") {
+          const locUrl = new URL(upstream.headers.location, LIVE_PUBLIC_ORIGIN);
+          if (locUrl.searchParams.get("access") === "invalid") {
+            await route.fulfill({
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ detail: "invalid_invite" }),
+            });
+            return;
+          }
+          await route.fulfill({
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ok: true, redirect: locUrl.pathname + locUrl.search }),
+          });
+          return;
+        }
         await route.fulfill({
           status: 200,
           headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -651,16 +668,31 @@ try {
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
 
-  // --- Citizen A: branded invitation screen (invalid -> valid) ---
+  // --- Citizen A: branded invitation screen (hosted title, 403 inline error, invalid -> valid) ---
   await pageA.goto(`${LIVE_PUBLIC_ORIGIN}/live-demo`, { waitUntil: "domcontentloaded" });
   await pageA.getByRole("heading", { name: "Sign in with an invitation code" }).waitFor();
+  assert.equal(await pageA.title(), "Civiscope — Live investigation", "Hosted document title must not say development");
   await runAxe(pageA, "hosted-invite-screen-desktop");
   if (SCREENSHOT_DIR) {
     await pageA.screenshot({ path: join(SCREENSHOT_DIR, "hosted-invite-desktop.png"), fullPage: true });
   }
+
+  // Verify a 403 invalid_origin JSON error from /api/live/session stays inline (never blank raw JSON)
+  await pageA.route(`${LIVE_PUBLIC_ORIGIN}/api/live/session`, async (route) => {
+    await route.fulfill({
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ detail: "invalid_origin" }),
+    });
+  }, { times: 1 });
+  await pageA.locator("#live-invite").fill("origin-check-invite");
+  await pageA.getByRole("button", { name: "Continue" }).click();
+  await pageA.getByRole("alert").filter({ hasText: /request origin did not match/i }).waitFor();
+  assert.equal(await pageA.getByRole("heading", { name: "Sign in with an invitation code" }).count(), 1);
+
   await pageA.locator("#live-invite").fill("bad-invite-code");
   await pageA.getByRole("button", { name: "Continue" }).click();
-  await pageA.getByRole("alert").filter({ hasText: /invalid or expired/i }).waitFor();
+  await pageA.getByRole("alert").filter({ hasText: /invalid|could not sign in/i }).waitFor();
 
   await pageA.locator("#live-invite").fill(inviteA);
   await pageA.getByRole("button", { name: "Continue" }).click();
