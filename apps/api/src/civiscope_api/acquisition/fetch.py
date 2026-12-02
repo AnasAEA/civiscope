@@ -174,6 +174,7 @@ class Fetcher:
     monotonic: Callable[[], float] = time.monotonic
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     max_concurrency: int = 3
+    robots_pacing_seconds: float | None = None
 
     def __post_init__(self) -> None:
         self._session: aiohttp.ClientSession | None = None
@@ -324,7 +325,7 @@ class Fetcher:
                     "not requested: this host answered an earlier request in this run with an "
                     "access check",
                 )
-            turn = await self._wait_turn(host, deadline)
+            turn = await self._wait_turn(host, deadline, is_robots=internal_path == "/robots.txt")
             if turn == "quota":
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
             if turn == "deadline":
@@ -366,7 +367,9 @@ class Fetcher:
             for rule in self.policy.allowed_origins
         )
 
-    async def _wait_turn(self, host: str, deadline: float | None) -> str:
+    async def _wait_turn(
+        self, host: str, deadline: float | None, *, is_robots: bool = False
+    ) -> str:
         """Space out requests to one host and count them: "ok", "quota" or "deadline".
 
         The quota is checked and taken under the host lock, so concurrent requests cannot both
@@ -388,7 +391,12 @@ class Fetcher:
             if self._host_requests[host] >= self.policy.max_requests_per_host:
                 return "quota"
             self._host_requests[host] += 1
-            self._host_last[host] = self.monotonic()
+            now_after = self.monotonic()
+            if is_robots and self.robots_pacing_seconds is not None:
+                gap = max(0.0, self.interval_for(host) - self.robots_pacing_seconds)
+                self._host_last[host] = now_after - gap
+            else:
+                self._host_last[host] = now_after
             return "ok"
 
     async def _request(

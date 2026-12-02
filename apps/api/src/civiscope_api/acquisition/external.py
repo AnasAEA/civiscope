@@ -10,7 +10,7 @@ in a public catalog; publication eligibility and redistribution rights are enfor
 ``publication_export``.
 """
 
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from civiscope_api.acquisition.network import (
     NetworkBoundary,
@@ -62,9 +62,53 @@ def _is_reserved_host(host: str) -> bool:
     return any(clean == domain or clean.endswith(f".{domain}") for domain in _RESERVED_DOMAINS)
 
 
-def is_public_external_url(url: str | None) -> bool:
+SAFE_QUERY_PARAMS = frozenset(
+    {
+        "id",
+        "article",
+        "article_id",
+        "doc",
+        "doc_id",
+        "p",
+        "page",
+        "lang",
+        "hl",
+        "v",
+        "title",
+        "oldid",
+        "curid",
+        "year",
+        "slug",
+        "node",
+        "nid",
+        "item",
+        "story",
+    }
+)
+MAX_SAFE_QUERY_VALUE_LENGTH = 160
+EXTENDED_EXTERNAL_URL_LENGTH = 1024
+
+
+def _has_only_safe_query(query: str) -> bool:
+    pairs = parse_qsl(query, keep_blank_values=False)
+    if not pairs or len(pairs) > 6:
+        return False
+    return all(
+        name.lower() in SAFE_QUERY_PARAMS
+        and len(value) <= MAX_SAFE_QUERY_VALUE_LENGTH
+        and value.isascii()
+        for name, value in pairs
+    )
+
+
+def is_public_external_url(
+    url: str | None,
+    *,
+    allow_safe_query: bool = False,
+    max_length: int = 300,
+) -> bool:
     """True only for a normalized public ``https://`` URL safe for bounded external acquisition."""
-    if not url or len(url) > 300 or normalize_url(url) != url:
+    if not url or len(url) > max_length or normalize_url(url) != url:
         return False
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
@@ -77,9 +121,10 @@ def is_public_external_url(url: str | None) -> bool:
         or parts.username is not None
         or parts.password is not None
         or parts.port not in (None, 443)
-        or parts.query
         or parts.fragment
     ):
+        return False
+    if parts.query and not (allow_safe_query and _has_only_safe_query(parts.query)):
         return False
     labels = host.split(".")
     if any(not label or label.startswith("-") or label.endswith("-") for label in labels):
@@ -100,9 +145,13 @@ def external_url_policy(
     discovery_feeds: tuple[str, ...] = (),
     min_request_interval_seconds: float = 2.5,
     max_requests_per_host: int = 12,
+    allow_safe_query: bool = False,
+    max_url_length: int = 300,
 ) -> SourcePolicy:
     """Build a bounded, single-origin ``SourcePolicy`` for one user-submitted external URL."""
-    if not is_public_external_url(seed_url):
+    if not is_public_external_url(
+        seed_url, allow_safe_query=allow_safe_query, max_length=max_url_length
+    ):
         raise ValueError(
             "external URL must be a normalized public https URL without query, "
             "fragment or credentials"
