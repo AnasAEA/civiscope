@@ -34,7 +34,10 @@ jobs:
           jq -n --arg commit "$GITHUB_SHA" --arg tree "$source_tree" --arg run "$GITHUB_RUN_ID" \
             --arg node "$node_base" --arg python "$python_base" --arg uv "$uv_base" \
             '{source_commit:$commit, source_tree:$tree, run:$run, platform:"linux/amd64",
-              bases:{node:$node, python:$python, uv:$uv}, images:{}}' > images/release.json
+              bases:{node:$node, python:$python, uv:$uv}, images:{},
+              rollback:{profile:"deterministic",
+                analyzer_manifest_digest:"sha256:e0de091252f5b091553a4e94cd5942d83ceff1fcdd8de9a5acb83788e84dafb0"}}' \
+            > images/release.json
 
           export_image() {
             local name="$1" dockerfile="$2" digest
@@ -53,6 +56,7 @@ jobs:
           }
 
           test "$(grep -c '^FROM python:3.13-slim\( \|$\)' deploy/google-cloud/live/analyzer-semantic.Dockerfile)" = 3
+          grep -qx 'FROM ghcr.io/astral-sh/uv:0.10.6 AS uv' deploy/google-cloud/live/analyzer-semantic.Dockerfile
           export_image civiscope-semantic-analyzer deploy/google-cloud/live/analyzer-semantic.Dockerfile \
             --build-context "python:3.13-slim=docker-image://$python_base" \
             --build-context "ghcr.io/astral-sh/uv:0.10.6=docker-image://$uv_base"
@@ -65,13 +69,20 @@ jobs:
             --build-context "node:22-bookworm-slim=docker-image://$node_base" \
             --build-arg HOSTED_READER_BUILD_PROFILE=synthetic
 
-          (cd images && sha256sum ./*.tar release.json > SHA256SUMS)
+          mkdir images/model-provenance
+          for model in encoder-e5-small reranker-minilm-l6 verifier-deberta-base-fever; do
+            docker run --rm --network none --entrypoint cat civiscope-semantic-analyzer:release \
+              "/srv/models/$model/provenance.json" > "images/model-provenance/$model.json"
+          done
+          (cd images && sha256sum ./*.tar release.json model-provenance/*.json > SHA256SUMS)
           cat images/release.json
       - name: Check analyzer isolation and deterministic rollback
         run: |
           set -euo pipefail
           image=civiscope-semantic-analyzer:release
-          docker run --rm --network none --cpus 4 --memory 8g --entrypoint python "$image" -c '
+          cpus="$(nproc)"
+          if (( cpus > 4 )); then cpus=4; fi
+          docker run --rm --network none --cpus "$cpus" --memory 8g --entrypoint python "$image" -c '
           import importlib.util
           import os
           from public_web_live import ANALYSIS_TIMEOUT, analyzer_from_env
@@ -84,7 +95,7 @@ jobs:
           result = comparator.models.verifier.nli(["The bridge opened in 1932."], ["The bridge opened in 1932."])
           assert result.shape == (1, 3)
           '
-          docker run --rm --network none --cpus 4 --memory 8g \
+          docker run --rm --network none --cpus "$cpus" --memory 8g \
             --env CLAIM_COMPARISON_PROFILE=deterministic --env SEMANTIC_MODEL_DIR=/missing \
             --entrypoint python "$image" -c '
           from civiscope_api.claim_comparison.semantic import comparator_from_env
