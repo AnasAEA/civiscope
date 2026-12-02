@@ -2,8 +2,12 @@
 
 The analyzer has no network access, so every model is read from a local directory produced by
 ``evaluation/semantic_pipeline/export_onnx.py``. Each model directory holds ``provenance.json``
-with the source repository, pinned revision and SHA-256 of every file. Loading checks file sizes
-and, when asked, the digests.
+with the source repository, pinned revision, label mapping, PyTorch parity and the SHA-256 of every
+file. Loading refuses a model whose files do not match it: every listed file must be present with
+its size (the weights of the precision not in use may be left out), small files such as
+``config.json`` and the tokenizer are hashed every time, the label mapping in ``config.json`` must
+be the recorded one, and the recorded fp32 parity must have passed. The large weights are hashed
+when asked (the image build does it once).
 """
 
 import hashlib
@@ -15,6 +19,10 @@ from pathlib import Path
 import numpy as np
 
 MAX_TOKENS = 384
+# Files up to this size are hashed at every load; the ONNX weights only when asked.
+ALWAYS_HASHED = 64 << 20
+WEIGHTS = ("model.onnx", "model.int8.onnx")
+MAX_PARITY_DIFF = 1e-3
 
 
 class ModelUnavailable(RuntimeError):
@@ -36,6 +44,8 @@ class ModelRecord:
     revision: str
     path: Path
     weights: str
+    # (file name, sha256, bytes) of every file the model is loaded from.
+    files: tuple[tuple[str, str, int], ...] = ()
 
     @property
     def short(self) -> str:
@@ -47,17 +57,53 @@ def _record(directory: Path, weights: str, verify: bool) -> ModelRecord:
     if not provenance_path.is_file():
         raise ModelUnavailable(f"{directory.name}: provenance.json is missing")
     provenance = json.loads(provenance_path.read_text())
-    files = provenance.get("files", {})
-    for name in (weights, "tokenizer.json"):
+    files = provenance.get("files") or {}
+    if weights not in files or "config.json" not in files or "tokenizer.json" not in files:
+        raise ModelUnavailable(f"{directory.name}: provenance does not list {weights}")
+    used = []
+    for name, expected in sorted(files.items()):
         path = directory / name
-        expected = files.get(name)
-        if expected is None or not path.is_file() or path.stat().st_size != expected["bytes"]:
-            raise ModelUnavailable(f"{directory.name}: {name} does not match its provenance")
-        if verify and _sha256(path) != expected["sha256"]:
+        if name in WEIGHTS and name != weights and not path.exists():
+            continue  # the other precision may be left out of the image
+        if not path.is_file() or path.stat().st_size != expected["bytes"]:
+            raise ModelUnavailable(
+                f"{directory.name}: {name} is missing or is not {expected['bytes']} bytes"
+            )
+        if (verify or expected["bytes"] <= ALWAYS_HASHED) and _sha256(path) != expected["sha256"]:
             raise ModelUnavailable(f"{directory.name}: {name} digest differs from provenance")
+        if name in WEIGHTS and name != weights:
+            continue
+        used.append((name, expected["sha256"], expected["bytes"]))
+    config = json.loads((directory / "config.json").read_text())
+    recorded = provenance.get("labels")
+    if recorded is not None and {str(k): v for k, v in (config.get("id2label") or {}).items()} != {
+        str(k): v for k, v in recorded.items()
+    }:
+        raise ModelUnavailable(f"{directory.name}: config.json labels differ from provenance")
+    precision = "int8" if weights == "model.int8.onnx" else "fp32"
+    parity = (provenance.get("parity") or {}).get(precision) or {}
+    if precision == "fp32" and not (
+        parity.get("max_abs_diff", float("inf")) <= MAX_PARITY_DIFF
+        and parity.get("argmax_agreement", 1.0) == 1.0
+    ):
+        raise ModelUnavailable(f"{directory.name}: recorded fp32 parity failed ({parity})")
     return ModelRecord(
-        provenance["name"], provenance["repository"], provenance["revision"], directory, weights
+        provenance["name"],
+        provenance["repository"],
+        provenance["revision"],
+        directory,
+        weights,
+        tuple(used),
     )
+
+
+def bundle_fingerprint(records) -> str:
+    """One digest for the files a set of models is loaded from."""
+    material = [
+        [r.name, r.repository, r.revision, r.weights, [list(f) for f in r.files]]
+        for r in sorted(records, key=lambda r: r.name)
+    ]
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
 
 class _Session:
@@ -189,6 +235,10 @@ class SemanticModels:
     def version_tag(self) -> str:
         return "+".join(record.short for record in self.records)
 
+    @property
+    def fingerprint(self) -> str:
+        return bundle_fingerprint(self.records)
+
 
 def load_models(
     root: Path,
@@ -212,10 +262,14 @@ def load_models(
         weights = "model.int8.onnx" if precision == "int8" else "model.onnx"
         return _record(root / name, weights, verify_digests)
 
-    return SemanticModels(
+    models = SemanticModels(
         verifier=PairClassifier(record(verifier, verifier_precision), threads),
         reranker=PairClassifier(record(reranker, retrieval_precision), threads)
         if reranker
         else None,
         encoder=Encoder(record(encoder, retrieval_precision), threads) if encoder else None,
     )
+    labels = set(models.verifier.labels.values())
+    if not any(label.startswith("entail") for label in labels):
+        raise ModelUnavailable(f"{verifier}: no entailment label in {sorted(labels)}")
+    return models

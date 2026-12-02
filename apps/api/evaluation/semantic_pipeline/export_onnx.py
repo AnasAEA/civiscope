@@ -4,14 +4,37 @@ Run on a machine with network access and the benchmark stack (torch, transformer
 onnxruntime). The analyzer itself only needs onnxruntime, tokenizers and numpy.
 
     python evaluation/semantic_pipeline/export_onnx.py OUT_DIR [NAME ...]
+
+An export that does not match PyTorch (fp32 logits within 1e-3 and the same argmax on every
+check pair) is deleted and the command exits with status 1, so a build cannot ship it.
 """
 
 import hashlib
 import inspect
 import json
+import shutil
 import sys
 import time
 from pathlib import Path
+
+MAX_PARITY_DIFF = 1e-3
+
+
+class ParityError(RuntimeError):
+    """The exported graph does not compute what the PyTorch model computes."""
+
+
+def require_parity(name: str, parity: dict) -> None:
+    """fp32 must match PyTorch: logits within MAX_PARITY_DIFF and, for a classifier, the same
+    label on every check pair. INT8 is recorded but not required to match (it is a different
+    model on purpose)."""
+    fp32 = parity.get("fp32") or {}
+    if (
+        fp32.get("max_abs_diff", float("inf")) > MAX_PARITY_DIFF
+        or fp32.get("argmax_agreement", 1.0) < 1.0
+    ):
+        raise ParityError(f"{name}: fp32 parity failed {fp32}")
+
 
 CHECKPOINTS = {
     # name: (repository, pinned commit, kind)
@@ -124,7 +147,7 @@ def export(name: str, out: Path) -> dict:
     with torch.inference_mode():
         reference = Wrapper(model)(*(check[n] for n in names)).numpy()
     feeds = {n: check[n].numpy() for n in names}
-    exporter = "torchscript"
+    exporter = None
     for dynamo in (False, True):
         torch.onnx.export(
             Wrapper(model),
@@ -143,9 +166,11 @@ def export(name: str, out: Path) -> dict:
         got = ort.InferenceSession(str(fp32), providers=["CPUExecutionProvider"]).run(None, feeds)[
             0
         ]
-        if float(np.abs(got - reference).max()) < 1e-2:
+        if float(np.abs(got - reference).max()) <= MAX_PARITY_DIFF:
             exporter = "dynamo" if dynamo else "torchscript"
             break
+    if exporter is None:
+        raise ParityError(f"{name}: neither exporter matches PyTorch within {MAX_PARITY_DIFF}")
     int8 = target / "model.int8.onnx"
     # Dynamic INT8 changed 15% of DeBERTa verifier decisions on SciFact pairs (quantize_check.py),
     # so verifiers ship in fp32 and only the retrieval models are quantized.
@@ -161,6 +186,7 @@ def export(name: str, out: Path) -> dict:
         if kind == "classifier":
             entry["argmax_agreement"] = float((got.argmax(-1) == reference.argmax(-1)).mean())
         parity[label] = entry
+    require_parity(name, parity)
     record = {
         "name": name,
         "repository": repo,
@@ -191,13 +217,18 @@ def main() -> None:
     out = Path(sys.argv[1])
     names = sys.argv[2:] or list(CHECKPOINTS)
     records = []
+    failed = []
     for name in names:
         try:
             records.append(export(name, out))
             print(json.dumps({"exported": name, "parity": records[-1]["parity"]}), flush=True)
-        except Exception as error:  # keep exporting the others
+        except Exception as error:  # report every failure, then fail the run
+            failed.append(name)
+            shutil.rmtree(out / name, ignore_errors=True)
             print(json.dumps({"failed": name, "error": repr(error)[:500]}), flush=True)
     (out / "exports.json").write_text(json.dumps(records, indent=1))
+    if failed:
+        sys.exit(f"export failed for {', '.join(failed)}")
 
 
 if __name__ == "__main__":
