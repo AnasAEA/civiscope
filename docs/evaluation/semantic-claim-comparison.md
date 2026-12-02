@@ -32,7 +32,7 @@ of the design below comes from those two failures.
 3. **Retrieval.** BM25 and multilingual E5-small (INT8 ONNX) each rank the windows, the two lists
    are fused with reciprocal rank fusion (k = 20), and the top 24 go to the MiniLM-L6 cross-encoder
    reranker (INT8 ONNX). The four best non-overlapping windows per claim are verified.
-4. **Rules first.** Every window goes through the deterministic comparison first. Its decisions
+4. **Rules first.** Each selected window goes through the deterministic comparison first. Its decisions
    and its deliberate abstentions (disputed framing, dates, periods, conflicting statements) are
    kept as they are. The verifier only reads windows the rules did not address.
 5. **Verifier with gates.** A DeBERTa-v3 NLI cross-encoder (fp32 ONNX) reads window and claim.
@@ -45,7 +45,8 @@ of the design below comes from those two failures.
      never drawn from an approximate figure ("about 82%" against "85%").
 6. **Aggregation.** The existing rule: supports or contradicts only when the evidence agrees,
    abstain on conflicts. Copied wording from the same claim is flagged before verification and
-   never counts as support.
+   never counts as support. The same applies to a report from the same speaker and to near copies
+   from the reported page's site with matching figures.
 7. **Budget.** The best window of every claim is verified first, in batches of eight, and the
    remaining ones are marked `time_budget_exhausted` when the 20 s budget runs out. The hosted
    analyzer has 45 s per request, model loading included.
@@ -198,7 +199,7 @@ energy up 0.7% after 5.2%) and the 13.1 million estimate from Full Fact. The oth
   claimed that ..."), one of them also Full Fact quoting the briefing's earlier wording, instead
   of the designated estimate. Right label, wrong evidence.
 - The ABC7 headline ("Consumer prices increased 0.4% in October, higher than expected") is
-  supported by other outlets' headlines on the same figure rather than the designated passages.
+  supported in part by ABC7's own tag page repeating the story, with “rose” in place of “increased”. It misses the designated passages.
 
 On cholera and Ebola nothing was decided, which is the right outcome when the source was not
 captured.
@@ -215,7 +216,7 @@ false supports).
 Rerun on the held-out set with the gate (`610d8d9`, not a clean test): 5 decisions, all with the
 right relationship, 3 of them citing a designated passage, no false support and no false
 contradiction. The gate removed exactly the three windows where Full Fact reports Yusuf's post.
-The two remaining ungrounded supports are the ABC7 headline (other outlets' headlines) and the
+The two remaining ungrounded supports are the ABC7 headline (including its own tag page) and the
 13.1 million figure supported by Full Fact quoting the Migration Observatory briefing.
 
 The registered held-out numbers in the table above stay the reference.
@@ -252,7 +253,11 @@ verifier dynamic INT8 was only 23% faster on this CPU, and it changed too many l
 `deploy/google-cloud/live/analyzer-semantic.Dockerfile` was built natively on the same VM
 (`docker build --platform linux/amd64`, 209 s with the base images already pulled). The first
 stage installs CPU torch and Transformers, exports the three models from their pinned commits and
-checks that all three exported. The final stage is the existing analyzer runtime plus
+requires fp32 parity and classifier argmax agreement before packaging. The analyzer checks every
+file in each shipped model inventory, including the tokenizer and label map. The
+[reference export](../../apps/api/evaluation/semantic_pipeline/model-export-reference.json) records
+the arm64 model files used for the integration checks. Native release exports carry their own
+model manifests. The final stage is the existing analyzer runtime plus
 `onnxruntime` 1.32.0 and `tokenizers` 0.23.3; torch and Transformers are not in it.
 
 - Image: 1,316,087,451 bytes, `linux/amd64`. The models take 866 MiB of it (verifier 713 MiB

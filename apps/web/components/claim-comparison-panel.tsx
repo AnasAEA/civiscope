@@ -127,7 +127,7 @@ export function ComparisonProfileNotice({
         </p>
       ) : (
         <p className="field-hint">
-          Deterministic rules inspect every stored passage first; a gated semantic verifier reads passages rules leave unaddressed. Model-assisted findings are bounded passage checks, not factual probabilities or verdicts.
+          Deterministic rules check the selected passages first. A gated semantic verifier reads passages the rules leave unaddressed. Model-assisted findings are bounded passage checks, not factual probabilities or verdicts.
         </p>
       )}
       {semanticActive && profile && profile.models.length > 0 ? (

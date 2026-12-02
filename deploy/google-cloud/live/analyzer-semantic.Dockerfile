@@ -19,11 +19,8 @@ RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/
 COPY apps/api/evaluation/semantic_pipeline/export_onnx.py ./
 ARG VERIFIER=verifier-deberta-base-fever
 # The large verifier (not the default) needs about 10 GiB while exporting.
-RUN python export_onnx.py /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
-    && python -c "import json,sys; r=json.load(open('/models/exports.json')); sys.exit(0 if len(r)==3 else 'export failed')" \
-    && find /models -path '*/encoder-*/model.onnx' -delete \
-    && find /models -path '*/reranker-*/model.onnx' -delete \
-    && find /models -name 'model.*.onnx' ! -name 'model.int8.onnx' -delete
+RUN python export_onnx.py --runtime-only /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
+    && python -c "import json; r=json.load(open('/models/exports.json')); assert len(r)==3; assert all(m['parity']['fp32']['max_abs_diff'] < 1e-2 and m['parity']['fp32'].get('argmax_agreement', 1) == 1 for m in r)"
 
 FROM python:3.13-slim AS build
 COPY --from=uv /uv /usr/local/bin/uv

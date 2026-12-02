@@ -2,8 +2,8 @@
 
 The analyzer has no network access, so every model is read from a local directory produced by
 ``evaluation/semantic_pipeline/export_onnx.py``. Each model directory holds ``provenance.json``
-with the source repository, pinned revision and SHA-256 of every file. Loading checks file sizes
-and, when asked, the digests.
+with the source repository, pinned revision and SHA-256 of every file. The analyzer verifies the
+whole inventory before loading the models.
 """
 
 import hashlib
@@ -48,10 +48,13 @@ def _record(directory: Path, weights: str, verify: bool) -> ModelRecord:
         raise ModelUnavailable(f"{directory.name}: provenance.json is missing")
     provenance = json.loads(provenance_path.read_text())
     files = provenance.get("files", {})
-    for name in (weights, "tokenizer.json"):
+    if not {weights, "tokenizer.json", "config.json"} <= files.keys():
+        raise ModelUnavailable(f"{directory.name}: provenance is missing required model files")
+    for name, expected in files.items():
+        if Path(name).name != name or name in (".", ".."):
+            raise ModelUnavailable(f"{directory.name}: invalid provenance file name")
         path = directory / name
-        expected = files.get(name)
-        if expected is None or not path.is_file() or path.stat().st_size != expected["bytes"]:
+        if not path.is_file() or path.stat().st_size != expected["bytes"]:
             raise ModelUnavailable(f"{directory.name}: {name} does not match its provenance")
         if verify and _sha256(path) != expected["sha256"]:
             raise ModelUnavailable(f"{directory.name}: {name} digest differs from provenance")
@@ -199,7 +202,7 @@ def load_models(
     verifier_precision: str = "fp32",
     retrieval_precision: str = "int8",
     threads: int = 4,
-    verify_digests: bool = False,
+    verify_digests: bool = True,
 ) -> SemanticModels:
     """DeBERTa verifiers lose too much under dynamic INT8 (see the evaluation write-up), so the
     verifier defaults to fp32 while the retrieval models use INT8."""

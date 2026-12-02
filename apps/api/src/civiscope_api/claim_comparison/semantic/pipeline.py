@@ -16,6 +16,7 @@ from fractions import Fraction
 import bm25s
 import numpy as np
 
+from civiscope_api.acquisition.urls import host_of
 from civiscope_api.claim_comparison import (
     ClaimComparison,
     ClaimComparisons,
@@ -75,6 +76,13 @@ _REPORTED_CLAIM = re.compile(
 )
 _TITLE_PREFIX = re.compile(r"^(?:the|an?|in|on|at|from|according to) ", re.I)
 _REPEAT_TRIGRAM_SHARE = 0.8
+_SAME_SITE_TRIGRAM_SHARE = 0.6
+_NAME = r"[A-Z][\w’'-]*(?:\s+[A-Z][\w’'-]*){0,7}"
+_SPEAKER_ATTRIBUTION = re.compile(
+    rf"\b(?:[Aa]ccording to\s+(?P<according>{_NAME})"
+    rf"|(?P<leading>{_NAME})\s+(?:said|says|wrote|stated|claimed|reported|[a-z-]+\s+that)\b"
+    rf"|(?:said|says|wrote|stated|claimed|reported)\s+(?P<trailing>{_NAME}))"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +222,35 @@ def overlap(claim: str, premise: str) -> float:
     return len(wanted & _content(premise)) / len(wanted) if wanted else 0.0
 
 
+def source_repetition(
+    claim: str, context: str | None, premise: str, source_url: str, reported_url: str
+) -> str | None:
+    """Keep reports from the same speaker and near copies from the same site out of support."""
+    if not years(claim) <= years(premise) or quantity_check(claim, premise):
+        return None
+
+    attribution = " ".join(part for part in (context, claim) if part)
+    speakers = {
+        words(name)[-1]
+        for match in _SPEAKER_ATTRIBUTION.finditer(attribution)
+        for name in match.groups()
+        if name
+    }
+    if speakers and overlap(claim, premise) >= 0.65 and speakers.intersection(words(premise)):
+        return "same_speaker_report"
+
+    source_host = host_of(source_url).removeprefix("www.")
+    reported_host = host_of(reported_url).removeprefix("www.")
+    if source_host and source_host == reported_host:
+        grams = _trigrams(claim)
+        if (
+            len(grams) >= 5
+            and len(grams & _trigrams(premise)) / len(grams) >= _SAME_SITE_TRIGRAM_SHARE
+        ):
+            return "same_site_near_copy"
+    return None
+
+
 def decide(
     probs: np.ndarray, claim: str, hypothesis: str, premise: str, passage: str, policy: Policy
 ) -> tuple[str, str]:
@@ -260,6 +297,8 @@ _DETAIL = {
     "approximate_figure": "The claim's figure is approximate, so a nearby value is not a conflict.",
     "topic_only": "The passage is on the same topic but does not address this assertion.",
     "reported_claim": "The passage reports someone making this claim, which is no evidence for it.",
+    "same_speaker_report": "This passage repeats the same speaker's statement.",
+    "same_site_near_copy": "This passage uses nearly the same wording on the reported page's site.",
     "not_addressed": "The passage does not address this claim.",
     "time_budget_exhausted": "The analysis time budget ran out before this passage was read.",
 }
@@ -280,7 +319,7 @@ class SemanticComparator:
         )
         material = "|".join([*(f"{r.repository}@{r.revision}" for r in models.records), thresholds])
         self.method = MethodRef(
-            name=METHOD_NAME, version=f"3-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
+            name=METHOD_NAME, version=f"4-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
         )
 
     # -- claims ---------------------------------------------------------------------------
@@ -435,21 +474,40 @@ class SemanticComparator:
         pending: list[tuple[int, int, int]] = []  # claim, position in evidence list, pool index
         evidence_lists: list[list[EvidenceComparison]] = []
         for c, item in enumerate(inputs):
-            candidates = [
-                EvidenceCandidate(
-                    span=pool[i].artifact.span(pool[i].start, pool[i].end),
-                    repeated_claim=shared_wording(item.claim.text, pool[i].text),
+            candidates = []
+            repetition_reasons = {}
+            for i in chosen[c]:
+                unit = pool[i]
+                span = unit.artifact.span(unit.start, unit.end)
+                reason = source_repetition(
+                    item.claim.text,
+                    item.context,
+                    unit.text,
+                    unit.artifact.source_url,
+                    seed.source_url if seed is not None else run.request.seed_url,
                 )
-                for i in chosen[c]
-            ]
+                if reason:
+                    repetition_reasons[_span_key(span)] = reason
+                candidates.append(
+                    EvidenceCandidate(
+                        span=span,
+                        repeated_claim=bool(reason) or shared_wording(item.claim.text, unit.text),
+                    )
+                )
             base = compare_claim(item.claim, candidates, artifacts)
             evidence = list(base.evidence)
             index_of = {
                 _span_key(span.span): i for span, i in zip(candidates, chosen[c], strict=True)
             }
             for position, entry in enumerate(evidence):
-                if entry.relationship == "insufficient" and _left_open(entry):
-                    pending.append((c, position, index_of[_span_key(entry.span)]))
+                location = _span_key(entry.span)
+                if location in repetition_reasons:
+                    reason = repetition_reasons[location]
+                    evidence[position] = entry.model_copy(
+                        update={"reason": reason, "detail": _DETAIL[reason]}
+                    )
+                elif entry.relationship == "insufficient" and _left_open(entry):
+                    pending.append((c, position, index_of[location]))
             evidence_lists.append(evidence)
 
         # Best-ranked window of every claim first, so a slow page still gets one reading per

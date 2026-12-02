@@ -6,10 +6,10 @@ onnxruntime). The analyzer itself only needs onnxruntime, tokenizers and numpy.
     python evaluation/semantic_pipeline/export_onnx.py OUT_DIR [NAME ...]
 """
 
+import argparse
 import hashlib
 import inspect
 import json
-import sys
 import time
 from pathlib import Path
 
@@ -57,7 +57,7 @@ def digest(path: Path) -> str:
     return sha.hexdigest()
 
 
-def export(name: str, out: Path) -> dict:
+def export(name: str, out: Path, *, runtime_only: bool = False) -> dict:
     import numpy as np
     import onnxruntime as ort
     import torch
@@ -124,7 +124,7 @@ def export(name: str, out: Path) -> dict:
     with torch.inference_mode():
         reference = Wrapper(model)(*(check[n] for n in names)).numpy()
     feeds = {n: check[n].numpy() for n in names}
-    exporter = "torchscript"
+    parity = {}
     for dynamo in (False, True):
         torch.onnx.export(
             Wrapper(model),
@@ -143,9 +143,15 @@ def export(name: str, out: Path) -> dict:
         got = ort.InferenceSession(str(fp32), providers=["CPUExecutionProvider"]).run(None, feeds)[
             0
         ]
-        if float(np.abs(got - reference).max()) < 1e-2:
+        entry = {"max_abs_diff": float(np.abs(got - reference).max())}
+        if kind == "classifier":
+            entry["argmax_agreement"] = float((got.argmax(-1) == reference.argmax(-1)).mean())
+        if entry["max_abs_diff"] < 1e-2 and entry.get("argmax_agreement", 1.0) == 1.0:
             exporter = "dynamo" if dynamo else "torchscript"
+            parity["fp32"] = entry
             break
+    else:
+        raise ValueError(f"{name}: fp32 export did not match PyTorch ({entry})")
     int8 = target / "model.int8.onnx"
     # Dynamic INT8 changed 15% of DeBERTa verifier decisions on SciFact pairs (quantize_check.py),
     # so verifiers ship in fp32 and only the retrieval models are quantized.
@@ -153,14 +159,15 @@ def export(name: str, out: Path) -> dict:
     if quantized:
         quantize_dynamic(str(fp32), str(int8), weight_type=QuantType.QInt8, per_channel=True)
     export_seconds = time.perf_counter() - started
-    parity = {}
-    for label, path in (("fp32", fp32), ("int8", int8)) if quantized else (("fp32", fp32),):
-        session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    if quantized:
+        session = ort.InferenceSession(str(int8), providers=["CPUExecutionProvider"])
         got = session.run(None, feeds)[0]
         entry = {"max_abs_diff": float(np.abs(got - reference).max())}
         if kind == "classifier":
             entry["argmax_agreement"] = float((got.argmax(-1) == reference.argmax(-1)).mean())
-        parity[label] = entry
+        parity["int8"] = entry
+        if runtime_only:
+            fp32.unlink()
     record = {
         "name": name,
         "repository": repo,
@@ -188,16 +195,20 @@ def export(name: str, out: Path) -> dict:
 
 
 def main() -> None:
-    out = Path(sys.argv[1])
-    names = sys.argv[2:] or list(CHECKPOINTS)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime-only", action="store_true")
+    parser.add_argument("out", type=Path)
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_args()
+    names = args.names or list(CHECKPOINTS)
+    if unknown := set(names) - CHECKPOINTS.keys():
+        parser.error(f"unknown models: {', '.join(sorted(unknown))}")
     records = []
     for name in names:
-        try:
-            records.append(export(name, out))
-            print(json.dumps({"exported": name, "parity": records[-1]["parity"]}), flush=True)
-        except Exception as error:  # keep exporting the others
-            print(json.dumps({"failed": name, "error": repr(error)[:500]}), flush=True)
-    (out / "exports.json").write_text(json.dumps(records, indent=1))
+        record = export(name, args.out, runtime_only=args.runtime_only)
+        records.append(record)
+        print(json.dumps({"exported": name, "parity": record["parity"]}), flush=True)
+    (args.out / "exports.json").write_text(json.dumps(records, indent=1))
 
 
 if __name__ == "__main__":
