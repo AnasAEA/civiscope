@@ -247,3 +247,27 @@ def test_no_independent_source_only_when_nothing_independent_was_read():
         "abstains",
         "insufficient_evidence",
     )
+
+
+@pytest.mark.parametrize(
+    "verb", ["announced", "announced that", "confirmed that", "explained that"]
+)
+def test_other_reporting_verbs_name_the_speaker(verb):
+    seed = f"Mayor Isabel Hernandez {verb} the city opened 24 public libraries in 2024."
+    speakers = reported_speakers(seed, people_only=True)
+    assert speakers == {"Hernandez"}
+    assert attributed_speaker(seed, speakers) == "Hernandez"
+
+
+def test_confirms_without_that_is_not_reporting():
+    assert reported_speakers("Wisconsin confirms its 3rd measles-related death.") == frozenset()
+
+
+def test_mentioning_the_speaker_is_not_reporting_them():
+    speakers = reported_speakers("Jordan Lee announced the vote results.", people_only=True)
+    minutes = (
+        "Official minutes confirm the bond was approved by the park board on Tuesday. "
+        "Jordan Lee attended as an observer."
+    )
+    assert attributed_speaker(minutes, speakers) is None
+    assert attributed_speaker("According to Jordan Lee, the bond was approved.", speakers)

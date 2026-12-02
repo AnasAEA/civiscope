@@ -26,11 +26,17 @@ from civiscope_api.claim_comparison.semantic.text import words
 
 _PLAIN_VERBS = (
     "said|says|say|told|tells|wrote|writes|tweeted|tweets|claimed|stated|argued|argues|insisted|"
-    "insists|alleged|alleges|asserted|asserts|warned|warns|cautioned|cautions|quoted"
+    "insists|alleged|alleges|asserted|asserts|warned|warns|cautioned|cautions|quoted|announced|"
+    "announces|declared|declares|explained|explains|revealed|reveals|admitted|admits|"
+    "acknowledged|acknowledges|stressed|stresses|replied|replies|responded|responds"
 )
-# These also mean something else ("added 255,000 jobs", "posted a loss", "insurance claims"), so
-# they only count when what follows reads as reporting: "added that", "noted:", ", she added.".
-_AMBIGUOUS_VERBS = "added|adds|noted|notes|posted|posts|claims|states"
+# These also mean something else ("added 255,000 jobs", "posted a loss", "insurance claims",
+# "Wisconsin confirms its 3rd death"), so they only count when what follows reads as reporting:
+# "added that", "noted:", ", she added.".
+_AMBIGUOUS_VERBS = (
+    "added|adds|noted|notes|posted|posts|claims|states|confirmed|confirms|suggested|suggests|"
+    "predicted|predicts"
+)
 _AMBIGUOUS = rf"(?:{_AMBIGUOUS_VERBS})\b(?=\s*(?:that\b|on\b|in\b|[,.:;\"“‘'—–]|$))"
 _VERBS = rf"(?:{_PLAIN_VERBS})\b|{_AMBIGUOUS}"
 _REPORTING = re.compile(rf"\b(?:{_VERBS})|\baccording to\b", re.I)
@@ -45,7 +51,8 @@ _SPEAKER_PATTERNS = (
     ),
     re.compile(
         r"\b(?:said|says|wrote|writes|tweeted|claimed|stated|added|argued|insisted|"
-        rf"alleged|asserted|warned|noted)\s+(?:by\s+)?(?:the\s+)?({_NAME})"
+        rf"alleged|asserted|warned|noted|announced|explained|replied)\s+(?:by\s+)?(?:the\s+)?"
+        rf"({_NAME})"
     ),
     re.compile(rf"\baccording to (?:the |a |an )?({_NAME})"),
     re.compile(rf"[—–]\s*({_NAME})\s*\(@\w+\)"),

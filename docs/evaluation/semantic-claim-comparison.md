@@ -137,6 +137,24 @@ when they read as reporting ("added that", ", he added."), and dotted country co
 speakers. EQUATE is an evaluation set for the verifier, so I say it here: its numbers below
 include a fix found on it.
 
+After all the runs, a probe with "Mayor Isabel Hernandez announced the city opened 24 public
+libraries" still passed as support, because "announced" was not in the list. The list now also
+has announced, declared, explained, revealed, admitted, acknowledged, stressed, replied and
+responded, and "confirmed", "suggested" and "predicted" count only before "that" or punctuation
+("Wisconsin confirms its 3rd death" names no speaker). I left out "reported", which mostly
+followed things like "Aftershocks reported by" and "Migrants reported better health". This came
+after the evaluation, so I checked it without the models, from what was saved:
+
+- the speakers found on the reported pages change in three cases only: two organizations, which
+  only count when a claim's own paragraph names them, and a governor in a sidebar of the crime
+  page;
+- none of the 11 saved support readings of the development run and the two held-out runs would
+  now be gated;
+- calibration and EQUATE, rescored from the saved verifier readings, give exactly the same
+  numbers.
+
+So the results below hold for the final code, but they were not produced by it.
+
 ## Models
 
 All models are exported to ONNX from pinned Hugging Face commits by
@@ -184,8 +202,9 @@ faster. Verifiers ship in fp32.
   the source of the comparison package, so any change to the decision code gives a new version,
   and the leading number moves when the rules change on purpose. The previous head and the clean
   run at `93cc306` both reported `3-ac20bcef5319` with different decisions. This change gives
-  `4-688a14680862` (the runs below were made at `d296b75`, `4-e1a4c9a51afe`; the only later
-  change is the reason given when a claim abstains, see "Second held-out set").
+  `4-98875bc1c117`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Two changes came
+  after them: the reason given when a claim abstains (`78ad136`, see "Second held-out set") and
+  more reporting verbs (see "Source independence").
 
 ## Verifier calibration
 
@@ -503,10 +522,12 @@ no Transformers, and it runs `verify_bundle.py` against `model-bundle.json` befo
 
 - At `d296b75` (the runs above): 212 s, bundle check passed with `b192bccea7b4...`, 1,320,215,812
   bytes, ID `sha256:c5ec4474691b...`.
-- At `78ad136` (final): the model stage came from the cache, the bundle check ran again and
+- At `78ad136`: the model stage came from the cache, the bundle check ran again and
   passed with the same fingerprint, 1,316,120,716 bytes, ID `sha256:6928d67f25ea...`. The 4 MB
   less is the bytecode the bundle check used to leave behind. A smoke run on one capture of each
   held-out set took 21.6 s and 17.3 s with the semantic profile (3.7 s and 2.7 s without).
+- The last commit only adds reporting verbs to `independence.py`; models, runtime and the
+  Dockerfile are the same as at `78ad136`, and I did not build the image again.
 - Models: 867 MiB (verifier 713 MiB fp32, E5 130 MiB INT8, reranker 23 MiB INT8, plus
   `model-bundle.json`).
 - A copy of the models with one edited byte in the reranker's `config.json` is refused at load
