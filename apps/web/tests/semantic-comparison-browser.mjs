@@ -372,7 +372,7 @@ try {
     });
   });
 
-  // 1. Semantic profile active
+  // 1. Semantic profile active (live public-web provenance)
   activeMode = "semantic";
   await page.goto(`${webOrigin}/live-demo`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Investigate live" }).click();
@@ -380,7 +380,11 @@ try {
 
   const bodyText = await page.locator("body").innerText();
   assert.equal(bodyText.includes("Explicit rule-based comparison"), false, "Hard-coded wording must be removed");
+  assert.equal(bodyText.includes("Synthetic fixture data"), false, "Live public-web investigation must not display Synthetic fixture data");
+  assert.match(bodyText, /Deterministic rules check the selected passages first/);
   assert.match(bodyText, /never a factual probability/i);
+  await page.locator('[data-section="dossier-summary"] [data-evidence-provenance="live"]').waitFor();
+  await page.getByText("Live public-web capture", { exact: true }).waitFor();
   await page.getByText("Model-assisted: supports", { exact: true }).waitFor();
   await page.getByText("Bounded rule: contradicts", { exact: true }).waitFor();
   await page.getByText("Abstained: insufficient evidence", { exact: true }).waitFor();

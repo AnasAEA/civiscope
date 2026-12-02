@@ -1600,6 +1600,24 @@ div[id] {
   color: var(--status-info);
 }
 
+.meta-badge-live {
+  background: var(--status-ok-bg, #ecfdf5);
+  border-color: var(--status-ok-border, rgba(16, 185, 129, 0.35));
+  color: var(--status-ok, #065f46);
+}
+
+.meta-badge-cached {
+  background: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info);
+}
+
+.meta-badge-replay {
+  background: var(--brand-amber-soft);
+  border-color: var(--status-warn-border);
+  color: var(--status-warn);
+}
+
 .meta-badge-fixture {
   background: var(--brand-amber-soft);
   border-color: var(--status-warn-border);

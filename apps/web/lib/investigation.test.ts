@@ -5,6 +5,8 @@ import {
   buildHighlightedPassages,
   buildPageLookup,
   cardLimitations,
+  classifyArtifactProvenance,
+  classifyLiveBundleProvenance,
   formatUtc,
   hostAndPath,
   parseSpanQuery,
@@ -572,4 +574,47 @@ test("18. explicit_hyperlink without source-side anchor spans yields empty ancho
   if (observed[0]?.kind === "explicit_hyperlink") {
     assert.equal(observed[0].anchorSpans.length, 0);
   }
+});
+
+test("19. classifyLiveBundleProvenance and classifyArtifactProvenance distinguish live, cached, replay, and synthetic", () => {
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "public", artifactConnectors: ["public"], jobMode: "live" }),
+    "live"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "public", artifactConnectors: ["public"], jobMode: "contribute" }),
+    "live"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "public", artifactConnectors: ["public"], jobMode: "replay" }),
+    "replay"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "cached", artifactConnectors: ["public"], jobMode: "live" }),
+    "cached"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "public", artifactConnectors: ["public"], cached: true }),
+    "cached"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "fixture", artifactConnectors: ["public"], jobMode: "live" }),
+    "synthetic"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: "public", artifactConnectors: ["public", "fixture"], jobMode: "live" }),
+    "synthetic"
+  );
+  assert.equal(
+    classifyLiveBundleProvenance({ connector: null, artifactConnectors: [], jobMode: "live" }),
+    "synthetic"
+  );
+
+  assert.equal(classifyArtifactProvenance("public"), "live");
+  assert.equal(classifyArtifactProvenance("public", "replay"), "replay");
+  assert.equal(classifyArtifactProvenance("public", "cached"), "cached");
+  assert.equal(classifyArtifactProvenance("cached"), "cached");
+  assert.equal(classifyArtifactProvenance("replay"), "replay");
+  assert.equal(classifyArtifactProvenance("fixture", "live"), "synthetic");
+  assert.equal(classifyArtifactProvenance(null), "synthetic");
 });
