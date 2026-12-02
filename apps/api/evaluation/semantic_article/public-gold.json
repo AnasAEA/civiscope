@@ -1,0 +1,456 @@
+{
+  "hsts-analysis": {
+    "sha256": "85aaeb59f142886b976061e7f9842dd2237631ec5b603db0efec02b799777816",
+    "labels": [
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          231,
+          473
+        ],
+        "status": "supports",
+        "evidence": [
+          [
+            "av_bac27f9b547c588b1f73a7041b89494f",
+            855,
+            1217
+          ]
+        ],
+        "basis": "Designated exact passage in captured source."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          474,
+          626
+        ],
+        "status": "supports",
+        "evidence": [
+          [
+            "av_371b4bea710cd3524511e8ae24467d54",
+            3991,
+            4219
+          ]
+        ],
+        "basis": "Designated exact passage in captured source."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          627,
+          674
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The archived linked pages do not establish this extracted assertion and its conditions."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          942,
+          1044
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The archived linked pages do not establish this extracted assertion and its conditions."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          1247,
+          1377
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The archived linked pages do not establish this extracted assertion and its conditions."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          1390,
+          1495
+        ],
+        "status": "supports",
+        "evidence": [
+          [
+            "av_371b4bea710cd3524511e8ae24467d54",
+            240,
+            734
+          ],
+          [
+            "av_bac27f9b547c588b1f73a7041b89494f",
+            855,
+            1217
+          ]
+        ],
+        "basis": "Designated exact passage in captured source."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          1636,
+          1783
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The archived linked pages do not establish this extracted assertion and its conditions."
+      },
+      {
+        "claim": [
+          "av_77042f9d6a10b065b594032c4a35c40c",
+          1784,
+          1891
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The archived linked pages do not establish this extracted assertion and its conditions."
+      }
+    ]
+  },
+  "noaa": {
+    "sha256": "a11eba58e98a0cd1c5ec8c0f673546869c87c71c28596ccec8eac7d7ccf19ea0",
+    "labels": [
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          31,
+          226
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          227,
+          418
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          419,
+          523
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          542,
+          722
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          723,
+          773
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          774,
+          851
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          852,
+          960
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      },
+      {
+        "claim": [
+          "av_e10c10564a453c06b5b2a339c0d7237a",
+          1023,
+          1177
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The collection stored the seed only."
+      }
+    ]
+  },
+  "pace-frozen": {
+    "sha256": "c1deb3d0bc1095fde824f2da0c278213ef0992dd55138704115022944123f148",
+    "labels": [
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          403,
+          608
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          710,
+          896
+        ],
+        "status": "supports",
+        "evidence": [
+          [
+            "av_77bd19b598cd3ec6ee5da072eb81fa80",
+            11745,
+            12256
+          ]
+        ],
+        "basis": "Designated exact passage in captured source."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          1089,
+          1173
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          1279,
+          1528
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          1681,
+          1852
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          2229,
+          2404
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          2768,
+          2961
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      },
+      {
+        "claim": [
+          "av_b09397094ec6f42e588a30fbe8a84f1d",
+          3384,
+          3692
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The capture has a different scope, forecasts, or repeats the seed wording without a separate reading."
+      }
+    ]
+  },
+  "quake-v2": {
+    "sha256": "38a3f4b42bec1b6104a84ef3b49e87ad6357f31d95c9d93c333cfff86636e71e",
+    "labels": [
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          51,
+          126
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          169,
+          263
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          283,
+          427
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          550,
+          686
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          687,
+          764
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          975,
+          1140
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          1141,
+          1290
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      },
+      {
+        "claim": [
+          "av_387c566a2918a09d9f46fbba10fdae29",
+          1566,
+          1778
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The official event link shells and unsupported report do not supply a matching record."
+      }
+    ]
+  },
+  "rail": {
+    "sha256": "1fd33745f5fadb70b0dbc91d11cfe5c46346fb7d869b753a0cab6b5c82dc0486",
+    "labels": [
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          15,
+          85
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          122,
+          260
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          261,
+          372
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          373,
+          412
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          465,
+          568
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          570,
+          645
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          646,
+          823
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      },
+      {
+        "claim": [
+          "av_464683fdc32413366a39ed24ce2e1e84",
+          824,
+          988
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "The captured index and table wrappers do not supply a matching record for this claim."
+      }
+    ]
+  }
+}

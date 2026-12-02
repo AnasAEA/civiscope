@@ -1,0 +1,267 @@
+{
+ "verifier": "verifier-deberta-large-wanli@b3546ea6b0",
+ "repository": "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli",
+ "precision": "fp32",
+ "target_precision": 0.9,
+ "climate_fever": {
+  "repository": "tdiggelm/climate_fever",
+  "revision": "e596b4fc4e14eabe6ab3df727da95763a7b7c450",
+  "claims_kept": "1 in 4"
+ },
+ "thresholds": {
+  "support": 1.01,
+  "contradiction": 1.01
+ },
+ "calibration": {
+  "pairs": 1135,
+  "raw_argmax_accuracy": 0.6123,
+  "decisions": 0,
+  "coverage": 0.0,
+  "selective_accuracy": null,
+  "false_supports": 0,
+  "false_support_rate": 0.0,
+  "false_contradictions": 0,
+  "false_contradiction_rate": 0.0,
+  "ms_per_pair": 354.06
+ },
+ "calibration_curve": [
+  {
+   "label": "supports",
+   "threshold": 0.5,
+   "gated_decisions": 45,
+   "gated_precision": 0.7778,
+   "margin_only_decisions": 59,
+   "margin_only_precision": 0.7458
+  },
+  {
+   "label": "supports",
+   "threshold": 0.6,
+   "gated_decisions": 45,
+   "gated_precision": 0.7778,
+   "margin_only_decisions": 59,
+   "margin_only_precision": 0.7458
+  },
+  {
+   "label": "supports",
+   "threshold": 0.7,
+   "gated_decisions": 42,
+   "gated_precision": 0.7857,
+   "margin_only_decisions": 56,
+   "margin_only_precision": 0.75
+  },
+  {
+   "label": "supports",
+   "threshold": 0.8,
+   "gated_decisions": 38,
+   "gated_precision": 0.7895,
+   "margin_only_decisions": 52,
+   "margin_only_precision": 0.75
+  },
+  {
+   "label": "supports",
+   "threshold": 0.85,
+   "gated_decisions": 37,
+   "gated_precision": 0.7838,
+   "margin_only_decisions": 50,
+   "margin_only_precision": 0.76
+  },
+  {
+   "label": "supports",
+   "threshold": 0.9,
+   "gated_decisions": 29,
+   "gated_precision": 0.8276,
+   "margin_only_decisions": 39,
+   "margin_only_precision": 0.7949
+  },
+  {
+   "label": "supports",
+   "threshold": 0.93,
+   "gated_decisions": 29,
+   "gated_precision": 0.8276,
+   "margin_only_decisions": 37,
+   "margin_only_precision": 0.8108
+  },
+  {
+   "label": "supports",
+   "threshold": 0.95,
+   "gated_decisions": 28,
+   "gated_precision": 0.8571,
+   "margin_only_decisions": 36,
+   "margin_only_precision": 0.8333
+  },
+  {
+   "label": "supports",
+   "threshold": 0.97,
+   "gated_decisions": 24,
+   "gated_precision": 0.8333,
+   "margin_only_decisions": 29,
+   "margin_only_precision": 0.8276
+  },
+  {
+   "label": "supports",
+   "threshold": 0.98,
+   "gated_decisions": 19,
+   "gated_precision": 0.8421,
+   "margin_only_decisions": 22,
+   "margin_only_precision": 0.8182
+  },
+  {
+   "label": "supports",
+   "threshold": 0.99,
+   "gated_decisions": 7,
+   "gated_precision": 0.8571,
+   "margin_only_decisions": 9,
+   "margin_only_precision": 0.7778
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.5,
+   "gated_decisions": 38,
+   "gated_precision": 0.6579,
+   "margin_only_decisions": 203,
+   "margin_only_precision": 0.3744
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.6,
+   "gated_decisions": 38,
+   "gated_precision": 0.6579,
+   "margin_only_decisions": 203,
+   "margin_only_precision": 0.3744
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.7,
+   "gated_decisions": 37,
+   "gated_precision": 0.6757,
+   "margin_only_decisions": 200,
+   "margin_only_precision": 0.375
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.8,
+   "gated_decisions": 36,
+   "gated_precision": 0.6944,
+   "margin_only_decisions": 181,
+   "margin_only_precision": 0.3757
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.85,
+   "gated_decisions": 35,
+   "gated_precision": 0.6857,
+   "margin_only_decisions": 174,
+   "margin_only_precision": 0.3793
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.9,
+   "gated_decisions": 33,
+   "gated_precision": 0.7273,
+   "margin_only_decisions": 161,
+   "margin_only_precision": 0.4037
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.93,
+   "gated_decisions": 33,
+   "gated_precision": 0.7273,
+   "margin_only_decisions": 153,
+   "margin_only_precision": 0.4118
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.95,
+   "gated_decisions": 32,
+   "gated_precision": 0.75,
+   "margin_only_decisions": 145,
+   "margin_only_precision": 0.4276
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.97,
+   "gated_decisions": 29,
+   "gated_precision": 0.7586,
+   "margin_only_decisions": 138,
+   "margin_only_precision": 0.4203
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.98,
+   "gated_decisions": 27,
+   "gated_precision": 0.7407,
+   "margin_only_decisions": 123,
+   "margin_only_precision": 0.4228
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.99,
+   "gated_decisions": 26,
+   "gated_precision": 0.7308,
+   "margin_only_decisions": 102,
+   "margin_only_precision": 0.4314
+  }
+ ],
+ "evaluation": {
+  "climate_fever": {
+   "pairs": 970,
+   "raw_argmax_accuracy": 0.6093,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 319.55
+  },
+  "scifact_dev": {
+   "pairs": 90,
+   "raw_argmax_accuracy": 0.6222,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 789.76
+  },
+  "equate_NewsNLI": {
+   "pairs": 968,
+   "raw_argmax_accuracy": 0.751,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 215.38
+  },
+  "equate_RTE_Quant": {
+   "pairs": 166,
+   "raw_argmax_accuracy": 0.747,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 269.55
+  },
+  "equate_RedditNLI": {
+   "pairs": 250,
+   "raw_argmax_accuracy": 0.692,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 212.9
+  }
+ }
+}

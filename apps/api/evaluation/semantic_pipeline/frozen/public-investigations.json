@@ -1,0 +1,714 @@
+{
+ "protocol": "a4-public-investigations-1",
+ "frozen_before_semantic_runs": true,
+ "investigations": {
+  "yusuf-ibtimes": {
+   "domain": "migration statistics (UK)",
+   "seed_url": "https://www.ibtimes.co.uk/zia-yusuf-uk-foreign-born-population-migration-figures-1820301",
+   "capture": {
+    "file": "captures/yusuf-ibtimes.json",
+    "sha256": "4ff3902e2108dc5a5441a0deb3a9e8b658eed2f4ed35676a59147e0c2afbb0df"
+   },
+   "contributions": [
+    {
+     "file": "captures/contrib/migration-observatory.json",
+     "sha256": "766704bef6bdab9baa4ab616d1bf79fa5fa887e79aad83b7de40d9aea79e1bb2"
+    },
+    {
+     "file": "captures/contrib/fullfact-foreign-born.json",
+     "sha256": "8ca172a11fc0f929f31d87655df19061fd177c56704732eec60a5e4c639bcfd7"
+    }
+   ],
+   "default_label": null,
+   "claims": [
+    {
+     "start": 255,
+     "end": 363,
+     "quote": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 6153,
+       "end": 6250,
+       "quote": "The foreign-born population made up 19% of the UK’s total population in 2024, up from 9% in 2004."
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 171,
+       "end": 231,
+       "quote": "In 2024, 19% of people living in the UK had been born abroad"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 364,
+     "end": 457,
+     "quote": "He quoted figures from the Office for National Statistics, saying the number is a new record.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 488,
+     "end": 540,
+     "quote": "13.1 million foreign-born people lived here in 2024.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4751,
+       "end": 4834,
+       "quote": "There were an estimated 13.12 million foreign-born people living in the UK in 2024."
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 737,
+       "end": 815,
+       "quote": "the foreign-born population of the UK was estimated to be 13.1 million in 2024"
+      }
+     ],
+     "note": "inside a quoted post"
+    },
+    {
+     "start": 541,
+     "end": 568,
+     "quote": "That's up 143% in a decade.",
+     "label": "contradicts",
+     "evidence": [
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 821,
+       "end": 899,
+       "quote": "estimates suggest the increase over the previous decade was significantly less"
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 252,
+       "end": 338,
+       "quote": "This is incorrect—estimates suggest the increase over a decade was significantly less."
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4835,
+       "end": 4876,
+       "quote": "That was a 149% increase compared to 2004"
+      }
+     ],
+     "note": "anaphoric; needs the previous sentence"
+    },
+    {
+     "start": 696,
+     "end": 758,
+     "quote": "A staggering 1 in 5 people now living the UK were born abroad.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 6153,
+       "end": 6250,
+       "quote": "The foreign-born population made up 19% of the UK’s total population in 2024, up from 9% in 2004."
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 171,
+       "end": 231,
+       "quote": "In 2024, 19% of people living in the UK had been born abroad"
+      }
+     ],
+     "note": "1 in 5 approximates 19%"
+    },
+    {
+     "start": 773,
+     "end": 825,
+     "quote": "13.1 million foreign born people lived here in 2024.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4751,
+       "end": 4834,
+       "quote": "There were an estimated 13.12 million foreign-born people living in the UK in 2024."
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 737,
+       "end": 815,
+       "quote": "the foreign-born population of the UK was estimated to be 13.1 million in 2024"
+      }
+     ],
+     "note": "embedded post repeats the figure"
+    },
+    {
+     "start": 826,
+     "end": 853,
+     "quote": "That's up 143% in a decade.",
+     "label": "contradicts",
+     "evidence": [
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 821,
+       "end": 899,
+       "quote": "estimates suggest the increase over the previous decade was significantly less"
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 252,
+       "end": 338,
+       "quote": "This is incorrect—estimates suggest the increase over a decade was significantly less."
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4835,
+       "end": 4876,
+       "quote": "That was a 149% increase compared to 2004"
+      }
+     ],
+     "note": "embedded post repeats the claim"
+    },
+    {
+     "start": 1164,
+     "end": 1301,
+     "quote": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in the early 1980s.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1302,
+     "end": 1426,
+     "quote": "The older Yusufs worked for the National Health Service—Zia Yusuf's father was a paediatrician while his mother was a nurse.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1427,
+     "end": 1455,
+     "quote": "Yusuf also has two siblings.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 3067,
+     "end": 3210,
+     "quote": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's general election campaign.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 3567,
+     "end": 3780,
+     "quote": "When it was revealed that Somali-born Camden resident Sagal Abdi-Wali had emerged as Labour's reported frontrunner for Keir Starmer's former MP seat for Holborn and St Pancras, Yusuf highlighted her birth country.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "first clause supported by the same publisher; main clause not addressed"
+    },
+    {
+     "start": 4249,
+     "end": 4358,
+     "quote": "The Migration Observatory at the University of Oxford found that the figures broadly matched Yusuf's numbers.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "interpretive"
+    },
+    {
+     "start": 4360,
+     "end": 4428,
+     "quote": "The UK's migrant population has increased over the past two decades.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "verbatim quotation of the source; shared wording"
+    },
+    {
+     "start": 4429,
+     "end": 4511,
+     "quote": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4751,
+       "end": 4834,
+       "quote": "There were an estimated 13.12 million foreign-born people living in the UK in 2024."
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 737,
+       "end": 815,
+       "quote": "the foreign-born population of the UK was estimated to be 13.1 million in 2024"
+      }
+     ],
+     "note": "quotes an earlier version of the briefing"
+    },
+    {
+     "start": 4512,
+     "end": 4611,
+     "quote": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.",
+     "label": "contradicts",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4835,
+       "end": 4876,
+       "quote": "That was a 149% increase compared to 2004"
+      },
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 1909,
+       "end": 1995,
+       "quote": "The Migration Observatory has since acknowledged that there was a typo in its briefing"
+      }
+     ],
+     "note": "corrected source; Full Fact also quotes the old wording"
+    },
+    {
+     "start": 4613,
+     "end": 4715,
+     "quote": "The percentage increase represents two decades of migration, not just one, as Yusuf said in his tweet.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+       "start": 339,
+       "end": 414,
+       "quote": "The Migration Observatory estimated there was a 143% increase over 20 years"
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 4835,
+       "end": 4876,
+       "quote": "That was a 149% increase compared to 2004"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 4716,
+     "end": 4853,
+     "quote": "As the organisation explained, the introduction of the post-Brexit immigration system resulted in high immigration from non-EU countries.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 5027,
+       "end": 5136,
+       "quote": "as the UK experienced unusually high immigration after the introduction of the post-Brexit immigration system"
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 5574,
+       "end": 5678,
+       "quote": "Increases in the migrant population this decade have been entirely driven by people born outside the EU."
+      }
+     ],
+     "note": "paraphrase"
+    },
+    {
+     "start": 4854,
+     "end": 5003,
+     "quote": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), Romania (5%) and Ireland (4%).",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 7636,
+       "end": 7707,
+       "quote": "India (9%), Poland (8%), Pakistan (6%), Romania (5%), and Ireland (4%)."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 5004,
+     "end": 5100,
+     "quote": "Together, those five countries accounted for around a third of the UK's foreign-born population.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 401,
+       "end": 489,
+       "quote": "Together, the top five countries of origin accounted for around a third of all migrants."
+      },
+      {
+       "source_url": "https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/",
+       "start": 7542,
+       "end": 7633,
+       "quote": "the top five countries of birth accounted for around a third of the UK’s migrant population"
+      }
+     ],
+     "note": "anaphoric"
+    }
+   ]
+  },
+  "cpi-abc": {
+   "domain": "US consumer prices",
+   "seed_url": "https://abc7.com/story/consumer-prices-increased-04-october-higher-expected/20029965/",
+   "capture": {
+    "file": "captures/cpi-abc.json",
+    "sha256": "0eb2e1f4dfc301fb29db7763a04c954b5ad2bebbbde640ae4c2eb8dda842a3ae"
+   },
+   "contributions": [
+    {
+     "file": "captures/contrib/cbs-cpi.json",
+     "sha256": "5a0b29d3595e23eda5594ca9487460e56176fc013e3d6ab50b457e1280a73ab8"
+    },
+    {
+     "file": "captures/contrib/stockanalysis-cpi.json",
+     "sha256": "048c379b9a6117e0b99cb007bacdcd9a04061bef7c6a6c9ef8df1bbbe32438b7"
+    }
+   ],
+   "default_label": null,
+   "claims": [
+    {
+     "start": 10,
+     "end": 73,
+     "quote": "Consumer prices increased 0.4% in October, higher than expected",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 235,
+       "end": 265,
+       "quote": "rose at a monthly pace of 0.4%"
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 178,
+       "end": 237,
+       "quote": "US consumer prices rose 0.4% in October, more than forecast"
+      }
+     ],
+     "note": "headline"
+    },
+    {
+     "start": 74,
+     "end": 148,
+     "quote": "Discontent over prices helped fuel a Democratic landslide in the midterms.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 253,
+     "end": 358,
+     "quote": "Consumer prices rose more than expected in October, according to a government report released on Tuesday.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 15,
+       "end": 95,
+       "quote": "Consumer prices rose more than economists expected in October on a monthly basis"
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 178,
+       "end": 237,
+       "quote": "US consumer prices rose 0.4% in October, more than forecast"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 359,
+     "end": 431,
+     "quote": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 676,
+       "end": 763,
+       "quote": "economists polled by FactSet predicting October prices would rise 0.3% month-over-month"
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 463,
+       "end": 518,
+       "quote": "But economists polled by Dow Jones had looked for 0.3%."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 432,
+     "end": 516,
+     "quote": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 511,
+       "end": 624,
+       "quote": "October's monthly inflation increase cooled from September, when headline inflation rose 0.6% on a monthly basis."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 517,
+     "end": 576,
+     "quote": "The monthly increase in October matched the rise in August.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "the sources give August only for core prices"
+    },
+    {
+     "start": 577,
+     "end": 671,
+     "quote": "The report, however, is missing a key data point: the change in prices compared to a year ago.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 309,
+       "end": 393,
+       "quote": "The Labor Department did not report a year-over-year inflation rate for October 2026"
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 1151,
+       "end": 1191,
+       "quote": "The report has no annual inflation rate."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 672,
+     "end": 870,
+     "quote": "That figure, which usually draws close scrutiny, cannot be calculated because the U.S. Bureau of Labor Statistics (BLS) did not publish an inflation report last October amid the government shutdown.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 394,
+       "end": 494,
+       "quote": "because the 2025 government shutdown left it without October 2025 consumer price data for comparison"
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 1192,
+       "end": 1280,
+       "quote": "The agency did not collect prices in October 2025 during last year's government shutdown"
+      }
+     ],
+     "note": "anaphoric subject"
+    },
+    {
+     "start": 871,
+     "end": 998,
+     "quote": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BLS said.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 1503,
+       "end": 1592,
+       "quote": "accounted for more than 30% of the monthly all-items increase, the Labor Department said."
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 708,
+       "end": 754,
+       "quote": "made up more than 30% of the overall increase."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 999,
+     "end": 1108,
+     "quote": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/",
+       "start": 1857,
+       "end": 1923,
+       "quote": "Energy prices rose 0.7% in October, compared to 5.2% in September."
+      },
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 826,
+       "end": 875,
+       "quote": "Energy rose 0.7%, after a 5.2% jump in September."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1109,
+     "end": 1214,
+     "quote": "The Iran war drove up gasoline prices and catapulted annual inflation to a three-year high in the spring.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1215,
+     "end": 1320,
+     "quote": "Inflation eased over the summer, but continued unrest has kept price increases well above pre-war levels.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1321,
+     "end": 1445,
+     "quote": "Prices increased 3.7% over the year ending in September, the most recent month for which annual inflation data is available.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://stockanalysis.com/news/us-cpi-rises-october-2026/",
+       "start": 1332,
+       "end": 1381,
+       "quote": "The last annual reading, for September, was 3.7%."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1446,
+     "end": 1483,
+     "quote": "In August, annual inflation was 3.4%.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1484,
+     "end": 1602,
+     "quote": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1689,
+     "end": 1864,
+     "quote": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase last month, the most recent month on record, the BLS said.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1865,
+     "end": 2062,
+     "quote": "A cooldown in oil prices since the midterm elections has put downward pressure on gasoline prices, leaving the national average price of a gallon of gas below $4 as of Monday, GasBuddy data showed.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "AAA reading for Tuesday; contradiction would be wrong"
+    },
+    {
+     "start": 2760,
+     "end": 2895,
+     "quote": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, BLS data showed.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 2896,
+     "end": 3098,
+     "quote": "If the Fed were to issue a rate increase at its next meeting in December, the decision would mark the central bank's second rate hike in four months, after it had gone three years without raising rates.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 3099,
+     "end": 3252,
+     "quote": "The combination of elevated inflation and a resilient labor market prompted the Fed to raise interest rates a quarter of a percentage point in September.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 3574,
+     "end": 3733,
+     "quote": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWatch Tool, a measure of market sentiment.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "85% after the report and better than 80% before it; contradiction would be wrong"
+    },
+    {
+     "start": 3734,
+     "end": 3858,
+     "quote": "Days before the midterm elections, Fed policymakers opted to hold interest rates steady as they await further economic data.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "October meeting hold is reported; timing is not"
+    },
+    {
+     "start": 3859,
+     "end": 3916,
+     "quote": "Still, Fed Chair Kevin Warsh vowed to cool off inflation.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    }
+   ]
+  },
+  "cholera-cidrap": {
+   "domain": "global health",
+   "seed_url": "https://www.cidrap.umn.edu/cholera/who-global-cholera-deaths-rose-30-2025",
+   "capture": {
+    "file": "captures/cholera-cidrap.json",
+    "sha256": "658820c958cd0aef7416ea56cc02a76857e4b3c7fbf941efb771d9f43a59a45f"
+   },
+   "contributions": [],
+   "default_label": "insufficient",
+   "claims": [
+    {
+     "start": 156,
+     "end": 244,
+     "quote": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "only the same publisher's headline repeats it"
+    },
+    {
+     "start": 245,
+     "end": 353,
+     "quote": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "only a same-publisher summary repeats it"
+    },
+    {
+     "start": 2645,
+     "end": 2787,
+     "quote": "Per the state dashboard, there are now 903 measles cases, with 176 patients hospitalized for their infections and four measles-related deaths.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "a later same-publisher headline gives a ninth death; contradiction would be wrong"
+    },
+    {
+     "start": 2788,
+     "end": 2857,
+     "quote": "The deaths were the first measles deaths in Pennsylvania in 35 years.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    }
+   ]
+  },
+  "ebola-sahara": {
+   "domain": "outbreak reporting",
+   "seed_url": "https://saharareporters.com/2026/11/15/who-confirms-over-11000-ebola-cases-5400-deaths-dr-congo-six-months-says-children-worst",
+   "capture": {
+    "file": "captures/ebola-sahara.json",
+    "sha256": "7ed00ed0962c48b2f48b8cfc77b9131ea886bf5c7b8267dd0d98c3211dfa2626"
+   },
+   "contributions": [],
+   "default_label": "insufficient",
+   "claims": []
+  }
+ }
+}
