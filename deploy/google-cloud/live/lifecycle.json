@@ -1,0 +1,12 @@
+{
+  "rule": [
+    {
+      "action": {"type": "Delete"},
+      "condition": {"isLive": false, "daysSinceNoncurrentTime": 7}
+    },
+    {
+      "action": {"type": "Delete"},
+      "condition": {"matchesPrefix": ["data/"], "age": 14}
+    }
+  ]
+}

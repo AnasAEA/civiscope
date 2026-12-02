@@ -16,6 +16,7 @@ import { ReportForm } from "./report-form";
 export const dynamic = "force-dynamic";
 
 const NAV_ITEMS = [
+  { label: "Live web investigation", href: "/live-demo" },
   { label: "Try a sample", href: "#try-sample" },
   { label: "How it works", href: "#how-it-works" },
   { label: "Mission & team", href: "/mission" },
@@ -85,9 +86,10 @@ export default async function HomePage() {
       <main id="main" className="home-main">
         <EditorialHero
           kicker="Collective citizen vigilance · Adopt AI Paris 2026"
-          lead="Explore a fictional case. Compare collected sources, see observed links separately from machine suggestions, and check the limits of the evidence."
+          lead="Investigate a live public article across the web or explore a fictional case. Compare collected sources, see observed links separately from machine suggestions, and check the limits of the evidence."
           badges={HERO_BADGES}
-          primary={{ href: "#try-sample", label: "Explore a sample case" }}
+          primary={{ href: "/live-demo", label: "Investigate a live web article" }}
+          secondary={{ href: "#try-sample", label: "Or try a fictional sample" }}
           preview={
             <DossierGlimpse
               label="Fictional example of what Civiscope finds from one submitted article"

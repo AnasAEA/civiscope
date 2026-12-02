@@ -961,6 +961,12 @@ def test_runtime_cannot_pass_for_the_operator_through_a_temp_table(roles, shadow
                 """INSERT INTO audit_events (id, actor_kind, actor_role, action)
                    VALUES (gen_random_uuid(), 'operator', 'civiscope_operator', 'grant.added')"""
             )
+        # Dropped in this session, not left to its end: a backend drops its temp tables while it
+        # exits, after close() has returned, so DROP ROLE in login_roles could still find the
+        # role owning one.
+        conn.execute(
+            psycopg.sql.SQL("DROP TABLE pg_temp.{}").format(psycopg.sql.Identifier(shadow))
+        )
 
 
 def test_whole_hosted_flow_end_to_end(hosted_with_versions, monkeypatch):

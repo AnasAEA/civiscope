@@ -1,0 +1,263 @@
+"""Contract checks for the hosted gateway and the existing publication pipeline."""
+
+import asyncio
+import json
+from pathlib import Path
+from time import time
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from test_public_web_runner import _html_page, _synthetic_capture
+
+OWNER = "1" * 32
+MEMBER = "2" * 32
+STRANGER = "3" * 32
+KEY = "4" * 64
+JOB = "projects/example/locations/europe-west9/jobs/collect"
+API = "/v1/demo/jobs"
+SEED = "https://bulletin.civiscope-demo.org/articles/nitrate"
+SOURCE = "https://laboratory.civiscope-demo.org/articles/nitrate"
+
+
+def headers(actor):
+    return {"X-Live-Key": KEY, "X-Live-Actor": actor}
+
+
+@pytest.fixture
+def live_modules(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_cloud
+    import public_web_live
+
+    return public_web_cloud, public_web_live
+
+
+def test_acl_restart_and_real_v1_to_v2(live_modules, monkeypatch):
+    from public_web_demo import analyze, reassemble
+
+    cloud, hosted = live_modules
+
+    class TestExecution:
+        args = None
+        outcome = "running"
+        count = 0
+
+        async def start(self, args):
+            self.args = args
+            self.outcome = "running"
+            self.count += 1
+            return f"{JOB}/executions/collect-{self.count}"
+
+        async def get(self, name):
+            return cloud.Execution(name, self.outcome)
+
+        async def cancel(self, name):
+            self.outcome = "cancelled"
+
+    async def publication(payload):
+        bundle = analyze(payload["capture"], []) if "capture" in payload else reassemble(payload)
+        return json.loads(hosted.encode(bundle))
+
+    store = cloud.MemoryStore()
+    execution = TestExecution()
+    state = hosted.LiveJobs(store, execution, publication, 3, int(time()) + 600)
+    app = hosted.service()
+    hosted.gateway_routes(app, lambda: state, KEY, JOB)
+
+    def publish(client, capture, *, nonce=None):
+        _, job_id, operation, reserved_nonce, _, _ = execution.args
+        return client.post(
+            f"/internal/capture/{job_id}",
+            headers={
+                "X-Live-Operation": operation,
+                "X-Live-Nonce": nonce or reserved_nonce,
+                "X-Live-Execution": f"collect-{execution.count}",
+            },
+            json=capture,
+        )
+
+    with TestClient(app) as client:
+        assert client.get("/v1/demo/replays").status_code == 403
+        created = client.post(API, headers=headers(OWNER), json={"mode": "live", "url": SEED})
+        assert created.status_code == 202
+        job_id = created.json()["id"]
+        assert created.json()["can_manage_access"]
+        endpoint = f"{API}/{job_id}"
+        assert (
+            client.post(
+                API, headers=headers(MEMBER), json={"mode": "live", "url": SEED}
+            ).status_code
+            == 429
+        )
+        seed = _synthetic_capture(
+            monkeypatch,
+            SEED,
+            {
+                SEED: _html_page(
+                    "River nitrate",
+                    "<p>The laboratory measured 48 micrograms of nitrate in the river "
+                    "on July 2, 2026.</p>",
+                )
+            },
+            f"demo-{job_id}",
+        )
+        assert publish(client, seed, nonce="0" * 64).status_code == 403
+        assert publish(client, seed).status_code == 204
+        assert client.get(endpoint, headers=headers(OWNER)).json()["slot_held"]
+        execution.outcome = "succeeded"
+        assert not client.get(endpoint, headers=headers(OWNER)).json()["slot_held"]
+
+        # A fresh gateway has no in-memory state and still sees the same immutable version.
+        state = hosted.LiveJobs(store, execution, publication, 3, int(time()) + 600)
+        original = client.get(f"{endpoint}/versions/1", headers=headers(OWNER))
+        assert original.status_code == 200
+        v1 = original.json()
+        claim = next(
+            r for r in v1["evidence_requests"]["requests"] if r["kind"] == "claim_primary_evidence"
+        )
+        contribution = {
+            "url": SOURCE,
+            "evidence_request_id": claim["request_id"],
+            "version_record_id": v1["version_record_id"],
+        }
+        for suffix in (
+            "",
+            "/result",
+            "/versions",
+            "/versions/1",
+            f"/versions/{v1['version_record_id']}",
+        ):
+            assert client.get(endpoint + suffix, headers=headers(STRANGER)).status_code == 404
+        assert client.delete(endpoint, headers=headers(STRANGER)).status_code == 404
+        assert (
+            client.post(
+                f"{endpoint}/contribute", headers=headers(STRANGER), json=contribution
+            ).status_code
+            == 404
+        )
+        acl = {"action": "grant", "participant": MEMBER}
+        assert (
+            client.post(f"{endpoint}/access", headers=headers(OWNER), json=acl).status_code == 200
+        )
+        assert client.get(endpoint, headers=headers(MEMBER)).status_code == 200
+        assert not client.get(endpoint, headers=headers(MEMBER)).json()["can_manage_access"]
+        assert (
+            client.post(f"{endpoint}/access", headers=headers(MEMBER), json=acl).status_code == 403
+        )
+
+        started = client.post(f"{endpoint}/contribute", headers=headers(MEMBER), json=contribution)
+        assert started.status_code == 202, started.text
+        assert execution.args[-1] == "single"
+        source = _synthetic_capture(
+            monkeypatch,
+            SOURCE,
+            {
+                SOURCE: _html_page(
+                    "Laboratory nitrate results",
+                    "<p>The laboratory measured 29 micrograms of nitrate in the river "
+                    "on July 2, 2026.</p>",
+                )
+            },
+            f"demo-{job_id}",
+        )
+        published = publish(client, source)
+        assert published.status_code == 204, published.text
+        execution.outcome = "succeeded"
+        assert client.get(endpoint, headers=headers(MEMBER)).json()["latest_version"] == 2
+        assert (
+            client.get(f"{endpoint}/versions/1", headers=headers(OWNER)).content == original.content
+        )
+        v2 = client.get(f"{endpoint}/result", headers=headers(MEMBER)).json()
+        updated = next(
+            r for r in v2["evidence_requests"]["requests"] if r["request_id"] == claim["request_id"]
+        )
+        assert updated["candidate"]["state"] == "received"
+        assert updated["gap"]["state"] == "open"
+        assert v2["claim_comparisons"]["version_record_id"] == v2["version_record_id"]
+        stale = client.post(f"{endpoint}/contribute", headers=headers(MEMBER), json=contribution)
+        assert stale.status_code == 409 and stale.json()["detail"] == "stale_version"
+        acl["action"] = "revoke"
+        assert (
+            client.post(f"{endpoint}/access", headers=headers(OWNER), json=acl).status_code == 200
+        )
+        assert client.get(f"{endpoint}/versions/2", headers=headers(MEMBER)).status_code == 404
+
+        started = client.post(API, headers=headers(OWNER), json={"mode": "live", "url": SEED})
+        ending = f"{API}/{started.json()['id']}"
+        assert client.delete(ending, headers=headers(OWNER)).status_code == 202
+        assert client.get(ending, headers=headers(OWNER)).json()["state"] == "cancelled"
+        state = hosted.LiveJobs(store, execution, publication, 3, int(time()) + 600)
+        failed = client.post(API, headers=headers(OWNER), json={"mode": "live", "url": SEED})
+        assert failed.status_code == 429 and failed.json()["detail"] == "run_budget_exhausted"
+        assert execution.count == 3
+
+
+def test_metered_requests_and_downloads_survive_restart(live_modules, monkeypatch):
+    cloud, hosted = live_modules
+    monkeypatch.setattr(hosted, "MAX_REQUESTS", 2)
+    monkeypatch.setattr(hosted, "MAX_DOWNLOAD_BYTES", 3)
+    store = cloud.MemoryStore()
+
+    async def check():
+        first = hosted.LiveJobs(store, None, None, 1, int(time()) + 600)
+        await first.admit()
+        await store.write("bundle", b"xx", generation="0")
+        assert (await first.download("bundle")).body == b"xx"
+        second = hosted.LiveJobs(store, None, None, 1, int(time()) + 600)
+        with pytest.raises(HTTPException, match="request_budget_exhausted"):
+            await second.admit()
+        with pytest.raises(HTTPException, match="download_budget_exhausted"):
+            await second.download("bundle")
+
+    asyncio.run(check())
+
+
+def test_five_simultaneous_jobs_across_gateway_replacements(live_modules):
+    cloud, hosted = live_modules
+
+    class TestExecution:
+        def __init__(self):
+            self.outcomes = {}
+
+        async def start(self, args):
+            execution = f"{JOB}/executions/collect-{args[1]}"
+            self.outcomes[execution] = "running"
+            return execution
+
+        async def get(self, name):
+            return cloud.Execution(name, self.outcomes[name])
+
+        async def cancel(self, name):
+            self.outcomes[name] = "cancelled"
+
+    async def verify():
+        blobs = cloud.MemoryStore()
+        metadata = cloud.MemoryStore()
+        execution = TestExecution()
+        stop = int(time()) + 600
+
+        def gateway():
+            return hosted.LiveJobs(blobs, execution, None, 600, stop, metadata=metadata, slots=5)
+
+        starts = await asyncio.gather(
+            *(gateway().start(f"{i:032x}", SEED) for i in range(10)),
+            return_exceptions=True,
+        )
+        admitted = [attempt for attempt in starts if isinstance(attempt, dict)]
+        blocked = [attempt for attempt in starts if isinstance(attempt, HTTPException)]
+        assert len(admitted) == 5
+        assert [response.detail for response in blocked] == ["capacity"] * 5
+        restart = gateway()
+        assert len((await restart.control())["active"]) == 5
+        first = await restart.get(admitted[0]["id"])
+        await restart.cancel(first["owner"], first["id"])
+        await restart.start(OWNER, SEED)
+        control = await gateway().control()
+        assert len(control["active"]) == 5
+        assert len(control["starts"]) == 6
+        assert len(execution.outcomes) == 6
+        assert (await gateway().get(first["id"]))["state"] == "cancelled"
+        assert not blobs.objects
+
+    asyncio.run(verify())

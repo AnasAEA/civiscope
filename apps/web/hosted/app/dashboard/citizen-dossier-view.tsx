@@ -4,8 +4,18 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { EvidenceNeeded } from "@/components/evidence-needed";
 import { StatusBadge } from "@/hosted/components/status-badge";
-import { parseEvidenceRequests, type EvidenceRequestsView } from "@/lib/evidence-requests";
-import { classifyDeclaredDate, formatUtc, sourceFieldLabel } from "@/lib/investigation";
+import {
+  parseEvidenceRequests,
+  type EvidenceRequestsView,
+  type EvidenceSourceView,
+} from "@/lib/evidence-requests";
+import {
+  buildHighlightedPassages,
+  classifyDeclaredDate,
+  formatUtc,
+  sourceFieldLabel,
+  type SpanRange,
+} from "@/lib/investigation";
 import { parseArtifact } from "@/lib/receipt-parse";
 import type { ArtifactVersion, DeclaredField } from "@/lib/receipt-types";
 import { parseHistory, parseVersion, type VersionRecord } from "@/lib/version-record";
@@ -49,6 +59,12 @@ export function CitizenDossierView({
   const [currentReqState, setCurrentReqState] = useState<{
     recordId: string;
     view: EvidenceRequestsView;
+  } | null>(null);
+  const [selectedSource, setSelectedSource] = useState<{
+    recordId: string;
+    artifactId: string;
+    span: SpanRange | null;
+    token: number;
   } | null>(null);
 
   // Reject machine_inferred relationship form
@@ -393,8 +409,21 @@ export function CitizenDossierView({
               hasPreviousVersion={Boolean(activeRecord.previousId)}
               state={activeView}
               sourceHref={({ versionId }) => `#citizen-stored-${versionId}`}
+              onSelectSource={(source: EvidenceSourceView) => {
+                setSelectedSource((prev) => ({
+                  recordId: source.recordId,
+                  artifactId: source.versionId,
+                  span: source.span ?? null,
+                  token: (prev?.token ?? 0) + 1,
+                }));
+              }}
+              onContribute={
+                viewingCurrent
+                  ? (requestId) => onContributeToRequest(investigationId, requestId)
+                  : undefined
+              }
             />
-            {openRequests.length ? (
+            {viewingCurrent && openRequests.length ? (
               <div className="workspace-toolbar">
                 {openRequests.map((req) => (
                   <button
@@ -413,17 +442,26 @@ export function CitizenDossierView({
           <section aria-label="Stored sources">
             <h4>Stored sources ({activeRecord.dossier.version.artifacts.length})</h4>
             <ul className="published-list">
-              {activeRecord.dossier.version.artifacts.map(({ version_id, source_url }) => (
-                <li key={`${activeRecord.id}:${version_id}`} id={`citizen-stored-${version_id}`} className="hosted-panel">
-                  <CitizenStoredSource
-                    api={api}
-                    investigationId={investigationId}
-                    versionRecordId={activeRecord.id}
-                    artifactId={version_id}
-                    label={source_url}
-                  />
-                </li>
-              ))}
+              {activeRecord.dossier.version.artifacts.map(({ version_id, source_url }) => {
+                const highlight =
+                  selectedSource &&
+                  selectedSource.recordId === activeRecord.id &&
+                  selectedSource.artifactId === version_id
+                    ? { span: selectedSource.span, token: selectedSource.token }
+                    : null;
+                return (
+                  <li key={`${activeRecord.id}:${version_id}`} id={`citizen-stored-${version_id}`} className="hosted-panel">
+                    <CitizenStoredSource
+                      api={api}
+                      investigationId={investigationId}
+                      versionRecordId={activeRecord.id}
+                      artifactId={version_id}
+                      label={source_url}
+                      requestedHighlight={highlight}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </section>
         </>
@@ -457,12 +495,14 @@ function CitizenStoredSource({
   versionRecordId,
   artifactId,
   label,
+  requestedHighlight,
 }: {
   api: CitizenApiClient;
   investigationId: string;
   versionRecordId: string;
   artifactId: string;
   label: string;
+  requestedHighlight?: { span: SpanRange | null; token: number } | null;
 }) {
   const [opened, setOpened] = useState<{
     source: NonNullable<ReturnType<typeof citizenEvidenceSource>>;
@@ -470,6 +510,12 @@ function CitizenStoredSource({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [clearedToken, setClearedToken] = useState<number | null>(null);
+
+  const activeSpan =
+    requestedHighlight && clearedToken !== requestedHighlight.token
+      ? requestedHighlight.span
+      : null;
 
   async function openSource() {
     setBusy(true);
@@ -489,6 +535,29 @@ function CitizenStoredSource({
     }
   }
 
+  useEffect(() => {
+    if (!requestedHighlight || opened) return;
+    let cancelled = false;
+    api
+      .getVersionArtifact(investigationId, versionRecordId, artifactId)
+      .then((body) => {
+        if (cancelled) return;
+        const source = citizenEvidenceSource(body, artifactId);
+        const artifact = source?.kind === "stored" ? parseArtifact(body) : null;
+        if (!source || (source.kind === "stored" && !artifact)) {
+          throw new Error("Stored source could not be parsed.");
+        }
+        setOpened({ source, artifact });
+        setError("");
+      })
+      .catch((err) => {
+        if (!cancelled) setError(mapCitizenApiError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, artifactId, investigationId, opened, requestedHighlight, versionRecordId]);
+
   if (!opened) return (
     <div>
       <p className="hosted-subnote">{label}</p>
@@ -500,6 +569,11 @@ function CitizenStoredSource({
   );
 
   const { source, artifact } = opened;
+  const highlighted =
+    artifact && activeSpan
+      ? buildHighlightedPassages(artifact.text, artifact.passages, activeSpan)
+      : null;
+
   return (
     <div className="citizen-card citizen-stored-source">
       {source.kind === "restricted" ? <p className="hosted-subnote">Stored text is unavailable.</p> : (
@@ -532,11 +606,48 @@ function CitizenStoredSource({
             </p>
           ) : null}
           {source.kind === "link_only" ? <p className="hosted-subnote">Link-only reference. Read the original for the text.</p> : null}
-          {artifact ? <p className="workspace-source-text">{artifact.text}</p> : null}
+          {highlighted?.highlightApplied && activeSpan ? (
+            <p className="field-hint" role="status">
+              Highlighted exact stored span (offsets {activeSpan.start}–{activeSpan.end}).
+            </p>
+          ) : null}
+          {artifact ? (
+            highlighted?.highlightApplied ? (
+              <div className="workspace-source-text" data-highlighted-span={`${activeSpan?.start}-${activeSpan?.end}`}>
+                {highlighted.blocks.map((block, blockIndex) => (
+                  <p key={block.passageId ?? `gap-${blockIndex}`} className="mb-3 last:mb-0">
+                    {block.segments.map((segment, segIndex) =>
+                      segment.highlighted ? (
+                        <mark key={segIndex} className="evidence-highlight-mark">
+                          {segment.text}
+                        </mark>
+                      ) : (
+                        <span key={segIndex}>{segment.text}</span>
+                      )
+                    )}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <p className="workspace-source-text">{artifact.text}</p>
+            )
+          ) : null}
         </>
       )}
-      <div>
-        <button type="button" className="button-secondary" onClick={() => setOpened(null)}>
+      <div className="workspace-toolbar">
+        {activeSpan && requestedHighlight ? (
+          <button type="button" className="button-secondary" onClick={() => setClearedToken(requestedHighlight.token)}>
+            Clear highlight
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="button-secondary"
+          onClick={() => {
+            setOpened(null);
+            if (requestedHighlight) setClearedToken(requestedHighlight.token);
+          }}
+        >
           Close stored text
         </button>
       </div>

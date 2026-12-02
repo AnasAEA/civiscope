@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
+const liveHosted = process.env.NEXT_PUBLIC_DEMO_RUNNER_ORIGIN === "/api/live";
+
 const nextConfig: NextConfig = {
+  ...(liveHosted ? {
+    output: "standalone",
+    async headers() {
+      return [{
+        source: "/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'" },
+        ],
+      }];
+    },
+  } : {}),
   poweredByHeader: false,
   // Stops `next dev` from writing a generated AGENTS.md into the repository.
   agentRules: false,

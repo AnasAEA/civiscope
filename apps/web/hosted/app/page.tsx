@@ -142,6 +142,10 @@ export default async function Home() {
   const pair = version ? datePair(version) : null;
   const stats = version ? caseStats(version) : null;
   const citizen = citizenPlatformEnabled();
+  const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
+  const liveHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
+    ? `${liveOrigin}/live-demo`
+    : null;
   const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
 
   return (
@@ -169,6 +173,11 @@ export default async function Home() {
               ) : (
                 <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Read the cases</Link></Button>
               )}
+              {liveHref ? (
+                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
+                  <a href={liveHref}>Investigate a public article</a>
+                </Button>
+              ) : null}
               {demo ? (
                 <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
                   <Link href={caseHref(demo.slug)}>Open the demo case</Link>
@@ -179,6 +188,31 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {liveHref ? (
+        <section aria-labelledby="live-investigation-entry-title" className="border-b border-line bg-surface">
+          <div className="frame py-8">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-accent">
+                  Invitation preview · Live public web
+                </p>
+                <h2 id="live-investigation-entry-title" className="mt-1.5 text-[22px] font-medium tracking-[-0.015em] text-fg">
+                  Investigate a live public article with invited collaborators
+                </h2>
+                <p className="mt-1.5 text-[15px] leading-[1.6] text-fg-2">
+                  Run bounded public-web collection, inspect extracted claims and bounded comparisons, and contribute primary sources across persistent versions in the isolated live service.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark">
+                  <a href={liveHref}>Open live investigation <ArrowRight aria-hidden /></a>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {demo && version ? (
         <section aria-labelledby="demo-title" className="border-b border-line">

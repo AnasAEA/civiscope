@@ -146,8 +146,8 @@ def _scoped_key(principal_id: UUID, key: str) -> str:
     return "hosted:" + hashlib.sha256(f"{principal_id}:{key}".encode()).hexdigest()
 
 
-def _open_request_count(conn, investigation_id: UUID) -> int:
-    current, _, _ = read_current_requests(conn, investigation_id)
+def _open_request_count(conn, investigation_id: UUID, *, include_claims: bool) -> int:
+    current, _, _ = read_current_requests(conn, investigation_id, include_claims=include_claims)
     if current is None or current.state != "available":
         return 0
     return sum(1 for req in current.requests if req.gap.state is GapState.OPEN)
@@ -297,7 +297,9 @@ def _comment_item(row: dict, handle: str) -> CommentItem:
     )
 
 
-def _validate_comment_target(conn, investigation_id: UUID, body: CreateCommentRequest) -> None:
+def _validate_comment_target(
+    conn, investigation_id: UUID, body: CreateCommentRequest, *, include_claims: bool
+) -> None:
     target = body.target
     version_row = None
     if target.version_record_id is not None:
@@ -316,7 +318,9 @@ def _validate_comment_target(conn, investigation_id: UUID, body: CreateCommentRe
             raise ReviewError(404, "Resource not found")
     elif target.kind == "evidence_request":
         assert target.version_record_id is not None
-        req_set = read_requests(conn, investigation_id, target.version_record_id)
+        req_set = read_requests(
+            conn, investigation_id, target.version_record_id, include_claims=include_claims
+        )
         if req_set is None or req_set.state != "available" or req_set.get(target.id or "") is None:
             raise ReviewError(404, "Resource not found")
     elif target.kind == "correction":
@@ -392,7 +396,11 @@ def install(app: FastAPI, settings: Settings, caller_dependency) -> None:
                 if not rows:
                     break
                 for row in rows:
-                    open_count = _open_request_count(conn, row["investigation_id"])
+                    open_count = _open_request_count(
+                        conn,
+                        row["investigation_id"],
+                        include_claims=settings.claim_evidence_requests,
+                    )
                     if not open_requests or open_count > 0:
                         matched.append((row, open_count))
                         if len(matched) >= limit + 1:
@@ -689,7 +697,9 @@ def install(app: FastAPI, settings: Settings, caller_dependency) -> None:
             except admission.AdmissionRefused:
                 raise ReviewError(429, admission.REFUSED_DETAIL) from None
 
-            _validate_comment_target(conn, investigation_id, body)
+            _validate_comment_target(
+                conn, investigation_id, body, include_claims=settings.claim_evidence_requests
+            )
             comment_id = uuid4()
             inserted = conn.execute(
                 """INSERT INTO comments

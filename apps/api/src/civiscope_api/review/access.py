@@ -139,7 +139,9 @@ def issue_invitation(
         if not _contributor_only(conn, body.recipient_principal_id, investigation):
             raise ReviewError(422, "Invitation recipient is unavailable")
         if body.evidence_request_id is not None:
-            current_requests, _, _ = read_current_requests(conn, investigation_id)
+            current_requests, _, _ = read_current_requests(
+                conn, investigation_id, include_claims=settings.claim_evidence_requests
+            )
             target_request = (
                 current_requests.get(body.evidence_request_id)
                 if current_requests is not None and current_requests.state == "available"
@@ -457,7 +459,9 @@ def submit_open_contribution(
         if profile is None or not profile.accepts_page(body.submitted_url):
             raise ReviewError(422, "URL is outside the collection's source profile")
         if body.evidence_request_id is not None:
-            current_requests, _, _ = read_current_requests(conn, investigation_id)
+            current_requests, _, _ = read_current_requests(
+                conn, investigation_id, include_claims=settings.claim_evidence_requests
+            )
             target_request = (
                 current_requests.get(body.evidence_request_id)
                 if current_requests is not None and current_requests.state == "available"

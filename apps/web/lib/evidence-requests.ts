@@ -8,6 +8,9 @@ export type EvidenceSourceView = {
   recordId: string;
   versionId: string;
   span?: { start: number; end: number };
+  role?: string;
+  quote?: string;
+  connections?: string[];
 };
 
 export type EvidenceRequestView = {
@@ -29,6 +32,7 @@ export const EVIDENCE_REQUEST_LABELS = {
   inaccessible_document: "Document could not be retrieved",
   conflicting_publication_date: "Publication dates need review",
   insufficient_independent_corroboration: "Independent evidence needed",
+  claim_primary_evidence: "Primary evidence for a claim",
 } as const;
 
 export const EVIDENCE_CHANGE_LABELS = {
@@ -61,6 +65,7 @@ export type EvidenceRequestsView =
       kind: "available";
       recordId: string;
       machineVersionId: string;
+      rulesVersion?: string;
       appliedRevision: number | null;
       incomplete: string[];
       comparison: EvidenceRequestComparison | null;
@@ -234,11 +239,32 @@ export function parseEvidenceRequests(
       if (span === null) {
         return null;
       }
+      const role = isNonEmptyString(ref.role, 128) ? ref.role : undefined;
+      let quote: string | undefined;
+      if (ref.quote !== undefined && ref.quote !== null) {
+        if (role !== "claim_passage" || !isNonEmptyString(ref.quote, 1200)) {
+          return null;
+        }
+        if (span && Array.from(ref.quote).length !== span.end - span.start) {
+          return null;
+        }
+        quote = ref.quote;
+      }
+      if (role === "claim_passage" && (!span || !quote)) {
+        return null;
+      }
+      const connections =
+        Array.isArray(ref.connections) && ref.connections.every((item) => isNonEmptyString(item, 128))
+          ? (ref.connections as string[])
+          : undefined;
       sources.push({
         label: sourceTitleOrLabel(version, ref.artifact_version_id, ref.label),
         recordId: expected.recordId,
         versionId: ref.artifact_version_id,
         ...(span ? { span } : {}),
+        ...(role ? { role } : {}),
+        ...(quote ? { quote } : {}),
+        ...(connections && connections.length > 0 ? { connections } : {}),
       });
     }
 
@@ -306,10 +332,16 @@ export function parseEvidenceRequests(
     });
   }
 
+  const rulesVersion =
+    isRecord(body.rules) && isNonEmptyString(body.rules.version, 32)
+      ? body.rules.version
+      : undefined;
+
   return {
     kind: "available",
     recordId: expected.recordId,
     machineVersionId: version.machine_version_id,
+    ...(rulesVersion ? { rulesVersion } : {}),
     appliedRevision,
     incomplete,
     comparison: parseComparison(comparison, version),

@@ -1,0 +1,68 @@
+name: Live release images
+
+on:
+  push:
+    branches: [deploy/live-plane]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-release-images
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: Build and verify native Linux AMD64 images
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          test "$(uname -m)" = x86_64
+          bash -n deploy/google-cloud/live/cloud.sh
+          LIVE_PROJECT=civiscope-live-test deploy/google-cloud/live/cloud.sh plan
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+      - name: Export and test the release images
+        run: |
+          set -euo pipefail
+          mkdir images
+          docker buildx create --name live-release --driver docker-container --use
+          source_commit="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse HEAD^{tree})"
+          jq -n --arg commit "$source_commit" --arg tree "$source_tree" \
+            --arg run "$GITHUB_RUN_ID" '{source_commit:$commit, source_tree:$tree, run:$run, images:{}}' \
+            > images/release.json
+
+          for component in api web; do
+            name="civiscope-live-$component"
+            docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+              --label "org.opencontainers.image.revision=$source_commit" \
+              --label "org.civiscope.source.tree=$source_tree" \
+              --file "deploy/google-cloud/live/$component.Dockerfile" \
+              --tag "$name" --output "type=oci,dest=images/$name.tar" .
+            digest="$(skopeo inspect --format '{{.Digest}}' "oci-archive:images/$name.tar")"
+            skopeo copy "oci-archive:images/$name.tar" "docker-daemon:$name:release"
+            test "$(docker inspect --format '{{.Architecture}}' "$name:release")" = amd64
+            test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name:release")" = "$source_commit"
+            jq --arg component "$component" --arg digest "$digest" --arg archive "$name.tar" \
+              '.images[$component] = {manifest_digest:$digest, archive:$archive, platform:"linux/amd64"}' \
+              images/release.json > images/release.tmp
+            mv images/release.tmp images/release.json
+          done
+
+          docker run --rm --network none --entrypoint python civiscope-live-api:release \
+            -c 'from public_web_live import analyzer_from_env; assert analyzer_from_env()'
+          docker run --rm --network none --entrypoint node civiscope-live-web:release \
+            -e 'const p=require("./.next/server/app-paths-manifest.json"); if (!p["/api/live/[...path]/route"]) process.exit(1)'
+          cd images
+          sha256sum ./*.tar release.json > SHA256SUMS
+          cat release.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: civiscope-live-amd64-${{ github.sha }}
+          path: images/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0

@@ -15,6 +15,7 @@ import itertools
 import json
 import multiprocessing
 import pickle
+import threading
 import time
 from collections.abc import Collection
 from multiprocessing.connection import Connection
@@ -66,12 +67,60 @@ def _serve(connection: Connection) -> None:
         connection.send_bytes(json.dumps([request_id, *reply]).encode())
 
 
+class _OwnedConnection:
+    """Parent pipe end that stays open until an in-flight exchange thread releases it.
+
+    Closing a pipe fd from the event-loop thread while a worker thread is still inside
+    ``_exchange`` lets the OS recycle that integer fd for the next child's pipe while the old
+    thread still holds it. Deferring ``close()`` to ``release()`` keeps the fd exclusive until
+    the aborted thread exits.
+    """
+
+    def __init__(self, connection: Connection) -> None:
+        self.connection = connection
+        self._lock = threading.Lock()
+        self._in_use = False
+        self._close_requested = False
+
+    def acquire(self) -> bool:
+        with self._lock:
+            if self._close_requested:
+                return False
+            self._in_use = True
+            return True
+
+    def release(self) -> None:
+        with self._lock:
+            self._in_use = False
+            should_close = self._close_requested
+        if should_close:
+            self.connection.close()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._close_requested:
+                return
+            self._close_requested = True
+            should_close = not self._in_use
+        if should_close:
+            self.connection.close()
+
+
 def _exchange(connection: Connection, message: bytes, deadline: float) -> object | None:
     """Blocking part, run in a thread. None means no answer before the deadline."""
     connection.send_bytes(message)
     if not connection.poll(max(0.0, deadline - time.monotonic())):
         return None
     return json.loads(connection.recv_bytes())
+
+
+def _exchange_owned(owner: _OwnedConnection, message: bytes, deadline: float) -> object | None:
+    if not owner.acquire():
+        return None
+    try:
+        return _exchange(owner.connection, message, deadline)
+    finally:
+        owner.release()
 
 
 def _check_analysis(analysis: AnalysisResult, run: InvestigationRunResult) -> None:
@@ -95,7 +144,7 @@ class AnalysisProcess:
 
     def __init__(self) -> None:
         self._process: BaseProcess | None = None
-        self._connection: Connection | None = None
+        self._connection: _OwnedConnection | None = None
         self._request_ids = itertools.count(1)
         self._starts = 0
 
@@ -108,7 +157,7 @@ class AnalysisProcess:
         """Number of times the analysis child has been respawned after its initial start."""
         return max(0, self._starts - 1)
 
-    def _ensure_started(self) -> Connection:
+    def _ensure_started(self) -> _OwnedConnection:
         if self._process is None or not self._process.is_alive() or self._connection is None:
             self.stop()
             parent, child = _SPAWN.Pipe()
@@ -117,12 +166,12 @@ class AnalysisProcess:
             )
             process.start()
             child.close()
-            self._process, self._connection = process, parent
+            self._process, self._connection = process, _OwnedConnection(parent)
             self._starts += 1
         return self._connection
 
     def stop(self) -> None:
-        """Terminate the child, kill it if it ignores that, then close the pipe."""
+        """Terminate the child, kill it if it ignores that, then close or retire the pipe."""
         process, connection = self._process, self._connection
         self._process = self._connection = None
         if process is not None:
@@ -132,7 +181,10 @@ class AnalysisProcess:
             if process.is_alive():
                 process.kill()
                 process.join(STOP_GRACE_SECONDS)
-        # Close after the child is gone, so a thread blocked on the pipe gets EOF and returns.
+            if not process.is_alive():
+                process.close()
+        # Retire after the child is gone so an in-flight thread wakes on EOF and closes the fd
+        # itself once it has finished accessing the connection.
         if connection is not None:
             connection.close()
 
@@ -187,7 +239,7 @@ class AnalysisProcess:
             # The thread waits at most until the deadline on poll(). The outer timeout only
             # matters if sending itself blocks (a child stuck before reading its pipe).
             async with asyncio.timeout(timeout + STOP_GRACE_SECONDS):
-                reply = await asyncio.to_thread(_exchange, connection, message, deadline)
+                reply = await asyncio.to_thread(_exchange_owned, connection, message, deadline)
             if reply is None:
                 raise AnalysisTimeout
             finished = True
