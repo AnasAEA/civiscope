@@ -65,6 +65,14 @@ _ATTRIBUTION = re.compile(
     r"|\baccording to [^,.;]+|^[^,]{0,80}?\b(?:said|says|told|wrote)\b(?: that)?[:,]?\s)",
     re.I,
 )
+# A window that reports someone's claim ("X claimed that ...") repeats it, it is not evidence.
+_REPORTED_CLAIM = re.compile(
+    r"\b(?:claim(?:s|ed)?\s+(?:that\b|it\b|the\b)|alleg(?:es|ed|ing)\b|asserted\b|"
+    r"purported(?:ly)?\b|"
+    r"(?:posted|tweeted|wrote)\s+(?:on|in)\s+(?:x|twitter|social media|a post)\b|"
+    r"in a (?:post|tweet|video)\b)",
+    re.I,
+)
 _TITLE_PREFIX = re.compile(r"^(?:the|an?|in|on|at|from|according to) ", re.I)
 _REPEAT_TRIGRAM_SHARE = 0.8
 
@@ -214,6 +222,8 @@ def decide(
     if entail >= max(neutral, contra):
         if entail < policy.support or entail - max(neutral, contra) < policy.margin:
             return "insufficient", "below_support_threshold"
+        if _REPORTED_CLAIM.search(premise):
+            return "insufficient", "reported_claim"
         if reason := scope_check(claim, premise, passage):
             return "insufficient", reason
         if reason := quantity_check(claim, premise):
@@ -249,6 +259,7 @@ _DETAIL = {
     "figure_differs": "The passage gives a different figure that may measure something else.",
     "approximate_figure": "The claim's figure is approximate, so a nearby value is not a conflict.",
     "topic_only": "The passage is on the same topic but does not address this assertion.",
+    "reported_claim": "The passage reports someone making this claim, which is no evidence for it.",
     "not_addressed": "The passage does not address this claim.",
     "time_budget_exhausted": "The analysis time budget ran out before this passage was read.",
 }

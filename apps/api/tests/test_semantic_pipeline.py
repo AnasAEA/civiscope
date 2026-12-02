@@ -156,3 +156,25 @@ def test_shared_wording_is_detected_before_verification():
     )
     assert shared_wording(claim, copy)
     assert not shared_wording(claim, "Cholera cases fell by 20% from 2024.")
+
+
+@pytest.mark.parametrize(
+    "premise",
+    [
+        "In a post on X last week, the spokesperson claimed that the foreign-born population was "
+        "13.1 million in 2024, and that this was up 143% in a decade.",
+        "The councillor alleged the depot closed in 2024 with 80 job losses.",
+        "He wrote on social media that the depot closed in 2024 with 80 job losses.",
+    ],
+)
+def test_a_reported_claim_is_not_support(premise):
+    claim = "The depot closed in 2024 with 80 job losses. That's up 143% in a decade."
+    sure = np.array([0.99, 0.005, 0.005])
+    assert decide(sure, claim, claim, premise, premise, STRICT)[1] == "reported_claim"
+
+
+def test_an_official_statement_with_said_still_supports():
+    claim = "Shelter prices increased 0.3% in October."
+    premise = "Shelter costs rose 0.3% in October, the Labor Department said."
+    result = decide(np.array([0.99, 0.005, 0.005]), claim, claim, premise, premise, STRICT)
+    assert result == ("supports", "semantic_entailment")

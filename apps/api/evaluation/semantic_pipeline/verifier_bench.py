@@ -14,6 +14,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -166,7 +167,7 @@ def fit(rows, probs, target=0.9, minimum=10):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models", type=Path, required=True)
+    parser.add_argument("--models", type=Path)
     parser.add_argument("--verifier", required=True)
     parser.add_argument("--precision", default="fp32", choices=("int8", "fp32"))
     parser.add_argument("--threads", type=int, default=4)
@@ -181,10 +182,27 @@ def main() -> None:
     )
     parser.add_argument("--target", type=float, default=0.9)
     parser.add_argument("--readings", type=Path, help="also write raw probabilities here")
+    parser.add_argument(
+        "--from-readings",
+        type=Path,
+        help="score probabilities saved by --readings instead of running the model, for example "
+        "after a change to the gates",
+    )
     args = parser.parse_args()
 
-    weights = "model.int8.onnx" if args.precision == "int8" else "model.onnx"
-    verifier = PairClassifier(_record(args.models / args.verifier, weights, False), args.threads)
+    saved = None
+    if args.from_readings:
+        saved = {
+            name: {item[0]: item[1:] for item in items}
+            for name, items in json.loads(args.from_readings.read_text()).items()
+        }
+        record = _record(args.models / args.verifier, "model.onnx", False) if args.models else None
+        verifier = SimpleNamespace(record=record)
+    else:
+        weights = "model.int8.onnx" if args.precision == "int8" else "model.onnx"
+        verifier = PairClassifier(
+            _record(args.models / args.verifier, weights, False), args.threads
+        )
     scifact = json.loads(args.scifact.read_text())
     calibration, evaluation = [], {"climate_fever": [], "scifact_dev": []}
     revision = resolve(args.climate_fever_revision)
@@ -195,18 +213,21 @@ def main() -> None:
     for row in equate(args.equate):
         evaluation.setdefault(f"equate_{row['split']}", []).append(row)
 
-    def read(rows):
+    def read(rows, name):
+        if saved is not None:
+            return [saved[name][r["id"]] for r in rows], 0.0
         started = time.perf_counter()
         probs = verifier.nli([r["passage"] for r in rows], [r["claim"] for r in rows])
         return probs.tolist(), time.perf_counter() - started
 
-    cal_probs, cal_seconds = read(calibration)
+    cal_probs, cal_seconds = read(calibration, "calibration")
     readings = {"calibration": cal_probs}
     thresholds = fit(calibration, cal_probs, args.target)
     policy = Policy(support=thresholds["support"], contradiction=thresholds["contradiction"])
     report = {
-        "verifier": verifier.record.short,
-        "repository": verifier.record.repository,
+        "verifier": verifier.record.short if verifier.record else args.verifier,
+        "repository": verifier.record.repository if verifier.record else None,
+        "scored_from_saved_readings": bool(saved),
         "precision": args.precision,
         "target_precision": args.target,
         "climate_fever": {
@@ -221,7 +242,7 @@ def main() -> None:
         "evaluation": {},
     }
     for name, rows in evaluation.items():
-        probs, seconds = read(rows)
+        probs, seconds = read(rows, name)
         report["evaluation"][name] = metrics(rows, probs, policy) | {
             "ms_per_pair": round(1000 * seconds / max(len(rows), 1), 2)
         }
