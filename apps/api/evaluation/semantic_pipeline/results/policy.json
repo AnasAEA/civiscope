@@ -1,0 +1,53 @@
+{
+ "rule": "PROTOCOL.md, choosing the verifier and thresholds",
+ "candidates": [
+  {
+   "verifier": "verifier-deberta-base-fever",
+   "revision": "6f5cf0a2b5",
+   "thresholds": {
+    "support": 0.98,
+    "contradiction": 1.01
+   },
+   "calibration_coverage": 0.0106,
+   "calibration_selective_accuracy": 0.9167,
+   "ms_per_pair": 113.22,
+   "fast_enough": true
+  },
+  {
+   "verifier": "verifier-deberta-large-wanli",
+   "revision": "b3546ea6b0",
+   "thresholds": {
+    "support": 1.01,
+    "contradiction": 1.01
+   },
+   "calibration_coverage": 0.0,
+   "calibration_selective_accuracy": null,
+   "ms_per_pair": 354.06,
+   "fast_enough": true
+  },
+  {
+   "verifier": "verifier-deberta-small-long",
+   "revision": "9a77395d4d",
+   "thresholds": {
+    "support": 1.01,
+    "contradiction": 1.01
+   },
+   "calibration_coverage": 0.0,
+   "calibration_selective_accuracy": null,
+   "ms_per_pair": 53.59,
+   "fast_enough": true
+  }
+ ],
+ "chosen": {
+  "verifier": "verifier-deberta-base-fever",
+  "revision": "6f5cf0a2b5",
+  "thresholds": {
+   "support": 0.98,
+   "contradiction": 1.01
+  },
+  "calibration_coverage": 0.0106,
+  "calibration_selective_accuracy": 0.9167,
+  "ms_per_pair": 113.22,
+  "fast_enough": true
+ }
+}

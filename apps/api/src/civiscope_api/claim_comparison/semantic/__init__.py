@@ -18,7 +18,7 @@ from civiscope_api.contracts import ArtifactVersion, InvestigationRunResult
 
 PROFILE_ENV = "CLAIM_COMPARISON_PROFILE"
 MODEL_DIR_ENV = "SEMANTIC_MODEL_DIR"
-DEFAULT_VERIFIER = "verifier-deberta-large-wanli"
+DEFAULT_VERIFIER = "verifier-deberta-base-fever"
 
 __all__ = [
     "ModelUnavailable",

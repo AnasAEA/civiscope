@@ -72,7 +72,7 @@ def run_once(capture: Path, env: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, required=True)
-    parser.add_argument("--verifier", default="verifier-deberta-large-wanli")
+    parser.add_argument("--verifier", default="verifier-deberta-base-fever")
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("captures", type=Path, nargs="+")
     args = parser.parse_args()

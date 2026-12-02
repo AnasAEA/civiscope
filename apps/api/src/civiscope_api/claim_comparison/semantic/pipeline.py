@@ -71,10 +71,14 @@ _REPEAT_TRIGRAM_SHARE = 0.8
 
 @dataclass(frozen=True, slots=True)
 class Policy:
-    """Decision thresholds fitted on calibration data (see the evaluation write-up)."""
+    """Decision thresholds fitted on calibration data (see the evaluation write-up).
 
-    support: float = 0.90
-    contradiction: float = 0.90
+    The defaults are the registered choice for DeBERTa-v3 base: support at 0.98, the lowest
+    threshold with 90% calibration precision. No threshold reached 90% for contradiction, so it
+    is disabled (above 1) and only the rules can report a contradiction."""
+
+    support: float = 0.98
+    contradiction: float = 1.01
     margin: float = 0.30
     min_overlap: float = 0.35
     time_budget_seconds: float = 30.0
