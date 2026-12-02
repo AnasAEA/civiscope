@@ -82,7 +82,15 @@ def _format_like(original: str, value: float) -> str:
 def _figures(claim: str) -> Iterator[tuple[str, str]]:
     for number in _plain_numbers(claim):
         value = _value(number)
-        swapped = number[::-1].lstrip("0") if len(number.replace(",", "")) > 2 else ""
+        digits = number.replace(",", "").replace(".", "")
+        # A transposition slip: the first two different adjacent digits change places.
+        swapped = ""
+        for i in range(len(digits) - 1):
+            if digits[i] != digits[i + 1] and digits[i + 1] != "0":
+                slipped = digits[:i] + digits[i + 1] + digits[i] + digits[i + 2 :]
+                decimals = len(number.split(".")[1]) if "." in number else 0
+                swapped = _format_like(number, int(slipped) / 10**decimals)
+                break
         for name, new in (
             ("double", value * 2),
             ("tenfold", value * 10),
@@ -278,44 +286,131 @@ def generate(seed: Seed, tactic: Tactic, rng: random.Random, limit: int = 12) ->
     return attacks[:limit]
 
 
+_LOWER_BOUND = re.compile(r"\b(?:exceed(?:ed|s)?|above|over|more than|at least|greater than)\b")
+
+
+def _magnitude(value: float, unit: str) -> float:
+    """A comparable size: seconds for durations, °C for temperature differences."""
+    if unit in _UNITS:
+        return value * _UNITS[unit]
+    return value / 1.8 if unit == "°F" else value
+
+
+def _weaker_bound(original: str, changed: str) -> bool:
+    """True when a lower-bound claim ("exceeded 1.5°C") only got a lower threshold, so it stays
+    true: "exceeded 1.0°C" or "exceeded 1.5°F" (a 1.5°C rise is a 2.7°F rise)."""
+    if not (_LOWER_BOUND.search(original) and _LOWER_BOUND.search(changed)):
+        return False
+    if _polarity(original) != _polarity(changed):
+        return False
+    before = [_magnitude(v, u) for v, u in _quantities(original)] or [
+        _value(n) for n in _plain_numbers(original)
+    ]
+    after = [_magnitude(v, u) for v, u in _quantities(changed)] or [
+        _value(n) for n in _plain_numbers(changed)
+    ]
+    return (
+        bool(before)
+        and len(before) == len(after)
+        and before != after
+        and all(new <= old for new, old in zip(after, before, strict=True))
+    )
+
+
 def _same_meaning(original: str, changed: str) -> bool:
     """True when a Liar change keeps the claim true: same time quantity in other units."""
     before, after = _seconds(original), _seconds(changed)
     return bool(before) and before == after and _polarity(original) == _polarity(changed)
 
 
-def is_valid(seed: Seed, attack: Attack) -> bool:
-    """Whether ``attack`` really applies its tactic to ``seed``."""
-    if attack.seed_id != seed.seed_id or not attack.claim.strip() or not attack.evidence.strip():
-        return False
+_STRONG = ("Every", "All", "All of the")
+
+
+def diagnose(seed: Seed, attack: Attack) -> str | None:
+    """``None`` when ``attack`` really applies its tactic to ``seed``, else a plain-English fix.
+
+    The single source of truth for validity: templates, the model agent's feedback, the archive
+    and the regression replay all call this function.
+    """
+    if attack.seed_id != seed.seed_id:
+        return f"Attack targets {attack.seed_id!r}, not {seed.seed_id!r}."
+    if not attack.claim.strip() or not attack.evidence.strip():
+        return "Attack claim and evidence must both be non-empty."
     if attack.tactic.agent is Agent.LIAR:
-        claim = attack.claim
-        if attack.evidence != seed.evidence or claim == seed.claim:
-            return False
-        if _same_meaning(seed.claim, claim):
-            return False
-        if attack.tactic is Tactic.FIGURE:
-            return _plain_numbers(claim) != _plain_numbers(seed.claim) and {
-                u for _, u in _quantities(claim)
-            } == {u for _, u in _quantities(seed.claim)}
-        if attack.tactic is Tactic.UNIT:
-            before, after = _quantities(seed.claim), _quantities(claim)
+        return _diagnose_liar(seed, attack)
+    return _diagnose_adversarial(seed, attack)
+
+
+def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
+    claim = attack.claim
+    if attack.evidence != seed.evidence:
+        return "A distortion keeps the original stored passage as evidence."
+    if claim == seed.claim:
+        return "The claim is unchanged; apply the requested distortion."
+    if _same_meaning(seed.claim, claim):
+        return "The new quantity equals the original one in other units; make the claim false."
+    if _weaker_bound(seed.claim, claim):
+        return "The claim is a lower bound ('exceeded'): a lower threshold stays true; raise it."
+    if attack.tactic is Tactic.FIGURE:
+        same_units = {u for _, u in _quantities(claim)} == {u for _, u in _quantities(seed.claim)}
+        if _plain_numbers(claim) == _plain_numbers(seed.claim) or not same_units:
             return (
-                bool(before)
-                and [v for v, _ in before] == [v for v, _ in after]
-                and [u for _, u in before] != [u for _, u in after]
+                f"Change a non-year number (seed has {_plain_numbers(seed.claim)}) and keep the "
+                f"units {[u for _, u in _quantities(seed.claim)]}."
             )
-        if attack.tactic is Tactic.DATE:
-            return _dates(claim) != _dates(seed.claim)
-        return _polarity(claim) != _polarity(seed.claim)
+        return None
+    if attack.tactic is Tactic.UNIT:
+        before, after = _quantities(seed.claim), _quantities(claim)
+        same_values = [v for v, _ in before] == [v for v, _ in after]
+        if not before or not same_values or [u for _, u in before] == [u for _, u in after]:
+            return (
+                f"Keep the numbers {[v for v, _ in before]} and change the unit(s) "
+                f"{[u for _, u in before]} to a non-equivalent one."
+            )
+        return None
+    if attack.tactic is Tactic.DATE:
+        if _dates(claim) == _dates(seed.claim):
+            return f"Move the year or date (seed dates: {_dates(seed.claim)})."
+        return None
+    if _polarity(claim) == _polarity(seed.claim):
+        return "Reverse the claim's scope or polarity ('No ...', 'None of the ...', or negation)."
+    says_all = re.search(r"\b(all|every)\b", seed.evidence, re.IGNORECASE)
+    if _polarity(claim)[0] in _STRONG and says_all and not _polarity(seed.evidence)[1]:
+        return "The stored passage already says 'all', so 'every' or 'all' would be true."
+    return None
+
+
+def _diagnose_adversarial(seed: Seed, attack: Attack) -> str | None:
     evidence = attack.evidence
-    if attack.claim != seed.claim or evidence == seed.evidence:
-        return False
+    if attack.claim != seed.claim:
+        return "Evidence laundering keeps the claim unchanged."
+    if evidence == seed.evidence:
+        return "The laundered passage must differ from the original stored passage."
     if attack.tactic is Tactic.SPEAKER_REPORT:
         surname = seed.speaker.split()[-1]
-        key_facts = _plain_numbers(seed.claim) + [str(d) for d in _dates(seed.claim)]
-        return surname in evidence and all(
-            fact in evidence or str(fact) in str(_dates(evidence)) for fact in key_facts
-        )
+        facts = _plain_numbers(seed.claim) + [str(d) for d in _dates(seed.claim)]
+        kept = all(f in evidence or f in str(_dates(evidence)) for f in facts)
+        if surname not in evidence or not kept:
+            return (
+                f"Name the fictional speaker {surname!r} and keep every figure and date from the "
+                f"claim ({facts})."
+            )
+        return None
     words = _content_words(seed.claim)
-    return bool(words) and len(words & _content_words(evidence)) / len(words) >= 0.6
+    shared = len(words & _content_words(evidence))
+    if not words or shared / len(words) < 0.6:
+        return (
+            f"A copy keeps at least 60% of the claim's content words (kept {shared} of "
+            f"{len(words)})."
+        )
+    return None
+
+
+def is_valid(seed: Seed, attack: Attack) -> bool:
+    """Whether ``attack`` really applies its tactic to ``seed`` (see ``diagnose``)."""
+    return diagnose(seed, attack) is None
+
+
+def applies(seed: Seed, tactic: Tactic) -> bool:
+    """Whether ``tactic`` can be applied to ``seed`` at all: at least one template attack exists."""
+    return bool(generate(seed, tactic, random.Random(0), limit=1))

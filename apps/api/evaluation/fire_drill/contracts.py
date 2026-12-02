@@ -83,3 +83,6 @@ class Verdict:
     reason: str  # the checker's reason code, e.g. "quantifier_conflict", "reported_speaker"
     proof: str  # the exact stored sentence the checker relied on, empty when it relied on none
     oracle: str  # "rules" (compare_claim) or "gates" (decide with a forced confident verifier)
+    # Distortions only: what #153's gates alone decide on the same evidence if the verifier were
+    # wrongly confident ("supports" means only the model's own judgement stands in the way).
+    gates_alone: str = ""

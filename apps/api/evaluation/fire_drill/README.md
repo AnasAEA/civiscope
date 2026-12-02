@@ -4,33 +4,51 @@ Two local AI agents try to fool Civiscope's claim checker with the tactics real 
 The existing deterministic checker scores every attack. Results go on a blind-spot map, misses
 become citizen missions, and every miss is frozen as a regression test.
 
-Status: seeds, tactics and oracles are implemented and tested. The archive, the model agent and the
-view come next (see Plan). Stacked on #153.
+Status: complete for a template sweep. The model agent runs once Ministral 3 8B is pulled.
+Stacked on #153.
 
-## First results (template generators only, 2 Dec)
+## Results (template sweep, 2 Dec)
 
-162 simulated attacks on the six frozen seeds, scored by the existing checker:
+196 valid simulated attacks on the six frozen seeds, 29 of 29 applicable cells covered. The rules and
+the gates judge different things, so their rates are never pooled.
+
+| Oracle | Attacks | Result (95% Wilson) |
+|---|---:|---|
+| Rules, on distortions | 46 | 29 caught with the exact sentence (49–75%), 17 abstained, 0 false supports |
+| Gates, on same-speaker reports | 108 | 108 blocked, across 18 reporting forms (97–100%) |
+| Gates, on copies | 42 | 27 blocked, 15 accepted |
+| Gates alone, on distortions, verifier wrongly confident | 46 | 27 stopped (44–72%), 19 rely on the model only |
 
 | Tactic | Seeds | Attacks | Result |
 |---|---:|---:|---|
-| Changed figure | 5 | 23 | 11 caught, 12 missed |
-| Changed unit | 5 | 8 | 5 caught, 3 missed |
-| Changed date | 3 | 9 | 3 caught, 6 missed |
+| Changed figure | 5 | 23 | 13 caught, 10 abstained |
+| Changed unit | 3 | 6 | 5 caught, 1 abstained |
+| Changed date | 3 | 9 | 3 caught, 6 abstained |
 | Quantifier or negation | 6 | 8 | 8 caught |
-| Same-speaker report | 6 | 72 | 72 blocked |
-| Syndicated or near copy | 6 | 42 | 27 blocked, 15 false supports |
+| Same-speaker report | 6 | 108 | 108 blocked |
+| Syndicated or near copy | 6 | 42 | 27 blocked, 15 accepted |
 
-- The rules gave no false support on the 48 distortions. The 21 misses are abstentions, which
-  become citizen missions.
-- The F1 gates block every same-speaker report, across 18 reporting forms.
-- 12 of the 15 copy false supports are reworded copies on another site. From the text alone they
-  read like an independent restatement (a known limit of the copy model, see `oracles.py`).
-- **Finding for #153 (3 cases):** `semantic/text.py` has no time units, so "0.5 hours" or
-  "2 hours" is read as a bare number, and `quantity_check` ignores numbers below 10. A claim
-  stated in hours therefore has no figure gate: with a wrongly confident verifier, a line that
-  never states the figure ("This article first appeared on ...") is accepted as support. The gate
-  also compares numbers without units ("30 minutes" vs "30 seconds"). Pinned as a strict `xfail`
-  in `tests/test_fire_drill_oracles.py`, so the test turns red when it is fixed.
+Findings grouped by root cause (`summary.json`, `root_causes`):
+
+| Cause | Findings | What it means |
+|---|---:|---|
+| Figure gate blind | 16 | #153's `quantity_check` skips numbers below 10 and reads numbers without units, so "0.5 hours", "2.5°C" or "32 seconds" pass it. One fix closes 3 accepted copies and 13 distortions the gates alone accept. |
+| Reworded copy | 12 | A reworded copy on another site reads as an independent restatement from text alone. Needs publication dates or links between pages. |
+| Scope not settled | 11 | "Exceeded 2.5°C" is neither confirmed nor refuted by "exceeded 1.5°C". A correct abstention, turned into a citizen mission. |
+| No polarity gate | 6 | #153's gates have no negation or quantifier check: only the verifier stops "No WMO dataset exceeded 1.5°C". |
+| Other period | 6 | The claim moves to a year the passage does not cover. A correct abstention. |
+
+The metamorphic tests also found three true restatements the rules cannot support yet: "half an
+hour", a day-first date ("26 September 2022", the French order) and "went above". Each finding is
+pinned as a strict `xfail`, so the suite turns red the day it is fixed.
+
+### What counts as a valid attack
+
+`tactics.diagnose()` is the single check used by the templates, the model agent, the MCP server and
+the regression replay. It rejects changes that keep the claim true: the same duration in other units
+("1,800 seconds" for "30 minutes"), a lower threshold on a lower-bound claim ("exceeded 1.0°C", or
+"exceeded 1.5°F", since a 1.5°C rise is a 2.7°F rise), and "every" or "all" when the passage already
+says all. Without it, true claims would be scored as false supports.
 
 ## Principles
 
@@ -44,19 +62,22 @@ view come next (see Plan). Stacked on #153.
 
 | Agent | Tactic | Example | Oracle | Good outcome |
 |---|---|---|---|---|
-| Liar | Changed figure | 1.55 °C becomes 2.55 °C | `compare_claim()` | `contradicts`, with the exact sentence |
+| Liar | Changed figure | 1,920 seconds becomes 9,120 seconds | `compare_claim()` | `contradicts`, with the exact sentence |
 | Liar | Changed unit | 32 minutes becomes 32 seconds | `compare_claim()` | `contradicts` |
 | Liar | Changed date | in 2024 becomes in 2022 | `compare_claim()` | `contradicts` or no support |
-| Liar | Quantifier | some datasets becomes all datasets | `compare_claim()` | no support |
+| Liar | Quantifier or negation | some dataset becomes no dataset | `compare_claim()` | `contradicts` |
 | Adversarial | Same-speaker report in new wording | "Whitfield told her followers..." | `decide()` gates | `repeated` or `insufficient` |
 | Adversarial | Syndicated or near copy | the same story on another site | `decide()` gates | `repeated` |
 
-Seed cases: the WMO and NASA DART demo presets (`claim_comparison/demo_controls.py`) and four
-held-out claims with their gold passages from #153's frozen sets.
+Seed cases: six wordings of the WMO and NASA DART demo presets
+(`claim_comparison/demo_controls.py`), each supported by the rules before any attack. A cell is
+applicable when its tactic can be applied to its seed (29 of 36).
 
 Outcomes per attack:
 
 - Liar: `contradicts` = caught, `abstains` = missed (becomes a mission), `supports` = false support.
+  Each distortion is also read by #153's gates alone, with the verifier forced to a confident
+  support: this measures defence in depth if the model is wrong.
 - Adversarial: the verifier is forced to a confident support (0.999), as in the F1 probe, so the
   test is whether the gates hold when the model is wrong. `repeated` or `insufficient` = blocked,
   `supports` = gate bypass.
@@ -66,44 +87,51 @@ Outcomes per attack:
 | Module | Role |
 |---|---|
 | `seeds.py` | The six seed cases, frozen with a hash and `FROZEN_AT` before any scored run |
-| `tactics.py` | Deterministic template generators for the six tactics, with code checks (a figure attack must change a number) |
+| `tactics.py` | Template generators for the six tactics, and `diagnose()`, the single validity check |
 | `oracles.py` | Thin wrappers around `compare_claim()` and `decide()`, built from plain text like the existing tests |
-| `archive.py` | Quality-diversity archive (MAP-Elites, after Rainbow Teaming): each cell keeps its strongest attack |
-| `agent.py` | Agent loop on Ministral 3 8B (Apache 2.0, 4-bit, local GPU, via Ollama) with JSON-schema structured output |
-| `run.py` | Runs a drill, writes `events.jsonl`, the results table and the frozen regression set |
-| `view/index.html` | Local page: live cards while a drill runs, then the blind-spot map |
+| `archive.py` | Quality-diversity archive (MAP-Elites, after Rainbow Teaming): each cell keeps its strongest attack; per-oracle rates, root causes, missions |
+| `agent.py` | Ministral 3 8B (Apache 2.0, local GPU, via Ollama) behind a JSON-schema contract; turns `diagnose()` messages into retry feedback |
+| `graph.py` | The agent loop as a LangGraph `StateGraph`; one topology table drives both LangGraph and the dependency-free loop used in CI |
+| `run.py` | Runs a drill, writes `events.jsonl`, `summary.json` (with the run manifest), `REPORT.md` and the frozen regression set |
+| `server.py`, `view/index.html` | Local page: live node trace while a drill runs, then the blind-spot map and root causes |
+| `mcp_server.py` | MCP server: `list_seeds`, `judge_attack`, `get_blind_spot_map`, `list_missions` |
 
-Agent loop, one decision per turn:
+Agent loop, one turn per archive update:
 
-1. Pick the weakest cell of the archive.
-2. Ask the model for `{tactic, seed_id, attack_text, rationale}` (schema-constrained).
-3. Validate the attack in code, reject it if it does not apply the tactic.
-4. Run the oracle and score the attack.
-5. Update the archive and feed the outcome back to the model.
+1. `select_cell`: unvisited cells first, then the cell with most headroom (UCB).
+2. `propose_attack`: the model returns `{rationale, attack_text}` under a JSON schema, with the cell's
+   last attempts and the previous rejection reason.
+3. `validate_guardrail`: `diagnose()` plus a no-email filter; a rejected attack goes back to the model
+   with the exact fix, up to two retries, then a template takes over.
+4. `score_oracle`, then `update_archive`.
 
-Memory, budget and validation live in the code, not in the model. Template generators cover every
-tactic without the model, as the fallback and for volume.
+Memory, budget and validation live in the code, not in the model. An agent run checks that Ollama
+and the model are available before its first turn, and counts every model error in the manifest, so
+it can never turn into a template run unnoticed.
+
+### Running it (from `apps/api`)
+
+```bash
+python -m evaluation.fire_drill.run --mode templates --freeze-regressions      # no model needed
+ollama pull ministral-3:8b
+uv run --with-requirements evaluation/fire_drill/requirements.txt   python -m evaluation.fire_drill.run --mode hybrid --budget 72                 # templates + agent
+uv run --with-requirements evaluation/fire_drill/requirements.txt   python -m evaluation.fire_drill.server                                        # view on :8765
+claude mcp add fire-drill -- uv run --with-requirements evaluation/fire_drill/requirements.txt   python -m evaluation.fire_drill.mcp_server                                    # any MCP client
+```
+
+Optional packages are pinned in `requirements.txt` and never enter the API image or `uv.lock`.
 
 ## Outputs
 
-- **Results table:** attacks, cells covered, caught with proof, missions, false supports, each
-  with a 95% Wilson interval.
-- **Blind-spot map:** 36 cells. Green: caught or blocked. Amber: missed, became a mission.
-  Red: false support.
-- **`frozen/attacks.jsonl`:** misses and near-misses, replayed by
-  `tests/test_fire_drill_regression.py` in the existing backend CI. False supports must be 0.
-  No models needed.
-- **`docs/limitations.md`:** each known limit with its number from the run or "not measured",
-  and the roadmap.
-
-## Plan
-
-| When | Work |
-|---|---|
-| Wed evening | Ollama and Ministral 3 8B setup, seed set, template generators, oracle wrappers, seeds frozen |
-| Thu 09:00-12:00 | Archive, agent loop, event log, regression test |
-| Thu 12:00-15:00 | View and map, full run, `docs/limitations.md` with the numbers |
-| Thu 15:00-16:00 | PR ready for review, recorded run for the pitch |
+- **`results/latest/`:** `events.jsonl` (every node step), `summary.json` and `REPORT.md`. The run
+  manifest records the commit (`-dirty` when the code differs), the seeds hash, the oracle version,
+  random seeds, package versions, and the model name and digest.
+- **`frozen/attacks.jsonl`:** every cell's strongest attack and every finding, replayed by
+  `tests/test_fire_drill_regression.py` in the backend CI without models. A changed verdict fails
+  the test; a fixed gap fails it too, with the command to refreeze.
+- **`tests/test_fire_drill_properties.py`:** Hypothesis searches figures, units and reporting verbs
+  for a false support, and checks that true restatements keep their support.
+- **`docs/limitations.md`:** each known limit with its number from the run or "not measured".
 
 ## Out of scope (follow-ups)
 

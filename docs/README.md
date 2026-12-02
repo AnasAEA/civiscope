@@ -15,7 +15,7 @@ initial plan. Use the linked runbooks for a demo or an operational rehearsal.
 | Investigation and authorization contracts | [Investigation workflow](architecture/investigation-workflow.md), [integration contracts](architecture/integration-contracts.md), [M2 authorization](architecture/m2-authorization-contract.md) |
 | Collector and update loop | [Bounded acquisition](architecture/acquisition.md), [investigation reassembly](architecture/investigation-reassembly.md), [evidence requests](architecture/evidence-request-contract.md) |
 | Version persistence review from 19 November | [Issue #38 status](architecture/issue-38-status.md) |
-| Recorded tests, experiments and limitations | [Evaluation index](evaluation/README.md), [live-source experiment](research/2026-11-13-live-source-experiment.md) |
+| Recorded tests, experiments and limitations | [Evaluation index](evaluation/README.md), [known limitations](limitations.md), [live-source experiment](research/2026-11-13-live-source-experiment.md) |
 | Evidence, privacy and abuse | [Evidence principles](research/evidence-principles.md), [security and privacy](project/security-and-privacy.md), [governance and abuse](project/governance-and-abuse.md) |
 | Original scope, milestones and technical decisions | [MVP](project/mvp.md), [roadmap](project/roadmap.md), [decision records](decisions/README.md) |
 | Research and feasibility | [Project report](project/civiscope-project-and-implementation-report.md), [research audit](research/2026-11-civiscope-audit/README.md), [source register](research/2026-11-civiscope-audit/sources-second-pass.md) |

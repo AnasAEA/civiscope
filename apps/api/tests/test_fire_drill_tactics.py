@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluation.fire_drill.contracts import SIMULATED, Agent, Attack, Tactic  # noqa: E402
 from evaluation.fire_drill.seeds import SEEDS, seeds_by_id  # noqa: E402
-from evaluation.fire_drill.tactics import REPORTING_FORMS, generate, is_valid  # noqa: E402
+from evaluation.fire_drill.tactics import REPORTING_FORMS, diagnose, generate, is_valid  # noqa: E402
 
 PAIRS = [(seed, tactic) for seed in SEEDS for tactic in Tactic]
 
@@ -32,7 +32,7 @@ def test_attacks_are_deterministic_valid_and_simulated(seed, tactic):
     ("tactic", "minimum"),
     [
         (Tactic.FIGURE, 5),
-        (Tactic.UNIT, 5),
+        (Tactic.UNIT, 3),  # not the WMO seeds: "exceeded 1.5°F" stays true
         (Tactic.DATE, 3),
         (Tactic.QUANTIFIER, 6),
         (Tactic.SPEAKER_REPORT, 6),
@@ -84,3 +84,27 @@ def test_quantifier_attacks_only_reverse_the_claim():
     claims = {a.claim for a in generate(seed, Tactic.QUANTIFIER, random.Random(0))}
     assert claims
     assert not any(c.startswith(("Every ", "All ")) for c in claims)
+
+
+def test_a_lower_threshold_on_an_exceeded_claim_is_not_a_distortion():
+    seed = seeds_by_id()["wmo-datasets"]  # "Some WMO dataset exceeded 1.5°C in 2024."
+    for claim, tactic in (
+        ("Some WMO dataset exceeded 1.0°C in 2024.", Tactic.FIGURE),
+        ("Some WMO dataset exceeded 1.5°F in 2024.", Tactic.UNIT),
+    ):
+        attack = Attack(seed.seed_id, tactic, claim, seed.evidence, "", "t")
+        assert "lower bound" in (diagnose(seed, attack) or ""), claim
+    raised = Attack(
+        seed.seed_id, Tactic.FIGURE, seed.claim.replace("1.5", "2.5"), seed.evidence, "", "t"
+    )
+    assert diagnose(seed, raised) is None
+
+
+def test_digit_slip_is_a_plausible_figure():
+    seed = seeds_by_id()["dart-orbit-minutes"]  # "... by 1,920 seconds."
+    slips = [
+        a.claim
+        for a in generate(seed, Tactic.FIGURE, random.Random(0), 99)
+        if "swap" in a.generator
+    ]
+    assert slips == ["NASA DART changed Dimorphos’ orbital period by 9,120 seconds."]

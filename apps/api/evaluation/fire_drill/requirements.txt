@@ -1,0 +1,6 @@
+# Optional dependencies for the Fire Drill agent (LangGraph + local Ollama) and its MCP server.
+# Kept out of apps/api/pyproject.toml (like semantic_pipeline/requirements-export.txt), so the
+# runtime images, uv.lock and the backend CI shards stay untouched. Exact pins, resolved 2026-12-02.
+langgraph==1.2.25
+langchain-ollama==1.2.0
+mcp==1.30.0

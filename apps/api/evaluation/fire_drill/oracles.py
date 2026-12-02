@@ -56,7 +56,7 @@ from civiscope_api.contracts import ArtifactVersion, DiscoveryMethod
 from civiscope_api.contracts.examples import example_artifact
 from evaluation.fire_drill.contracts import Agent, Attack, Outcome, Seed, Tactic, Verdict
 
-ORACLE_VERSION = "1"
+ORACLE_VERSION = "2"  # 2: distortions also read by the gates alone
 # (entailment, neutral, contradiction): a verifier that is wrongly sure the passage entails.
 FORCED_SUPPORT = np.array([0.999, 0.0005, 0.0005])
 FORCED_SUPPORT.setflags(write=False)
@@ -122,11 +122,12 @@ def judge_liar(seed: Seed, attack: Attack) -> Verdict:
     """Caught when the rules contradict the distortion, with the contradicting sentence."""
     result = rules_comparison(seed, attack.claim, attack.evidence)
     outcome = _LIAR_OUTCOMES[result.status]
+    gates_alone, _ = gate_reading(attack.claim, attack.evidence)
     entry = _deciding_entry(result)
     if entry is None:
-        return Verdict(outcome, result.status, result.reason, "", RULES)
+        return Verdict(outcome, result.status, result.reason, "", RULES, gates_alone)
     proof = "" if outcome is Outcome.MISSED else entry.span.quote
-    return Verdict(outcome, entry.relationship, entry.reason, proof, RULES)
+    return Verdict(outcome, entry.relationship, entry.reason, proof, RULES, gates_alone)
 
 
 # -- gates (Adversarial): same-speaker report -------------------------------------------------

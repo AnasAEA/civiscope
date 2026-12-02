@@ -30,6 +30,7 @@ semantic = [
 [dependency-groups]
 dev = [
     "httpx2>=2.16",
+    "hypothesis>=6.100",
     "pytest>=8.3",
     "ruff>=0.8",
 ]
