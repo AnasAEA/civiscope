@@ -103,10 +103,11 @@ comparison now asks whether a passage is independent of the claim at all
     to ("On Facebook, Whitfield said: ...", "..., the Central Statistics Office said"). Any
     window that names them cannot support the claim, whatever the words around the name. People
     are matched by surname and organizations by the full name the text uses, both as whole
-    tokens ("Whitfield's" counts, "Whitfields" does not), in any capitalisation that starts
-    with a capital ("WHITFIELD", "the CENTRAL STATISTICS OFFICE"). A lowercase start is read as
-    words, so "young" is not Young and "home office" is not the Home Office, and an acronym
-    only counts in capitals ("Who" is not the WHO).
+    tokens in either capitalization direction. For example, a claim attributed to `WHITFIELD`
+    and a linked report naming `Whitfield` belong to the same speaker. The same applies to
+    `CENTRAL STATISTICS OFFICE` and `Central Statistics Office`. A lowercase start is read as
+    words. `young` and `home office` remain available to the verifier. Recognized institutional
+    acronyms such as `WHO` and `ONS` use their uppercase spelling, so `Who` stays a word.
   - The other people the reported page quotes ("said Adam Gelb", "Zia Yusuf claimed",
     "according to ...", an embedded post signed `— Name (@handle)`, "Yusuf's post"). A window
     only stops counting when it reports one of them with a reporting verb or "according to"
@@ -648,7 +649,10 @@ back.
   ("Centreville.Police"), which only matter if a window reports them. The claim's own speaker is
   matched by surname, so a namesake or the same word with a capital (or in capitals) is left
   out too, and a speaker the claim names only by a pronoun is not found unless the paragraph
-  names them. A name written all in lowercase is not matched.
+  names them. A name written all in lowercase is not matched. A small vocabulary identifies
+  institutional acronyms. Other ambiguous uppercase tokens follow the name rule, which can
+  also leave out a title-case homograph. Full institution names use cues such as `Office` and
+  `of` in the attributed phrase. The matcher does not resolve aliases or disambiguate namesakes.
 - When the reported page attributes a claim to a body ("..., the Central Statistics Office
   said"), a window that names that body cannot support the claim, even in the body's own
   release ("The Central Statistics Office published its November figures today. Food prices

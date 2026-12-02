@@ -65,12 +65,12 @@ _SPEAKER_PATTERNS = (
     re.compile(rf"({_NAME})[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b"),
 )
 _SENTENCE_END = re.compile(r"(?<=[a-z0-9]{2})\.\s+")
-_CONNECTORS = frozenset(
-    ["of", "on", "for", "and", "the", "de", "du", "des", "la", "le", "van", "von"]
-)
+_INSTITUTION_CONNECTORS = frozenset({"of", "on", "for", "and", "the"})
+_CONNECTORS = _INSTITUTION_CONNECTORS | {"de", "du", "des", "la", "le", "van", "von"}
 # Capitalized words that open sentences or titles and do not name anyone.
 _GENERIC = frozenset(
-    [
+    word.casefold()
+    for word in (
         "The",
         "A",
         "An",
@@ -189,11 +189,38 @@ _GENERIC = frozenset(
         "Picture",
         "Image",
         "Copyright",
-    ]
+    )
 )
+_INSTITUTION_WORDS = frozenset(
+    {"agency", "bureau", "council", "department", "government", "news", "office", "statistics"}
+)
+_SPEAKER_OPENERS = (_GENERIC | _CONNECTORS) - _INSTITUTION_WORDS
 # Country codes are written like acronyms but say nothing about who is speaking.
 _PLACES = frozenset(["UK", "US", "USA", "EU", "UN", "GB", "NI"])
-_ACRONYM = re.compile(r"[A-Z][A-Z0-9]{1,9}")
+# Recognized institutional abbreviations in reporting. An unfamiliar uppercase token can be a
+# surname, so it follows the ordinary name rule.
+_INSTITUTION_ACRONYMS = frozenset(
+    {
+        "CDC",
+        "CSO",
+        "ECDC",
+        "FBI",
+        "FDA",
+        "ILO",
+        "IMF",
+        "NASA",
+        "NATO",
+        "NHS",
+        "NOAA",
+        "OBR",
+        "OECD",
+        "ONS",
+        "UNESCO",
+        "UNHCR",
+        "UNICEF",
+        "WHO",
+    }
+)
 _NEAR = 70
 _COPY_TRIGRAM_SHARE = 0.5
 _COPY_CONTENT_SHARE = 0.8
@@ -258,35 +285,45 @@ _STOP = frozenset(
         "but",
     ]
 )
-_POSSESSIVE_NOUN = re.compile(rf"[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b")
+_POSSESSIVE_NOUN = re.compile(rf"[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b", re.I)
 
 
 def _keys(phrase: str) -> tuple[set[str], bool]:
     """Search keys for a speaker phrase, and whether it names an organization."""
     tokens = phrase.strip().rstrip(".,").split()
     # "On Monday the Government": drop openers and the connectors left after them.
-    while tokens and (tokens[0] in _GENERIC or tokens[0] in _CONNECTORS):
-        tokens = tokens[1:]
+    while (
+        tokens
+        and tokens[0] not in _INSTITUTION_ACRONYMS
+        and tokens[0].casefold() in _SPEAKER_OPENERS
+    ):
+        tokens.pop(0)
+    while tokens and tokens[-1].casefold() in _CONNECTORS:
+        tokens.pop()
     if not tokens:
         return set(), False
-    while tokens and tokens[-1] in _CONNECTORS:
-        tokens = tokens[:-1]
-    keys = {t for t in tokens if _ACRONYM.fullmatch(t) and t not in _PLACES}
-    if len(tokens) == 1 and tokens[0].replace(".", "") in _PLACES:
-        return set(), False
-    last = tokens[-1].rstrip("’'")
-    if last.endswith(("’s", "'s")):
-        last = last[:-2]
+    tokens[-1] = re.sub(r"[’']s$", "", tokens[-1].rstrip("’'"), flags=re.I)
+    last = tokens[-1]
+    keys = set(tokens) & _INSTITUTION_ACRONYMS
     # "Central Statistics Office", "Home Office": a body named without an acronym ends with an
     # institutional word, which a person's name does not.
-    institutional = len(tokens) > 1 and last in _GENERIC
-    if keys or institutional or any(t in _CONNECTORS for t in tokens):
+    if keys or (
+        len(tokens) > 1
+        and (
+            last.casefold() in _INSTITUTION_WORDS
+            or any(t.casefold() in _INSTITUTION_CONNECTORS for t in tokens)
+        )
+    ):
         # An organization: "FBI", "NHS England", "Council on Criminal Justice". Its last word is
         # often a place or a common noun, so only the whole name and its acronyms count.
         if len(tokens) > 1:
             keys.add(" ".join(tokens))
         return keys, True
-    if last not in _GENERIC and last not in _PLACES and len(last) > 2:
+    if (
+        len(last) > 2
+        and last.casefold() not in _GENERIC
+        and last.replace(".", "").upper() not in (_PLACES | _INSTITUTION_ACRONYMS)
+    ):
         keys.add(last)
     return keys, False
 
@@ -319,13 +356,13 @@ def name_mentions(key: str, passage: str) -> Iterable[re.Match[str]]:
 
     A name is matched in any capitalisation that starts with a capital: "Whitfield",
     "WHITFIELD", "WhitField", "CENTRAL STATISTICS OFFICE". A lowercase start is read as words,
-    not as the name, so "young" is not Young and "home office" is not the Home Office. A key
-    written in capitals (an acronym: WHO, ONS) only matches in capitals, so "Who" is not the
-    WHO."""
-    acronym = key.isupper()
+    not as the name, so "young" is not Young and "home office" is not the Home Office. A
+    recognized institutional acronym only matches its uppercase spelling, so "Who" is not
+    the WHO."""
+    acronym = key in _INSTITUTION_ACRONYMS
     for match in re.finditer(rf"(?<![\w]){re.escape(key)}(?![\w])", passage, re.IGNORECASE):
         text = match.group(0)
-        if text.isupper() if acronym else text[0].isupper():
+        if text == key if acronym else text[0].isupper():
             yield match
 
 

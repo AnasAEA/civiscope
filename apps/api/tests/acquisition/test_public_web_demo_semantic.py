@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from acq_support import page, request
 from semantic_doubles import fake_comparator
 from test_public_web_demo_comparison import capture
@@ -130,6 +131,104 @@ def _capture_pages(monkeypatch, seed_text: str, evidence_text: str) -> dict:
         )
     )
     return stored_payload(in_format(run, RunResultFormat.COMPATIBLE))
+
+
+def _library_finding(monkeypatch, speaker: str, evidence: str):
+    seed = f"{speaker} said funding had improved. The county opened 12 public libraries in 2024."
+    payload = _capture_pages(monkeypatch, seed, evidence)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "evaluation"))
+    import public_web_demo
+
+    monkeypatch.setenv(semantic.PROFILE_ENV, "semantic")
+    monkeypatch.setattr(semantic, "comparator_from_env", fake_comparator)
+    bundle = public_web_demo.analyze(payload, [])
+    assert bundle["comparison_profile"]["used"] == "semantic"
+    (finding,) = [
+        comparison
+        for comparison in bundle["claim_comparisons"].comparisons
+        if comparison.claim.text == "The county opened 12 public libraries in 2024."
+    ]
+    return finding
+
+
+_FULL_NAME = ("Dana Whitfield", "DANA WHITFIELD", "Dana WhitField")
+_SURNAME = ("Whitfield", "WHITFIELD", "WhitField")
+_FULL_WITH_PARTICLE = ("Ana de Vries", "ANA DE VRIES", "Ana De VrIes")
+_SURNAME_WITHOUT_PARTICLE = ("Vries", "VRIES", "VrIes")
+_OFFICE = ("Central Statistics Office", "CENTRAL STATISTICS OFFICE", "Central STATISTICS Office")
+_COUNCIL = (
+    "Council on Criminal Justice",
+    "COUNCIL ON CRIMINAL JUSTICE",
+    "Council On CrimInal Justice",
+)
+
+
+@pytest.mark.parametrize(
+    ("speakers", "reports"),
+    [
+        (_FULL_NAME, _SURNAME),
+        (_SURNAME, _FULL_NAME),
+        (_FULL_WITH_PARTICLE, _SURNAME_WITHOUT_PARTICLE),
+        (_SURNAME_WITHOUT_PARTICLE, _FULL_WITH_PARTICLE),
+        (_OFFICE, _OFFICE),
+        (_COUNCIL, _COUNCIL),
+    ],
+    ids=[
+        "full-to-surname",
+        "surname-to-full",
+        "name-particle-to-surname",
+        "surname-to-name-particle",
+        "institution",
+        "institution-with-connector",
+    ],
+)
+@pytest.mark.parametrize("speaker_case", range(3), ids=["seed-title", "seed-upper", "seed-mixed"])
+@pytest.mark.parametrize(
+    "report_case", range(3), ids=["report-title", "report-upper", "report-mixed"]
+)
+def test_speaker_case_is_symmetric_through_verification(
+    monkeypatch, speakers, reports, speaker_case, report_case
+):
+    report = f"The number of new public libraries in 2024 was 12, {reports[report_case]} said."
+    finding = _library_finding(monkeypatch, speakers[speaker_case], report)
+    assert (finding.status, finding.reason) == ("abstains", "no_independent_source")
+    assert any(item.reason == "reported_speaker" for item in finding.evidence)
+
+
+@pytest.mark.parametrize(
+    ("speaker", "evidence_prefix", "gated"),
+    [
+        ("WHO", "WHO figures show", True),
+        ("WHO", "Who was affected? Records show", False),
+        ("WHO", "The WHOLE survey shows", False),
+        ("Who", "WHO figures show", False),
+        ("ONS", "ONS figures show", True),
+        ("ONS", "Records from Ons show", False),
+        ("Ons", "ONS figures show", False),
+        ("OnS", "ONS figures show", False),
+        ("FBI", "FBI figures show", True),
+        ("FBI", "Records from Fbi show", False),
+        ("ED YOUNG", "Records on young families show", False),
+        ("Ed Young", "YOUNG FAMILIES gained access. Records show", True),
+        ("Dana Whitfield", "The WHITFIELDS estate records show", False),
+        ("DANA WHITFIELD", "Taylor Whitfield's records show", True),
+        ("CENTRAL STATISTICS OFFICE", "The central statistics office records show", False),
+        ("DANA WHITFIELD", "The council's published register shows", False),
+        ("CENTRAL STATISTICS OFFICE", "The independently audited register shows", False),
+    ],
+)
+def test_acronyms_word_boundaries_and_independent_controls(
+    monkeypatch, speaker, evidence_prefix, gated
+):
+    finding = _library_finding(
+        monkeypatch, speaker, f"{evidence_prefix} 12 public libraries opened in the county in 2024."
+    )
+    if gated:
+        assert (finding.status, finding.reason) == ("abstains", "no_independent_source")
+        assert any(item.reason == "reported_speaker" for item in finding.evidence)
+    else:
+        assert finding.status == "supports"
+        assert any(item.reason == "semantic_entailment" for item in finding.evidence)
 
 
 LIBRARIES = (
