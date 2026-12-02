@@ -650,3 +650,175 @@ def test_hardening_attribution_bounds_concurrency_and_quotas(live_modules, monke
         assert first["visibility"] == "private"
 
     asyncio.run(check_atomic_and_rate_limits())
+
+
+def _directory_gateway(live_modules, monkeypatch):
+    """A gateway on memory stores and a callback that publishes the nitrate page."""
+    from public_web_demo import analyze, reassemble
+
+    cloud, hosted = live_modules
+
+    class TestExecution:
+        args = None
+        count = 0
+
+        async def start(self, args):
+            self.args = args
+            self.count += 1
+            return f"{JOB}/executions/collect-{self.count}"
+
+        async def get(self, name):
+            return cloud.Execution(name, "succeeded")
+
+        async def cancel(self, name):
+            return None
+
+    async def publication(payload):
+        bundle = analyze(payload["capture"], []) if "capture" in payload else reassemble(payload)
+        return json.loads(hosted.encode(bundle))
+
+    store = cloud.MemoryStore()
+    execution = TestExecution()
+    state = hosted.LiveJobs(store, execution, publication, 10, int(time()) + 600, slots=2)
+    app = hosted.service()
+    hosted.gateway_routes(app, lambda: state, KEY, JOB)
+
+    def finish(client, job_id):
+        _, _, operation, nonce, _, _ = execution.args
+        page = _html_page(
+            "River nitrate",
+            "<p>The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.</p>",
+        )
+        capture = _synthetic_capture(monkeypatch, SEED, {SEED: page}, f"demo-{job_id}")
+        res = client.post(
+            f"/internal/capture/{job_id}",
+            headers={
+                "X-Live-Operation": operation,
+                "X-Live-Nonce": nonce,
+                "X-Live-Execution": f"collect-{execution.count}",
+            },
+            json=capture,
+        )
+        assert res.status_code == 204, res.text
+
+    return hosted, store, state, app, finish
+
+
+def _rewrite(hosted, store, name, change):
+    data, generation = store.objects[name]
+    value = change(json.loads(data))
+    store.objects[name] = (hosted.encode(value), str(int(generation) + 1))
+
+
+def _as_finished_by_older_gateway(hosted, store, job_id):
+    """The state Firestore held on 2026-12-02 for jobs started public on the #165 gateway
+    and finished by the e62c999 revision: versions but no directory and no index entry."""
+
+    def strip(job):
+        job.pop("directory", None)
+        job["published_at"] = None
+        for version in job["versions"]:
+            version.pop("contributed_by", None)
+            version.pop("created_at", None)
+        return job
+
+    def unlist(index):
+        index["investigations"].pop(job_id, None)
+        return index
+
+    _rewrite(hosted, store, f"job-{job_id}", strip)
+    _rewrite(hosted, store, hosted.PUBLIC_INDEX, unlist)
+
+
+def test_a_public_job_finished_by_an_older_gateway_is_listed_after_reindex(
+    live_modules, monkeypatch
+):
+    hosted, store, state, app, finish = _directory_gateway(live_modules, monkeypatch)
+    anon = {"X-Live-Key": KEY}
+    listing = "/v1/demo/public/investigations"
+
+    with TestClient(app) as client:
+        created = client.post(
+            API,
+            headers=headers(OWNER),
+            json={"mode": "live", "url": SEED, "visibility": "public_open"},
+        )
+        job_id = created.json()["id"]
+        finish(client, job_id)
+        expected = client.get(listing, headers=anon).json()["investigations"][0]
+        assert expected["open_request_count"] >= 1
+
+        _as_finished_by_older_gateway(hosted, store, job_id)
+        # What citizens saw: an empty directory, though the job is public by direct link.
+        assert client.get(listing, headers=anon).json() == {"investigations": []}
+        assert client.get(f"{listing}?open_only=true", headers=anon).json() == {
+            "investigations": []
+        }
+        direct = client.get(f"{API}/{job_id}", headers=anon).json()
+        assert direct["visibility"] == "public_open"
+        assert direct["directory"]["open_request_count"] == 0
+
+        before = dict(store.objects)
+        preview = asyncio.run(state.reindex(job_id))
+        assert store.objects == before
+        assert preview["open_request_count"] == expected["open_request_count"]
+
+        entry = asyncio.run(state.reindex(job_id, apply=True))
+        listed = client.get(listing, headers=anon).json()["investigations"]
+        assert [item["id"] for item in listed] == [job_id]
+        for field in ("visibility", "title", "status", "open_request_count", "claim_request_count"):
+            assert listed[0][field] == expected[field]
+        assert listed[0]["stored_articles"] == expected["stored_articles"]
+        assert entry["published_at"] == json.loads(store.objects[f"job-{job_id}"][0])["finished_at"]
+        needs_evidence = client.get(f"{listing}?open_only=true", headers=anon).json()
+        assert [item["id"] for item in needs_evidence["investigations"]] == [job_id]
+        assert client.get(f"{API}/{job_id}", headers=headers(STRANGER)).json()["can_contribute"]
+
+        # A second run finds nothing to change.
+        after = dict(store.objects)
+        asyncio.run(state.reindex(job_id, apply=True))
+        assert store.objects == after
+
+
+def test_reindex_never_publishes_a_private_job(live_modules, monkeypatch):
+    hosted, store, state, app, finish = _directory_gateway(live_modules, monkeypatch)
+
+    with TestClient(app) as client:
+        job_id = client.post(
+            API, headers=headers(OWNER), json={"mode": "live", "url": SEED}
+        ).json()["id"]
+        finish(client, job_id)
+        _rewrite(hosted, store, f"job-{job_id}", lambda job: {**job, "directory": None})
+        before = dict(store.objects)
+        for apply in (False, True):
+            with pytest.raises(HTTPException) as refused:
+                asyncio.run(state.reindex(job_id, apply=apply))
+            assert refused.value.detail == "not_public"
+        assert store.objects == before
+        assert client.get(f"{API}/{job_id}", headers={"X-Live-Key": KEY}).status_code == 404
+
+
+def test_a_job_started_by_an_older_gateway_stays_private_when_finished_here(
+    live_modules, monkeypatch
+):
+    hosted, store, state, app, finish = _directory_gateway(live_modules, monkeypatch)
+
+    def as_started_by_older_gateway(job):
+        for field in ("visibility", "title", "question", "published_at", "seed_url"):
+            job.pop(field, None)
+        return job
+
+    with TestClient(app) as client:
+        job_id = client.post(
+            API, headers=headers(OWNER), json={"mode": "live", "url": SEED}
+        ).json()["id"]
+        _rewrite(hosted, store, f"job-{job_id}", as_started_by_older_gateway)
+        finish(client, job_id)
+        assert client.get("/v1/demo/public/investigations", headers={"X-Live-Key": KEY}).json() == {
+            "investigations": []
+        }
+        assert client.get(f"{API}/{job_id}", headers={"X-Live-Key": KEY}).status_code == 404
+        mine = client.get("/v1/demo/me/investigations", headers=headers(OWNER)).json()
+        assert [(item["id"], item["visibility"]) for item in mine["investigations"]] == [
+            (job_id, "private")
+        ]

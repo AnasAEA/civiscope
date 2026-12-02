@@ -535,6 +535,37 @@ class LiveJobs:
         updated = await self.change(job_id, update, sync_public=True)
         return summary(updated, owner)
 
+    async def reindex(self, job_id: str, *, apply: bool = False) -> dict:
+        """List a finished public job the way publish() does, from its latest stored bundle.
+
+        A job started public here but finished by an older gateway revision (one without the
+        public index) has versions but no directory, so it never reached the index. This never
+        changes visibility: a private job is refused. Without apply nothing is written.
+        """
+        job = await self.get(job_id)
+        if visibility_of(job) not in PUBLIC_VISIBILITIES:
+            raise HTTPException(409, "not_public")
+        if job["phase"] != "finished" or not job["versions"]:
+            raise HTTPException(409, "job_not_ready")
+        latest = job["versions"][-1]["object"]
+        bundle = json.loads(await self.bundle(latest))
+
+        def update(control):
+            current = self.job(control, job_id)
+            if visibility_of(current) not in PUBLIC_VISIBILITIES:
+                raise HTTPException(409, "not_public")
+            if current["phase"] != "finished" or current["versions"][-1]["object"] != latest:
+                raise HTTPException(409, "job_not_ready")
+            if not current.get("published_at"):
+                # The older revision never recorded when the first version went out.
+                current["published_at"] = current.get("finished_at") or time()
+            current["directory"] = directory_entry(current, bundle)
+            return current
+
+        if not apply:
+            return update({"jobs": {job_id: json.loads(encode(job))}})["directory"]
+        return (await self.change(job_id, update, sync_public=True))["directory"]
+
     async def access(self, job_id: str, owner: str, participant: str, grant: bool) -> dict:
         def update(control):
             job = self.can_read(self.job(control, job_id), owner)
