@@ -17,11 +17,12 @@ FINGERPRINT = "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a"
 SEMANTIC = {"name": "civiscope-semantic-claim-comparison", "version": "4-38a667055cea"}
 DETERMINISTIC = {"name": "civiscope-bounded-claim-comparison", "version": "2"}
 FROZEN = Path("apps/api/evaluation/semantic_pipeline/frozen/public-investigations.json")
-MUST_ABSTAIN = {
+REPETITION_CASES = {
     "k155": {"said", "told", "posted", "possessive"},
     "k153r": {
         "said", "told", "posted_that", "possessive", "pronoun", "office_quoted", "stat_told",
-        "amp_edit", "same_site_edit", "syndicated",
+        "amp_edit", "same_site_edit", "syndicated", "wrote_quote", "shared", "highlighted",
+        "accused", "her_post", "colon_headline", "per_whitfield",
     },
 }
 
@@ -142,7 +143,10 @@ class Replay:
             "comparison_profile": bundle.get("comparison_profile"),
             "version_record_id": record_id,
             "machine_version_id": machine["machine_version_id"],
-            "previous_version_id": machine.get("previous_version_id"),
+            "previous_version_id": (machine["changes"] or {}).get("previous_version_id"),
+            "previous_request_machine_version_id": (requests["comparison"] or {}).get(
+                "previous_machine_version_id"
+            ),
             "applied_revision": requests["applied_revision"],
             "request_ids": sorted(seen),
             "published_artifacts": sorted(published),
@@ -187,7 +191,9 @@ def chain(replay, root, name, case):
     })
     require_semantic(v2)
     assert v2["evidence_requests"]["applied_revision"] == 2
-    assert v2["machine_version"]["previous_version_id"] == v1["machine_version"]["machine_version_id"]
+    v1_machine_id = v1["machine_version"]["machine_version_id"]
+    assert v2["machine_version"]["changes"]["previous_version_id"] == v1_machine_id
+    assert v2["evidence_requests"]["comparison"]["previous_machine_version_id"] == v1_machine_id
     assert v2["version_record_id"] != v1["version_record_id"]
     assert selected_claims(v1) == selected_claims(v2) and selected_claims(v1)
 
@@ -196,12 +202,13 @@ def f1(replay, path):
     suite, case = path.parent.name, path.stem
     bundle = replay.execute(f"{suite}-{case}", "analyze", load(path))
     require_semantic(bundle)
-    if case in MUST_ABSTAIN[suite]:
+    if case in REPETITION_CASES[suite]:
         support = [
             item for item in bundle["claim_comparisons"]["comparisons"]
             if item["status"] == "supports"
         ]
-        assert not support, f"{suite}/{case}: same-source blocker returned support"
+        identifiers = [item["claim"]["claim_id"] for item in support]
+        assert not identifiers, f"{suite}/{case}: repeated evidence supported {identifiers}"
 
 
 def fallback(replay, root, case):
@@ -273,13 +280,21 @@ def main():
             tasks.append((name, chain, (replay, args.inputs, name, case)))
     cpi = next(case for case in gold.values() if case["capture"]["file"].endswith("cpi-abc.json"))
     tasks.append(("fallback", fallback, (replay, args.inputs, cpi)))
-    for path in sorted((args.inputs / "f1").glob("*/*.json")):
+    fixtures = sorted((args.inputs / "f1").glob("*/*.json"))
+    assert collections.Counter(path.parent.name for path in fixtures) == {"k155": 5, "k153r": 25}
+    for path in fixtures:
         tasks.append((f"{path.parent.name}/{path.stem}", f1, (replay, path)))
     for name, function, data in tasks:
         try:
             function(*data)
         except (AssertionError, KeyError, OSError, RuntimeError, subprocess.SubprocessError) as error:
-            report["problems"].append({"case": name, "error": f"{type(error).__name__}: {error}"})
+            trace = error.__traceback__
+            while trace.tb_next is not None:
+                trace = trace.tb_next
+            report["problems"].append({
+                "case": name, "error": f"{type(error).__name__}: {error}",
+                "check": f"{trace.tb_frame.f_code.co_name}:{trace.tb_lineno}",
+            })
             print(f"failed {name}: {type(error).__name__}", flush=True)
     slow = [label for label, case in report["cases"].items() if case["wall_seconds"] >= 45]
     if slow:
