@@ -94,11 +94,20 @@ def test_planner_finds_a_related_page_that_feed_and_links_cannot_reach() -> None
     assert set(found) == {SEED, f"{A}/news/2025/water-notice"}
     archived = found[f"{A}/news/2025/water-notice"]
     assert archived.provenance.discovery_method is DiscoveryMethod.SEARCH_INDEX
-    assert archived.declared_published_at.source_field == "index:public_timestamp"
+    assert archived.declared_published_at is None
     acquisition = next(
         a for a in candidate.acquisitions if a.artifact_version_id == archived.version_id
     )
     assert acquisition.discovery_parent_url.startswith(f"{A}/api/search.json?q=")
+    assert acquisition.declared_published_at is None
+    metadata = candidate.document_metadata_for(archived)
+    assert metadata is not None
+    assert not any(date.source_field.startswith("index:") for date in metadata.date_candidates)
+    assert any(
+        entry.url == archived.source_url
+        and entry.hint == "Search index timestamp (index:public_timestamp): 2025-11-10T09:00:00Z"
+        for entry in candidate.discovery_trace
+    )
     # Same request budget for both; the planner's searches are counted as discovery requests.
     assert candidate.request.budget == baseline.request.budget
     assert candidate.budget.discovery_requests == baseline.budget.discovery_requests + len(queries)

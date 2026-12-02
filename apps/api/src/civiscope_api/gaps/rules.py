@@ -27,12 +27,20 @@ from civiscope_api.contracts import (
     TextSpan,
 )
 from civiscope_api.contracts.common import text_digest
+from civiscope_api.gaps.claims import (
+    claim_key,
+    extract_claims,
+    match_claims,
+    reference_publication_date,
+)
 from civiscope_api.gaps.contracts import (
+    CLAIM_RULES,
     DIRECT_CONNECTIONS,
     KIND_LABELS,
     KIND_ORDER,
     NO_CANDIDATE,
     ROLE_ORDER,
+    RULES,
     TRIED,
     AttemptOutcome,
     AttemptRef,
@@ -761,10 +769,110 @@ def _corroboration_request(ctx: _Context) -> EvidenceRequest:
     )
 
 
+# --- 5: claim-specific requests ---------------------------------------------------------------
+
+
+def _claim_requests(ctx: _Context) -> list[EvidenceRequest]:
+    seed_id = ctx.stored.get(ctx.seed)
+    if seed_id is None:
+        return []
+    seed = ctx.artifacts[seed_id]
+    structure = ctx.publication.run.passage_structure
+    claims = extract_claims(seed, structure)
+    others = [artifact for vid, artifact in ctx.artifacts.items() if vid not in ctx.anchors]
+    matches = match_claims(claims, others, structure, seed_text=seed.text)
+    connections = _connections(ctx, ctx.anchors) if claims else {}
+    kind = RequestKind.CLAIM_PRIMARY_EVIDENCE
+    requests = []
+    for claim, match in zip(claims, matches, strict=True):
+        request_id = request_id_for(
+            ctx.version.investigation_id,
+            "claim_primary_evidence",
+            ctx.seed,
+            claim_key(claim.span.quote),
+        )
+        references = [
+            EvidenceRef(
+                role=ReferenceRole.CLAIM_PASSAGE,
+                artifact_version_id=seed_id,
+                label=REPORTED_PAGE_LABEL,
+                span=TextSpan(start=claim.span.start, end=claim.span.end),
+                quote=claim.span.quote,
+                declared_published_at=reference_publication_date(seed),
+            )
+        ]
+        passages = [(ReferenceRole.RELATED_PASSAGE, span) for span in match.related]
+        if match.repeated is not None:
+            passages.append((ReferenceRole.REPEATED_CLAIM, match.repeated))
+        for role, span in passages:
+            artifact = ctx.artifacts[span.artifact_version_id]
+            references.append(
+                EvidenceRef(
+                    role=role,
+                    artifact_version_id=artifact.version_id,
+                    label=ctx.label(artifact.version_id),
+                    span=TextSpan(start=span.start, end=span.end),
+                    declared_published_at=reference_publication_date(artifact),
+                    connections=tuple(sorted(connections.get(artifact.version_id, ()))),
+                )
+            )
+        if claim.kind == "scope":
+            title = "Find records for the datasets in this claim"
+            action = (
+                "Submit a dataset or comparison table that identifies the series, reporting "
+                "period and baseline used."
+            )
+        elif claim.kind == "date":
+            title = "Find a primary record for this date"
+            action = (
+                "Submit a dated record, official notice or archived page for the event described."
+            )
+        else:
+            title = "Find the source of this figure"
+            action = (
+                "Submit the original report, dataset or measurement record that gives the "
+                "figure and its scope."
+            )
+        if match.related:
+            reason = (
+                "The stored passages share terms with this claim and can help locate the "
+                "original record."
+            )
+        else:
+            reason = (
+                "The search of stored passages found no distinct related passage for this claim."
+            )
+        if match.repeated:
+            reason += (
+                " A separate page repeats the wording. Repetition alone gives no new verification."
+            )
+        requests.append(
+            EvidenceRequest(
+                request_id=request_id,
+                kind=kind,
+                type_label=KIND_LABELS[kind],
+                title=title,
+                reason=reason,
+                action=action,
+                references=_references(references),
+                limitation_codes=ctx.limitation_codes(CORROBORATION_CODES),
+                gap=Gap(
+                    state=GapState.OPEN,
+                    rule=GapRule.NEEDS_REVIEW,
+                    detail="Someone needs to check whether a primary record addresses the claim.",
+                ),
+                candidate=_candidates(ctx.addressed(request_id)),
+            )
+        )
+    return requests
+
+
 # --- entry point -------------------------------------------------------------------------------
 
 
-def derive_requests(publication: Publication) -> EvidenceRequestSet:
+def derive_requests(
+    publication: Publication, *, include_claims: bool = False
+) -> EvidenceRequestSet:
     """The evidence requests of one stored publication, in a fixed order."""
     version, run = publication.version, publication.run
     if _mismatch(version, run):
@@ -810,7 +918,10 @@ def derive_requests(publication: Publication) -> EvidenceRequestSet:
         documents = documents[:MAX_DOCUMENT_REQUESTS]
         incomplete.add(Incomplete.REQUESTS_TRUNCATED)
     requests = [*documents, *_date_requests(ctx), _corroboration_request(ctx)]
+    if include_claims:
+        requests.extend(_claim_requests(ctx))
     return EvidenceRequestSet(
+        rules=CLAIM_RULES if include_claims else RULES,
         investigation_id=version.investigation_id,
         machine_version_id=version.machine_version_id,
         version_record_id=publication.version_record_id,

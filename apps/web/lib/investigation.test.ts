@@ -341,6 +341,27 @@ test("11 & 12. partitionChronology separates exact, notExact, and none without m
   assert.equal(sourceFieldLabel("json-ld:datePublished"), "structured data");
   assert.equal(sourceFieldLabel("html:time"), "page time element");
   assert.equal(sourceFieldLabel("custom:field"), "custom:field");
+
+  // Malformed unparsed publication metadata should be suppressed as "none"
+  for (const raw of [
+    "2025-01-10T03:00Z[Europe/London]",
+    "0000-00-00",
+    "PT5M",
+    "Invalid Date",
+    "today",
+  ]) {
+    const res = partitionChronology([
+      {
+        version_id: "av_malformed",
+        source_url: "https://example.invalid/page",
+        title: "Malformed date page",
+        declared_published_at: { raw, parsed: null, source_field: "html:time[datetime]" },
+        collected_at: "2026-11-16T09:57:51Z",
+      },
+    ]);
+    assert.equal(res.notExact.length, 0, `Malformed raw date ${raw} must not appear in notExact`);
+    assert.equal(res.none.length, 1, `Malformed raw date ${raw} should fall into none`);
+  }
 });
 
 test("13 & 14. parseSpanQuery and buildHighlightedPassages handle non-BMP code points, cross-passage spans, invalid ranges, and gaps", () => {

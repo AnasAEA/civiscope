@@ -763,8 +763,8 @@ def test_cross_investigation_artifact_refusal_and_unavailable_states(demo, monke
     # 1. Cross-investigation artifact reference is refused as unavailable(provenance_mismatch).
     real_read = gaps_store.read_requests
 
-    def inject_foreign_artifact(conn, inv_id, rec_id):
-        derived = real_read(conn, inv_id, rec_id)
+    def inject_foreign_artifact(conn, inv_id, rec_id, **options):
+        derived = real_read(conn, inv_id, rec_id, **options)
         payload = derived.model_dump(mode="json")
         payload["requests"][0]["references"][0]["artifact_version_id"] = "av_" + "0" * 32
         return type(derived).model_validate(payload)
@@ -777,8 +777,8 @@ def test_cross_investigation_artifact_refusal_and_unavailable_states(demo, monke
     assert mismatch["comparison"]["comparable"] is False
 
     # 2. Out-of-bounds span reference is refused as unavailable(provenance_mismatch).
-    def inject_bad_span(conn, inv_id, rec_id):
-        derived = real_read(conn, inv_id, rec_id)
+    def inject_bad_span(conn, inv_id, rec_id, **options):
+        derived = real_read(conn, inv_id, rec_id, **options)
         payload = derived.model_dump(mode="json")
         payload["requests"][0]["references"][0]["span"] = {"start": 0, "end": 999999}
         return type(derived).model_validate(payload)
@@ -847,8 +847,8 @@ def test_corrupt_parent_baseline_marks_both_historical_and_current_comparisons_n
 
     real_read = gaps_store.read_requests
 
-    def corrupt_v1_only(conn, inv_id, rec_id):
-        derived = real_read(conn, inv_id, rec_id)
+    def corrupt_v1_only(conn, inv_id, rec_id, **options):
+        derived = real_read(conn, inv_id, rec_id, **options)
         if str(rec_id) == v1_id:
             payload = derived.model_dump(mode="json")
             payload["requests"][0]["references"][0]["artifact_version_id"] = "av_" + "0" * 32

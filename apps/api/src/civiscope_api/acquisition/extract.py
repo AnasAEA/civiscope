@@ -17,6 +17,7 @@ from lxml import etree, html
 from civiscope_api.acquisition.declarations import (
     PUBLISHED_META,
     PageDeclarations,
+    calendar_day,
     page_declarations,
 )
 from civiscope_api.acquisition.urls import normalize_url
@@ -554,9 +555,25 @@ def _feed_urls(document: html.HtmlElement, base: str) -> tuple[str, ...]:
 
 
 def _declared_date(document: html.HtmlElement, root: html.HtmlElement) -> DeclaredDate | None:
+    fallback: DeclaredDate | None = None
+
+    def consider(value: str | None, source_field: str) -> DeclaredDate | None:
+        nonlocal fallback
+        if not value:
+            return None
+        declared = parse_declared_date(value, source_field)
+        if declared is None:
+            return None
+        # Prefer a field that names a real instant or calendar day; keep an unparseable value only
+        # as a fallback when no later field provides a valid date.
+        if declared.parsed is not None or calendar_day(declared.raw) is not None:
+            return declared
+        if fallback is None:
+            fallback = declared
+        return None
+
     for attribute, name in _DATE_META:
-        value = _meta(document, attribute, name)
-        if value and (declared := parse_declared_date(value, f"meta:{name}")):
+        if declared := consider(_meta(document, attribute, name), f"meta:{name}"):
             return declared
     for script in document.iter("script"):
         if (script.get("type") or "").strip().lower() != "application/ld+json":
@@ -565,14 +582,12 @@ def _declared_date(document: html.HtmlElement, root: html.HtmlElement) -> Declar
             data = json.loads(script.text or "")
         except (ValueError, RecursionError):
             continue
-        value = _find_key(data, "datePublished")
-        if value and (declared := parse_declared_date(value, "json-ld:datePublished")):
+        if declared := consider(_find_key(data, "datePublished"), "json-ld:datePublished"):
             return declared
     for element in root.iter("time"):
-        value = element.get("datetime")
-        if value and (declared := parse_declared_date(value, "html:time[datetime]")):
+        if declared := consider(element.get("datetime"), "html:time[datetime]"):
             return declared
-    return None
+    return fallback
 
 
 def _find_key(data: object, key: str, depth: int = 0) -> str | None:

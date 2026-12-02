@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from math import inf
 from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
@@ -80,11 +81,40 @@ class FetchOutcome:
     """What the fetcher noticed about a fetched body, for the extraction failure message."""
     content_language: str | None = None
     requests_made: int = 0
+    attempts_started: int = 0
     bytes_received: int = 0
 
     @property
     def ok(self) -> bool:
         return self.status is FetchStatus.FETCHED
+
+
+@dataclass
+class HttpDispatch:
+    deadline: float | None = None
+    monotonic: Callable[[], float] = time.monotonic
+    sent: int = 0
+    attempted: int = 0
+
+    def trace(self) -> aiohttp.TraceConfig:
+        trace = aiohttp.TraceConfig()
+
+        async def headers_sent(_session, context, _params):
+            dispatch = context.trace_request_ctx or self
+            if dispatch.deadline is not None and dispatch.monotonic() >= dispatch.deadline:
+                raise TimeoutError
+            dispatch.sent += 1
+
+        trace.on_request_headers_sent.append(headers_sent)
+        return trace
+
+
+def single_attempt_session(**kwargs) -> aiohttp.ClientSession:
+    session = aiohttp.ClientSession(**kwargs)
+    # aiohttp's locked client can retry idempotent requests after a disconnect. Only the
+    # collector may retry, after checking the remaining page, host and time budgets.
+    session._retry_connection = False
+    return session
 
 
 class _TooLargeError(Exception):
@@ -157,11 +187,12 @@ class Fetcher:
         self._gate = asyncio.Semaphore(self.max_concurrency)
 
     async def __aenter__(self) -> "Fetcher":
-        self._session = aiohttp.ClientSession(
+        self._session = single_attempt_session(
             connector=self.boundary.connector(limit=self.max_concurrency),
             cookie_jar=aiohttp.DummyCookieJar(),
             auto_decompress=False,
             trust_env=False,
+            trace_configs=[HttpDispatch().trace()],
             headers={"User-Agent": self.user_agent, "Accept-Encoding": "gzip, deflate"},
         )
         return self
@@ -209,6 +240,7 @@ class Fetcher:
         internal_path: str | None = None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None = None,
         gated: bool = True,
+        redirect_allowed: Callable[[str], bool] | None = None,
     ) -> FetchOutcome:
         """Fetch ``url`` or explain why not. Never raises for a failure of the remote side.
 
@@ -217,23 +249,43 @@ class Fetcher:
         ``hop_allowed`` is asked about every redirect target (the robots.txt check); the caller
         checks the first URL itself. ``gated=False`` skips the concurrency gate for a request made
         on behalf of one that already holds it.
+        ``redirect_allowed`` can narrow the policy for redirect targets.
         """
-        if not gated:
-            return await self._get(url, accept, deadline, internal_path, hop_allowed)
-        async with self._gate:
-            return await self._get(url, accept, deadline, internal_path, hop_allowed)
+        dispatch = HttpDispatch(deadline, self.monotonic)
+        chain: list[str] = []
+        time_left = None if deadline is None else deadline - self.monotonic()
+        try:
+            async with asyncio.timeout(time_left):
+                if not gated:
+                    return await self._get(
+                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                    )
+                async with self._gate:
+                    return await self._get(
+                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                    )
+        except TimeoutError:
+            return FetchOutcome(
+                FetchStatus.TIMEOUT,
+                url,
+                redirect_chain=tuple(chain),
+                message="time budget exhausted during the request",
+                requests_made=dispatch.sent,
+                attempts_started=dispatch.attempted,
+            )
 
     async def _get(
         self,
         url: str,
         accept: frozenset[str],
-        deadline: float | None,
+        dispatch: HttpDispatch,
+        chain: list[str],
         internal_path: str | None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None,
+        redirect_allowed: Callable[[str], bool] | None,
     ) -> FetchOutcome:
-        chain: list[str] = []
-        requests_made = 0
         current = url
+        deadline = dispatch.deadline
 
         def stop(status: FetchStatus, message: str, **extra: object) -> FetchOutcome:
             return FetchOutcome(
@@ -241,7 +293,8 @@ class Fetcher:
                 requested_url=url,
                 redirect_chain=tuple(chain),
                 message=message,
-                requests_made=requests_made,
+                requests_made=dispatch.sent,
+                attempts_started=dispatch.attempted,
                 **extra,  # type: ignore[arg-type]
             )
 
@@ -253,6 +306,8 @@ class Fetcher:
             current = normal
             if not self._permitted(current, internal_path):
                 return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is outside the source policy")
+            if chain and redirect_allowed is not None and not redirect_allowed(current):
+                return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is outside the request scope")
             host = host_of(current)
             if not _parsers_agree(current):
                 return stop(FetchStatus.BLOCKED_BY_POLICY, f"{hop} is ambiguous and was refused")
@@ -274,8 +329,8 @@ class Fetcher:
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
             if turn == "deadline":
                 return stop(FetchStatus.TIMEOUT, "time budget exhausted before the request")
-            requests_made += 1
-            outcome = await self._request(current, accept, deadline)
+            dispatch.attempted += 1
+            outcome = await self._request(current, accept, dispatch)
             if not isinstance(outcome, str):
                 if outcome.status is FetchStatus.ACCESS_CHECK:
                     self._checked_hosts.add(host)
@@ -292,7 +347,8 @@ class Fetcher:
                     **outcome.__dict__,
                     "requested_url": url,
                     "redirect_chain": tuple(chain),
-                    "requests_made": requests_made,
+                    "requests_made": dispatch.sent,
+                    "attempts_started": dispatch.attempted,
                 }
             )
 
@@ -336,16 +392,19 @@ class Fetcher:
             return "ok"
 
     async def _request(
-        self, url: str, accept: frozenset[str], deadline: float | None
+        self, url: str, accept: frozenset[str], dispatch: HttpDispatch
     ) -> FetchOutcome | str:
         assert self._session is not None, "use Fetcher as an async context manager"
         total = self.limits.request_timeout
-        if deadline is not None:
-            total = min(total, max(deadline - self.monotonic(), 0.001))
+        if dispatch.deadline is not None:
+            total = min(total, dispatch.deadline - self.monotonic())
+        if total <= 0:
+            return FetchOutcome(FetchStatus.TIMEOUT, url, message="time budget exhausted")
         timeout = aiohttp.ClientTimeout(
             total=total,
             connect=min(self.limits.connect_timeout, total),
             sock_read=min(self.limits.read_timeout, total),
+            ceil_threshold=inf,
         )
 
         def failed(status: FetchStatus, message: str, **extra: object) -> FetchOutcome:
@@ -356,6 +415,7 @@ class Fetcher:
                 url,
                 allow_redirects=False,
                 timeout=timeout,
+                trace_request_ctx=dispatch,
                 headers={"Accept": ", ".join(sorted(accept)) + ", */*;q=0.1"},
             ) as response:
                 status = response.status
