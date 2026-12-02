@@ -69,7 +69,7 @@ the build stage.
 | Dense retrieval | `intfloat/multilingual-e5-small` | `614241f622f5` | INT8 |
 | Reranker | `cross-encoder/ms-marco-MiniLM-L6-v2` | `233902d25c44` | INT8 |
 | Verifier candidate | `tasksource/deberta-small-long-nli` | `9a77395d4d37` | fp32 |
-| Verifier candidate | `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` | `6f5cf0a2b59c` | fp32 |
+| Verifier (shipped) | `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` | `6f5cf0a2b59c` | fp32 |
 | Verifier candidate | `MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli` | `b3546ea6b034` | fp32 |
 
 At first we planned INT8 for everything. Dynamic INT8 was fine for the two retrieval models but
@@ -78,4 +78,52 @@ labels (best variant, MatMul only with reduced range), and the PyTorch parity pa
 40 to 60% for base and large. The VM's Broadwell CPU has no VNNI, so INT8 was also only 23%
 faster. Verifiers ship in fp32.
 
-<!-- results below are filled from the runs -->
+## Verifier calibration
+
+The protocol was committed before any run
+([PROTOCOL.md](../../apps/api/evaluation/semantic_pipeline/PROTOCOL.md)). Calibration uses half of
+the Climate-FEVER claims (split by a hash of the claim ID, one claim in four kept, commit
+`e596b4fc4e14`) plus A2's 90 SciFact train pairs, 1,135 pairs in all. For each label we take the
+lowest threshold that reaches 90% precision with at least 10 decisions, with the gates applied.
+Climate-FEVER is useful here because most of its evidence sentences are on the right topic
+without settling the claim, which is exactly what fooled A2's verifier.
+
+| Verifier (fp32) | ms per pair | Support | Contradiction | Best gated precision (support / contradiction) |
+| --- | ---: | --- | --- | --- |
+| DeBERTa small-long | 54 | disabled | disabled | 75% / 60% |
+| DeBERTa base FEVER | 113 | 0.98 (12 decisions, 11 correct) | disabled | 92% / 60% |
+| DeBERTa large WANLI | 354 | disabled | disabled | 86% / 76% |
+
+The registered rule picks the verifier with the highest calibration coverage among those under
+500 ms per pair, so the analyzer ships DeBERTa base with support at 0.98 and the verifier never
+reports a contradiction on its own. Contradictions still come from the deterministic rules.
+
+At first I expected the large model to win. It is more accurate as a raw classifier (61% vs 59%
+argmax on calibration, 74% vs 72% on EQUATE) but its confident support decisions were wrong more
+often, and it never reached 90%. Contradiction was out of reach for all three. The gates matter
+there: for base at 0.90, the model alone gives 168 contradictions at 33% precision, the gates keep
+35 at 54%. Looking at the gated ones that were still wrong, about half are real contradictions
+that Climate-FEVER labels "not enough info" ("sea level rise ... has not accelerated" against
+"accelerated sea-level rise detected"), and the rest are topic-level ("Postma disproved the
+greenhouse effect" against a general sentence about the greenhouse effect; a single capitalized
+word at the start of a sentence is not treated as a name, so the entity gate let it through).
+
+Held-out pairs, with the chosen policy:
+
+| Set | Pairs | Decisions | Correct | False supports |
+| --- | ---: | ---: | ---: | ---: |
+| Climate-FEVER, other half | 970 | 6 | 6 | 0 |
+| SciFact dev | 90 | 2 | 2 | 0 |
+| EQUATE (NewsNLI, RTE-Quant, RedditNLI) | 1,384 | 185 | 165 | 20 |
+
+On EQUATE the deterministic comparison abstained on all 1,384 pairs. The semantic profile decides
+13% of them at 89% accuracy. I read the 20 false supports one by one. Most of them look like
+fair entailments that EQUATE labels neutral ("Pinterest secures extra investment worth $225
+million" from "Pinterest just received another $225 million in funding"). At least four are real
+errors where the figure matches but the relation does not: "18 months" given to the wrong person
+in a "respectively" sentence, "20 other official EU languages" read as 20 in total, "gained 33
+seats" read as "got 33 seats", and a headline phrased as a question. This is my own reading, the
+counts above keep EQUATE's labels. The reports are in
+[`results/`](../../apps/api/evaluation/semantic_pipeline/results/).
+
+<!-- end-to-end results below are filled from the runs -->
