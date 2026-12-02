@@ -43,3 +43,14 @@ sentences are left out of accuracy and listed when the method decides on them.
 
 The baseline is the deterministic comparison at `7e8837c` (`civiscope-bounded-claim-comparison`
 version 2) on the same publications.
+
+## Choosing the verifier and thresholds (added before the calibration results)
+
+- Thresholds: for each verifier, the lowest value on the grid in `verifier_bench.py` that reaches
+  90% precision for that label on the calibration pairs, with at least 10 decisions. The margin
+  (0.30) and the contradiction overlap gate (0.35) are fixed in advance and not tuned.
+- Verifier: among the verifiers whose fp32 latency allows 40 pairs in the 20 s budget on the
+  4 vCPU VM (at most 500 ms per pair), the one with the highest calibration coverage at its own
+  thresholds. A tie goes to the smaller model.
+- A2's development captures can then be used to fix pipeline bugs. Any change made after that
+  is listed in the write-up. The held-out run happens once, after the configuration is committed.
