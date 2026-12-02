@@ -3,7 +3,8 @@
 The redesigned browser can start a live collection, cancel it, or replay a saved public run. The
 runner uses the fenced collection container and the offline analysis container from #138. Its
 result is the existing format-1 bundle, including the machine version, provenance, and evidence
-requests. Jobs are held in memory and disappear when the runner stops.
+requests. The analyzer also returns `claim_comparisons` for the same publication, including after
+reassembly. Jobs are held in memory and disappear when the runner stops.
 
 ## Start the demo
 
@@ -26,7 +27,12 @@ corepack pnpm dev --port 3018
 Open `http://127.0.0.1:3018/live-demo`. Choose **Replay offline** for the configured capture, or
 enter the public [WMO temperature article](https://public.wmo.int/media/news/wmo-confirms-2024-warmest-year-record-about-155degc-above-pre-industrial-level)
 and choose **Investigate live**. Select a quote in the resulting dossier to open its exact stored
-highlight. The status shows the mode. **Cancel investigation** stops the active container and verifies
+highlight. The status shows the mode. **Demo claim controls** appears for the WMO temperature
+article and NASA DART release. The analyzer compares the authored controls with passages it actually
+stored for that run. It cites the WMO exception to universal coverage and the NASA measurement
+and margin. The rules v4 claim cards use their own request IDs and keep their original gap state.
+
+**Cancel investigation** stops the active container and verifies
 that the exact job's resources are absent in Docker's container and network inventories before
 freeing the slot. The runner needs a local Unix Docker socket, and the analyzer uses
 `--network none`. Neither container takes hosted credentials.

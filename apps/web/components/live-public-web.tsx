@@ -445,10 +445,11 @@ function LiveResultView({
       ) : null}
 
       {bundle.claimComparisons && standaloneComparisons.length > 0 ? (
-        <section className="live-panel" aria-label="Bounded claim comparisons">
-          <h2>Bounded claim comparison</h2>
+        <section className="live-panel" aria-label="Demo claim controls">
+          <h2>Demo claim controls</h2>
           <p className="field-hint">
-            Explicit rule-based comparison over stored spans, separate from lexical relevance.
+            Authored examples compared with passages from this capture. Extracted claims appear
+            on their evidence requests.
           </p>
           <div className="live-results-stack">
             {standaloneComparisons.map((entry) => (
