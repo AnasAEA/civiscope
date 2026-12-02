@@ -54,3 +54,30 @@ version 2) on the same publications.
   thresholds. A tie goes to the smaller model.
 - A2's development captures can then be used to fix pipeline bugs. Any change made after that
   is listed in the write-up. The held-out run happens once, after the configuration is committed.
+
+## Addendum: second held-out set (registered 2026-12-02, after review of #153)
+
+The first held-out run was used once, then a gate was added after looking at it (`610d8d9`).
+Changes made in answer to the review (source independence, model integrity, deadline, pool
+order) are developed on A2's captures and on the calibration pairs only. Any rerun on the first
+held-out set is reported as post-hoc.
+
+Three more public investigations were collected with the real collector and labeled before any
+semantic run on them (`frozen-2/public-investigations.json`, frozen at the time in
+`frozen-2/FROZEN_AT`, capture digests in `frozen-2/captures.sha256`):
+
+- US crime statistics: a Sinclair "Fact Check Team" article, with the FBI release, an AP report
+  and the Council on Criminal Justice report reached by its links. Contribution: the same article
+  syndicated on another station's site.
+- UK greenhouse gas emissions: a Reuters story republished by Global Banking & Finance Review.
+  Contributions: the DESNZ provisional statistics and the same Reuters story on ARY News.
+- NHS waiting times: an LBC (PA) article on the August figures. Contributions: the BMA's monthly
+  analysis (already updated to September) and the gov.uk announcement page. The NHS England
+  press notice was blocked by robots.txt, so most sentences are insufficient or ambiguous.
+
+The syndicated copies are there on purpose: a contribution can be the same story on another
+site, and it must not count as support. They are never designated evidence. A sentence that
+reports what someone said is labeled by its content.
+
+This set is run once with the final configuration, scored like the first one. The registered
+metric stays a correct decision = the gold relationship and a designated passage cited.

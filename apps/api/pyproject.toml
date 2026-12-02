@@ -50,7 +50,7 @@ markers = ["integration: requires CIVISCOPE_TEST_DATABASE_URL (Compose Postgres)
 line-length = 100
 target-version = "py312"
 # Frozen gold for the semantic evaluation: kept byte for byte as it was frozen.
-extend-exclude = ["evaluation/semantic_pipeline/frozen"]
+extend-exclude = ["evaluation/semantic_pipeline/frozen", "evaluation/semantic_pipeline/frozen-2"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
