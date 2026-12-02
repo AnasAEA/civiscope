@@ -166,7 +166,7 @@ export async function startLiveInvestigation(
 
 export async function submitLiveContribution(
   jobId: string,
-  input: { evidence_request_id: string; url: string; base_version: number },
+  input: { evidence_request_id: string; url: string; version_record_id: string },
   token: string
 ): Promise<LiveJobSummary> {
   return liveRequest<LiveJobSummary>(`/v1/demo/jobs/${jobId}/contribute`, {

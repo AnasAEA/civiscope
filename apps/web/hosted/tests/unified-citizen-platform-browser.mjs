@@ -385,6 +385,11 @@ async function main() {
       if (path === `v1/demo/jobs/${JOB_PUBLIC_OPEN}/contribute` && method === "POST") {
         assert.ok(hasBearer, "Contribution must carry unified Firebase Bearer token");
         const body = req.postDataJSON();
+        assert.deepEqual(body, {
+          evidence_request_id: REQ_ID,
+          url: "https://treasury.example.gov/decrees/2026-14",
+          version_record_id: VERSION_RECORD_V1,
+        });
         publicVersion = 2;
         contributions.push({
           job_id: JOB_PUBLIC_OPEN,

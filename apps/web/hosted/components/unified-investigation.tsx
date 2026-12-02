@@ -299,6 +299,11 @@ export function UnifiedInvestigation({
     if (!jobId || !selectedRequestId || !job) return;
     setContribError("");
     setContribNotice("");
+    const versionRecordId = bundle?.versionRecordId;
+    if (!versionRecordId) {
+      setContribError("Reload the investigation before submitting a source.");
+      return;
+    }
     const check = validateLiveSeedUrl(contribUrl);
     if (!check.ok) {
       setContribError(check.error);
@@ -316,7 +321,7 @@ export function UnifiedInvestigation({
         {
           evidence_request_id: selectedRequestId,
           url: check.url,
-          base_version: activeVersion ?? job.latest_version ?? 1,
+          version_record_id: versionRecordId,
         },
         token
       );
