@@ -113,10 +113,13 @@ def freeze(directory: Path = FROZEN_DIR) -> str:
         raise SystemExit(f"not supported by the rules, fix before freezing: {failing}")
     directory.mkdir(parents=True, exist_ok=True)
     payload = json.dumps([asdict(seed) for seed in SEEDS], ensure_ascii=False, indent=2) + "\n"
-    (directory / "seeds.json").write_text(payload, encoding="utf-8")
+    # LF on every platform, so the recorded hash matches the file on disk.
+    (directory / "seeds.json").write_text(payload, encoding="utf-8", newline="\n")
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    (directory / "FROZEN_AT").write_text(f"{stamp}\nseeds.json sha256 {digest}\n", encoding="utf-8")
+    (directory / "FROZEN_AT").write_text(
+        f"{stamp}\nseeds.json sha256 {digest}\n", encoding="utf-8", newline="\n"
+    )
     return digest
 
 
