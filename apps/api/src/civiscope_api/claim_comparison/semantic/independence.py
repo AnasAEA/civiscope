@@ -24,12 +24,16 @@ from urllib.parse import urlsplit
 
 from civiscope_api.claim_comparison.semantic.text import words
 
-_VERBS = (
-    "said|says|say|told|tells|wrote|writes|posted|posts|tweeted|tweets|claimed|claims|stated|"
-    "states|added|adds|argued|argues|insisted|insists|alleged|alleges|asserted|asserts|warned|"
-    "warns|noted|notes|cautioned|cautions|quoted"
+_PLAIN_VERBS = (
+    "said|says|say|told|tells|wrote|writes|tweeted|tweets|claimed|stated|argued|argues|insisted|"
+    "insists|alleged|alleges|asserted|asserts|warned|warns|cautioned|cautions|quoted"
 )
-_REPORTING = re.compile(rf"\b(?:{_VERBS})\b|\baccording to\b", re.I)
+# These also mean something else ("added 255,000 jobs", "posted a loss", "insurance claims"), so
+# they only count when what follows reads as reporting: "added that", "noted:", ", she added.".
+_AMBIGUOUS_VERBS = "added|adds|noted|notes|posted|posts|claims|states"
+_AMBIGUOUS = rf"(?:{_AMBIGUOUS_VERBS})\b(?=\s*(?:that\b|on\b|in\b|[,.:;\"“‘'—–]|$))"
+_VERBS = rf"(?:{_PLAIN_VERBS})\b|{_AMBIGUOUS}"
+_REPORTING = re.compile(rf"\b(?:{_VERBS})|\baccording to\b", re.I)
 _NOUNS = r"(?:claim|claims|post|posts|tweet|tweets|statement|statements|remarks|comments|words)"
 _TOKEN = r"[A-Z][\w’'.&-]*"
 _NAME = rf"{_TOKEN}(?:\s+(?:(?:of|on|for|and|the|de|du|des|la|le|van|von)\s+)*{_TOKEN}){{0,7}}"
@@ -37,10 +41,10 @@ _NAME = rf"{_TOKEN}(?:\s+(?:(?:of|on|for|and|the|de|du|des|la|le|van|von)\s+)*{_
 # FBI", "— Zia Yusuf (@ZiaYusufUK)" (an embedded post) and "Yusuf's post".
 _SPEAKER_PATTERNS = (
     re.compile(
-        rf"(?<![\w’'])({_NAME})(?:,[^,.;]{{1,90}},)?\s+(?:has\s+|had\s+|have\s+)?(?:{_VERBS})\b"
+        rf"(?<![\w’'])({_NAME})(?:,[^,.;]{{1,90}},)?\s+(?:has\s+|had\s+|have\s+)?(?:{_VERBS})"
     ),
     re.compile(
-        r"\b(?:said|says|wrote|writes|posted|tweeted|claimed|stated|added|argued|insisted|"
+        r"\b(?:said|says|wrote|writes|tweeted|claimed|stated|added|argued|insisted|"
         rf"alleged|asserted|warned|noted)\s+(?:by\s+)?(?:the\s+)?({_NAME})"
     ),
     re.compile(rf"\baccording to (?:the |a |an )?({_NAME})"),
@@ -254,6 +258,8 @@ def _keys(phrase: str) -> tuple[set[str], bool]:
     while tokens and tokens[-1] in _CONNECTORS:
         tokens = tokens[:-1]
     keys = {t for t in tokens if _ACRONYM.fullmatch(t) and t not in _PLACES}
+    if len(tokens) == 1 and tokens[0].replace(".", "") in _PLACES:
+        return set(), False
     if keys or any(t in _CONNECTORS for t in tokens):
         # An organization: "FBI", "NHS England", "Council on Criminal Justice". Its last word is
         # often a place or a common noun, so only the whole name and its acronyms count.

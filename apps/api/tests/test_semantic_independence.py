@@ -210,3 +210,23 @@ def test_a_body_the_page_only_cites_is_a_source_not_the_speaker():
     # not independent; for the last sentence it is just a source.
     assert "FBI" in speakers_for("Murders fell by a fifth last year, according to the FBI.")
     assert speakers_for("Crime fell in 30 of the 35 cities studied.") == frozenset({"Gelb"})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "U.S adds 255,000 jobs in July as unemployment rate holds at 4.9 percent",
+        "Walmart added 3,000 jobs at its warehouses last year.",
+        "Tesla posted a loss of $2 billion in the quarter.",
+    ],
+)
+def test_verbs_with_another_meaning_are_not_reporting(text):
+    assert reported_speakers(text) == frozenset()
+
+
+def test_ambiguous_verbs_still_report_when_used_for_reporting():
+    assert "Gelb" in reported_speakers("The drop was the largest on record, Gelb added.")
+    passage = "Walmart added that its stores would hire 3,000 people this year."
+    assert attributed_speaker(passage, frozenset({"Walmart"})) == "Walmart"
+    jobs = "Walmart added 3,000 jobs at its warehouses last year."
+    assert attributed_speaker(jobs, frozenset({"Walmart"})) is None
