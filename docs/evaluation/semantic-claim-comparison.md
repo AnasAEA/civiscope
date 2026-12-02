@@ -195,8 +195,9 @@ energy up 0.7% after 5.2%) and the 13.1 million estimate from Full Fact. The oth
   that this was 'up 143% in a decade'." The verifier is right that the window says this, but a
   report of the claim is not evidence for it. The copied-wording check did not catch it because
   the claim is quoted inside a longer sentence.
-- Two right supports on the 13.1 million figure cite the same kind of window ("Yusuf claimed
-  that ...") instead of the designated estimate. Right label, wrong evidence.
+- Two right supports on the 13.1 million figure cite Full Fact's report of the claim ("Yusuf
+  claimed that ..."), one of them also Full Fact quoting the briefing's earlier wording, instead
+  of the designated estimate. Right label, wrong evidence.
 - The ABC7 headline ("Consumer prices increased 0.4% in October, higher than expected") is
   supported by other outlets' headlines on the same figure rather than the designated passages.
 
