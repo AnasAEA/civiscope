@@ -11,6 +11,7 @@ splits, where the deterministic comparison abstained on all 1,384 pairs.
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -83,6 +84,17 @@ def equate(directory: Path):
             }
 
 
+def wilson(hits: int, total: int, z: float = 1.96) -> list[float] | None:
+    """95% Wilson score interval for a proportion, which stays sensible for a dozen decisions."""
+    if not total:
+        return None
+    p = hits / total
+    denominator = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / denominator
+    half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denominator
+    return [round(centre - half, 4), round(centre + half, 4)]
+
+
 def metrics(rows, probs, policy):
     decided = correct = false_s = false_c = raw_correct = 0
     non_s = sum(r["gold"] != "supports" for r in rows)
@@ -102,6 +114,7 @@ def metrics(rows, probs, policy):
         "decisions": decided,
         "coverage": round(decided / len(rows), 4) if rows else None,
         "selective_accuracy": round(correct / decided, 4) if decided else None,
+        "selective_accuracy_wilson95": wilson(correct, decided),
         "false_supports": false_s,
         "false_support_rate": round(false_s / non_s, 4) if non_s else None,
         "false_contradictions": false_c,
@@ -135,6 +148,7 @@ def curve(rows, probs):
                     "threshold": threshold,
                     "gated_decisions": gated,
                     "gated_precision": round(gated_hits / gated, 4) if gated else None,
+                    "gated_precision_wilson95": wilson(gated_hits, gated),
                     "margin_only_decisions": plain,
                     "margin_only_precision": round(plain_hits / plain, 4) if plain else None,
                 }

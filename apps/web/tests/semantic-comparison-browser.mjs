@@ -184,12 +184,12 @@ function makeBundle(mode) {
                 span: null,
               },
               status: "abstains",
-              reason: "figure_absent",
+              reason: "no_independent_source",
               evidence: [
                 {
                   relationship: "insufficient",
-                  reason: "figure_absent",
-                  detail: "The passage does not give the claim's figure.",
+                  reason: "reported_speaker",
+                  detail: "The passage repeats the reported speaker's claim.",
                   span: {
                     artifact_version_id: "av_wmo_semantic_1",
                     start: 0,
@@ -197,7 +197,20 @@ function makeBundle(mode) {
                     quote: SENT1,
                   },
                   uncertainty: null,
-                  source_independence: "unknown",
+                  source_independence: "reported_claim",
+                },
+                {
+                  relationship: "repeated",
+                  reason: "repeated_story",
+                  detail: "The linked page republishes the same story.",
+                  span: {
+                    artifact_version_id: "av_wmo_semantic_1",
+                    start: SENT2_START,
+                    end: SENT2_START + Array.from(SENT2).length,
+                    quote: SENT2,
+                  },
+                  uncertainty: null,
+                  source_independence: "same_story",
                 },
               ],
             },
@@ -391,6 +404,12 @@ try {
   await page.locator('[data-finding-origin="model_assisted"]').first().waitFor();
   await page.locator('[data-finding-origin="rule_derived"]').first().waitFor();
   await page.locator('[data-finding-origin="abstention"]').first().waitFor();
+  const independent = page.locator('[data-comparison-origin="abstention"]').filter({
+    hasText: "Reason: no independent source",
+  }).first();
+  await independent.locator('[data-finding-origin="abstention"]').getByText("Report of the claim", { exact: true }).waitFor();
+  await independent.locator('[data-finding-origin="repeated"]').getByText("Repeated story", { exact: true }).waitFor();
+  assert.equal(await independent.locator('[data-finding-origin="model_assisted"]').count(), 0);
   await page.getByText("Pinned semantic models (3)", { exact: true }).click();
   await page.getByText("intfloat/multilingual-e5-small").waitFor();
 

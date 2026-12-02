@@ -4,6 +4,10 @@
 # are exported from pinned Hugging Face revisions in the first stage, so torch and transformers
 # stay out of the final image. The analyzer has no network access at run time.
 #
+# The build fails when an export does not match PyTorch (export_onnx.py exits 1) and when any
+# shipped model file differs from the bundle that was evaluated (model-bundle.json, checked by
+# verify_bundle.py). Another verifier needs its own evaluated manifest.
+#
 #   docker build --platform linux/amd64 -f deploy/google-cloud/live/analyzer-semantic.Dockerfile .
 FROM ghcr.io/astral-sh/uv:0.10.6 AS uv
 
@@ -19,8 +23,10 @@ RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/
 COPY apps/api/evaluation/semantic_pipeline/export_onnx.py ./
 ARG VERIFIER=verifier-deberta-base-fever
 # The large verifier (not the default) needs about 10 GiB while exporting.
-RUN python export_onnx.py --runtime-only /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
-    && python -c "import json; r=json.load(open('/models/exports.json')); assert len(r)==3; assert all(m['parity']['fp32']['max_abs_diff'] < 1e-2 and m['parity']['fp32'].get('argmax_agreement', 1) == 1 for m in r)"
+RUN python export_onnx.py /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
+    && find /models -path '*/encoder-*/model.onnx' -delete \
+    && find /models -path '*/reranker-*/model.onnx' -delete \
+    && find /models -name 'model.*.onnx' ! -name 'model.int8.onnx' -delete
 
 FROM python:3.13-slim AS build
 COPY --from=uv /uv /usr/local/bin/uv
@@ -37,6 +43,13 @@ COPY apps/api/src /srv/apps/api/src
 COPY apps/api/evaluation/public_web_cloud.py apps/api/evaluation/public_web_live.py \
     apps/api/evaluation/public_web_demo.py apps/api/evaluation/pilot_dns.py /srv/
 ARG VERIFIER=verifier-deberta-base-fever
+COPY apps/api/evaluation/semantic_pipeline/verify_bundle.py /tmp/
+COPY apps/api/evaluation/semantic_pipeline/model-bundle.json /srv/models/
+# Hash every shipped file once. The analyzer then checks sizes, the small files and the bundle
+# fingerprint against /srv/models/model-bundle.json at every request.
+RUN PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 python /tmp/verify_bundle.py /srv/models --verifier "$VERIFIER" \
+        --expect /srv/models/model-bundle.json \
+    && rm /tmp/verify_bundle.py
 ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 \
     CLAIM_COMPARISON_PROFILE=semantic SEMANTIC_MODEL_DIR=/srv/models \
     SEMANTIC_VERIFIER=$VERIFIER SEMANTIC_VERIFIER_PRECISION=fp32 \
