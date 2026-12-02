@@ -155,7 +155,9 @@ function code(actor) {
 }
 
 function wrongCode(actor) {
-  return `${actor}.${STOP - 60}.${"0".repeat(64)}`;
+  const token = `${actor}.${STOP - 60}.${"0".repeat(64)}`;
+  tokens.push(token);
+  return token;
 }
 
 function watch(page) {
@@ -206,9 +208,10 @@ async function noReferrer(page) {
 
 async function submitNative(page, token) {
   await page.fill('input[name="invite"]', token);
+  // Focusing the input can start a smooth scroll. The click retry timer can stall with JS off.
   const [response] = await Promise.all([
     page.waitForResponse((item) => new URL(item.url()).pathname === "/api/live/session"),
-    page.click('form[action="/api/live/session"] button[type="submit"]'),
+    page.locator('form[action="/api/live/session"] button[type="submit"]').press("Enter"),
   ]);
   await page.waitForLoadState("load");
   return response;
