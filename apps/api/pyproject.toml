@@ -20,6 +20,12 @@ dependencies = [
 hosted = [
     "firebase-admin>=7,<8",
 ]
+# Opt-in semantic claim comparison. Inference only: the models are exported to ONNX at image
+# build time, so torch and transformers never reach the analyzer.
+semantic = [
+    "onnxruntime==1.32.0",
+    "tokenizers==0.23.3",
+]
 
 [dependency-groups]
 dev = [

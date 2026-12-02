@@ -1,0 +1,44 @@
+# Analyzer image with the opt-in semantic claim comparison.
+#
+# Same runtime as api.Dockerfile plus ONNX Runtime, tokenizers and the bundled models. The models
+# are exported from pinned Hugging Face revisions in the first stage, so torch and transformers
+# stay out of the final image. The analyzer has no network access at run time.
+#
+#   docker build --platform linux/amd64 -f deploy/google-cloud/live/analyzer-semantic.Dockerfile .
+FROM ghcr.io/astral-sh/uv:0.10.6 AS uv
+
+FROM python:3.13-slim AS models
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /export
+COPY apps/api/evaluation/semantic_pipeline/requirements-export.txt ./
+RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/whl/cpu \
+        --extra-index-url https://pypi.org/simple -r requirements-export.txt
+COPY apps/api/evaluation/semantic_pipeline/export_onnx.py ./
+ARG VERIFIER=verifier-deberta-large-wanli
+# The large verifier needs about 10 GiB while exporting; build where swap or RAM allows it.
+RUN python export_onnx.py /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
+    && python -c "import json,sys; r=json.load(open('/models/exports.json')); sys.exit(0 if len(r)==3 else 'export failed')" \
+    && find /models -name 'model.onnx' -delete \
+    && find /models -name 'model.*.onnx' ! -name 'model.int8.onnx' -delete
+
+FROM python:3.13-slim AS build
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /src
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
+RUN uv export --locked --no-dev --no-editable --no-emit-project --extra semantic > /tmp/requirements.txt \
+    && pip install --no-cache-dir --require-hashes --prefix=/install -r /tmp/requirements.txt
+
+FROM python:3.13-slim
+COPY --from=build /install /usr/local
+COPY --from=models /models /srv/models
+WORKDIR /srv
+COPY apps/api/src /srv/apps/api/src
+COPY apps/api/evaluation/public_web_cloud.py apps/api/evaluation/public_web_live.py \
+    apps/api/evaluation/public_web_demo.py apps/api/evaluation/pilot_dns.py /srv/
+ARG VERIFIER=verifier-deberta-large-wanli
+ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 \
+    CLAIM_COMPARISON_PROFILE=semantic SEMANTIC_MODEL_DIR=/srv/models \
+    SEMANTIC_VERIFIER=$VERIFIER SEMANTIC_PRECISION=int8 SEMANTIC_THREADS=4 \
+    HF_HUB_OFFLINE=1
+USER 65532:65532
+ENTRYPOINT ["python", "/srv/public_web_live.py"]
