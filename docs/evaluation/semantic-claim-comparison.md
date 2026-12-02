@@ -213,7 +213,14 @@ not a clean test. With the saved verifier readings the gate changes nothing on c
 0.98 threshold and 12 decisions) and removes 2 correct EQUATE supports (183 decisions, still 20
 false supports).
 
-<!-- post-hoc held-out rerun below -->
+Rerun on the held-out set with the gate (`610d8d9`, not a clean test): 5 decisions, all with the
+right relationship, 3 of them citing a designated passage, no false support and no false
+contradiction. The gate removed exactly the three windows where Full Fact reports Yusuf's post.
+The two remaining ungrounded supports are the ABC7 headline (other outlets' headlines) and the
+13.1 million figure supported by Full Fact quoting the Migration Observatory briefing.
+
+The registered held-out numbers in the table above stay the reference.
+
 
 ## Latency and memory
 
