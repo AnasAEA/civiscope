@@ -3,7 +3,9 @@
 
 import type {
   ClaimComparisonSidecar,
+  ComparisonProfile,
   parseClaimComparisonSidecar as ParseClaimComparisonFn,
+  parseComparisonProfile as ParseComparisonProfileFn,
 } from "./claim-comparison";
 import type { EvidenceRequestsView, parseEvidenceRequests as ParseEvidenceRequestsFn } from "./evidence-requests";
 import type { parseArtifact as ParseArtifactFn, parseInvestigation as ParseInvestigationFn } from "./receipt-parse";
@@ -20,6 +22,7 @@ export type LiveBundleParsers = {
   parseInvestigation: typeof ParseInvestigationFn;
   parseEvidenceRequests: typeof ParseEvidenceRequestsFn;
   parseClaimComparisonSidecar?: typeof ParseClaimComparisonFn;
+  parseComparisonProfile?: typeof ParseComparisonProfileFn;
 };
 
 export const MAX_LIVE_BUNDLE_BYTES = 8_000_000;
@@ -93,6 +96,7 @@ export type LiveRunBudget = {
 export type ParsedLiveBundle = {
   format: 1;
   seedUrl: string;
+  connector: string | null;
   runStatus: string;
   stopReason: string;
   startedAt: string | null;
@@ -112,6 +116,7 @@ export type ParsedLiveBundle = {
   } | null;
   evidenceRequests: EvidenceRequestsView | null;
   claimComparisons: ClaimComparisonSidecar | null;
+  comparisonProfile: ComparisonProfile | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -290,9 +295,21 @@ export function parseLiveAnalysisBundle(
         })
       : null;
 
+  const comparisonProfile =
+    raw.comparison_profile && parsers.parseComparisonProfile
+      ? parsers.parseComparisonProfile(raw.comparison_profile)
+      : null;
+
+  const runConnector =
+    typeof runResult.connector === "string" && runResult.connector.length > 0
+      ? runResult.connector
+      : Object.values(artifactsById).find((artifact) => artifact.provenance.connector !== null)
+          ?.provenance.connector ?? null;
+
   return {
     format: 1,
     seedUrl: runResult.request.seed_url,
+    connector: runConnector,
     runStatus: typeof runResult.status === "string" ? runResult.status : "unknown",
     stopReason: typeof runResult.stop_reason === "string" ? runResult.stop_reason : "unknown",
     startedAt: typeof runResult.started_at === "string" ? runResult.started_at : null,
@@ -309,5 +326,6 @@ export function parseLiveAnalysisBundle(
     investigation,
     evidenceRequests,
     claimComparisons,
+    comparisonProfile,
   };
 }

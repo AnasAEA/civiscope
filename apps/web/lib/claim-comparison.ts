@@ -5,6 +5,26 @@ import type { ArtifactTextLookup, EvidenceSpan } from "./receipt-types";
 
 export type ComparisonStatus = "supports" | "contradicts" | "abstains";
 export type EvidenceRelationship = "supports" | "contradicts" | "insufficient" | "repeated";
+export type ComparisonProfileName = "deterministic" | "semantic";
+export type EvidenceFindingOrigin = "rule_derived" | "model_assisted" | "abstention" | "repeated";
+export type ComparisonOrigin = "rule_derived" | "model_assisted" | "mixed_rule_and_model" | "abstention";
+
+export type ComparisonProfileModel = {
+  repository: string;
+  revision: string;
+  file: string;
+};
+
+export type ComparisonProfile = {
+  requested: ComparisonProfileName;
+  used: ComparisonProfileName | null;
+  fallback: string | null;
+  models: ComparisonProfileModel[];
+};
+
+export const SEMANTIC_COMPARISON_METHOD_NAME = "civiscope-semantic-claim-comparison";
+const SEMANTIC_VERIFIER_REASONS = new Set<string>(["semantic_entailment", "semantic_contradiction"]);
+const VALID_PROFILE_NAMES = new Set<string>(["deterministic", "semantic"]);
 
 export type ClaimComparisonEvidence = {
   relationship: EvidenceRelationship;
@@ -190,4 +210,95 @@ export function indexComparisonsByRequestId(
     }
   }
   return map;
+}
+
+export function parseComparisonProfile(raw: unknown): ComparisonProfile | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.requested !== "string" || !VALID_PROFILE_NAMES.has(raw.requested)) {
+    return null;
+  }
+  const used =
+    raw.used === null || raw.used === undefined
+      ? null
+      : typeof raw.used === "string" && VALID_PROFILE_NAMES.has(raw.used)
+        ? (raw.used as ComparisonProfileName)
+        : undefined;
+  if (used === undefined) return null;
+
+  const fallback =
+    raw.fallback === null || raw.fallback === undefined
+      ? null
+      : isNonEmptyString(raw.fallback, 400)
+        ? raw.fallback
+        : undefined;
+  if (fallback === undefined) return null;
+
+  const models: ComparisonProfileModel[] = [];
+  if (raw.models !== undefined && raw.models !== null) {
+    if (!Array.isArray(raw.models)) return null;
+    for (const item of raw.models) {
+      if (
+        !isRecord(item) ||
+        !isNonEmptyString(item.repository, 200) ||
+        !isNonEmptyString(item.revision, 128) ||
+        !isNonEmptyString(item.file, 200)
+      ) {
+        return null;
+      }
+      models.push({
+        repository: item.repository,
+        revision: item.revision,
+        file: item.file,
+      });
+    }
+  }
+
+  return {
+    requested: raw.requested as ComparisonProfileName,
+    used,
+    fallback,
+    models,
+  };
+}
+
+export function isSemanticComparisonMethod(method: { name: string; version: string }): boolean {
+  return method.name === SEMANTIC_COMPARISON_METHOD_NAME;
+}
+
+export function isSemanticFallback(profile: ComparisonProfile | null | undefined): boolean {
+  return Boolean(profile && profile.requested === "semantic" && profile.used === "deterministic");
+}
+
+export function classifyEvidenceFinding(item: ClaimComparisonEvidence): EvidenceFindingOrigin {
+  if (item.relationship === "repeated") return "repeated";
+  if (item.relationship === "insufficient") return "abstention";
+  if (SEMANTIC_VERIFIER_REASONS.has(item.reason)) return "model_assisted";
+  return "rule_derived";
+}
+
+export function classifyComparisonOrigin(comparison: ClaimComparisonEntry): ComparisonOrigin {
+  if (comparison.status === "abstains") return "abstention";
+  let hasRule = false;
+  let hasModel = false;
+  for (const item of comparison.evidence) {
+    const kind = classifyEvidenceFinding(item);
+    if (kind === "rule_derived") hasRule = true;
+    else if (kind === "model_assisted") hasModel = true;
+  }
+  if (hasRule && hasModel) return "mixed_rule_and_model";
+  if (hasModel) return "model_assisted";
+  return "rule_derived";
+}
+
+export function comparisonProfileSummary(
+  method: { name: string; version: string },
+  profile?: ComparisonProfile | null
+): string {
+  if (isSemanticFallback(profile)) {
+    return "Deterministic rule comparison over stored passages (semantic profile fell back to deterministic rules) — distinct from lexical relevance. Claim gaps stay open for human review.";
+  }
+  if (profile?.used === "semantic" || isSemanticComparisonMethod(method)) {
+    return "Hybrid bounded comparison: deterministic rules check every passage first, then a gated semantic verifier reads unaddressed passages — distinct from lexical relevance and never a factual probability. Claim gaps stay open for human review.";
+  }
+  return "Deterministic rule comparison over stored passages — distinct from lexical relevance. Claim gaps stay open for human review.";
 }

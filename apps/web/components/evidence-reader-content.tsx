@@ -3,11 +3,14 @@ import Link from "next/link";
 import type { ArtifactVersion, DeclaredField, DiscoveryMethod } from "@/lib/receipt-types";
 import {
   buildHighlightedPassages,
+  classifyArtifactProvenance,
   classifyDeclaredDate,
+  EVIDENCE_PROVENANCE_BADGE,
   formatUtc,
   hostAndPath,
   sourceFieldLabel,
   validLanguage,
+  type EvidenceProvenance,
   type SpanRange,
 } from "@/lib/investigation";
 
@@ -85,18 +88,21 @@ export function EvidenceReaderContent({
   baseReaderHref,
   span,
   requested,
+  provenance,
 }: {
   artifact: ArtifactVersion;
   baseReaderHref: string;
   span: SpanRange | null;
   requested: boolean;
+  provenance?: EvidenceProvenance;
 }) {
   const { blocks, highlightApplied, highlightedText } = buildHighlightedPassages(
     artifact.text,
     artifact.passages,
     span
   );
-  const isFixture = artifact.provenance.connector !== "public";
+  const resolvedProvenance = classifyArtifactProvenance(artifact.provenance.connector, provenance);
+  const provenanceBadge = EVIDENCE_PROVENANCE_BADGE[resolvedProvenance];
   const fictionalAddress = isFictionalHost(artifact.source_url);
   const displayTitle = artifact.title ?? hostAndPath(artifact.source_url);
   const langAttr = validLanguage(artifact.language);
@@ -105,9 +111,12 @@ export function EvidenceReaderContent({
     <article data-section="evidence-reader" className="reader-article">
       <div className="reader-header-card">
         <p className="dossier-trust-badges">
-          {isFixture ? (
-            <span className="meta-badge meta-badge-fixture">Synthetic fixture data</span>
-          ) : null}
+          <span
+            className={provenanceBadge.className}
+            data-evidence-provenance={resolvedProvenance}
+          >
+            {provenanceBadge.label}
+          </span>
           <span className="meta-badge">Stored text, shown as plain text</span>
         </p>
 

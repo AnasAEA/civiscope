@@ -4,14 +4,22 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { BrandLogo } from "@/app/brand-logo";
-import { ClaimComparisonPanel } from "@/components/claim-comparison-panel";
+import { ClaimComparisonPanel, ComparisonProfileNotice } from "@/components/claim-comparison-panel";
 import { EvidenceNeeded } from "@/components/evidence-needed";
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
 import { InvestigationDossier } from "@/components/investigation-dossier";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
-import { parseClaimComparisonSidecar } from "@/lib/claim-comparison";
+import {
+  comparisonProfileSummary,
+  parseClaimComparisonSidecar,
+  parseComparisonProfile,
+} from "@/lib/claim-comparison";
 import { parseEvidenceRequests } from "@/lib/evidence-requests";
-import { formatUtc } from "@/lib/investigation";
+import {
+  classifyLiveBundleProvenance,
+  formatUtc,
+  type EvidenceProvenance,
+} from "@/lib/investigation";
 import {
   LIVE_SEED_PRESETS,
   parseLiveAnalysisBundle,
@@ -31,6 +39,7 @@ const PARSERS = {
   parseInvestigation,
   parseEvidenceRequests,
   parseClaimComparisonSidecar,
+  parseComparisonProfile,
 };
 
 export type PublishedVersionSummary = {
@@ -259,6 +268,13 @@ function LiveResultView({
   onCancelContribute: () => void;
 }) {
   const isReplay = job.mode === "replay";
+  const evidenceProvenance = classifyLiveBundleProvenance({
+    connector: bundle.connector,
+    artifactConnectors: Object.values(bundle.artifactsById).map(
+      (artifact) => artifact.provenance.connector
+    ),
+    jobMode: job.mode,
+  });
   const budgetCapped = isIntentionalBudgetCap(job, bundle);
   const latestVersion = versions.length > 0 ? versions[versions.length - 1]!.version : activeVersion;
   const viewingHistorical = versions.length > 1 && activeVersion < latestVersion;
@@ -351,10 +367,26 @@ function LiveResultView({
         </p>
       ) : null}
 
+      {contribError && !contributingRequest ? (
+        <div role="alert" className="live-alert live-alert-row">
+          <span>{contribError}</span>
+          {contribStale ? (
+            <button
+              type="button"
+              className="live-btn live-btn--secondary"
+              onClick={onReloadLatest}
+            >
+              Load latest version
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <section
         className={`live-panel ${provenanceToneClass}`}
         aria-label="Run provenance"
         data-live-mode={isReplay ? "offline_replay" : "live_acquisition"}
+        data-evidence-provenance={evidenceProvenance}
         data-job-state={job.state}
         data-stop-reason={bundle.stopReason}
       >
@@ -362,9 +394,21 @@ function LiveResultView({
           <div className="live-badge-row">
             <StatusBadge
               label={
-                isReplay ? "Offline replay (saved snapshot)" : "Live public-web acquisition"
+                evidenceProvenance === "synthetic"
+                  ? "Synthetic fixture data"
+                  : evidenceProvenance === "replay"
+                    ? "Offline replay (saved snapshot)"
+                    : evidenceProvenance === "cached"
+                      ? "Cached public-web capture"
+                      : "Live public-web acquisition"
               }
-              tone={isReplay ? "warn" : "ok"}
+              tone={
+                evidenceProvenance === "live"
+                  ? "ok"
+                  : evidenceProvenance === "cached"
+                    ? "info"
+                    : "warn"
+              }
             />
             {budgetCapped ? (
               <StatusBadge label="Budget limit reached (intentional cap)" tone="info" />
@@ -501,11 +545,16 @@ function LiveResultView({
       {bundle.evidenceRequests ? (
         <section className="live-panel" aria-label="Evidence requests">
           <h2>Evidence requests</h2>
+          <ComparisonProfileNotice
+            profile={bundle.comparisonProfile}
+            method={bundle.claimComparisons?.method}
+          />
           <EvidenceNeeded
             sequence={activeVersion}
             hasPreviousVersion={activeVersion > 1}
             state={bundle.evidenceRequests}
             claimComparisons={bundle.claimComparisons}
+            comparisonProfile={bundle.comparisonProfile}
             sourceHref={(source) =>
               artifactHref(job.id, source.versionId, source.span, activeVersion)
             }
@@ -522,14 +571,21 @@ function LiveResultView({
         <section className="live-panel" aria-label="Bounded claim comparisons">
           <h2>Bounded claim comparison</h2>
           <p className="field-hint">
-            Explicit rule-based comparison over stored spans, separate from lexical relevance.
+            {comparisonProfileSummary(bundle.claimComparisons.method, bundle.comparisonProfile)}
           </p>
+          {!bundle.evidenceRequests ? (
+            <ComparisonProfileNotice
+              profile={bundle.comparisonProfile}
+              method={bundle.claimComparisons.method}
+            />
+          ) : null}
           <div className="live-results-stack">
             {standaloneComparisons.map((entry) => (
               <ClaimComparisonPanel
                 key={entry.claimId}
                 comparison={entry}
                 method={bundle.claimComparisons!.method}
+                profile={bundle.comparisonProfile}
                 showClaimText
                 spanHref={spanHref}
               />
@@ -657,6 +713,7 @@ function LiveResultView({
             machineVersion={null}
             artifactTexts={bundle.artifactTexts}
             historyAvailable={versions.length > 1}
+            provenance={evidenceProvenance}
           />
         </section>
       ) : (
@@ -880,6 +937,8 @@ export function LivePublicWeb({
         setJob(status);
         if (isFinished) {
           if (status.mode === "contribute") {
+            setError("");
+            setErrorCode(null);
             const nextCount = status.versions?.length ?? 0;
             if (nextCount > preContribVersionCount) {
               const latestMeta = status.versions?.[nextCount - 1];
@@ -896,8 +955,7 @@ export function LivePublicWeb({
             } else if (status.error) {
               setContribError(runnerErrorMessage(status.error));
             }
-          }
-          if (status.error) {
+          } else if (status.error) {
             setError(runnerErrorMessage(status.error));
             setErrorCode(status.error);
           }
@@ -1018,6 +1076,8 @@ export function LivePublicWeb({
   async function handleSubmitContribute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!jobId || !contributingRequestId) return;
+    setError("");
+    setErrorCode(null);
     setContribError("");
     setContribNotice("");
     setContribStale(false);
@@ -1575,6 +1635,7 @@ export function LiveArtifact({
   version?: number | null;
 }) {
   const [artifact, setArtifact] = useState<ReturnType<typeof parseArtifact>>(null);
+  const [artifactProvenance, setArtifactProvenance] = useState<EvidenceProvenance | undefined>(undefined);
   const [error, setError] = useState("");
 
   const backHref =
@@ -1596,6 +1657,12 @@ export function LiveArtifact({
           return;
         }
         setArtifact(found);
+        setArtifactProvenance(
+          classifyLiveBundleProvenance({
+            connector: parsed?.connector,
+            artifactConnectors: [found.provenance.connector],
+          })
+        );
       })
       .catch((err) => {
         if (!disposed) {
@@ -1640,6 +1707,7 @@ export function LiveArtifact({
         baseReaderHref={artifactHref(jobId, versionId, undefined, version)}
         span={span}
         requested={start !== null || end !== null}
+        provenance={artifactProvenance}
       />
     </div>
   );
