@@ -3385,6 +3385,93 @@ div[id] {
   padding: 0.7rem 0.85rem;
   border-top: 1px solid #eaecf0;
   vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.live-contribute-guide {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.live-diagnostics-disclosure {
+  font-size: 0.88rem;
+  color: #475467;
+}
+
+.live-diagnostics-disclosure > summary {
+  cursor: pointer;
+  font-weight: 500;
+  padding: 0.35rem 0;
+}
+
+.live-diagnostics-disclosure[open] > summary {
+  margin-bottom: 0.65rem;
+}
+
+.live-panel h2,
+.live-hero-title {
+  font-family: var(--font-display, var(--font-serif, Georgia, serif));
+  letter-spacing: -0.015em;
+}
+
+@media (max-width: 680px) {
+  .live-btn,
+  .live-preset-chip {
+    min-height: 44px;
+  }
+
+  .live-table-wrap {
+    border: 0;
+    overflow-x: visible;
+  }
+
+  .live-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .live-table,
+  .live-table tbody,
+  .live-table tr,
+  .live-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .live-table tr {
+    border: 1px solid #dde3ea;
+    border-radius: 10px;
+    padding: 0.75rem 0.85rem;
+    margin-bottom: 0.75rem;
+    background: #ffffff;
+  }
+
+  .live-table td {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.35rem 0;
+    border-top: 0;
+  }
+
+  .live-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #667085;
+  }
 }
 
 .live-two-col {

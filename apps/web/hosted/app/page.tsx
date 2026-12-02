@@ -23,10 +23,10 @@ export const dynamic = "force-dynamic";
 const EDGE = "right-[max(var(--gutter),calc((100%_-_var(--container))/2))]";
 
 const STAGES = [
-  { Icon: Link2, title: "One link goes in", body: "Civiscope checks that the address sits inside the set of sites it is allowed to collect from." },
-  { Icon: Archive, title: "The pages around it are saved", body: "It follows links and news feeds a set number of steps away and keeps a dated copy of every page." },
-  { Icon: GitCompareArrows, title: "Connections are recorded", body: "Links and repeated paragraphs are marked as observed. Model suggestions go into a separate, ranked list." },
-  { Icon: Users, title: "People add and correct", body: "Reviewers add missing pages or reject a wrong suggestion with a reason. Every change becomes a new version." },
+  { Icon: Link2, title: "1. Explore investigations", body: "Browse published cases, filter by open evidence requests, and see which claims still lack primary sources." },
+  { Icon: Archive, title: "2. Inspect saved pages", body: "Read exact dated copies of each page. Links and repeated passages are observed; model suggestions stay separate." },
+  { Icon: Users, title: "3. Contribute primary sources", body: "Submit an official document or independent report for an open gap. Receiving a source never verifies a claim automatically." },
+  { Icon: GitCompareArrows, title: "4. Track every version", body: "Each accepted contribution publishes a new version while earlier versions, citations, and limitations remain readable." },
 ];
 
 const AUDIENCES = [
@@ -150,7 +150,7 @@ export default async function Home() {
 
   return (
     <main id="main" tabIndex={-1}>
-      <section aria-labelledby="hero-title" className="relative -mt-(--header-h) flex h-svh max-h-[1100px] min-h-[640px] items-end overflow-hidden bg-black">
+      <section aria-labelledby="hero-title" className="relative -mt-(--header-h) flex min-h-[min(100svh,900px)] items-end overflow-hidden bg-black">
         <VideoBackdrop
           video="/media/hero-earth-night-1080p.mp4"
           webm="/media/hero-earth-night-1080p.webm"
@@ -162,31 +162,40 @@ export default async function Home() {
           <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.9)_0%,rgb(0_0_0/0.68)_46%,rgb(0_0_0/0.18)_100%)] md:bg-[linear-gradient(90deg,rgb(0_0_0/0.86)_0%,rgb(0_0_0/0.72)_42%,rgb(0_0_0/0.22)_66%,rgb(0_0_0/0)_100%)]" />
           <div aria-hidden className="absolute inset-x-0 top-0 h-44 bg-linear-to-b from-black/70 to-transparent" />
         </VideoBackdrop>
-        <div className="frame relative z-10 pb-[clamp(88px,13vh,136px)] pt-36">
+        <div className="frame relative z-10 pb-[clamp(72px,11vh,124px)] pt-28 sm:pt-36">
           <div className="max-w-[min(100%,700px)]">
             <h1 id="hero-title" className="rise text-display text-white">Trace a story across the pages that pick it up.</h1>
-            <p className="rise rise-1 mt-7 max-w-[50ch] text-lead text-white/90">
-              Civiscope saves a dated copy of the pages around a news article and shows which ones link to each other or
-              repeat the same paragraph, with each passage one click away.
+            <p className="rise rise-1 mt-6 max-w-[50ch] text-lead text-white/90">
+              Explore dated copies of news pages, inspect what links or repeats them, and contribute primary sources where evidence is still missing.
             </p>
-            <div className="rise rise-2 mt-9 flex flex-wrap gap-3">
+            <div className="rise rise-2 mt-8 flex flex-wrap gap-3">
+              <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
+                <Link href="/cases">Explore investigations</Link>
+              </Button>
               {citizen ? (
-                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/dashboard">Trace a link</Link></Button>
-              ) : (
-                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Read the cases</Link></Button>
-              )}
-              {liveHref ? (
-                <Button asChild size="lg" variant="outline" className="border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
-                  <a href={liveHref}>Investigate a public article</a>
+                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
+                  <Link href="/dashboard">Open Citizen Portal</Link>
                 </Button>
-              ) : null}
-              {demo ? (
-                <Button asChild size="lg" variant="outline" className="border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
+              ) : demo ? (
+                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
                   <Link href={caseHref(demo.slug)}>Open the demo case</Link>
                 </Button>
               ) : null}
             </div>
-            {demo?.material === "fictional" ? <p className="rise rise-3 mt-5 text-[14px] text-white/85">The demo case uses fictional websites, labelled on every page.</p> : null}
+            {liveHref ? (
+              <p className="rise rise-2 mt-5 text-[14.5px] text-white/95">
+                Have an invitation code?{" "}
+                <a
+                  href={liveHref}
+                  className="inline-flex min-h-11 items-center font-medium text-white underline decoration-white/75 underline-offset-4 transition-colors hover:decoration-white sm:min-h-0"
+                >
+                  Investigate a public article
+                </a>{" "}
+                <span className="text-white/85">(isolated live preview).</span>
+              </p>
+            ) : demo?.material === "fictional" ? (
+              <p className="rise rise-3 mt-5 text-[14px] text-white/85">The demo case uses fictional websites, labelled on every page.</p>
+            ) : null}
           </div>
         </div>
       </section>
@@ -196,18 +205,23 @@ export default async function Home() {
           <div className="frame py-8">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 max-w-2xl">
-                <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-accent">
-                  Invitation preview · Live public web
-                </p>
-                <h2 id="live-investigation-entry-title" className="mt-1.5 text-[22px] font-medium tracking-[-0.015em] text-fg">
-                  Investigate a live public article with invited collaborators
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-accent">
+                    Live public-web preview
+                  </p>
+                  <Badge variant="outline" className="border-amber-500/40 bg-amber-50 text-amber-900">
+                    Invitation code required
+                  </Badge>
+                </div>
+                <h2 id="live-investigation-entry-title" className="mt-2 text-[22px] font-medium tracking-[-0.015em] text-fg">
+                  Investigate a new public article with invited collaborators
                 </h2>
                 <p className="mt-1.5 text-[15px] leading-[1.6] text-fg-2">
-                  Run bounded public-web collection, inspect extracted claims and bounded comparisons, and contribute primary sources across persistent versions in the isolated live service.
+                  An invitation code is required to sign in to the isolated live service. Collect public pages, inspect extracted claims and comparisons, and contribute primary sources across persistent versions.
                 </p>
               </div>
               <div className="shrink-0">
-                <Button asChild size="lg" className="max-w-full bg-accent text-accent-ink hover:bg-mark">
+                <Button asChild size="lg" className="min-h-11 max-w-full bg-accent text-accent-ink hover:bg-mark">
                   <a href={liveHref}>Open live investigation <ArrowRight aria-hidden /></a>
                 </Button>
               </div>
@@ -225,7 +239,7 @@ export default async function Home() {
                 <h2 id="demo-title" className="mt-5 text-h2">{demo.title}</h2>
                 <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{demo.summary}</p>
                 <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">Civiscope does not decide which page is right. It shows what each one says, and asks for the evidence that is still missing.</p>
-                <Button asChild size="lg" className="mt-8"><Link href={caseHref(demo.slug)}>Open the case <ArrowRight aria-hidden /></Link></Button>
+                <Button asChild size="lg" className="mt-8 min-h-11"><Link href={caseHref(demo.slug)}>Open the demo case <ArrowRight aria-hidden /></Link></Button>
               </div>
               <div className="reveal min-w-0 lg:col-span-7">
                 <Card className="block min-w-0 gap-0 px-6 py-6 sm:px-8 sm:py-8">
@@ -277,8 +291,8 @@ export default async function Home() {
           <PhotoLayer name="printingPress" position="object-[50%_60%]" />
           <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.82)_0%,rgb(8_9_11/0.35)_55%,rgb(8_9_11/0.1)_100%)]" />
           <div className="frame absolute inset-x-0 bottom-0 pb-12">
-            <h2 id="built-title" className="text-h1 text-white">How a case is built</h2>
-            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From one link to a case anyone can read, in four stages.</p>
+            <h2 id="built-title" className="text-h1 text-white">How citizens participate</h2>
+            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From reading a published case to contributing primary evidence across versions.</p>
           </div>
         </div>
         <div className="frame section-y-sm">
@@ -362,19 +376,19 @@ export default async function Home() {
         <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.84)_100%)] md:bg-[linear-gradient(90deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.8)_40%,rgb(8_9_11/0.15)_75%,rgb(8_9_11/0)_100%)]" />
         <div className="frame py-[clamp(5rem,11vw,9rem)]">
           <div className="max-w-[600px]">
-            <h2 id="trace-title" className="text-h1 text-white">{citizen ? "Have a link you want to trace?" : "Follow the evidence yourself"}</h2>
+            <h2 id="trace-title" className="text-h1 text-white">{citizen ? "Join the evidence review" : "Follow the evidence yourself"}</h2>
             <p className="mt-6 text-lead text-white/85">
               {citizen
-                ? "Send the address of a news article from your dashboard. Civiscope saves the pages around it and builds a case you can read passage by passage, with a private receipt that shows each step."
+                ? "Explore published investigations without an account, or open the Citizen Portal to follow cases, contribute primary sources, and track your private receipts."
                 : "Open any published case and read it passage by passage: the saved pages, how they connect, and what is still missing."}
             </p>
             <div className="mt-10 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark">
-                <Link href={citizen ? "/dashboard" : "/cases"}>{citizen ? "Trace a link" : "Read the cases"}</Link>
+              <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
+                <Link href="/cases">Explore investigations</Link>
               </Button>
               {citizen ? (
-                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
-                  <Link href="/register">Create an account</Link>
+                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
+                  <Link href="/dashboard">Open Citizen Portal</Link>
                 </Button>
               ) : null}
             </div>
