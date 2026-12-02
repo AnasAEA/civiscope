@@ -2519,7 +2519,7 @@
       "decision": "insufficient",
       "reason": "not_addressed",
       "claim": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
-      "premise": "If you have any questions or feedback on these statistics, please contact rail.stats@orr.gov.uk"
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
      },
      {
       "entailment": 0.0164,
@@ -2528,7 +2528,7 @@
       "decision": "insufficient",
       "reason": "not_addressed",
       "claim": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor o",
-      "premise": "If you have any questions or feedback on these statistics, please contact rail.stats@orr.gov.uk"
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
      },
      {
       "entailment": 0.002,
@@ -2591,7 +2591,7 @@
       "decision": "insufficient",
       "reason": "not_addressed",
       "claim": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released ",
-      "premise": "If you have any questions or feedback on these statistics, please contact rail.stats@orr.gov.uk"
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
      }
     ]
    }
