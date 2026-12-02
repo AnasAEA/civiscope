@@ -15,8 +15,9 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -39,7 +40,7 @@ from evaluation.fire_drill.run import (  # noqa: E402
 )
 from evaluation.fire_drill.seeds import SEEDS  # noqa: E402
 
-VIEW_HTML = Path(__file__).resolve().parent / "view" / "index.html"
+VIEW_DIR = Path(__file__).resolve().parent / "view"
 
 
 def _probe_ollama(
@@ -57,12 +58,6 @@ def _probe_ollama(
 
 def create_app(results_dir: Path = RESULTS_DIR) -> FastAPI:
     app = FastAPI(title="Civiscope Fire Drill Desk", docs_url=None, redoc_url=None)
-
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
-        if not VIEW_HTML.exists():
-            raise HTTPException(status_code=500, detail="Missing view/index.html")
-        return HTMLResponse(VIEW_HTML.read_text(encoding="utf-8"))
 
     @app.get("/api/status")
     def status() -> JSONResponse:
@@ -140,6 +135,8 @@ def create_app(results_dir: Path = RESULTS_DIR) -> FastAPI:
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    # The console (index.html, app.js, styles.css, fonts) is served after the API routes.
+    app.mount("/", StaticFiles(directory=VIEW_DIR, html=True), name="view")
     return app
 
 

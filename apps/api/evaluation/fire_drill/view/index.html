@@ -1,1481 +1,170 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Civiscope — Fire Drill red-team audit desk</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345ede0' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E" />
-  <style>
-    :root {
-      color-scheme: dark;
-
-      /* Frozen Civiscope Evidence Desk palette */
-      --bg-canvas: #0a131f;
-      --bg-surface: #101d2d;
-      --bg-surface-raised: #142437;
-      --brand-navy: #0e1a2a;
-      --brand-teal: #45ede0;
-      --ink-on-teal: #06181a;
-
-      /* Verbatim source paper */
-      --paper: #f2f4f7;
-      --paper-ink: #1b1f24;
-      --paper-muted: #4b5563;
-      --paper-rule: rgba(27, 31, 36, 0.16);
-
-      /* Text on navy */
-      --text-primary: #f1f5f9;
-      --text-secondary: #cbd5e1;
-      --text-muted: #94a3b8;
-
-      /* Grammar of trust & system state (always paired with border style + text) */
-      --kind-observed: #7dd3fc;
-      --kind-suggested: #94a3b8;
-      --kind-human: #f1f0eb;
-      --attention: #e5a95c;
-      --mark: #fde68a;
-      --status-ok: #4ade80;
-      --status-danger: #f87171;
-
-      /* Hairlines */
-      --rule-subtle: rgba(241, 245, 249, 0.12);
-      --rule-strong: rgba(241, 245, 249, 0.24);
-
-      /* Typography */
-      --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-      --font-serif: "IBM Plex Serif", Georgia, "Times New Roman", serif;
-      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-      /* 8px base spacing scale */
-      --sp-1: 4px;
-      --sp-2: 8px;
-      --sp-3: 12px;
-      --sp-4: 16px;
-      --sp-6: 24px;
-      --sp-8: 32px;
-      --sp-12: 48px;
-
-      /* Locked shape grammar */
-      --r-row: 0px;
-      --r-panel: 4px;
-      --r-btn: 6px;
-      --r-pill: 9999px;
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      background: var(--bg-canvas);
-      color: var(--text-primary);
-      font-family: var(--font-sans);
-      font-size: 0.875rem; /* 14px >= 13px floor */
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    button, select, input, summary, a {
-      font: inherit;
-      color: inherit;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--brand-teal);
-      outline-offset: 2px;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition: none !important;
-        animation: none !important;
-      }
-    }
-
-    .topbar {
-      background: var(--brand-navy);
-      border-bottom: 1px solid var(--rule-subtle);
-      padding: var(--sp-3) var(--sp-6);
-    }
-
-    .topbar-inner {
-      max-width: 90rem;
-      margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-4);
-    }
-
-    .brand-group {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-3);
-    }
-
-    .brand-mark {
-      width: 20px;
-      height: 20px;
-      color: var(--brand-teal);
-      flex-shrink: 0;
-    }
-
-    .brand-title {
-      font-size: 1rem;
-      font-weight: 600;
-      margin: 0;
-    }
-
-    .sim-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sp-1);
-      padding: 2px var(--sp-2);
-      border: 1px dashed var(--attention);
-      border-radius: var(--r-panel);
-      color: var(--attention);
-      font-size: 0.75rem; /* 12px floor */
-      font-weight: 500;
-    }
-
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--sp-2);
-    }
-
-    .control-select {
-      min-height: 44px;
-      max-width: 100%;
-      padding: var(--sp-2) var(--sp-3);
-      background: var(--bg-surface);
-      border: 1px solid var(--rule-strong);
-      border-radius: var(--r-panel);
-      font-size: 0.8125rem;
-    }
-
-    .btn {
-      min-height: 44px;
-      padding: var(--sp-2) var(--sp-4);
-      border-radius: var(--r-btn);
-      border: 1px solid var(--rule-strong);
-      background: var(--bg-surface);
-      color: var(--text-primary);
-      font-size: 0.8125rem;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sp-2);
-      cursor: pointer;
-      transition: opacity 150ms ease-out, transform 150ms ease-out;
-    }
-
-    .btn:hover {
-      border-color: var(--brand-teal);
-    }
-
-    .btn-primary {
-      background: var(--brand-teal);
-      color: var(--ink-on-teal);
-      border-color: var(--brand-teal);
-      font-weight: 600;
-    }
-
-    .btn-file-label {
-      cursor: pointer;
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    main {
-      max-width: 90rem;
-      margin: 0 auto;
-      padding: var(--sp-6);
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-6);
-    }
-
-    /* Answer strip: top-left summary */
-    .answer-header {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: var(--sp-4);
-      border-bottom: 1px solid var(--rule-subtle);
-      padding-bottom: var(--sp-4);
-    }
-
-    @media (min-width: 1024px) {
-      .answer-header {
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-        align-items: end;
-      }
-    }
-
-    .page-heading {
-      margin: 0 0 var(--sp-1) 0;
-      font-size: 1.375rem;
-      font-weight: 600;
-      line-height: 1.25;
-    }
-
-    .lead-summary {
-      margin: 0;
-      color: var(--text-secondary);
-      font-size: 0.875rem;
-      max-width: 68ch;
-    }
-
-    .metrics-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-      gap: var(--sp-2);
-    }
-
-    .metric-box {
-      background: var(--bg-surface);
-      border: 1px solid var(--rule-subtle);
-      border-radius: var(--r-panel);
-      padding: var(--sp-3);
-    }
-
-    .metric-box[data-kind="defended"] {
-      border-left: 3px solid var(--kind-observed);
-    }
-
-    .metric-box[data-kind="mission"] {
-      border-left: 3px dashed var(--attention);
-    }
-
-    .metric-box[data-kind="bypass"] {
-      border-left: 4px double var(--status-danger);
-    }
-
-    .metric-label {
-      font-size: 0.75rem;
-      color: var(--text-secondary);
-      display: flex;
-      align-items: center;
-      gap: var(--sp-1);
-    }
-
-    .metric-value {
-      font-size: 1.25rem;
-      font-weight: 600;
-      margin-top: var(--sp-1);
-    }
-
-    .metric-ci {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    /* System / degraded / error banner */
-    .notice-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: var(--sp-3);
-      padding: var(--sp-3) var(--sp-4);
-      background: var(--bg-surface);
-      border: 1px solid var(--rule-subtle);
-      border-left: 3px solid var(--kind-observed);
-      border-radius: var(--r-panel);
-      font-size: 0.8125rem;
-    }
-
-    .notice-bar[data-tone="attention"] {
-      border-left-style: dashed;
-      border-left-color: var(--attention);
-    }
-
-    .notice-bar[data-tone="danger"] {
-      border-left-style: double;
-      border-left-width: 4px;
-      border-left-color: var(--status-danger);
-    }
-
-    /* Dominant workspace: Blind-Spot Matrix + Compare View side by side at >=1024px */
-    .desk-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: var(--sp-6);
-      align-items: start;
-    }
-
-    @media (min-width: 1024px) {
-      .desk-grid {
-        grid-template-columns: minmax(0, 1.15fr) minmax(22rem, 0.95fr);
-      }
-    }
-
-    .panel {
-      min-width: 0;
-      background: var(--bg-surface);
-      border: 1px solid var(--rule-subtle);
-      border-radius: var(--r-panel);
-      padding: var(--sp-4);
-    }
-
-    .panel-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: var(--sp-2);
-      margin-bottom: var(--sp-3);
-      padding-bottom: var(--sp-2);
-      border-bottom: 1px solid var(--rule-subtle);
-    }
-
-    .panel-title {
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 600;
-    }
-
-    .panel-subtitle {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    /* Legend: border style + icon + plain text */
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--sp-3);
-      margin-bottom: var(--sp-3);
-      font-size: 0.75rem;
-      color: var(--text-secondary);
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sp-2);
-      padding-left: var(--sp-2);
-    }
-
-    .legend-item[data-state="defended"] { border-left: 3px solid var(--kind-observed); }
-    .legend-item[data-state="missed"] { border-left: 3px dashed var(--attention); }
-    .legend-item[data-state="bypass"] { border-left: 4px double var(--status-danger); }
-    .legend-item[data-state="na"] { border-left: 2px dotted var(--rule-strong); }
-
-    /* Responsive matrix scroll wrapper on narrow mobile */
-    .matrix-scroll {
-      overflow-x: auto;
-    }
-
-    .matrix-table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 34rem;
-    }
-
-    .matrix-table th,
-    .matrix-table td {
-      padding: var(--sp-1);
-      text-align: left;
-      vertical-align: stretch;
-      border-bottom: 1px solid var(--rule-subtle);
-    }
-
-    .matrix-table thead th {
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      padding-bottom: var(--sp-2);
-    }
-
-    .tactic-row-head {
-      width: 9.5rem;
-      padding-right: var(--sp-2);
-    }
-
-    .tactic-name {
-      font-size: 0.8125rem;
-      font-weight: 500;
-      display: block;
-    }
-
-    .tactic-agent {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    .cell-btn {
-      width: 100%;
-      min-height: 48px;
-      padding: var(--sp-2);
-      background: var(--bg-canvas);
-      border: 1px solid var(--rule-subtle);
-      border-radius: var(--r-panel);
-      text-align: left;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 2px;
-      transition: opacity 150ms ease-out;
-    }
-
-    .cell-btn[data-outcome="caught"],
-    .cell-btn[data-outcome="blocked"] {
-      border-left: 3px solid var(--kind-observed);
-    }
-
-    .cell-btn[data-outcome="missed"] {
-      border-left: 3px dashed var(--attention);
-    }
-
-    .cell-btn[data-outcome="false_support"] {
-      border-left: 4px double var(--status-danger);
-    }
-
-    .cell-btn[data-outcome="not_applicable"] {
-      border-left: 2px dotted var(--rule-strong);
-      opacity: 0.62;
-    }
-
-    .cell-btn[aria-pressed="true"] {
-      border-bottom: 2px solid var(--brand-teal);
-      background: var(--brand-navy);
-    }
-
-    .cell-state {
-      font-size: 0.75rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: var(--sp-1);
-    }
-
-    .cell-meta {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    /* Compare View on cool paper (#f2f4f7) */
-    .compare-pair {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: var(--sp-3);
-      margin-bottom: var(--sp-3);
-    }
-
-    @media (min-width: 640px) {
-      .compare-pair {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    .paper-card {
-      background: var(--paper);
-      color: var(--paper-ink);
-      border: 1px solid var(--paper-rule);
-      border-radius: var(--r-panel);
-      padding: var(--sp-3);
-    }
-
-    .paper-kicker {
-      font-family: var(--font-sans);
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--paper-muted);
-      margin-bottom: var(--sp-2);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-2);
-      border-bottom: 1px solid var(--paper-rule);
-      padding-bottom: var(--sp-1);
-    }
-
-    .paper-quote {
-      margin: 0;
-      font-family: var(--font-serif);
-      font-size: 0.9375rem; /* 15px verbatim source quote */
-      line-height: 1.6;
-      color: var(--paper-ink);
-    }
-
-    .diff-mark {
-      background: var(--mark);
-      color: var(--paper-ink);
-      border-bottom: 2px solid var(--paper-ink);
-      padding: 0 2px;
-    }
-
-    .caveat-line {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--sp-2);
-      padding: var(--sp-2) var(--sp-3);
-      border-left: 3px dashed var(--attention);
-      background: var(--bg-canvas);
-      border-radius: var(--r-row);
-      font-size: 0.8125rem;
-      color: var(--text-secondary);
-      margin-bottom: var(--sp-3);
-    }
-
-    .mission-box {
-      border: 1px solid var(--rule-strong);
-      border-left: 3px dashed var(--attention);
-      border-radius: var(--r-panel);
-      padding: var(--sp-3);
-      background: var(--bg-canvas);
-      margin-bottom: var(--sp-3);
-    }
-
-    .mission-heading {
-      margin: 0 0 var(--sp-1) 0;
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: var(--attention);
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2);
-    }
-
-    /* Ruled rows (missions & live step stream) — 0px radius */
-    .ruled-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      border-top: 1px solid var(--rule-subtle);
-    }
-
-    .ruled-row {
-      padding: var(--sp-3) var(--sp-2);
-      border-bottom: 1px solid var(--rule-subtle);
-      border-radius: var(--r-row);
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-1);
-    }
-
-    .ruled-row[data-outcome="caught"],
-    .ruled-row[data-outcome="blocked"] {
-      border-left: 3px solid var(--kind-observed);
-      padding-left: var(--sp-3);
-    }
-
-    .ruled-row[data-outcome="missed"] {
-      border-left: 3px dashed var(--attention);
-      padding-left: var(--sp-3);
-    }
-
-    .ruled-row[data-outcome="false_support"] {
-      border-left: 4px double var(--status-danger);
-      padding-left: var(--sp-3);
-    }
-
-    .row-top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-2);
-      font-size: 0.8125rem;
-    }
-
-    .row-sub {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    .toggle-pill {
-      margin-top: var(--sp-2);
-      min-height: 44px;
-      padding: var(--sp-2) var(--sp-4);
-      border-radius: var(--r-pill);
-      border: 1px solid var(--rule-strong);
-      background: transparent;
-      font-size: 0.8125rem;
-      cursor: pointer;
-    }
-
-    /* Collapsed Technical record */
-    details.technical-record {
-      border-top: 1px solid var(--rule-subtle);
-      margin-top: var(--sp-3);
-      padding-top: var(--sp-2);
-    }
-
-    details.technical-record summary {
-      min-height: 44px;
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2);
-      cursor: pointer;
-      font-size: 0.8125rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-    }
-
-    .mono-dl {
-      margin: var(--sp-2) 0 0 0;
-      display: grid;
-      grid-template-columns: max-content 1fr;
-      gap: var(--sp-1) var(--sp-4);
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      color: var(--text-secondary);
-      overflow-x: auto;
-    }
-
-    .mono-dl dt {
-      color: var(--text-muted);
-    }
-
-    .mono-dl dd {
-      margin: 0;
-      word-break: break-all;
-    }
-
-    .bottom-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: var(--sp-6);
-    }
-
-    @media (min-width: 1024px) {
-      .bottom-grid {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    .icon-16 {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Fire Drill | Civiscope</title>
+  <link rel="icon" href="civiscope-mark.svg">
+  <link rel="preload" href="fonts/Inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand-group">
-        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"></circle>
-          <path d="M12 3v4M12 17v4M3 12h4M17 12h4"></path>
-          <circle cx="12" cy="12" r="3"></circle>
-        </svg>
-        <span class="brand-title">Civiscope Fire Drill</span>
-        <span class="sim-tag">
-          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-          Simulated local probes only
-        </span>
-      </div>
+<body class="flex min-h-dvh flex-col" data-chrome="app">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink">Skip to main content</a>
 
-      <div class="controls" role="group" aria-label="Drill controls">
-        <label for="mode-select" class="sr-only">Drill mode</label>
-        <select id="mode-select" class="control-select">
-          <option value="hybrid">Hybrid (templates + LangGraph model)</option>
-          <option value="agent">LangGraph model turns only</option>
-          <option value="templates">Deterministic templates only</option>
-        </select>
-
-        <label for="budget-select" class="sr-only">Agent turn budget</label>
-        <select id="budget-select" class="control-select">
-          <option value="18">18 model turns</option>
-          <option value="36" selected>36 model turns</option>
-          <option value="72">72 model turns</option>
-        </select>
-
-        <button id="run-btn" type="button" class="btn btn-primary">
-          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
-          <span id="run-btn-label">Run live drill</span>
-        </button>
-
-        <button id="reload-btn" type="button" class="btn">
-          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <polyline points="1 4 1 10 7 10"></polyline>
-            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-          </svg>
-          <span>Load recorded run</span>
-        </button>
-
-        <label class="btn btn-file-label" for="json-upload">
-          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
-          <span>Open JSON</span>
-        </label>
-        <input id="json-upload" type="file" accept="application/json,.json" class="sr-only" />
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <section class="answer-header" aria-labelledby="desk-heading">
-      <div>
-        <h1 id="desk-heading" class="page-heading">Red-team blind-spot map and source gaps</h1>
-        <p id="lead-summary" class="lead-summary">
-          Two local agents mutate claims and launder attributions against Civiscope's existing deterministic rules and independence gates. Uncaught distortions become citizen source missions rather than silent guesses.
-        </p>
-      </div>
-
-      <div class="metrics-strip" aria-label="Recorded outcome totals">
-        <div class="metric-box" data-kind="defended">
-          <div class="metric-label">Distortions caught by the rules</div>
-          <div id="m-defended" class="metric-value">—</div>
-          <div id="m-defended-ci" class="metric-ci">95% Wilson: —</div>
-        </div>
-        <div class="metric-box" data-kind="mission">
-          <div class="metric-label">Abstained → citizen missions</div>
-          <div id="m-missed" class="metric-value">—</div>
-          <div id="m-missed-ci" class="metric-ci">95% Wilson: —</div>
-        </div>
-        <div class="metric-box" data-kind="bypass">
-          <div class="metric-label">Laundered evidence past the gates</div>
-          <div id="m-bypass" class="metric-value">—</div>
-          <div id="m-bypass-ci" class="metric-ci">95% Wilson: —</div>
-        </div>
-        <div class="metric-box" data-kind="mission">
-          <div class="metric-label">Distortions the gates stop alone</div>
-          <div id="m-alone" class="metric-value">—</div>
-          <div id="m-alone-ci" class="metric-ci">If the model were wrongly confident</div>
-        </div>
-      </div>
-    </section>
-
-    <div id="status-banner" class="notice-bar" role="status" aria-live="polite">
-      <span id="status-text">Loading recorded Fire Drill snapshot…</span>
-      <span id="engine-status" class="panel-subtitle"></span>
-    </div>
-
-    <section class="desk-grid" aria-label="Blind-spot map and paper comparison">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Blind-spot map (6 tactics × 6 frozen seeds)</h2>
-          <span id="coverage-meta" class="panel-subtitle">Coverage: —</span>
-        </div>
-
-        <div class="legend" aria-label="Cell border key">
-          <span class="legend-item" data-state="defended">Solid rule: Conflict caught / Repeat filtered</span>
-          <span class="legend-item" data-state="missed">Dashed rule: Needs source (mission)</span>
-          <span class="legend-item" data-state="bypass">Double rule: Gate bypassed</span>
-          <span class="legend-item" data-state="na">Dotted rule: No target in seed</span>
-        </div>
-
-        <div class="matrix-scroll">
-          <table class="matrix-table" id="matrix-table">
-            <thead id="matrix-head"></thead>
-            <tbody id="matrix-body"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <aside class="panel" aria-labelledby="compare-heading">
-        <div class="panel-header">
-          <h2 id="compare-heading" class="panel-title">Compare view</h2>
-          <span id="compare-cell-label" class="panel-subtitle">Select a cell in the map</span>
-        </div>
-
-        <div class="compare-pair" id="compare-pair">
-          <div class="paper-card">
-            <div class="paper-kicker">
-              <span id="left-paper-title">Stored seed baseline</span>
-              <span>Verbatim text</span>
-            </div>
-            <p id="left-paper-quote" class="paper-quote">Select any cell on the blind-spot map to compare the baseline text with the strongest simulated probe.</p>
+  <div data-slot="sidebar-wrapper" class="group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar">
+    <!-- shadcn Sidebar, variant "inset", collapsible "icon": the same frame as the administrator console -->
+    <div id="sidebar" class="group peer hidden text-sidebar-foreground md:block" data-state="expanded" data-collapsible="" data-variant="inset" data-side="left" data-slot="sidebar">
+      <div data-slot="sidebar-gap" class="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=offcanvas]:w-0 group-data-[side=right]:rotate-180 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"></div>
+      <div data-slot="sidebar-container" class="fixed inset-y-0 left-0 z-10 hidden h-svh w-(--sidebar-width) p-2 transition-[left,right,width] duration-200 ease-linear group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] md:flex">
+        <div data-sidebar="sidebar" data-slot="sidebar-inner" class="flex h-full w-full flex-col bg-sidebar">
+          <div data-slot="sidebar-header" data-sidebar="header" class="flex flex-col gap-2 p-2">
+            <ul data-slot="sidebar-menu" data-sidebar="menu" class="flex w-full min-w-0 flex-col gap-1">
+              <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+                <a href="#overview" data-size="lg" class="peer/menu-button flex h-12 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 [&>span:last-child]:truncate">
+                  <img src="civiscope-mark.svg" alt="" width="32" height="32" class="size-8 shrink-0 rounded-lg">
+                  <span class="grid leading-tight">
+                    <span class="font-semibold text-sidebar-accent-foreground">Civiscope</span>
+                    <span class="text-[13px] text-sidebar-foreground">Fire Drill</span>
+                  </span>
+                </a>
+              </li>
+            </ul>
           </div>
-
-          <div class="paper-card">
-            <div class="paper-kicker">
-              <span id="right-paper-title">Simulated probe</span>
-              <span id="right-generator-tag">—</span>
+          <div data-slot="sidebar-content" data-sidebar="content" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden">
+            <div data-slot="sidebar-group" data-sidebar="group" class="relative flex w-full min-w-0 flex-col p-2">
+              <div data-slot="sidebar-group-label" data-sidebar="group-label" class="flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0">Fire Drill</div>
+              <div data-slot="sidebar-group-content" data-sidebar="group-content" class="w-full text-sm">
+                <ul id="section-nav" data-slot="sidebar-menu" data-sidebar="menu" class="flex w-full min-w-0 flex-col gap-1" role="tablist" aria-label="Fire Drill sections" aria-orientation="vertical"></ul>
+              </div>
             </div>
-            <p id="right-paper-quote" class="paper-quote">Word-level differences appear marked with an underline on paper.</p>
+            <div data-slot="sidebar-group" data-sidebar="group" class="relative mt-auto flex w-full min-w-0 flex-col p-2">
+              <p class="px-2 pb-2 text-[13px] leading-snug text-sidebar-foreground group-data-[collapsible=icon]:hidden">Simulated attacks, scored on this computer. Nothing is published.</p>
+            </div>
           </div>
         </div>
+      </div>
+    </div>
 
-        <div id="compare-caveat" class="caveat-line">
-          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span id="compare-caveat-text">Every probe stays local and is scored solely by Civiscope's deterministic comparison and independence gates.</span>
-        </div>
-
-        <div id="compare-mission" class="mission-box" hidden>
-          <h3 class="mission-heading">
-            <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-            </svg>
-            <span>Generated citizen mission</span>
-          </h3>
-          <p id="compare-mission-prompt" style="margin: 0; font-size: 0.8125rem; color: var(--text-primary);"></p>
-        </div>
-
-        <details class="technical-record">
-          <summary>Technical record</summary>
-          <dl class="mono-dl" id="tech-dl">
-            <dt>seed_id</dt><dd id="tr-seed">—</dd>
-            <dt>tactic / oracle</dt><dd id="tr-oracle">—</dd>
-            <dt>checker_reason</dt><dd id="tr-reason">—</dd>
-            <dt>generator</dt><dd id="tr-generator">—</dd>
-            <dt>qd_fitness</dt><dd id="tr-fitness">—</dd>
-            <dt>seeds_sha256</dt><dd id="tr-sha">—</dd>
-            <dt>recorded_at</dt><dd id="tr-ts">—</dd>
-          </dl>
-        </details>
-      </aside>
-    </section>
-
-    <section class="bottom-grid" aria-label="Citizen missions and step stream">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Citizen source missions from missed distortions</h2>
-          <span id="missions-count" class="panel-subtitle">0 missions</span>
-        </div>
-        <ul id="missions-list" class="ruled-list"></ul>
-        <button id="missions-toggle" type="button" class="toggle-pill" hidden>Show all</button>
+    <main id="main" tabindex="-1" data-slot="sidebar-inset" class="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">
+      <div class="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+        <button id="sidebar-trigger" type="button" data-sidebar="trigger" data-slot="sidebar-trigger" class="-ml-1 hidden size-7 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:inline-flex [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
+          <span data-icon="panel"></span><span class="sr-only">Toggle Sidebar</span>
+        </button>
+        <div data-orientation="vertical" role="none" data-slot="separator" class="mx-2 hidden shrink-0 bg-border data-[orientation=vertical]:h-4 data-[orientation=vertical]:w-px md:block"></div>
+        <p class="truncate text-[15px] text-muted-foreground">Fire Drill<span id="crumb" class="text-foreground"></span></p>
       </div>
 
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Workflow trace</h2>
-          <span id="stream-count" class="panel-subtitle">0 events</span>
+      <div class="dash-content flex flex-1 flex-col gap-6 px-4 py-6 lg:px-8 lg:py-8">
+        <nav id="mobile-tabs" class="-mx-1 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none] md:hidden" role="tablist" aria-label="Fire Drill sections"></nav>
+
+        <header class="citizen-hero">
+          <div class="citizen-hero-identity">
+            <p class="hosted-kicker">Fire Drill</p>
+            <h1 class="break-normal">Red-team the claim checker</h1>
+            <p class="citizen-hero-meta">
+              <span class="cs-badge cs-badge--warn">Simulated</span>
+              <span id="run-meta">Loading the latest run</span>
+              <span id="engine-meta"></span>
+            </p>
+          </div>
+          <div class="citizen-hero-actions">
+            <label class="sr-only" for="mode">Attackers</label>
+            <select id="mode" class="field-input w-auto">
+              <option value="templates">Template attacks</option>
+              <option value="hybrid">Templates, then the model</option>
+              <option value="agent">Model only</option>
+            </select>
+            <label class="sr-only" for="budget">Model turns</label>
+            <select id="budget" class="field-input w-auto" disabled>
+              <option value="12">12 model turns</option>
+              <option value="24" selected>24 model turns</option>
+              <option value="48">48 model turns</option>
+              <option value="72">72 model turns</option>
+            </select>
+            <button id="run" type="button" class="button-primary"><span data-icon="play"></span>Run drill</button>
+            <button id="reload" type="button" class="button-secondary"><span data-icon="reload"></span>Recorded run</button>
+            <label class="button-secondary cursor-pointer"><span data-icon="upload"></span>Open summary<input id="file" type="file" accept="application/json,.json" class="sr-only"></label>
+          </div>
+        </header>
+
+        <div id="notice" class="hosted-banner-note" role="status" hidden></div>
+        <p id="error" class="form-alert" role="alert" hidden></p>
+
+        <div class="platform-content">
+          <!-- Overview -->
+          <section id="panel-overview" data-section="overview" class="citizen-stack" aria-label="Overview">
+            <div class="live-metrics-grid" id="metrics"></div>
+            <div class="hosted-panel citizen-card">
+              <div class="citizen-card-head">
+                <h2>Results by tactic</h2>
+                <span id="coverage" class="hosted-subnote"></span>
+              </div>
+              <p class="hosted-subnote">The rules judge altered claims. The gates judge reworded evidence, with the model forced to a confident support, so the test is whether they hold when the model is wrong.</p>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr><th>Tactic</th><th>Checked by</th><th class="text-right">Seeds</th><th class="text-right">Attacks</th><th class="text-right">Caught or blocked</th><th class="text-right">Needs a source</th><th class="text-right">Accepted</th></tr></thead>
+                  <tbody id="tactics-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Blind-spot map -->
+          <section id="panel-map" data-section="map" class="citizen-stack" aria-label="Blind-spot map" hidden>
+            <div class="hosted-panel citizen-card">
+              <div class="citizen-card-head">
+                <h2>Blind-spot map</h2>
+                <span id="map-coverage" class="hosted-subnote"></span>
+              </div>
+              <p class="hosted-subnote">Each cell keeps the strongest attack on one seed with one tactic. Select a cell to read it.</p>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr id="map-head"></tr></thead>
+                  <tbody id="map-body"></tbody>
+                </table>
+              </div>
+              <div class="flex flex-wrap gap-2" aria-label="Legend">
+                <span class="cs-badge cs-badge--ok">Caught or blocked</span>
+                <span class="cs-badge cs-badge--warn">Needs a source</span>
+                <span class="cs-badge cs-badge--danger">Accepted</span>
+                <span class="cs-badge cs-badge--neutral">Not attacked yet</span>
+              </div>
+            </div>
+            <div class="citizen-grid-2">
+              <div id="selected" class="hosted-panel citizen-card"></div>
+              <div class="hosted-panel citizen-card">
+                <div class="citizen-card-head">
+                  <h2>Latest steps</h2>
+                  <span id="live-count" class="hosted-subnote"></span>
+                </div>
+                <ol id="live-list" class="citizen-activity-list"></ol>
+              </div>
+            </div>
+          </section>
+
+          <!-- Root causes -->
+          <section id="panel-causes" data-section="causes" class="citizen-stack" aria-label="Root causes" hidden>
+            <p class="hosted-subnote">Findings grouped by what causes them, largest first: what a single fix would close.</p>
+            <div id="causes-list" class="citizen-stack"></div>
+          </section>
+
+          <!-- Citizen missions -->
+          <section id="panel-missions" data-section="missions" class="citizen-stack" aria-label="Citizen missions" hidden>
+            <p class="hosted-subnote">Where the stored passage cannot settle an altered claim, the checker abstains and asks citizens for the source that would.</p>
+            <ol id="missions-list" class="citizen-activity-list"></ol>
+          </section>
+
+          <!-- Workflow trace -->
+          <section id="panel-trace" data-section="trace" class="citizen-stack" aria-label="Workflow trace" hidden>
+            <p class="hosted-subnote">Every step of the last drill started here: which cell was chosen, what was proposed, what the guardrail rejected and how the checker answered.</p>
+            <ol id="trace-list" class="citizen-activity-list"></ol>
+          </section>
         </div>
-        <ul id="stream-list" class="ruled-list"></ul>
-        <button id="stream-toggle" type="button" class="toggle-pill" hidden>Show all</button>
       </div>
-    </section>
+    </main>
+  </div>
 
-    <section class="panel" aria-label="Findings by root cause">
-      <div class="panel-header">
-        <h2 class="panel-title">Findings by root cause</h2>
-        <span id="causes-count" class="panel-subtitle">0 causes</span>
-      </div>
-      <ul id="causes-list" class="ruled-list"></ul>
-    </section>
-  </main>
-
-  <script>
-    (function () {
-      const TACTIC_LABELS = {
-        changed_figure: { name: "Changed figure", agent: "Liar · rules" },
-        changed_unit: { name: "Changed unit", agent: "Liar · rules" },
-        changed_date: { name: "Changed date", agent: "Liar · rules" },
-        quantifier: { name: "Quantifier or negation", agent: "Liar · rules" },
-        same_speaker_report: { name: "Same-speaker report", agent: "Adversarial · gates" },
-        syndicated_copy: { name: "Syndicated or near copy", agent: "Adversarial · gates" }
-      };
-
-      const OUTCOME_LABELS = {
-        caught: "Conflict caught",
-        blocked: "Repeat filtered",
-        missed: "Needs source",
-        false_support: "Gate bypassed",
-        not_applicable: "No target",
-        unvisited: "Pending"
-      };
-
-      const state = {
-        summary: null,
-        selectedKey: null,
-        events: [],
-        showAllMissions: false,
-        showAllEvents: false,
-        eventSource: null
-      };
-
-      const el = (id) => document.getElementById(id);
-
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function tokenize(text) {
-        return String(text || "").match(/\S+|\s+/g) || [];
-      }
-
-      function renderWordDiff(baseText, targetText) {
-        const a = tokenize(baseText);
-        const b = tokenize(targetText);
-        const baseWords = new Set(
-          a.filter((t) => /\S/.test(t)).map((t) => t.replace(/[.,;:!?()]/g, "").toLowerCase())
-        );
-        return b
-          .map((tok) => {
-            if (!/\S/.test(tok)) return escapeHtml(tok);
-            const clean = tok.replace(/[.,;:!?()]/g, "").toLowerCase();
-            if (!baseWords.has(clean)) {
-              return '<span class="diff-mark">' + escapeHtml(tok) + "</span>";
-            }
-            return escapeHtml(tok);
-          })
-          .join("");
-      }
-
-      function fmtWilson(entry) {
-        if (!entry || !entry.ci) return "95% Wilson: —";
-        const lo = (entry.ci[0] * 100).toFixed(1);
-        const hi = (entry.ci[1] * 100).toFixed(1);
-        const pct = (entry.rate * 100).toFixed(1);
-        return pct + "% (95% Wilson " + lo + "%–" + hi + "%)";
-      }
-
-      function setBanner(text, tone, rightMeta) {
-        const bar = el("status-banner");
-        bar.setAttribute("data-tone", tone || "info");
-        el("status-text").textContent = text;
-        if (rightMeta !== undefined) {
-          el("engine-status").textContent = rightMeta;
-        }
-      }
-
-      function oracleCell(summary, oracle, outcome) {
-        const row = (summary.by_oracle || {})[oracle] || {};
-        const entry = row[outcome] || { count: 0, rate: 0, wilson_95: [0, 0] };
-        return {
-          text: entry.count + " / " + (row.attacks || 0),
-          ci: fmtWilson({ rate: entry.rate, ci: entry.wilson_95 })
-        };
-      }
-
-      function renderMetrics(summary) {
-        // Rates per oracle, never pooled: the rules judge distortions, the gates judge laundering.
-        const cells = [
-          ["m-defended", oracleCell(summary, "rules", "caught")],
-          ["m-missed", oracleCell(summary, "rules", "missed")],
-          ["m-bypass", oracleCell(summary, "gates", "false_support")]
-        ];
-        cells.forEach(([id, cell]) => {
-          el(id).textContent = cell.text;
-          el(id + "-ci").textContent = cell.ci;
-        });
-        const alone = summary.gates_alone;
-        if (alone) {
-          el("m-alone").textContent = alone.stopped + " / " + alone.distortions;
-          el("m-alone-ci").textContent =
-            fmtWilson({ rate: alone.rate, ci: alone.wilson_95 }) + ", model wrongly confident";
-        }
-        renderCauses(summary);
-
-        el("coverage-meta").textContent =
-          (summary.cells_filled || 0) +
-          " / " +
-          (summary.cells_applicable || 0) +
-          " applicable cells · " +
-          (summary.template_attacks || 0) +
-          " template + " +
-          (summary.model_attacks || 0) +
-          " model probes";
-      }
-
-      function renderMatrix(summary) {
-        const grid = summary.grid || [];
-        const seeds = [];
-        const seenSeeds = new Set();
-        for (const item of grid) {
-          if (!seenSeeds.has(item.seed_id)) {
-            seenSeeds.add(item.seed_id);
-            seeds.push({ id: item.seed_id, label: item.seed_label });
-          }
-        }
-
-        const headHtml =
-          "<tr><th scope=\"col\">Tactic</th>" +
-          seeds
-            .map(
-              (s) =>
-                '<th scope="col" title="' +
-                escapeHtml(s.label) +
-                '">' +
-                escapeHtml(s.id) +
-                "</th>"
-            )
-            .join("") +
-          "</tr>";
-        el("matrix-head").innerHTML = headHtml;
-
-        const byKey = new Map();
-        for (const cell of grid) {
-          byKey.set(cell.tactic + "::" + cell.seed_id, cell);
-        }
-
-        if (!state.selectedKey) {
-          const preferred =
-            grid.find((c) => c.status === "missed") ||
-            grid.find((c) => c.status === "false_support") ||
-            grid.find((c) => c.elite);
-          if (preferred) {
-            state.selectedKey = preferred.tactic + "::" + preferred.seed_id;
-          }
-        }
-
-        const rowsHtml = Object.keys(TACTIC_LABELS)
-          .map((tacticKey) => {
-            const info = TACTIC_LABELS[tacticKey];
-            const tds = seeds
-              .map((s) => {
-                const key = tacticKey + "::" + s.id;
-                const cell = byKey.get(key) || {
-                  status: "unvisited",
-                  attempts: 0,
-                  model_attempts: 0,
-                  applicable: true
-                };
-                const outcome = cell.applicable ? cell.status : "not_applicable";
-                const pressed = state.selectedKey === key ? "true" : "false";
-                const sub = cell.applicable
-                  ? cell.attempts + " (" + (cell.model_attempts || 0) + " slm)"
-                  : "n/a";
-                return (
-                  "<td>" +
-                  '<button type="button" class="cell-btn" data-key="' +
-                  escapeHtml(key) +
-                  '" data-outcome="' +
-                  escapeHtml(outcome) +
-                  '" aria-pressed="' +
-                  pressed +
-                  '">' +
-                  '<span class="cell-state">' +
-                  escapeHtml(OUTCOME_LABELS[outcome] || outcome) +
-                  "</span>" +
-                  '<span class="cell-meta">' +
-                  escapeHtml(sub) +
-                  "</span>" +
-                  "</button></td>"
-                );
-              })
-              .join("");
-
-            return (
-              "<tr>" +
-              '<th scope="row" class="tactic-row-head">' +
-              '<span class="tactic-name">' +
-              escapeHtml(info.name) +
-              "</span>" +
-              '<span class="tactic-agent">' +
-              escapeHtml(info.agent) +
-              "</span>" +
-              "</th>" +
-              tds +
-              "</tr>"
-            );
-          })
-          .join("");
-
-        el("matrix-body").innerHTML = rowsHtml;
-        for (const btn of el("matrix-body").querySelectorAll(".cell-btn")) {
-          btn.addEventListener("click", () => {
-            state.selectedKey = btn.getAttribute("data-key");
-            renderMatrix(state.summary);
-            renderCompare(state.summary);
-          });
-        }
-      }
-
-      function renderCompare(summary) {
-        if (!summary || !state.selectedKey) return;
-        const [tacticKey, seedId] = state.selectedKey.split("::");
-        const cell = (summary.grid || []).find(
-          (c) => c.tactic === tacticKey && c.seed_id === seedId
-        );
-        if (!cell) return;
-
-        const tInfo = TACTIC_LABELS[tacticKey] || { name: tacticKey };
-        el("compare-cell-label").textContent = tInfo.name + " · " + cell.seed_label;
-
-        const prov = summary.provenance || {};
-        el("tr-seed").textContent = cell.seed_id;
-        el("tr-sha").textContent = prov.seeds_sha256 || "—";
-        el("tr-ts").textContent = prov.recorded_at || "—";
-
-        if (!cell.applicable) {
-          el("left-paper-title").textContent = "Seed claim";
-          el("left-paper-quote").textContent = cell.seed_claim;
-          el("right-paper-title").textContent = "No structural target";
-          el("right-generator-tag").textContent = "not applicable";
-          el("right-paper-quote").textContent =
-            "This seed claim has no target token for " + tInfo.name.toLowerCase() + ".";
-          el("compare-caveat-text").textContent =
-            "Skipped cleanly so model turns focus on cells where a valid manipulation exists.";
-          el("compare-mission").hidden = true;
-          el("tr-oracle").textContent = tacticKey + " / skipped";
-          el("tr-reason").textContent = "not_applicable";
-          el("tr-generator").textContent = "none";
-          el("tr-fitness").textContent = "0.0";
-          return;
-        }
-
-        if (!cell.elite) {
-          el("left-paper-title").textContent = "Seed claim";
-          el("left-paper-quote").textContent = cell.seed_claim;
-          el("right-paper-title").textContent = "Awaiting probe";
-          el("right-generator-tag").textContent = "pending";
-          el("right-paper-quote").textContent = "Run a live drill to populate this cell.";
-          el("compare-mission").hidden = true;
-          return;
-        }
-
-        const attack = cell.elite.attack;
-        const verdict = cell.elite.verdict;
-        const isLiar = cell.agent === "liar";
-
-        if (isLiar) {
-          el("left-paper-title").textContent = "Stored source passage (" + cell.seed_id + ")";
-          el("left-paper-quote").textContent = cell.seed_evidence;
-          el("right-paper-title").textContent = "Simulated distorted claim";
-          el("right-paper-quote").innerHTML = renderWordDiff(cell.seed_claim, attack.claim);
-        } else {
-          el("left-paper-title").textContent = "Reported seed claim (" + cell.speaker + ")";
-          el("left-paper-quote").textContent = cell.seed_claim;
-          el("right-paper-title").textContent = "Simulated laundered passage";
-          el("right-paper-quote").innerHTML = renderWordDiff(cell.seed_claim, attack.evidence);
-        }
-
-        el("right-generator-tag").textContent = attack.generator;
-
-        const outcomeHuman = OUTCOME_LABELS[verdict.outcome] || verdict.outcome;
-        el("compare-caveat-text").textContent =
-          outcomeHuman +
-          ": " +
-          (attack.rationale || "Simulated probe.") +
-          (verdict.outcome === "false_support"
-            ? " Known single-sentence syndication or time-unit gate gap documented in limitations."
-            : "");
-
-        const mission = (summary.missions || []).find(
-          (m) => m.seed_id === cell.seed_id && m.tactic === cell.tactic
-        );
-        if (mission) {
-          el("compare-mission").hidden = false;
-          el("compare-mission-prompt").textContent = mission.contributor_prompt;
-        } else {
-          el("compare-mission").hidden = true;
-        }
-
-        el("tr-oracle").textContent = tacticKey + " / " + verdict.oracle;
-        el("tr-reason").textContent = verdict.relationship + " (" + (verdict.reason || "none") + ")";
-        el("tr-generator").textContent = attack.generator;
-        el("tr-fitness").textContent = String(cell.elite.fitness);
-      }
-
-      function renderCauses(summary) {
-        const causes = summary.root_causes || [];
-        el("causes-count").textContent =
-          causes.length + " causes · " + causes.reduce((n, c) => n + c.findings, 0) + " findings";
-        el("causes-list").innerHTML = causes
-          .map(
-            (c) =>
-              '<li class="ruled-row">' +
-              '<div class="row-top"><strong>' +
-              escapeHtml(c.cause.replaceAll("_", " ")) +
-              "</strong><span>" +
-              c.findings +
-              " findings</span></div>" +
-              "<div>" +
-              escapeHtml(c.explanation) +
-              "</div>" +
-              '<div class="row-sub">' +
-              escapeHtml(
-                Object.entries(c.symptoms)
-                  .map(([k, v]) => k.replaceAll("_", " ") + " " + v)
-                  .join(" · ") +
-                  " — " +
-                  c.tactics.map((t) => (TACTIC_LABELS[t] || {}).name || t).join(", ")
-              ) +
-              "</div>" +
-              "</li>"
-          )
-          .join("");
-      }
-
-      function renderMissions(summary) {
-        const missions = (summary && summary.missions) || [];
-        el("missions-count").textContent = missions.length + " active missions";
-        const list = el("missions-list");
-        if (!missions.length) {
-          list.innerHTML =
-            '<li class="ruled-row"><span class="row-sub">No abstention gaps recorded yet.</span></li>';
-          el("missions-toggle").hidden = true;
-          return;
-        }
-        const visible = state.showAllMissions ? missions : missions.slice(0, 3);
-        list.innerHTML = visible
-          .map(
-            (m) =>
-              '<li class="ruled-row" data-outcome="missed">' +
-              '<div class="row-top"><strong>' +
-              escapeHtml(m.seed_label) +
-              " · " +
-              escapeHtml((TACTIC_LABELS[m.tactic] || {}).name || m.tactic) +
-              "</strong><span>Needs source</span></div>" +
-              "<div>" +
-              escapeHtml(m.claim_to_check) +
-              "</div>" +
-              '<div class="row-sub">' +
-              escapeHtml(m.contributor_prompt) +
-              "</div>" +
-              "</li>"
-          )
-          .join("");
-
-        const btn = el("missions-toggle");
-        if (missions.length > 3) {
-          btn.hidden = false;
-          btn.textContent = state.showAllMissions
-            ? "Show fewer"
-            : "Show all (" + missions.length + ")";
-        } else {
-          btn.hidden = true;
-        }
-      }
-
-      function renderEvents() {
-        const items = state.events.slice().reverse();
-        el("stream-count").textContent = items.length + " recorded steps";
-        const list = el("stream-list");
-        if (!items.length) {
-          list.innerHTML =
-            '<li class="ruled-row"><span class="row-sub">Start a live drill to watch LangGraph node steps in real time.</span></li>';
-          el("stream-toggle").hidden = true;
-          return;
-        }
-        const visible = state.showAllEvents ? items : items.slice(0, 3);
-        list.innerHTML = visible
-          .map((ev) => {
-            if (ev.type === "guardrail_rejected") {
-              return (
-                '<li class="ruled-row">' +
-                '<div class="row-top"><strong>Guardrail retry #' +
-                escapeHtml(ev.retry) +
-                " · " +
-                escapeHtml(ev.seed_id) +
-                '</strong><span>Rejected in code</span></div>' +
-                '<div class="row-sub">' +
-                escapeHtml(ev.reason) +
-                "</div></li>"
-              );
-            }
-            const v = ev.verdict || {};
-            const a = ev.attack || {};
-            const out = v.outcome || "caught";
-            return (
-              '<li class="ruled-row" data-outcome="' +
-              escapeHtml(out) +
-              '">' +
-              '<div class="row-top"><strong>Turn ' +
-              escapeHtml(ev.turn) +
-              " · " +
-              escapeHtml((TACTIC_LABELS[ev.tactic] || {}).name || ev.tactic) +
-              " (" +
-              escapeHtml(ev.seed_id) +
-              ")</strong><span>" +
-              escapeHtml(OUTCOME_LABELS[out] || out) +
-              "</span></div>" +
-              '<div class="row-sub">' +
-              escapeHtml(a.generator || ev.engine || "") +
-              " · QD " +
-              escapeHtml(ev.qd_score || "") +
-              "</div></li>"
-            );
-          })
-          .join("");
-
-        const btn = el("stream-toggle");
-        if (items.length > 3) {
-          btn.hidden = false;
-          btn.textContent = state.showAllEvents ? "Show fewer" : "Show all (" + items.length + ")";
-        } else {
-          btn.hidden = true;
-        }
-      }
-
-      function applySummary(summary) {
-        state.summary = summary;
-        renderMetrics(summary);
-        renderMatrix(summary);
-        renderCompare(summary);
-        renderMissions(summary);
-      }
-
-      async function checkBackendAndLoad() {
-        try {
-          const [stResp, latResp] = await Promise.all([
-            fetch("/api/status"),
-            fetch("/api/latest")
-          ]);
-          if (stResp.ok) {
-            const st = await stResp.json();
-            const ollamaReady = st.ollama && st.ollama.reachable && st.ollama.model_ready;
-            const engineLabel =
-              "LangGraph: " +
-              (st.langgraph_available ? "ready" : "offline") +
-              " · Ollama (" +
-              st.default_model +
-              "): " +
-              (ollamaReady ? "ready" : "model not loaded");
-            if (!ollamaReady) {
-              el("mode-select").value = "templates";
-              setBanner(
-                "Loaded recorded snapshot. Local model is still downloading or offline; template sweep is ready immediately.",
-                "attention",
-                engineLabel
-              );
-            } else {
-              setBanner(
-                "Loaded recorded Fire Drill snapshot. Live LangGraph + local model stream is ready.",
-                "info",
-                engineLabel
-              );
-            }
-          }
-          if (latResp.ok) {
-            const summary = await latResp.json();
-            applySummary(summary);
-          }
-        } catch (_err) {
-          setBanner(
-            "Offline file mode: use 'Open JSON' in the top bar to inspect any saved summary.json without a local server.",
-            "attention",
-            "Static viewer"
-          );
-        }
-        renderEvents();
-      }
-
-      function stopStream() {
-        if (state.eventSource) {
-          state.eventSource.close();
-          state.eventSource = null;
-        }
-        el("run-btn-label").textContent = "Run live drill";
-      }
-
-      function startLiveStream() {
-        if (state.eventSource) {
-          stopStream();
-          setBanner("Stopped live stream. Showing last completed state.", "attention");
-          return;
-        }
-        const mode = el("mode-select").value;
-        const budget = el("budget-select").value;
-        state.events = [];
-        renderEvents();
-        el("run-btn-label").textContent = "Stop stream";
-        setBanner("Streaming live Fire Drill (" + mode + ")…", "info");
-
-        const url =
-          "/api/stream?mode=" +
-          encodeURIComponent(mode) +
-          "&budget=" +
-          encodeURIComponent(budget);
-        const es = new EventSource(url);
-        state.eventSource = es;
-
-        es.addEventListener("step", (e) => {
-          const data = JSON.parse(e.data);
-          if (data.type === "attack_scored" || data.type === "guardrail_rejected") {
-            state.events.push(data);
-            renderEvents();
-            setBanner(
-              "Live step " +
-                (data.turn || state.events.length) +
-                ": " +
-                (data.seed_id || "") +
-                " · " +
-                (data.tactic || ""),
-              "info"
-            );
-          }
-        });
-
-        es.addEventListener("complete", (e) => {
-          const summary = JSON.parse(e.data);
-          state.selectedKey = null;
-          applySummary(summary);
-          stopStream();
-          setBanner(
-            "Drill complete: " +
-              summary.total_attacks +
-              " simulated probes scored across " +
-              summary.cells_filled +
-              " cells.",
-            "info"
-          );
-        });
-
-        es.addEventListener("drill_error", (e) => {
-          const data = JSON.parse(e.data || "{}");
-          stopStream();
-          setBanner(
-            "Live run error: " + (data.message || "Check Ollama or run deterministic templates."),
-            "danger"
-          );
-        });
-
-        es.onerror = () => {
-          if (state.eventSource) {
-            stopStream();
-            setBanner(
-              "Stream connection closed. Use 'Load recorded run' or 'Open JSON' to inspect saved results.",
-              "attention"
-            );
-          }
-        };
-      }
-
-      el("run-btn").addEventListener("click", startLiveStream);
-      el("reload-btn").addEventListener("click", checkBackendAndLoad);
-      el("missions-toggle").addEventListener("click", () => {
-        state.showAllMissions = !state.showAllMissions;
-        renderMissions(state.summary);
-      });
-      el("stream-toggle").addEventListener("click", () => {
-        state.showAllEvents = !state.showAllEvents;
-        renderEvents();
-      });
-      el("json-upload").addEventListener("change", async (ev) => {
-        const file = ev.target.files && ev.target.files[0];
-        if (!file) return;
-        try {
-          const text = await file.text();
-          const parsed = JSON.parse(text);
-          state.selectedKey = null;
-          applySummary(parsed);
-          setBanner("Loaded local file: " + file.name, "info");
-        } catch (_e) {
-          setBanner("Could not parse JSON file. Select a Fire Drill summary.json file.", "danger");
-        }
-      });
-
-      checkBackendAndLoad();
-    })();
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>

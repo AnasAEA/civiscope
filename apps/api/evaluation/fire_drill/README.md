@@ -93,7 +93,7 @@ Outcomes per attack:
 | `agent.py` | Ministral 3 8B (Apache 2.0, local GPU, via Ollama) behind a JSON-schema contract; turns `diagnose()` messages into retry feedback |
 | `graph.py` | The agent loop as a LangGraph `StateGraph`; one topology table drives both LangGraph and the dependency-free loop used in CI |
 | `run.py` | Runs a drill, writes `events.jsonl`, `summary.json` (with the run manifest), `REPORT.md` and the frozen regression set |
-| `server.py`, `view/index.html` | Local page: live node trace while a drill runs, then the blind-spot map and root causes |
+| `server.py`, `view/` | Local console in the administrator console's frame (shadcn sidebar, cards, tables, badges, Inter and Google Sans Flex): live node trace while a drill runs, the blind-spot map, root causes and missions. `view/styles.css` is built from the web app's own stylesheet by `view/build_css.mjs` |
 | `mcp_server.py` | MCP server: `list_seeds`, `judge_attack`, `get_blind_spot_map`, `list_missions` |
 
 Agent loop, one turn per archive update:
@@ -120,6 +120,8 @@ claude mcp add fire-drill -- uv run --with-requirements evaluation/fire_drill/re
 ```
 
 Optional packages are pinned in `requirements.txt` and never enter the API image or `uv.lock`.
+After changing classes in `view/index.html` or `view/app.js`, rebuild the stylesheet with
+`node evaluation/fire_drill/view/build_css.mjs` (needs `npm ci` in `apps/web`).
 
 ## Outputs
 
