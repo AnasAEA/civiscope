@@ -735,7 +735,7 @@ export function CitizenDashboard({
         </div>
         <p className="hosted-subnote">
           Public investigations remain readable without an account. Sign in with{" "}
-          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} when you want to participate:
+          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation:
         </p>
         <div className="grid gap-3 sm:grid-cols-2" data-section="portal-capabilities">
           <div className="rounded-lg border border-line bg-surface p-4">
