@@ -29,7 +29,7 @@ from civiscope_api.claim_comparison import (
     compare_claim,
 )
 from civiscope_api.claim_comparison.semantic.independence import (
-    attributed_speaker,
+    Speakers,
     near_copy,
     publisher,
     reported_speakers,
@@ -135,7 +135,7 @@ class ClaimTrace:
     reranked: list[tuple[str, int, int]] = field(default_factory=list)
     readings: list[dict] = field(default_factory=list)
     fixed: list[str] = field(default_factory=list)
-    speakers: list[str] = field(default_factory=list)
+    speakers: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,16 +254,17 @@ def decide(
     premise: str,
     passage: str,
     policy: Policy,
-    speakers: frozenset[str] = frozenset(),
+    speakers: Speakers | None = None,
 ) -> tuple[str, str]:
     """Return (relationship, reason) for one claim and one cited window. ``speakers`` are who
-    the claim comes from (see ``claim_speakers``): a window that reports one of them saying
-    something confirms the quote, not the content, so it never supports."""
+    the claim comes from (see ``claim_speakers``): a window that names the claim's own speaker,
+    or reports another quoted person saying something, confirms the quote, not the content, so it
+    never supports. Speakers named in the hypothesis count as the claim's own."""
     entail, neutral, contra = (float(x) for x in probs)
     if entail >= max(neutral, contra):
         if entail < policy.support or entail - max(neutral, contra) < policy.margin:
             return "insufficient", "below_support_threshold"
-        if attributed_speaker(premise, speakers | reported_speakers(hypothesis)):
+        if (speakers or Speakers()).reported_in(premise, hypothesis):
             return "insufficient", "reported_speaker"
         if _REPORTED_CLAIM.search(premise):
             return "insufficient", "reported_claim"
@@ -343,13 +344,15 @@ def _paragraph(artifacts: Mapping[str, ArtifactVersion], claim: ComparisonClaim)
 
 def claim_speakers(
     page_people: frozenset[str], item: ClaimInput, artifacts: Mapping[str, ArtifactVersion]
-) -> frozenset[str]:
-    """People the reported page quotes, plus anyone the claim, its context or its paragraph
-    attributes it to."""
-    found = set(page_people)
+) -> Speakers:
+    """Who the claim is attributed to (by the claim, its context or its paragraph), apart from
+    the other people the reported page quotes. See ``Speakers``."""
+    attributed: set[str] = set()
+    quoted = set(page_people)
     for text in (item.claim.text, item.context or "", _paragraph(artifacts, item.claim)):
-        found |= reported_speakers(text)
-    return frozenset(found)
+        attributed |= reported_speakers(text, whole_names=True)
+        quoted |= reported_speakers(text)
+    return Speakers(frozenset(attributed), frozenset(quoted))
 
 
 def _summary_with_independence(evidence: Sequence[EvidenceComparison]) -> tuple[str, str]:
@@ -536,7 +539,7 @@ class SemanticComparator:
         )
         speakers = [claim_speakers(page_people, item, artifacts) for item in inputs]
         for trace, found in zip(traces, speakers, strict=True):
-            trace.speakers = sorted(found)
+            trace.speakers = found.as_json()
         copies: set[str] = set()
         seed_publisher = publisher(seed.source_url) if seed is not None else None
         if seed is not None:

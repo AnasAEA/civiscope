@@ -3,11 +3,16 @@
 Support has to come from something other than the people the reported page quotes and other than
 a copy of the reported article. Two cases are not independent:
 
-- reported speaker: the passage attributes the statement to a person the reported page quotes
-  ("Zia Yusuf claimed that ...", "said Adam Gelb"), or to anyone, person or body, the claim's own
-  paragraph attributes it to, whatever the reporting verb. A page that repeats what the speaker
-  said confirms the quote, not the content. A body the page only cites elsewhere (the ONS, the
-  FBI) is a source, not the speaker of this claim, so "the ONS said ..." can still support;
+- reported speaker. When the claim, its context or its paragraph attributes the claim to someone
+  ("Whitfield said: ...", "..., the Central Statistics Office said"), any passage that names them
+  is left out of support, whatever the wording around the name: when the hypothesis carries its
+  speaker, only a passage about that speaker can reach the support threshold, so a list of
+  reporting verbs always leaks. People the reported page quotes about something else are only
+  left out when a reporting verb is next to their name ("said Adam Gelb"). A page that repeats
+  what the speaker said confirms the quote, not the content. A body the page only cites elsewhere
+  (the ONS, the FBI) is a source, not the speaker of this claim, so "the ONS said ..." can still
+  support. This is a conservative safeguard for one kind of dependence, not a general test of
+  source independence;
 - same story: the passage comes from a copy of the reported article on another site (wire
   syndication), or it is on the reported page's own site and nearly repeats the claim (a tag page
   or a headline list carrying the same story).
@@ -20,6 +25,7 @@ no one as "saying" its figures.
 import math
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from civiscope_api.claim_comparison.semantic.text import words
@@ -284,8 +290,13 @@ def _keys(phrase: str) -> tuple[set[str], bool]:
     return keys, False
 
 
-def reported_speakers(text: str, *, people_only: bool = False) -> frozenset[str]:
-    """Names the text quotes or reports, as they would appear in another page about it."""
+def reported_speakers(
+    text: str, *, people_only: bool = False, whole_names: bool = False
+) -> frozenset[str]:
+    """Names the text quotes or reports, as they would appear in another page about it.
+
+    With ``whole_names`` an organization named with several words is kept only under its full
+    name ("NHS England", not "NHS"), so that naming it is specific enough to gate on."""
     found: set[str] = set()
     for index, pattern in enumerate(_SPEAKER_PATTERNS):
         for match in pattern.finditer(text):
@@ -293,9 +304,56 @@ def reported_speakers(text: str, *, people_only: bool = False) -> frozenset[str]
             # part next to the verb.
             parts = _SENTENCE_END.split(match.group(1))
             keys, organization = _keys(parts[0] if index in (1, 2) else parts[-1])
-            if not (people_only and organization):
-                found |= keys
+            if people_only and organization:
+                continue
+            if whole_names and organization and any(" " in key for key in keys):
+                keys = {max(keys, key=len)}
+            found |= keys
     return frozenset(found)
+
+
+def names_speaker(passage: str, keys: Iterable[str]) -> str | None:
+    """The first of ``keys`` the passage names as a whole token: "Whitfield's" and
+    "Whitfield-led" count, "Whitfields" does not. Case matters, so "may" is not "May"."""
+    for key in sorted(keys, key=len, reverse=True):
+        if re.search(rf"(?<![\w]){re.escape(key)}(?![\w])", passage):
+            return key
+    return None
+
+
+@dataclass(frozen=True)
+class Speakers:
+    """Who a claim comes from, in two groups that are treated differently.
+
+    ``attributed``: named by the claim, its context or its paragraph as saying it (people by
+    surname, organizations by the full name the text uses). Any passage that names one of them
+    is not independent support, whatever the wording around the name. This is deliberately
+    blunt: another person with the same surname is left out too.
+
+    ``quoted``: the people the reported page quotes, and every key of the claim's own speakers
+    (acronyms included). A passage is left out when it reports one of them with a reporting verb
+    next to the name, so a page quoting someone about something else does not gate every
+    passage that mentions them.
+    """
+
+    attributed: frozenset[str] = frozenset()
+    quoted: frozenset[str] = frozenset()
+
+    def reported_in(self, passage: str, hypothesis: str = "") -> str | None:
+        attributed = self.attributed | reported_speakers(hypothesis, whole_names=True)
+        quoted = self.quoted | reported_speakers(hypothesis)
+        return names_speaker(passage, attributed) or attributed_speaker(passage, quoted)
+
+    def as_json(self) -> dict:
+        return {"attributed": sorted(self.attributed), "quoted": sorted(self.quoted)}
+
+    @classmethod
+    def from_json(cls, data: dict | list | None) -> "Speakers":
+        if not data:
+            return cls()
+        if isinstance(data, list):  # traces written before the two groups were split
+            return cls(quoted=frozenset(data))
+        return cls(frozenset(data.get("attributed", ())), frozenset(data.get("quoted", ())))
 
 
 def attributed_speaker(passage: str, speakers: Iterable[str]) -> str | None:

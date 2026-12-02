@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from civiscope_api.claim_comparison import _summary  # noqa: E402
 from civiscope_api.claim_comparison.projection import compare_requests  # noqa: E402
 from civiscope_api.claim_comparison.semantic import request_claims  # noqa: E402
+from civiscope_api.claim_comparison.semantic.independence import Speakers  # noqa: E402
 from civiscope_api.claim_comparison.semantic.models import load_models  # noqa: E402
 from civiscope_api.claim_comparison.semantic.pipeline import (  # noqa: E402
     Policy,
@@ -223,7 +224,7 @@ def sweep(all_traces, all_rows, grid):
                         r["premise"],
                         r["passage"],
                         policy,
-                        frozenset(trace.speakers),
+                        Speakers.from_json(trace.speakers),
                     )
                     relationships.append(rel)
 
