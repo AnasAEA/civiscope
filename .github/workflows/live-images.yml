@@ -2,20 +2,20 @@ name: Live release images
 
 on:
   push:
-    branches: [deploy/live-plane]
+    branches: [deploy/live-plane, "hotfix/live-*"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: live-release-images
+  group: live-release-images-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   images:
     name: Build and verify native Linux AMD64 images
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
@@ -59,6 +59,18 @@ jobs:
           cd images
           sha256sum ./*.tar release.json > SHA256SUMS
           cat release.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Invitation sign-in in Chromium on the release web image
+        working-directory: apps/web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          LIVE_WEB_IMAGE: civiscope-live-web:release
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm exec playwright install --with-deps --only-shell chromium
+          corepack pnpm test:live:origin-browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: civiscope-live-amd64-${{ github.sha }}

@@ -169,8 +169,10 @@ deploy/google-cloud/live/cloud.sh schedule-cutoff
   invites privately. The invite obtains a host-only HTTPS HttpOnly session cookie for up to an
   hour. Use two participants and an unrelated participant. Verify V1, access grant, contribution
   to V2, V1 byte-for-byte replay, version-specific quotes, revocation, denied routes, cancellation,
-  and a failed contribution with the last publication intact. Verify the redesigned layout in a
-  mobile browser. Use an authorized identity proxy for browser access while Cloud Run IAM is
+  and a failed contribution with the last publication intact. Sign in through the invitation form
+  in a real browser with no header rewriting: the web serves `Referrer-Policy: same-origin`, so the
+  form sends the exact `Origin` and lands signed in on `/live-demo`. Verify the redesigned layout
+  in a mobile browser. Use an authorized identity proxy for browser access while Cloud Run IAM is
   still enforced.
 
   ```bash
