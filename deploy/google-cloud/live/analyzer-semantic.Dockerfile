@@ -11,8 +11,11 @@ FROM python:3.13-slim AS models
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /export
 COPY apps/api/evaluation/semantic_pipeline/requirements-export.txt ./
+# CPU torch from its own index, then the rest from PyPI (one index per step keeps uv from
+# looking for transformers on the PyTorch index).
 RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/whl/cpu \
-        --extra-index-url https://pypi.org/simple -r requirements-export.txt
+        "torch==2.15.0+cpu" \
+    && uv pip install --system --no-cache -r requirements-export.txt
 COPY apps/api/evaluation/semantic_pipeline/export_onnx.py ./
 ARG VERIFIER=verifier-deberta-large-wanli
 # The large verifier needs about 10 GiB while exporting; build where swap or RAM allows it.

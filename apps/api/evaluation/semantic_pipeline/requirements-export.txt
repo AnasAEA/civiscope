@@ -1,5 +1,5 @@
 # Model export only (image build stage and benchmarks). Never installed in the analyzer.
-torch==2.15.0
+# torch 2.15.0 is installed first from the PyTorch CPU index, see analyzer-semantic.Dockerfile.
 transformers==5.25.0
 onnx==1.23.2
 onnxruntime==1.32.0
