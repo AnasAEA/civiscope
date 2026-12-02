@@ -23,6 +23,11 @@ from civiscope_api.acquisition.govuk import GOVUK_INDEX
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
+from civiscope_api.acquisition.web_search import (
+    SEARCH_POLICY_VERSION,
+    PublicSearchSource,
+    build_search_providers,
+)
 from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.contracts import (
     AcquisitionBudget,
@@ -82,10 +87,13 @@ async def acquire(
     *,
     investigation_id: str | None = None,
     single_page: bool = False,
+    search_provider: str | None = None,
 ) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
         raise ValueError("enter a canonical HTTPS URL without a query string or fragment")
+    if index_profile and search_provider:
+        raise ValueError("choose either --index-profile or --search-provider, not both")
     if investigation_id is not None and (
         not investigation_id
         or len(investigation_id) > 64
@@ -93,7 +101,16 @@ async def acquire(
     ):
         raise ValueError("investigation_id must be 1 to 64 ASCII letters, digits, '-' or '_'")
     link_source = PublicLinkSource.for_seed(seed_url)
-    adapter = govuk_index_source(link_source) if index_profile else link_source
+    if search_provider and not single_page:
+        providers = build_search_providers(search_provider)
+        adapter = PublicSearchSource.for_seed_with_search(seed_url, providers)
+        discovery_budget = min(4, len(providers) * 2)
+    elif index_profile:
+        adapter = govuk_index_source(link_source)
+        discovery_budget = 0 if single_page else 1
+    else:
+        adapter = link_source
+        discovery_budget = 0
     request = AcquisitionRequest(
         run_id=f"run-{uuid4().hex}",
         investigation_id=investigation_id or f"demo-{uuid4().hex}",
@@ -102,7 +119,7 @@ async def acquire(
         max_depth=0 if single_page else 2,
         budget=AcquisitionBudget(
             max_page_fetches=1 if single_page else 5,
-            max_discovery_requests=1 if index_profile and not single_page else 0,
+            max_discovery_requests=discovery_budget,
             max_elapsed_seconds=22,
             max_concurrency=3,
             max_retries_per_url=0,
@@ -145,7 +162,10 @@ def validate_capture(payload: dict) -> InvestigationRunResult:
         raise ValueError("the demo accepts only public-link-demo acquisitions")
     # Older versions record seed-only scope wording and leave resolver HTTP out of the total.
     link_source = PublicLinkSource.for_seed(run.request.seed_url)
-    current = [link_source.policy.ref]
+    current = [
+        link_source.policy.ref,
+        link_source.policy.ref.model_copy(update={"version": SEARCH_POLICY_VERSION}),
+    ]
     with suppress(ValueError):  # GOV.UK seeds have no index arm
         current.append(govuk_index_source(link_source).policy.ref)
     if run.request.source_policy not in current or run.connector is not ConnectorKind.PUBLIC:
@@ -337,6 +357,10 @@ def main() -> None:
     live = commands.add_parser("collect")
     live.add_argument("url")
     live.add_argument("--index-profile", choices=("govuk",))
+    live.add_argument(
+        "--search-provider",
+        choices=("keyless-open", "openalex", "wikipedia", "brave", "tavily"),
+    )
     live.add_argument("--investigation-id")
     live.add_argument("--single-page", action="store_true")
     offline = commands.add_parser("analyze", help="read a public format-1 result from stdin")
@@ -357,6 +381,7 @@ def main() -> None:
                     args.index_profile,
                     investigation_id=args.investigation_id,
                     single_page=args.single_page,
+                    search_provider=args.search_provider,
                 )
             )
         else:
