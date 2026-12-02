@@ -108,11 +108,15 @@ export function CaseHeader({ investigation, version, tab, base }: {
                 scroll={false}
                 className={cn(
                   "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 pb-1 text-[15px] transition-colors",
-                  active ? "border-accent-strong font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg",
+                  active ? "border-accent-strong font-semibold text-fg" : "border-transparent text-fg-2 hover:text-fg",
                 )}
               >
                 {item.label}
-                {counts[item.value] !== undefined ? <span className="text-[13px] tabular-nums text-fg-3">{counts[item.value]}</span> : null}
+                {counts[item.value] !== undefined ? (
+                  <span className={cn("text-[13px] tabular-nums", active ? "font-medium text-fg-2" : "text-fg-3")}>
+                    {counts[item.value]}
+                  </span>
+                ) : null}
               </Link>
             );
           })}

@@ -192,7 +192,7 @@ export default async function MethodPage() {
               {steps.map((step, index) => (
                 <article key={step.id} id={step.id} aria-labelledby={`${step.id}-title`} className={cn("scroll-mt-24", index > 0 && "mt-20 border-t border-line pt-16")}>
                   <h2 id={`${step.id}-title`} className="text-h2">{step.title}</h2>
-                  <div className="mt-6 grid gap-4 text-[17px] leading-[1.7] text-fg-2">
+                  <div className="mt-6 grid max-w-[65ch] gap-4 text-[17px] leading-[1.7] text-fg-2">
                     {step.body.map((paragraph) => <p key={paragraph.slice(0, 32)}>{paragraph}</p>)}
                   </div>
                   {step.photo ? <Photo name={step.photo} aspect="aspect-[21/9]" className="mt-8" decorative /> : null}

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { BrandLogo } from "@/app/brand-logo";
+import { LiveInviteForm } from "@/components/live-invite-form";
 import { LiveArtifact, LivePublicWeb } from "@/components/live-public-web";
 
 import { liveConfig, liveCookie, liveOpen, liveParticipant } from "@/lib/live-hosted-session";
@@ -60,36 +61,11 @@ export default async function LiveDemoPage({
                   {version ? `, V${version}` : ""}). Enter your invitation code to continue.
                 </p>
               ) : null}
-              {query.access === "invalid" ? (
-                <p role="alert" className="live-alert">
-                  That invitation code is invalid or expired. Check the code and try again.
-                </p>
-              ) : null}
-              <form action="/api/live/session" method="post" className="live-form-section">
-                <label className="live-label" htmlFor="live-invite">
-                  Invitation code
-                </label>
-                <div className="live-url-row">
-                  <input
-                    className="live-input"
-                    id="live-invite"
-                    name="invite"
-                    type="password"
-                    autoComplete="off"
-                    maxLength={120}
-                    placeholder="Paste your invitation code"
-                    required
-                  />
-                  <button type="submit" className="live-btn live-btn--primary">
-                    Continue
-                  </button>
-                </div>
-                <input type="hidden" name="job" value={requestedJob ?? ""} />
-                <input type="hidden" name="version" value={version ?? ""} />
-                <p className="field-hint">
-                  Your session cookie is short-lived and scoped strictly to this live investigation service. Separate from citizen platform accounts.
-                </p>
-              </form>
+              <LiveInviteForm
+                requestedJob={requestedJob}
+                version={version}
+                initialInvalid={query.access === "invalid"}
+              />
             </section>
           </div>
         </main>

@@ -212,6 +212,46 @@ class MemoryStore:
 
 Outcome = Literal["running", "succeeded", "failed", "cancelled"]
 
+# Execution reasons after which Cloud Run never runs a task of that execution again. The others
+# (CANCELLING, JOB_STATUS_SERVICE_POLLING_ERROR, DELAYED_START_PENDING, ...) are transient or
+# unclear, so their execution keeps its capacity slot.
+FINAL_EXECUTION_REASONS: dict[str, Outcome] = {
+    "CANCELLED": "cancelled",
+    "NON_ZERO_EXIT_CODE": "failed",
+}
+
+
+def execution_outcome(execution: dict) -> Outcome:
+    """Reads one Run Admin API v2 execution resource.
+
+    Anything that is not clearly over counts as running, so the caller keeps its slot.
+    """
+    if execution.get("completionTime"):
+        if execution.get("succeededCount", 0) >= 1:
+            return "succeeded"
+        if execution.get("cancelledCount", 0) >= 1:
+            return "cancelled"
+        return "failed"
+    # An execution cancelled before its task started NEVER gets a completionTime or any task
+    # count (civiscope-live-collect-5p88z). Its Completed condition is the only end state Run
+    # records, so trust it only when Run says it has finished reconciling the latest spec.
+    conditions = execution.get("conditions") or ()
+    completed = [item for item in conditions if item.get("type") == "Completed"]
+    if len(completed) != 1:
+        return "running"
+    condition = completed[0]
+    generation = execution.get("generation")
+    if (
+        condition.get("state") == "CONDITION_FAILED"
+        and condition.get("executionReason") in FINAL_EXECUTION_REASONS
+        and not execution.get("reconciling")
+        and not execution.get("runningCount")
+        and generation is not None
+        and execution.get("observedGeneration") == generation
+    ):
+        return FINAL_EXECUTION_REASONS[condition["executionReason"]]
+    return "running"
+
 
 @dataclass(frozen=True)
 class Execution:
@@ -287,14 +327,7 @@ class CloudRunJobs:
         return f"{self.job}/executions/{parts[7]}"
 
     async def get(self, name: str) -> Execution:
-        execution = await self._call("GET", f"{RUN}/{name}")
-        if not execution.get("completionTime"):
-            return Execution(name, "running")
-        if execution.get("succeededCount", 0) >= 1:
-            return Execution(name, "succeeded")
-        if execution.get("cancelledCount", 0) >= 1:
-            return Execution(name, "cancelled")
-        return Execution(name, "failed")
+        return Execution(name, execution_outcome(await self._call("GET", f"{RUN}/{name}")))
 
     async def cancel(self, name: str) -> None:
         await self._call("POST", f"{RUN}/{name}:cancel", {})

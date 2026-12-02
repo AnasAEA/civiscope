@@ -169,8 +169,10 @@ deploy/google-cloud/live/cloud.sh schedule-cutoff
   invites privately. The invite obtains a host-only HTTPS HttpOnly session cookie for up to an
   hour. Use two participants and an unrelated participant. Verify V1, access grant, contribution
   to V2, V1 byte-for-byte replay, version-specific quotes, revocation, denied routes, cancellation,
-  and a failed contribution with the last publication intact. Verify the redesigned layout in a
-  mobile browser. Use an authorized identity proxy for browser access while Cloud Run IAM is
+  and a failed contribution with the last publication intact. Sign in through the invitation form
+  in a real browser with no header rewriting: the web serves `Referrer-Policy: same-origin`, so the
+  form sends the exact `Origin` and lands signed in on `/live-demo`. Verify the redesigned layout
+  in a mobile browser. Use an authorized identity proxy for browser access while Cloud Run IAM is
   still enforced.
 
   ```bash
@@ -179,7 +181,11 @@ deploy/google-cloud/live/cloud.sh schedule-cutoff
   ```
 
 - Submit five distinct investigations together and confirm they each reach collection. Confirm a
-  sixth is rejected while all slots are held. Cancel one run and observe a verified slot release.
+  sixth is rejected while all slots are held. Cancel one run before its task starts and one while
+  it runs, and observe a verified slot release for each. Run never sets a completion time on an
+  execution cancelled before its task started, so the gateway also releases a slot on a final
+  `Completed` condition (cancelled, or a failed task) once nothing runs or reconciles. A
+  cancelling or unclear execution keeps its slot.
   Restart the gateway and check counts, grants, versions, and continued admission. Record cold and
   warm browser-to-job and job-to-dossier times.
 - Verify all three cutoff jobs have the fixed UTC schedule, OAuth identity and exact targets.

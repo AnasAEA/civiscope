@@ -1,0 +1,167 @@
+{
+  "_comment": "Run Admin API v2 execution resources recorded on 2026-12-02 from the live collector job, status fields only. Names are rewritten to the test job; template, creator, etag, uid and logUri are dropped.",
+  "cancelled_before_start": {
+    "recorded_from": "civiscope-live-collect-5p88z",
+    "execution": {
+      "conditions": [
+        {
+          "type": "Started",
+          "state": "CONDITION_FAILED",
+          "message": "Started deployed execution.",
+          "lastTransitionTime": "2026-12-02T00:51:51.683989Z"
+        },
+        {
+          "type": "Completed",
+          "state": "CONDITION_FAILED",
+          "message": "Cancelled by user.",
+          "lastTransitionTime": "2026-12-02T00:51:51.687669Z",
+          "executionReason": "CANCELLED"
+        },
+        {
+          "type": "ContainerReady",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Imported container image.",
+          "lastTransitionTime": "2026-12-02T00:51:51.390942Z"
+        },
+        {
+          "type": "ResourcesAvailable",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Provisioned imported containers.",
+          "lastTransitionTime": "2026-12-02T00:51:51.478475Z"
+        }
+      ],
+      "createTime": "2026-12-02T00:51:50.839332Z",
+      "generation": "2",
+      "name": "projects/example/locations/europe-west9/jobs/collect/executions/collect-5p88z",
+      "observedGeneration": "2",
+      "parallelism": 1,
+      "taskCount": 1,
+      "updateTime": "2026-12-02T00:51:51.505580Z"
+    }
+  },
+  "cancelled_while_running": {
+    "recorded_from": "civiscope-live-collect-5bhg2",
+    "execution": {
+      "cancelledCount": 1,
+      "completionTime": "2026-12-02T01:01:29.692056Z",
+      "conditions": [
+        {
+          "type": "Started",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Started deployed execution in 5.95s.",
+          "lastTransitionTime": "2026-12-02T01:01:31.705092Z"
+        },
+        {
+          "type": "Completed",
+          "state": "CONDITION_FAILED",
+          "message": "Cancelled by user.",
+          "lastTransitionTime": "2026-12-02T01:01:29.692056Z",
+          "executionReason": "CANCELLED"
+        },
+        {
+          "type": "ContainerReady",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Imported container image.",
+          "lastTransitionTime": "2026-12-02T01:01:25.679364Z"
+        },
+        {
+          "type": "ResourcesAvailable",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Provisioned imported containers.",
+          "lastTransitionTime": "2026-12-02T01:01:25.756757Z"
+        }
+      ],
+      "createTime": "2026-12-02T01:01:25.152852Z",
+      "generation": "2",
+      "name": "projects/example/locations/europe-west9/jobs/collect/executions/collect-5bhg2",
+      "observedGeneration": "2",
+      "parallelism": 1,
+      "startTime": "2026-12-02T01:01:27.641966Z",
+      "taskCount": 1,
+      "updateTime": "2026-12-02T01:01:26.779901Z"
+    }
+  },
+  "succeeded": {
+    "recorded_from": "civiscope-live-collect-88znf",
+    "execution": {
+      "completionTime": "2026-12-02T00:51:48.071656Z",
+      "conditions": [
+        {
+          "type": "Started",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Started deployed execution in 4.45s.",
+          "lastTransitionTime": "2026-12-02T00:51:36.536318Z"
+        },
+        {
+          "type": "Completed",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Execution completed successfully in 12.78s.",
+          "lastTransitionTime": "2026-12-02T00:51:48.071656Z"
+        },
+        {
+          "type": "ContainerReady",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Imported container image.",
+          "lastTransitionTime": "2026-12-02T00:51:31.994237Z"
+        },
+        {
+          "type": "ResourcesAvailable",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Provisioned imported containers.",
+          "lastTransitionTime": "2026-12-02T00:51:32.076939Z"
+        }
+      ],
+      "createTime": "2026-12-02T00:51:31.492412Z",
+      "generation": "1",
+      "name": "projects/example/locations/europe-west9/jobs/collect/executions/collect-88znf",
+      "observedGeneration": "1",
+      "parallelism": 1,
+      "startTime": "2026-12-02T00:51:35.283434Z",
+      "succeededCount": 1,
+      "taskCount": 1,
+      "updateTime": "2026-12-02T00:51:31.492412Z"
+    }
+  },
+  "failed": {
+    "recorded_from": "civiscope-live-collect-2pxgb",
+    "execution": {
+      "completionTime": "2026-12-02T00:44:08.346851Z",
+      "conditions": [
+        {
+          "type": "Started",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Started deployed execution in 3.07s.",
+          "lastTransitionTime": "2026-12-02T00:43:58.726457Z"
+        },
+        {
+          "type": "Completed",
+          "state": "CONDITION_FAILED",
+          "message": "Task collect-2pxgb-task0 failed with exit code: 1 and message: The container exited with an error.",
+          "lastTransitionTime": "2026-12-02T00:44:08.346851Z",
+          "executionReason": "NON_ZERO_EXIT_CODE"
+        },
+        {
+          "type": "ContainerReady",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Imported container image.",
+          "lastTransitionTime": "2026-12-02T00:43:55.562215Z"
+        },
+        {
+          "type": "ResourcesAvailable",
+          "state": "CONDITION_SUCCEEDED",
+          "message": "Provisioned imported containers.",
+          "lastTransitionTime": "2026-12-02T00:43:55.653900Z"
+        }
+      ],
+      "createTime": "2026-12-02T00:43:55.009833Z",
+      "failedCount": 1,
+      "generation": "1",
+      "name": "projects/example/locations/europe-west9/jobs/collect/executions/collect-2pxgb",
+      "observedGeneration": "1",
+      "parallelism": 1,
+      "startTime": "2026-12-02T00:43:57.023738Z",
+      "taskCount": 1,
+      "updateTime": "2026-12-02T00:43:55.009833Z"
+    }
+  }
+}
