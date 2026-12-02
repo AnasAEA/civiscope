@@ -353,13 +353,17 @@ def claim_speakers(
 
 
 def _summary_with_independence(evidence: Sequence[EvidenceComparison]) -> tuple[str, str]:
+    """The usual summary, except that a claim whose only evidence is copies of the story or
+    reports of its speakers abstains with ``no_independent_source``. An independent passage that
+    was read and found insufficient keeps the usual reason."""
     status, reason = _summary(evidence)
-    open_ended = status == "abstains" and reason in (
-        "insufficient_evidence",
-        "repeated_wording_only",
-    )
-    if open_ended and any(
-        e.source_independence in ("same_story", "reported_claim") for e in evidence
+    copies = any(e.source_independence in ("same_story", "reported_claim") for e in evidence)
+    independent = any(e.source_independence == "unknown" for e in evidence)
+    if (
+        status == "abstains"
+        and reason in ("insufficient_evidence", "repeated_wording_only")
+        and copies
+        and not independent
     ):
         return status, "no_independent_source"
     return status, reason

@@ -230,3 +230,20 @@ def test_ambiguous_verbs_still_report_when_used_for_reporting():
     assert attributed_speaker(passage, frozenset({"Walmart"})) == "Walmart"
     jobs = "Walmart added 3,000 jobs at its warehouses last year."
     assert attributed_speaker(jobs, frozenset({"Walmart"})) is None
+
+
+def _entry(relationship, independence):
+    return SimpleNamespace(relationship=relationship, reason="x", source_independence=independence)
+
+
+def test_no_independent_source_only_when_nothing_independent_was_read():
+    copies_only = [_entry("repeated", "same_story"), _entry("insufficient", "reported_claim")]
+    assert pipeline._summary_with_independence(copies_only) == (
+        "abstains",
+        "no_independent_source",
+    )
+    with_independent = [*copies_only, _entry("insufficient", "unknown")]
+    assert pipeline._summary_with_independence(with_independent) == (
+        "abstains",
+        "insufficient_evidence",
+    )

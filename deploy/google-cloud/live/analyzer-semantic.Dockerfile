@@ -47,7 +47,7 @@ COPY apps/api/evaluation/semantic_pipeline/verify_bundle.py /tmp/
 COPY apps/api/evaluation/semantic_pipeline/model-bundle.json /srv/models/
 # Hash every shipped file once. The analyzer then checks sizes, the small files and the bundle
 # fingerprint against /srv/models/model-bundle.json at every request.
-RUN PYTHONPATH=/srv/apps/api/src python /tmp/verify_bundle.py /srv/models --verifier "$VERIFIER" \
+RUN PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 python /tmp/verify_bundle.py /srv/models --verifier "$VERIFIER" \
         --expect /srv/models/model-bundle.json \
     && rm /tmp/verify_bundle.py
 ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 \
