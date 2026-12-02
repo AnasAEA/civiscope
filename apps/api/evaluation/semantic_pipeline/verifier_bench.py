@@ -108,6 +108,39 @@ def metrics(rows, probs, policy):
     }
 
 
+def curve(rows, probs):
+    """Precision and decisions per threshold, with the gates and with the margin alone."""
+    out = []
+    for label, column, field in (("supports", 0, "support"), ("contradicts", 2, "contradiction")):
+        for threshold in GRID:
+            policy = Policy(
+                **{field: threshold, ("contradiction" if field == "support" else "support"): 1.01}
+            )
+            gated = gated_hits = plain = plain_hits = 0
+            for row, p in zip(rows, probs, strict=True):
+                others = max(p[i] for i in range(3) if i != column)
+                if p[column] >= threshold and p[column] - others >= policy.margin:
+                    plain += 1
+                    plain_hits += row["gold"] == label
+                relation, _ = decide(
+                    p, row["claim"], row["claim"], row["passage"], row["passage"], policy
+                )
+                if relation == label:
+                    gated += 1
+                    gated_hits += row["gold"] == label
+            out.append(
+                {
+                    "label": label,
+                    "threshold": threshold,
+                    "gated_decisions": gated,
+                    "gated_precision": round(gated_hits / gated, 4) if gated else None,
+                    "margin_only_decisions": plain,
+                    "margin_only_precision": round(plain_hits / plain, 4) if plain else None,
+                }
+            )
+    return out
+
+
 def fit(rows, probs, target=0.9, minimum=10):
     """Lowest threshold per label whose calibration precision reaches the target."""
     chosen = {}
@@ -147,6 +180,7 @@ def main() -> None:
         help="keep one claim in N (all five evidence sentences of a kept claim are used)",
     )
     parser.add_argument("--target", type=float, default=0.9)
+    parser.add_argument("--readings", type=Path, help="also write raw probabilities here")
     args = parser.parse_args()
 
     weights = "model.int8.onnx" if args.precision == "int8" else "model.onnx"
@@ -167,6 +201,7 @@ def main() -> None:
         return probs.tolist(), time.perf_counter() - started
 
     cal_probs, cal_seconds = read(calibration)
+    readings = {"calibration": cal_probs}
     thresholds = fit(calibration, cal_probs, args.target)
     policy = Policy(support=thresholds["support"], contradiction=thresholds["contradiction"])
     report = {
@@ -182,6 +217,7 @@ def main() -> None:
         "thresholds": thresholds,
         "calibration": metrics(calibration, cal_probs, policy)
         | {"ms_per_pair": round(1000 * cal_seconds / len(calibration), 2)},
+        "calibration_curve": curve(calibration, cal_probs),
         "evaluation": {},
     }
     for name, rows in evaluation.items():
@@ -189,7 +225,24 @@ def main() -> None:
         report["evaluation"][name] = metrics(rows, probs, policy) | {
             "ms_per_pair": round(1000 * seconds / max(len(rows), 1), 2)
         }
+        readings[name] = probs
         print(f"{name}: done", file=sys.stderr, flush=True)
+    if args.readings:
+        # Raw probabilities, so other policies can be checked later without rerunning models.
+        ids = {"calibration": [r["id"] for r in calibration]} | {
+            name: [r["id"] for r in rows] for name, rows in evaluation.items()
+        }
+        args.readings.write_text(
+            json.dumps(
+                {
+                    name: [
+                        [i, *(round(x, 5) for x in p)]
+                        for i, p in zip(ids[name], probs, strict=True)
+                    ]
+                    for name, probs in readings.items()
+                }
+            )
+        )
     print(json.dumps(report, indent=1))
 
 
