@@ -81,3 +81,8 @@ reports what someone said is labeled by its content.
 
 This set is run once with the final configuration, scored like the first one. The registered
 metric stays a correct decision = the gold relationship and a designated passage cited.
+
+Run record: run once on 2026-12-02 at `d296b75` (method version `4-e1a4c9a51afe`, bundle
+`b192bccea7b4...`), after the development run and the calibration rescoring at the same commit.
+Results: `results/e2e-heldout2.json`. The later commit `78ad136` only changes the reason given
+for some abstentions, never a status.

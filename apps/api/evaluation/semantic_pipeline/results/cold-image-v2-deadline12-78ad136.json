@@ -1,0 +1,120 @@
+{
+ "verifier": "verifier-deberta-base-fever",
+ "hosted_deadline_seconds": 45.0,
+ "semantic_deadline_seconds": 12.0,
+ "runtime": {
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpus_visible": 4
+ },
+ "runs": [
+  {
+   "capture": "yusuf-ibtimes",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.749,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 115.3,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 0,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 7,
+   "bundle_bytes": 259966
+  },
+  {
+   "capture": "yusuf-ibtimes",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 2.744,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 113.4,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "deterministic",
+    "fallback": "DeadlineExceeded: too little time left to load the models"
+   },
+   "comparisons": 0,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 7,
+   "bundle_bytes": 260114
+  },
+  {
+   "capture": "cpi-abc",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.729,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 112.1,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 7,
+   "bundle_bytes": 253777
+  },
+  {
+   "capture": "cpi-abc",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 2.725,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 112.0,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "deterministic",
+    "fallback": "DeadlineExceeded: too little time left to load the models"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 7,
+   "bundle_bytes": 253924
+  }
+ ],
+ "summary": {
+  "reassemble/deterministic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "deterministic"
+   ],
+   "seconds_p50": 2.739,
+   "seconds_max": 2.749,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 115.3,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 0,
+   "fallbacks": []
+  },
+  "reassemble/semantic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "deterministic"
+   ],
+   "seconds_p50": 2.7345,
+   "seconds_max": 2.744,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 113.4,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 0,
+   "fallbacks": [
+    "DeadlineExceeded: too little time left to load the models"
+   ]
+  }
+ }
+}

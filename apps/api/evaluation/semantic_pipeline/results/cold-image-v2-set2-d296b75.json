@@ -1,0 +1,466 @@
+{
+ "verifier": "verifier-deberta-base-fever",
+ "hosted_deadline_seconds": 45.0,
+ "semantic_deadline_seconds": null,
+ "runtime": {
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpus_visible": 4
+ },
+ "runs": [
+  {
+   "capture": "crime-sinclair",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.067,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 114.6,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 278330
+  },
+  {
+   "capture": "crime-sinclair",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 1,
+   "seconds": 2.027,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 113.1,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 278331
+  },
+  {
+   "capture": "crime-sinclair",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 24.99,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1861.4,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 1,
+     "windows": 480,
+     "windows_dropped": 196,
+     "artifacts_cut": [
+      "av_c40d47bc2db00ab51301bb294bdeec3c",
+      "av_dce610d189576a09762721b1a40268bf",
+      "av_d3b6808c269fc4de2f45c21d5ff821da"
+     ]
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 22.63
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 307469
+  },
+  {
+   "capture": "crime-sinclair",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 1,
+   "seconds": 24.601,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1864.3,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 1,
+     "windows": 480,
+     "windows_dropped": 196,
+     "artifacts_cut": [
+      "av_c40d47bc2db00ab51301bb294bdeec3c",
+      "av_dce610d189576a09762721b1a40268bf",
+      "av_d3b6808c269fc4de2f45c21d5ff821da"
+     ]
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 22.22
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 307469
+  },
+  {
+   "capture": "emissions-gbaf",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.146,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 114.0,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 6,
+   "bundle_bytes": 337279
+  },
+  {
+   "capture": "emissions-gbaf",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 1,
+   "seconds": 2.143,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 114.6,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 6,
+   "bundle_bytes": 337279
+  },
+  {
+   "capture": "emissions-gbaf",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 23.823,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1742.8,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 5,
+     "contributed_artifacts": 2,
+     "windows": 480,
+     "windows_dropped": 127,
+     "artifacts_cut": [
+      "av_7623cf28de0446db8c3c8a6f7cbd998a",
+      "av_bd6956769a3a65130bf1d166a895dd7c",
+      "av_b561d43318d2bae046adf27b96933871"
+     ]
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 21.44
+   },
+   "comparisons": 10,
+   "decisions": 2,
+   "time_budget_exhausted": 0,
+   "artifacts": 6,
+   "bundle_bytes": 365530
+  },
+  {
+   "capture": "emissions-gbaf",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 1,
+   "seconds": 35.297,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1737.5,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 5,
+     "contributed_artifacts": 2,
+     "windows": 480,
+     "windows_dropped": 127,
+     "artifacts_cut": [
+      "av_7623cf28de0446db8c3c8a6f7cbd998a",
+      "av_bd6956769a3a65130bf1d166a895dd7c",
+      "av_b561d43318d2bae046adf27b96933871"
+     ]
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 32.85
+   },
+   "comparisons": 10,
+   "decisions": 2,
+   "time_budget_exhausted": 0,
+   "artifacts": 6,
+   "bundle_bytes": 365530
+  },
+  {
+   "capture": "nhs-lbc",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.297,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 112.0,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 138078
+  },
+  {
+   "capture": "nhs-lbc",
+   "command": "reassemble",
+   "profile": "deterministic",
+   "attempt": 1,
+   "seconds": 2.006,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 110.5,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 138078
+  },
+  {
+   "capture": "nhs-lbc",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 21.735,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1780.6,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 3,
+     "contributed_artifacts": 2,
+     "windows": 160,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 19.33
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 158786
+  },
+  {
+   "capture": "nhs-lbc",
+   "command": "reassemble",
+   "profile": "semantic",
+   "attempt": 1,
+   "seconds": 20.645,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1778.2,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 3,
+     "contributed_artifacts": 2,
+     "windows": 160,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 18.26
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 158786
+  }
+ ],
+ "summary": {
+  "reassemble/deterministic": {
+   "runs": 6,
+   "rejected_inputs": [],
+   "used": [
+    "deterministic"
+   ],
+   "seconds_p50": 2.105,
+   "seconds_max": 2.297,
+   "within_hosted_deadline": 6,
+   "peak_rss_mib_max": 114.6,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 0,
+   "fallbacks": []
+  },
+  "reassemble/semantic": {
+   "runs": 6,
+   "rejected_inputs": [],
+   "used": [
+    "semantic"
+   ],
+   "seconds_p50": 24.212,
+   "seconds_max": 35.297,
+   "within_hosted_deadline": 6,
+   "peak_rss_mib_max": 1864.3,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 196,
+   "fallbacks": []
+  }
+ }
+}

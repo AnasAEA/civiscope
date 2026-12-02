@@ -1,0 +1,3183 @@
+{
+ "method_version": "4-e1a4c9a51afe",
+ "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+ "models": [
+  {
+   "name": "encoder-e5-small",
+   "repository": "intfloat/multilingual-e5-small",
+   "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "reranker-minilm-l6",
+   "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "verifier-deberta-base-fever",
+   "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+   "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+   "weights": "model.onnx"
+  }
+ ],
+ "precision": {
+  "verifier": "fp32",
+  "retrieval": "int8"
+ },
+ "threads": 4,
+ "policy": {
+  "support": 0.98,
+  "contradiction": 1.01
+ },
+ "load_seconds": 4.016,
+ "investigations": [
+  {
+   "name": "yusuf-ibtimes",
+   "domain": "migration statistics (UK)",
+   "gold_source": "a4-public-investigations-1",
+   "artifacts_published": 7,
+   "claim_requests": 0,
+   "baseline": {
+    "summary": {
+     "claims_output": 0,
+     "claims_labeled": 0,
+     "claims_unlabeled": 0,
+     "decisive_gold": 12,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 0,
+     "non_contradiction_labeled": 0,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": []
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 10,
+     "claims_unlabeled": 0,
+     "decisive_gold": 12,
+     "decisive_gold_extracted": 8,
+     "decisions": 2,
+     "correct_grounded": 1,
+     "correct_label_only": 2,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 4,
+     "non_contradiction_labeled": 8,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       4854,
+       5003
+      ],
+      "request_id": null,
+      "text": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), Romania (5%) and Ireland (4%).",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       4512,
+       4612
+      ],
+      "request_id": null,
+      "text": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.'",
+      "gold": "contradicts",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       458,
+       540
+      ],
+      "request_id": null,
+      "text": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       696,
+       758
+      ],
+      "request_id": null,
+      "text": "A staggering 1 in 5 people now living the UK were born abroad.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       773,
+       825
+      ],
+      "request_id": null,
+      "text": "13.1 million foreign born people lived here in 2024.",
+      "gold": "supports",
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       1164,
+       1301
+      ],
+      "request_id": null,
+      "text": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in the early 1980s.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       3067,
+       3210
+      ],
+      "request_id": null,
+      "text": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's general election campaign.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       4429,
+       4511
+      ],
+      "request_id": null,
+      "text": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "gold": "supports",
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": true
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       255,
+       363
+      ],
+      "request_id": null,
+      "text": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_a31e50d34027193680d52ac24a33a799",
+       541,
+       568
+      ],
+      "request_id": null,
+      "text": "That's up 143% in a decade.",
+      "gold": "contradicts",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 1,
+      "fused": 1,
+      "reranked": 1
+     },
+     {
+      "label": "contradicts",
+      "bm25": 1,
+      "dense": 1,
+      "fused": 1,
+      "reranked": 2
+     },
+     {
+      "label": "supports",
+      "bm25": 5,
+      "dense": 3,
+      "fused": 3,
+      "reranked": 6
+     },
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 3,
+      "fused": 1,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 3,
+      "dense": 3,
+      "fused": 5,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 2,
+      "fused": 1,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 7,
+      "dense": null,
+      "fused": 7,
+      "reranked": 3
+     },
+     {
+      "label": "contradicts",
+      "bm25": 8,
+      "dense": 4,
+      "fused": 6,
+      "reranked": 5
+     }
+    ],
+    "seconds": [
+     29.54,
+     15.047,
+     14.97
+    ],
+    "pool": {
+     "artifacts": 6,
+     "contributed_artifacts": 2,
+     "windows": 404,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "page_speakers": [
+     "Yusuf"
+    ],
+    "claim_speakers": {
+     "clm_2656068e5d5a8e713b38071ff642ec0e": [
+      "Yusuf"
+     ],
+     "clm_17d41dddd5134e0fa8cf0c26c072c8ad": [
+      "Yusuf"
+     ],
+     "clm_07e84733458f74c2b00fa5643afa6ae4": [
+      "Yusuf"
+     ],
+     "clm_6f2afd78dd469c0fae84ac6840bfbf64": [
+      "Yusuf"
+     ],
+     "clm_f437b365f16208c169ece113a1e08fba": [
+      "Yusuf"
+     ],
+     "clm_f6121e155d3ffcca17b37c3e206cb19a": [
+      "Yusuf"
+     ],
+     "clm_a64b247d2c6c156b06f8ef7db0cfa3b5": [
+      "Yusuf"
+     ],
+     "clm_14ef0f2fa36195b220594a0f12a433ef": [
+      "Yusuf"
+     ],
+     "clm_e2e51520cca958caf595623e72af1abd": [
+      "Yusuf"
+     ],
+     "clm_cc6c25c35751ef97d5c2a174ee4cd215": [
+      "Yusuf"
+     ]
+    },
+    "story_copies": [],
+    "not_independent": [
+     {
+      "claim": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "reason": "reported_speaker",
+      "source_independence": "reported_claim",
+      "url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+      "quote": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "claim": "13.1 million foreign born people lived here in 2024.",
+      "reason": "reported_speaker",
+      "source_independence": "reported_claim",
+      "url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+      "quote": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "claim": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "reason": "reported_speaker",
+      "source_independence": "reported_claim",
+      "url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+      "quote": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "claim": "That's up 143% in a decade.",
+      "reason": "reported_speaker",
+      "source_independence": "reported_claim",
+      "url": "https://fullfact.org/immigration/foreign-born-population-zia-yusuf/",
+      "quote": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     }
+    ],
+    "readings": [
+     {
+      "entailment": 0.4942,
+      "neutral": 0.3861,
+      "contradiction": 0.1197,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), R",
+      "premise": "At the time of the 2021/22 Census, the top five countries of birth accounted for around a third of the UK\u2019s migrant population \u2013 India (9%), Poland (8%), Pakistan (6%), Romania (5%), and Ireland (4%)."
+     },
+     {
+      "entailment": 0.0239,
+      "neutral": 0.9682,
+      "contradiction": 0.0079,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), R",
+      "premise": "India, Poland, Pakistan, Romania, and Ireland were the most common countries of birth among UK migrants in 2021/22. Together, the top five countries of origin accounted for around a third of all migra"
+     },
+     {
+      "entailment": 0.0028,
+      "neutral": 0.7917,
+      "contradiction": 0.2055,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), R",
+      "premise": "There are no available estimates which can disaggregate the UK\u2019s migrant population after 2021 by country of birth. However, the number of people born in several top non-EU countries of origin, such a"
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9976,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2021-2022 census revealed that many of the migrant population were born in India (9%), Poland (8%), Pakistan (6%), R",
+      "premise": "Between the latest census and 2024, the foreign-born population increased by 2.4 million, or 22%. Census estimates combine 2022 data from Scotland with 2021 data from the rest of the UK, and revealed "
+     },
+     {
+      "entailment": 0.0021,
+      "neutral": 0.0078,
+      "contradiction": 0.9901,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.'",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.0034,
+      "contradiction": 0.9956,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.'",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.9846,
+      "contradiction": 0.014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.'",
+      "premise": "This isn\u2019t correct\u2014the foreign-born population of the UK was estimated to be 13.1 million in 2024, but estimates suggest the increase over the previous decade was significantly less."
+     },
+     {
+      "entailment": 0.0066,
+      "neutral": 0.9928,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "That was a 143% increase compared to 2004, when the foreign-born population was around 5.4 million.'",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.9951,
+      "neutral": 0.0037,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "reported_speaker",
+      "claim": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9924,
+      "contradiction": 0.0064,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "premise": "But it\u2019s possible it was based on a misreading of figures quoted in a briefing from the Migration Observatory at the University of Oxford, which previously said: \u201cThere were an estimated 13.1 million "
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.1412,
+      "contradiction": 0.8582,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.5601,
+      "contradiction": 0.4388,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On social media, Yusuf said: '13.1 million foreign-born people lived here in 2024.",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     },
+     {
+      "entailment": 0.5846,
+      "neutral": 0.2464,
+      "contradiction": 0.169,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "A staggering 1 in 5 people now living the UK were born abroad.",
+      "premise": "In 2024, 19% of people living in the UK had been born abroad, with a total of around 13.1 million migrants."
+     },
+     {
+      "entailment": 0.6508,
+      "neutral": 0.3023,
+      "contradiction": 0.047,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "A staggering 1 in 5 people now living the UK were born abroad.",
+      "premise": "But it\u2019s possible it was based on a misreading of figures quoted in a briefing from the Migration Observatory at the University of Oxford, which previously said: \u201cThere were an estimated 13.1 million "
+     },
+     {
+      "entailment": 0.5019,
+      "neutral": 0.4632,
+      "contradiction": 0.035,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "A staggering 1 in 5 people now living the UK were born abroad.",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     },
+     {
+      "entailment": 0.5793,
+      "neutral": 0.3783,
+      "contradiction": 0.0424,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "A staggering 1 in 5 people now living the UK were born abroad.",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.0049,
+      "neutral": 0.0046,
+      "contradiction": 0.9905,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "13.1 million foreign born people lived here in 2024.",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     },
+     {
+      "entailment": 0.9919,
+      "neutral": 0.0063,
+      "contradiction": 0.0018,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "13.1 million foreign born people lived here in 2024.",
+      "premise": "But it\u2019s possible it was based on a misreading of figures quoted in a briefing from the Migration Observatory at the University of Oxford, which previously said: \u201cThere were an estimated 13.1 million "
+     },
+     {
+      "entailment": 0.0031,
+      "neutral": 0.0048,
+      "contradiction": 0.9921,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "13.1 million foreign born people lived here in 2024.",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.9926,
+      "neutral": 0.0062,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "reported_speaker",
+      "claim": "13.1 million foreign born people lived here in 2024.",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.0039,
+      "neutral": 0.4089,
+      "contradiction": 0.5872,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in",
+      "premise": "Journalist M.M. Dhoore, countered Yusuf: 'Yes, she was born in Somalia, but she is British, just as you, a Sri Lankan migrant child, became British."
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.8637,
+      "contradiction": 0.1337,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in",
+      "premise": "\u2014 Zia Yusuf (@ZiaYusufUK) September 2, 2026"
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.9973,
+      "contradiction": 0.0022,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.951,
+      "contradiction": 0.048,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Zia Yusuf was born in October 1986 in Bellshill, Lanarkshire, Scotland, to Sri Lankan Muslims who emigrated to the UK in",
+      "premise": "Do you understand what's happening?' asked Zia Yusuf, Reform UK's spokesperson for home affairs."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.96,
+      "contradiction": 0.0384,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's gen",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.7329,
+      "contradiction": 0.2648,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's gen",
+      "premise": "Do you understand what's happening?' asked Zia Yusuf, Reform UK's spokesperson for home affairs."
+     },
+     {
+      "entailment": 0.0174,
+      "neutral": 0.629,
+      "contradiction": 0.3536,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's gen",
+      "premise": "\u2014 Zia Yusuf (@ZiaYusufUK) September 2, 2026"
+     },
+     {
+      "entailment": 0.0078,
+      "neutral": 0.6296,
+      "contradiction": 0.3626,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Yusuf was a Conservative Party member until August 2024, when he became Reform UK's largest donor during that year's gen",
+      "premise": "'It's clear after the party's lacklustre showing in the Clacton by-election, much to Nigel Farage's evident embarrassment, Reform UK is increasingly out of touch with what Brits really want\u2014which is t"
+     },
+     {
+      "entailment": 0.0042,
+      "neutral": 0.006,
+      "contradiction": 0.9898,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     },
+     {
+      "entailment": 0.0029,
+      "neutral": 0.0045,
+      "contradiction": 0.9926,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.9974,
+      "neutral": 0.002,
+      "contradiction": 0.0006,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "premise": "This isn\u2019t correct\u2014the foreign-born population of the UK was estimated to be 13.1 million in 2024, but estimates suggest the increase over the previous decade was significantly less."
+     },
+     {
+      "entailment": 0.9932,
+      "neutral": 0.006,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "reported_speaker",
+      "claim": "There were an estimated 13.1 million foreign-born people living in the UK in 2024.",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.0045,
+      "neutral": 0.9596,
+      "contradiction": 0.0359,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.9968,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+      "premise": "'The frontrunner being foisted on the people of Holborn by Labour to replace the former Prime Minister Keir Starmer in our Parliament was born in Somalia. Do you understand what's happening?' asked Zi"
+     },
+     {
+      "entailment": 0.0078,
+      "neutral": 0.9912,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+      "premise": "In 2024, 19% of people living in the UK had been born abroad, with a total of around 13.1 million migrants. More\u2026"
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.9959,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Almost one in five people living in the UK were born abroad, said Reform UK Shadow Home Secretary Zia Yusuf.",
+      "premise": "We\u2019ve asked Reform UK about this claim, and will update this fact check if we hear back. But it\u2019s possible it was based on a misreading of figures quoted in a briefing from the Migration Observatory a"
+     },
+     {
+      "entailment": 0.9946,
+      "neutral": 0.0046,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "reported_speaker",
+      "claim": "That's up 143% in a decade.",
+      "premise": "In a post on X last week, Reform UK\u2019s home affairs spokesperson Zia Yusuf claimed that the UK\u2019s foreign-born population was 13.1 million in 2024, and that this was \u201cup 143% in a decade\u201d."
+     },
+     {
+      "entailment": 0.1989,
+      "neutral": 0.748,
+      "contradiction": 0.053,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "That's up 143% in a decade.",
+      "premise": "But it\u2019s possible it was based on a misreading of figures quoted in a briefing from the Migration Observatory at the University of Oxford, which previously said: \u201cThere were an estimated 13.1 million "
+     },
+     {
+      "entailment": 0.0558,
+      "neutral": 0.0667,
+      "contradiction": 0.8775,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "That's up 143% in a decade.",
+      "premise": "The Migration Observatory has since acknowledged that there was a typo in its briefing and has updated it to state: \u201cThere were an estimated 13.12 million foreign-born people living in the UK in 2024."
+     },
+     {
+      "entailment": 0.1245,
+      "neutral": 0.1075,
+      "contradiction": 0.7681,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "That's up 143% in a decade.",
+      "premise": "There were an estimated 13.12 million foreign-born people living in the UK in 2024. That was a 149% increase compared to 2004, when the foreign-born population was around 5.26 million1."
+     }
+    ]
+   }
+  },
+  {
+   "name": "cpi-abc",
+   "domain": "US consumer prices",
+   "gold_source": "a4-public-investigations-1",
+   "artifacts_published": 7,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 9,
+     "decisive_gold_extracted": 3,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 0,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       432,
+       516
+      ],
+      "request_id": "erq_476777849b423cb2da3ae3a0e10d21a1",
+      "text": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       359,
+       431
+      ],
+      "request_id": "erq_d39f798efd822934c94c01525510c758",
+      "text": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       871,
+       998
+      ],
+      "request_id": "erq_ddfac43c6e2dadfe9eab172a79ce3dc9",
+      "text": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BLS said.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 8,
+     "claims_unlabeled": 2,
+     "decisive_gold": 9,
+     "decisive_gold_extracted": 5,
+     "decisions": 2,
+     "correct_grounded": 2,
+     "correct_label_only": 2,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 8,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       432,
+       516
+      ],
+      "request_id": "erq_476777849b423cb2da3ae3a0e10d21a1",
+      "text": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "gold": "supports",
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": true
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       359,
+       431
+      ],
+      "request_id": "erq_d39f798efd822934c94c01525510c758",
+      "text": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       871,
+       998
+      ],
+      "request_id": "erq_ddfac43c6e2dadfe9eab172a79ce3dc9",
+      "text": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BLS said.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       999,
+       1108
+      ],
+      "request_id": null,
+      "text": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       2760,
+       2895
+      ],
+      "request_id": null,
+      "text": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, BLS data showed.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       4777,
+       4864
+      ],
+      "request_id": null,
+      "text": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       3574,
+       3733
+      ],
+      "request_id": null,
+      "text": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWatch Tool, a measure of market sentiment.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       10,
+       73
+      ],
+      "request_id": null,
+      "text": "Consumer prices increased 0.4% in October, higher than expected",
+      "gold": "supports",
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": true
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       1484,
+       1602
+      ],
+      "request_id": null,
+      "text": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c9c9013b0b46712518cd5977d2d79ed8",
+       1689,
+       1864
+      ],
+      "request_id": null,
+      "text": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase last month, the most recent month on record",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 9,
+      "fused": 2,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 8,
+      "dense": 1,
+      "fused": 3,
+      "reranked": 3
+     },
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 1,
+      "fused": 1,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 1,
+      "fused": 1,
+      "reranked": 1
+     },
+     {
+      "label": "supports",
+      "bm25": 5,
+      "dense": 5,
+      "fused": 6,
+      "reranked": 6
+     }
+    ],
+    "seconds": [
+     10.408,
+     10.426,
+     10.401
+    ],
+    "pool": {
+     "artifacts": 6,
+     "contributed_artifacts": 2,
+     "windows": 226,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "page_speakers": [
+     "Employers",
+     "Warsh"
+    ],
+    "claim_speakers": {
+     "erq_476777849b423cb2da3ae3a0e10d21a1": [
+      "Employers",
+      "Warsh"
+     ],
+     "erq_d39f798efd822934c94c01525510c758": [
+      "Employers",
+      "Warsh"
+     ],
+     "erq_ddfac43c6e2dadfe9eab172a79ce3dc9": [
+      "BLS",
+      "Employers",
+      "Warsh"
+     ],
+     "clm_809427ac7d5a86ba2853931e9555f06b": [
+      "Employers",
+      "Warsh"
+     ],
+     "clm_4c887acb33702553b8027d9731193804": [
+      "Employers",
+      "Warsh"
+     ],
+     "clm_5c0354c78a6579adb352c7f6842e539d": [
+      "Employers",
+      "Warsh"
+     ],
+     "clm_57c67ecb51d15920929de8c3363b67c5": [
+      "CME",
+      "CME Group's FedWatch Tool",
+      "Employers",
+      "Warsh"
+     ],
+     "clm_df5a8ea0d35d46a60f8206f54db56902": [
+      "Employers",
+      "Warsh"
+     ],
+     "clm_f709d7e8505547e0e1700f0756ccb7ca": [
+      "Employers",
+      "Warsh"
+     ],
+     "clm_01e1bcf7b144ceaec44594f9c991f09b": [
+      "BLS",
+      "Employers",
+      "Warsh"
+     ]
+    },
+    "story_copies": [
+     "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/"
+    ],
+    "not_independent": [
+     {
+      "claim": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Prices rose 3.7% in September compared to a year earlier, marking an uptick from an annual inflation rate of 3.4% in the prior month."
+     },
+     {
+      "claim": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Consumer prices increased 0.4% in October, higher than expected"
+     },
+     {
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase last month, the U.S. Bureau of Labor Statistics said. Shelter prices -- which inclu"
+     },
+     {
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Consumer prices increased 0.4% in October, higher than expected"
+     },
+     {
+      "claim": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, B",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Employers added 29,000 jobs last month, a sharp slowdown from 162,000 jobs added in August, the U.S. Bureau of Labor Statistics said earlier this month. The figure came in well below economists' expec"
+     },
+     {
+      "claim": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/post/bass-encourages-angelenos-work-home-tuesday-due-dangerous-storm-expected-evacuation-warning-issued-burn-areas/20101008/",
+      "quote": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say"
+     },
+     {
+      "claim": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWat",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "The next meeting of Fed policymakers takes place on Oct. 28, just days before the midterm elections. Investors peg the chance of another quarter-point rate increase at about 45%, according to CME Grou"
+     },
+     {
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Consumer prices increased 0.4% in October, higher than expected"
+     },
+     {
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/tag/gas-prices/",
+      "quote": "Consumer prices rose 0.4% in October, higher than expected"
+     },
+     {
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Inflation stands more than a percentage point above the Fed's target rate of 2%."
+     },
+     {
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Inflation stands well above a rate of 2.4% recorded in February prior to the outbreak of the Iran war."
+     },
+     {
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase last month, the U.S. Bureau of Labor Statistics said. Shelter prices -- which inclu"
+     },
+     {
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://abc7.com/story/inflation-report-today-latest-numbers-will-provide-snapshot-prices-midterms-approach/19937593/",
+      "quote": "Prices rose 3.7% in September compared to a year earlier, marking an uptick from an annual inflation rate of 3.4% in the prior month."
+     }
+    ],
+    "readings": [
+     {
+      "entailment": 0.9916,
+      "neutral": 0.0076,
+      "contradiction": 0.0008,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "premise": "October's monthly inflation increase cooled from September, when headline inflation rose 0.6% on a monthly basis."
+     },
+     {
+      "entailment": 0.4272,
+      "neutral": 0.5623,
+      "contradiction": 0.0106,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "premise": "\"While headline inflation moderated from September, core prices rose 0.3% for the third consecutive month, indicating that underlying price pressures have yet to meaningfully ease.\""
+     },
+     {
+      "entailment": 0.0433,
+      "neutral": 0.9118,
+      "contradiction": 0.0448,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "premise": "Food prices also accelerated, rising at a monthly pace of 0.5% last month after remaining flat in September, the data shows."
+     },
+     {
+      "entailment": 0.2475,
+      "neutral": 0.7439,
+      "contradiction": 0.0087,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Still, inflation slowed on a monthly basis from September, when prices climbed 0.6%.",
+      "premise": "Core inflation, which excludes volatile energy and food prices, rose 0.3% in October, in line with September but slightly above economists' forecasts."
+     },
+     {
+      "entailment": 0.0107,
+      "neutral": 0.9884,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "premise": "Consumer prices rose 0.4% in October, higher than expected"
+     },
+     {
+      "entailment": 0.8283,
+      "neutral": 0.1689,
+      "contradiction": 0.0028,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "premise": "US consumer prices rise 0.4% in October, above forecasts, as core inflation holds at 0.3%"
+     },
+     {
+      "entailment": 0.0616,
+      "neutral": 0.937,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "premise": "However, the figure was hotter than expected, with economists polled by FactSet predicting October prices would rise 0.3% month-over-month."
+     },
+     {
+      "entailment": 0.0102,
+      "neutral": 0.9882,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices rose 0.4% in October, exceeding economists' expectations of 0.3%.",
+      "premise": "US consumer prices rose 0.4% in October, more than forecast in the last inflation report before the Federal Reserve meets in December."
+     },
+     {
+      "entailment": 0.9476,
+      "neutral": 0.0478,
+      "contradiction": 0.0046,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "premise": "Shelter costs, which rose 0.3% in October, accounted for more than 30% of the monthly all-items increase, the Labor Department said."
+     },
+     {
+      "entailment": 0.0063,
+      "neutral": 0.9933,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "premise": "Shelter rose 0.3% and made up more than 30% of the overall increase. Elsewhere in the report:"
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.9945,
+      "contradiction": 0.0038,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "premise": "However, the figure was hotter than expected, with economists polled by FactSet predicting October prices would rise 0.3% month-over-month."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.998,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Prices for shelter increased 0.3% in October, accounting for more than 30% of the overall monthly rise in prices, the BL",
+      "premise": "Consumer prices rose 0.4% in October, higher than expected"
+     },
+     {
+      "entailment": 0.5805,
+      "neutral": 0.4175,
+      "contradiction": 0.002,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+      "premise": "Energy rose 0.7%, after a 5.2% jump in September."
+     },
+     {
+      "entailment": 0.9752,
+      "neutral": 0.0229,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+      "premise": "Energy prices rose 0.7% in October, compared to 5.2% in September."
+     },
+     {
+      "entailment": 0.0135,
+      "neutral": 0.0735,
+      "contradiction": 0.913,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+      "premise": "Core inflation, which excludes volatile energy and food prices, rose 0.3% in October, in line with September but slightly above economists' forecasts."
+     },
+     {
+      "entailment": 0.0038,
+      "neutral": 0.4894,
+      "contradiction": 0.5068,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The index for energy increased 0.7% on a monthly basis in October, cooling off from a 5.2% jump in September.",
+      "premise": "October's monthly inflation increase cooled from September, when headline inflation rose 0.6% on a monthly basis."
+     },
+     {
+      "entailment": 0.0018,
+      "neutral": 0.9972,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, B",
+      "premise": "U.S. Bureau of Labor Statistics. October 14, 2026."
+     },
+     {
+      "entailment": 0.0028,
+      "neutral": 0.9948,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, B",
+      "premise": "While inflation in recent months has largely been driven by higher energy prices, October's data shows that costs for other types of goods and products are also rising. Shelter costs, which rose 0.3% "
+     },
+     {
+      "entailment": 0.0043,
+      "neutral": 0.9945,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, B",
+      "premise": "New inflation report shows prices rose in October"
+     },
+     {
+      "entailment": 0.0048,
+      "neutral": 0.994,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Employers added 165,000 jobs in October, well above an average of 48,000 jobs added each month over the previous year, B",
+      "premise": "Inflation report shows prices rose in October"
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9968,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "premise": "Used cars and trucks fell 1.2%."
+     },
+     {
+      "entailment": 0.0316,
+      "neutral": 0.9584,
+      "contradiction": 0.0099,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "premise": "Monday, November 30, 2026 1:21AM"
+     },
+     {
+      "entailment": 0.0574,
+      "neutral": 0.9316,
+      "contradiction": 0.0111,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "premise": "Copyright 2026, City News Service, Inc."
+     },
+     {
+      "entailment": 0.0128,
+      "neutral": 0.9521,
+      "contradiction": 0.0352,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "3 people killed, 1 hospitalized after multi-vehicle crash in Canoga Park, officials say",
+      "premise": "Recreation rose 0.8% and motor vehicle insurance 0.7%."
+     },
+     {
+      "entailment": 0.0057,
+      "neutral": 0.9937,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWat",
+      "premise": "Before the report, traders saw a better than 80% chance of a quarter-point hike in December, based on CME FedWatch data cited by CNBC."
+     },
+     {
+      "entailment": 0.0406,
+      "neutral": 0.9349,
+      "contradiction": 0.0245,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWat",
+      "premise": "After the latest inflation data, CME Group's FedWatch tool showed an 85% chance the Fed would raise rates by 0.25 percentage points in December and a 15% chance of a 0.50 percentage-point hike."
+     },
+     {
+      "entailment": 0.0053,
+      "neutral": 0.994,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWat",
+      "premise": "Speaking in London, he said a core reading \"around 0.3 percent or even higher\" would mean \"a 50 basis point hike in the policy rate should be considered at the December meeting.\" He already leans towa"
+     },
+     {
+      "entailment": 0.0362,
+      "neutral": 0.9616,
+      "contradiction": 0.0022,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The odds of a quarter-point rate hike at the Fed's next meeting are pegged at about 82%, according to CME Group's FedWat",
+      "premise": "\"This is the last look at CPI inflation the Fed will get before its December meeting, and it most likely seals the deal on a rate hike to close the year,\" James McCann, senior economist for investment"
+     },
+     {
+      "entailment": 0.9966,
+      "neutral": 0.0029,
+      "contradiction": 0.0005,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "premise": "\"Consumer prices rose 0.4% in October, more than expected, complicating Fed's inflation fight.\" CNBC."
+     },
+     {
+      "entailment": 0.997,
+      "neutral": 0.0024,
+      "contradiction": 0.0006,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "premise": "US consumer prices rise 0.4% in October, above forecasts, as core inflation holds at 0.3%"
+     },
+     {
+      "entailment": 0.9969,
+      "neutral": 0.0025,
+      "contradiction": 0.0005,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "premise": "US consumer prices rose 0.4% in October, more than forecast in the last inflation report before the Federal Reserve meets in December."
+     },
+     {
+      "entailment": 0.0812,
+      "neutral": 0.9143,
+      "contradiction": 0.0046,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Consumer prices increased 0.4% in October, higher than expected",
+      "premise": "However, the figure was hotter than expected, with economists polled by FactSet predicting October prices would rise 0.3% month-over-month."
+     },
+     {
+      "entailment": 0.0951,
+      "neutral": 0.7764,
+      "contradiction": 0.1285,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "premise": "After the latest inflation data, CME Group's FedWatch tool showed an 85% chance the Fed would raise rates by 0.25 percentage points in December and a 15% chance of a 0.50 percentage-point hike."
+     },
+     {
+      "entailment": 0.0924,
+      "neutral": 0.8756,
+      "contradiction": 0.0321,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "premise": "US consumer prices rose 0.4% in October, more than forecast in the last inflation report before the Federal Reserve meets in December."
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.9744,
+      "contradiction": 0.0236,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "premise": "The report has no annual inflation rate."
+     },
+     {
+      "entailment": 0.0057,
+      "neutral": 0.9936,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The annual inflation rate currently stands more than a percentage point above the Federal Reserve's target rate of 2%.",
+      "premise": "The Federal Reserve left its key interest rate unchanged despite persistently high inflation and a spike in energy prices caused by the Iran war."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9987,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "premise": "Inflation climbs in September as gas prices surge"
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.992,
+      "contradiction": 0.0063,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "premise": "\"While headline inflation moderated from September, core prices rose 0.3% for the third consecutive month, indicating that underlying price pressures have yet to meaningfully ease.\""
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.6178,
+      "contradiction": 0.3799,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "premise": "Food prices also accelerated, rising at a monthly pace of 0.5% last month after remaining flat in September, the data shows."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9957,
+      "contradiction": 0.002,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Gas prices jumped more than 9% in September from August, accounting for more than half of the overall price increase las",
+      "premise": "However, the figure was hotter than expected, with economists polled by FactSet predicting October prices would rise 0.3% month-over-month."
+     }
+    ]
+   }
+  },
+  {
+   "name": "cholera-cidrap",
+   "domain": "global health",
+   "gold_source": "a4-public-investigations-1",
+   "artifacts_published": 5,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       245,
+       353
+      ],
+      "request_id": "erq_0a8d21d7ff39e187bf78870138bedcb4",
+      "text": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       354,
+       434
+      ],
+      "request_id": "erq_9f757dff2204f9da2693aaec373fcffd",
+      "text": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       156,
+       244
+      ],
+      "request_id": "erq_df85e2b15e05f618a9449c99eb043db2",
+      "text": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 10,
+     "claims_unlabeled": 0,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 10,
+     "non_contradiction_labeled": 10,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       245,
+       353
+      ],
+      "request_id": "erq_0a8d21d7ff39e187bf78870138bedcb4",
+      "text": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       354,
+       434
+      ],
+      "request_id": "erq_9f757dff2204f9da2693aaec373fcffd",
+      "text": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       156,
+       244
+      ],
+      "request_id": "erq_df85e2b15e05f618a9449c99eb043db2",
+      "text": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       1746,
+       1880
+      ],
+      "request_id": null,
+      "text": "In 2025, 24 of 26 countries in Africa\u2019s meningitis belt reported 21,526 bacterial meningitis cases to the WHO, a 6% decline from 2024.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       2110,
+       2239
+      ],
+      "request_id": null,
+      "text": "From 2019 through 2025, 10 countries reported 3,847 suspected human plague cases and 423 deaths, for a case-fatality rate of 11%.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       5498,
+       5629
+      ],
+      "request_id": null,
+      "text": "Most SARS-CoV-2 Omicron variants reached 50% frequency earlier in colleges than in other settings, with lead times of 4 to 13 days.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       2050,
+       2109
+      ],
+      "request_id": null,
+      "text": "Meningitis deaths were down from 1,397 in 2024, a 30% drop.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       4789,
+       4896
+      ],
+      "request_id": null,
+      "text": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       0,
+       46
+      ],
+      "request_id": null,
+      "text": "WHO: Global cholera deaths rose by 30% in 2025",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_cade62895f457e3622fa956225306dab",
+       2402,
+       2465
+      ],
+      "request_id": null,
+      "text": "Measles cases top 900 in Pennsylvania as CDC confirms 2nd death",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [],
+    "seconds": [
+     8.537,
+     8.521,
+     8.557
+    ],
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 0,
+     "windows": 144,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "page_speakers": [],
+    "claim_speakers": {},
+    "story_copies": [],
+    "not_independent": [
+     {
+      "claim": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://www.cidrap.umn.edu/chris-dall-ma",
+      "quote": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year."
+     }
+    ],
+    "readings": [
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9973,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.2223,
+      "contradiction": 0.7769,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "premise": "More than 58,000 cholera cases have been reported over the past 9 months in the country, with 1,700 deaths."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.2376,
+      "contradiction": 0.7614,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "premise": "Sudan's 18-month cholera outbreak resulted in more than 100,000 cases nationwide, with an estimated 2,408 deaths."
+     },
+     {
+      "entailment": 0.0138,
+      "neutral": 0.9856,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 7,870 cholera deaths reported to the WHO represent the highest number since 1999, the organization said.",
+      "premise": "The WHO said the DRC is seeing its worst outbreak of cholera in decades."
+     },
+     {
+      "entailment": 0.0047,
+      "neutral": 0.992,
+      "contradiction": 0.0033,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9974,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "premise": "More than 58,000 cholera cases have been reported over the past 9 months in the country, with 1,700 deaths."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9466,
+      "contradiction": 0.0522,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "premise": "In September cholera cases were down 27% from August."
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9976,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "But the 451,499 cholera cases reported last year mark a 20% reduction from 2024.",
+      "premise": "Sudan's 18-month cholera outbreak resulted in more than 100,000 cases nationwide, with an estimated 2,408 deaths."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9968,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.997,
+      "contradiction": 0.0027,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "premise": "Sudan's 18-month cholera outbreak resulted in more than 100,000 cases nationwide, with an estimated 2,408 deaths."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9976,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "premise": "More than 58,000 cholera cases have been reported over the past 9 months in the country, with 1,700 deaths."
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.3174,
+      "contradiction": 0.6819,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Deaths from cholera rose by 30% in 2025, the World Health Organization (WHO) said today.",
+      "premise": "In September cholera cases were down 27% from August."
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9973,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, 24 of 26 countries in Africa\u2019s meningitis belt reported 21,526 bacterial meningitis cases to the WHO, a 6% decl",
+      "premise": "More than 2.5 million people worldwide were infected with meningitis in 2023, according to a comprehensive global assessment."
+     },
+     {
+      "entailment": 0.007,
+      "neutral": 0.9905,
+      "contradiction": 0.0025,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, 24 of 26 countries in Africa\u2019s meningitis belt reported 21,526 bacterial meningitis cases to the WHO, a 6% decl",
+      "premise": "Diphtheria poses a moderate risk to Africa, after 29,000 suspected cases with 1,420 deaths have been reported in 8 nations since January 2025."
+     },
+     {
+      "entailment": 0.0048,
+      "neutral": 0.9945,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, 24 of 26 countries in Africa\u2019s meningitis belt reported 21,526 bacterial meningitis cases to the WHO, a 6% decl",
+      "premise": "Eastern Chad is facing dual outbreaks of measles and meningitis C as thousands flee conflict in neighboring Sudan."
+     },
+     {
+      "entailment": 0.0042,
+      "neutral": 0.9922,
+      "contradiction": 0.0036,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, 24 of 26 countries in Africa\u2019s meningitis belt reported 21,526 bacterial meningitis cases to the WHO, a 6% decl",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0976,
+      "neutral": 0.0618,
+      "contradiction": 0.8407,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "From 2019 through 2025, 10 countries reported 3,847 suspected human plague cases and 423 deaths, for a case-fatality rat",
+      "premise": "Diphtheria poses a moderate risk to Africa, after 29,000 suspected cases with 1,420 deaths have been reported in 8 nations since January 2025."
+     },
+     {
+      "entailment": 0.0527,
+      "neutral": 0.7317,
+      "contradiction": 0.2156,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "From 2019 through 2025, 10 countries reported 3,847 suspected human plague cases and 423 deaths, for a case-fatality rat",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0134,
+      "neutral": 0.8987,
+      "contradiction": 0.0879,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "From 2019 through 2025, 10 countries reported 3,847 suspected human plague cases and 423 deaths, for a case-fatality rat",
+      "premise": "More than 58,000 cholera cases have been reported over the past 9 months in the country, with 1,700 deaths."
+     },
+     {
+      "entailment": 0.0216,
+      "neutral": 0.9372,
+      "contradiction": 0.0412,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "From 2019 through 2025, 10 countries reported 3,847 suspected human plague cases and 423 deaths, for a case-fatality rat",
+      "premise": "Sudan's 18-month cholera outbreak resulted in more than 100,000 cases nationwide, with an estimated 2,408 deaths."
+     },
+     {
+      "entailment": 0.0033,
+      "neutral": 0.99,
+      "contradiction": 0.0067,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Most SARS-CoV-2 Omicron variants reached 50% frequency earlier in colleges than in other settings, with lead times of 4 ",
+      "premise": "In The Gambia and Burkina Faso, seasonal mass vaccination with the R21 vaccine reduced the odds of malaria infection by 70% and 25%, respectively."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9981,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Most SARS-CoV-2 Omicron variants reached 50% frequency earlier in colleges than in other settings, with lead times of 4 ",
+      "premise": "High fever (may spike to more than 104\u00b0 F)"
+     },
+     {
+      "entailment": 0.0022,
+      "neutral": 0.9961,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Most SARS-CoV-2 Omicron variants reached 50% frequency earlier in colleges than in other settings, with lead times of 4 ",
+      "premise": "The University of Kent meningitis outbreak has grown to 29 confirmed or probable infections, prompting authorities to offer the meningitis B vaccine to roughly 5,000 students."
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.9947,
+      "contradiction": 0.0039,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Most SARS-CoV-2 Omicron variants reached 50% frequency earlier in colleges than in other settings, with lead times of 4 ",
+      "premise": "Investigators believe the genetically modified live attenuated vaccine could provide more potent immunity to cholera than the killed, whole-cell vaccines used in endemic areas and outbreak settings."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9706,
+      "contradiction": 0.0286,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Meningitis deaths were down from 1,397 in 2024, a 30% drop.",
+      "premise": "More than 2.5 million people worldwide were infected with meningitis in 2023, according to a comprehensive global assessment."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.8588,
+      "contradiction": 0.14,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Meningitis deaths were down from 1,397 in 2024, a 30% drop.",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.8406,
+      "contradiction": 0.158,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Meningitis deaths were down from 1,397 in 2024, a 30% drop.",
+      "premise": "In September cholera cases were down 27% from August."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9894,
+      "contradiction": 0.0101,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Meningitis deaths were down from 1,397 in 2024, a 30% drop.",
+      "premise": "Diphtheria poses a moderate risk to Africa, after 29,000 suspected cases with 1,420 deaths have been reported in 8 nations since January 2025."
+     },
+     {
+      "entailment": 0.0081,
+      "neutral": 0.9913,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "premise": "The best protection against measles is vaccination."
+     },
+     {
+      "entailment": 0.0074,
+      "neutral": 0.9919,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "premise": "You should be vaccinated against measles at least 2 weeks before international travel."
+     },
+     {
+      "entailment": 0.0051,
+      "neutral": 0.9944,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "premise": "Vaccines provide the best protection against getting sick from measles."
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.9914,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year.",
+      "premise": "Children 18 and under who are insured through Medicaid \u2014 and those who are uninsured or underinsured \u2014 can receive the MMR vaccine at no cost at any of Pennsylvania\u2019s 59 state health centers, helping "
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9901,
+      "contradiction": 0.0087,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WHO: Global cholera deaths rose by 30% in 2025",
+      "premise": "The 7,870 cholera deaths reported in 2025 represent the most since 1999."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9988,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WHO: Global cholera deaths rose by 30% in 2025",
+      "premise": "Mozambique will be the first country to restart preventive vaccination, which was halted in 2022 amid a global surge in cholera cases."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9984,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WHO: Global cholera deaths rose by 30% in 2025",
+      "premise": "Sudan's 18-month cholera outbreak resulted in more than 100,000 cases nationwide, with an estimated 2,408 deaths."
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.998,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WHO: Global cholera deaths rose by 30% in 2025",
+      "premise": "More than 58,000 cholera cases have been reported over the past 9 months in the country, with 1,700 deaths."
+     },
+     {
+      "entailment": 0.0001,
+      "neutral": 0.0095,
+      "contradiction": 0.9903,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Measles cases top 900 in Pennsylvania as CDC confirms 2nd death",
+      "premise": "It\u2019s the first measles-related death in Virginia in almost 50 years, and the 9th in Pennsylvania this year."
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9983,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Measles cases top 900 in Pennsylvania as CDC confirms 2nd death",
+      "premise": "Providers should contact the Pennsylvania Department of Health at 877-724-3258 or their local health department to immediately report a suspected measles case, or if they have questions about testing."
+     },
+     {
+      "entailment": 0.0049,
+      "neutral": 0.9934,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Measles cases top 900 in Pennsylvania as CDC confirms 2nd death",
+      "premise": "A confirmed measles-associated death is a death that occurs within 30 days of symptom onset in an individual with clinical evidence of a measles infection and a positive laboratory test and that is no"
+     },
+     {
+      "entailment": 0.0248,
+      "neutral": 0.9587,
+      "contradiction": 0.0165,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Measles cases top 900 in Pennsylvania as CDC confirms 2nd death",
+      "premise": "PA DOH reports a \u201cmeasles-associated death\u201d when an individual with an active case of measles dies and meets a set of criteria outlined in the DOH definition:"
+     }
+    ]
+   }
+  },
+  {
+   "name": "ebola-sahara",
+   "domain": "outbreak reporting",
+   "gold_source": "a4-public-investigations-1",
+   "artifacts_published": 5,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       2064,
+       2219
+      ],
+      "request_id": "erq_5f7fac6d9d3ad31bd82cd48219a58edc",
+      "text": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and sacrifices of frontline responders.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       1951,
+       2063
+      ],
+      "request_id": "erq_7dd55bee1317addf1784e5dfd5891442",
+      "text": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       250,
+       559
+      ],
+      "request_id": "erq_917f1d6280129f35d309c1f3fb06cff4",
+      "text": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than 11,000 cases and 5,400 deaths have been",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 10,
+     "claims_unlabeled": 0,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 10,
+     "non_contradiction_labeled": 10,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       2064,
+       2219
+      ],
+      "request_id": "erq_5f7fac6d9d3ad31bd82cd48219a58edc",
+      "text": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and sacrifices of frontline responders.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       1951,
+       2063
+      ],
+      "request_id": "erq_7dd55bee1317addf1784e5dfd5891442",
+      "text": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       250,
+       559
+      ],
+      "request_id": "erq_917f1d6280129f35d309c1f3fb06cff4",
+      "text": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than 11,000 cases and 5,400 deaths have been",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       763,
+       916
+      ],
+      "request_id": null,
+      "text": "The WHO chief disclosed this in a statement marking six months since he declared the outbreak a Public Health Emergency of International Concern (PHEIC).",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       3977,
+       4199
+      ],
+      "request_id": null,
+      "text": "Tedros reaffirmed the WHO's commitment to supporting the Congolese government, the Africa Centres for Disease Control and Prevention (Africa CDC) and other inte",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       560,
+       762
+      ],
+      "request_id": null,
+      "text": "Tedros said the outbreak, which involves the Bundibugyo virus, has become the largest and deadliest Ebola outbreak in the country's history, with children beari",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       1266,
+       1485
+      ],
+      "request_id": null,
+      "text": "Despite the scale of the crisis, he noted that efforts by local responders, the Congolese government and international partners have begun yielding progress, wi",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       1486,
+       1684
+      ],
+      "request_id": null,
+      "text": "He also disclosed that clinical trials, including the Tumaini trial and the development of new vaccine candidates, are advancing rapidly as health authorities i",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       1685,
+       1950
+      ],
+      "request_id": null,
+      "text": "Tedros expressed appreciation to Congolese health workers, particularly nurses, doctors, community health workers, contact tracers and burial teams, who he said",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_99ffafd972e6f79dc98fac121de60f85",
+       917,
+       1111
+      ],
+      "request_id": null,
+      "text": "According to him, the outbreak has devastated communities already struggling with armed conflict, displacement and food insecurity, leaving thousands of familie",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [],
+    "seconds": [
+     12.315,
+     12.388,
+     12.342
+    ],
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 0,
+     "windows": 80,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "page_speakers": [
+     "Tedros"
+    ],
+    "claim_speakers": {
+     "erq_5f7fac6d9d3ad31bd82cd48219a58edc": [
+      "Tedros"
+     ],
+     "erq_7dd55bee1317addf1784e5dfd5891442": [
+      "Tedros"
+     ],
+     "erq_917f1d6280129f35d309c1f3fb06cff4": [
+      "Tedros"
+     ],
+     "clm_17d06d9be5ffeae52fed8c86b06ef280": [
+      "Tedros"
+     ],
+     "clm_55e234948459f48732973f00853e6172": [
+      "Tedros"
+     ],
+     "clm_9f949772eb76b96ed2dfb286d34c1d06": [
+      "Tedros"
+     ],
+     "clm_453a798e9e1e73648c1d86263aa632c2": [
+      "Tedros"
+     ],
+     "clm_5bd8d60f420b13db0df76c08441c4e57": [
+      "Tedros"
+     ],
+     "clm_2b13822943b7f85359f4cabf006ce0ba": [
+      "Tedros"
+     ],
+     "clm_9ba95914f28f6ca36de18657498e9e49": [
+      "Tedros"
+     ]
+    },
+    "story_copies": [],
+    "not_independent": [],
+    "readings": [
+     {
+      "entailment": 0.0007,
+      "neutral": 0.0154,
+      "contradiction": 0.9839,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and ",
+      "premise": "\"So far, about 308 people were admitted, 244 treated successfully and discharged, 12 deaths were recorded, six at the facility and six at home."
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9945,
+      "contradiction": 0.0036,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and ",
+      "premise": "Thank you for understanding,\u201d he added."
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.0055,
+      "contradiction": 0.994,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and ",
+      "premise": "The government also confirmed 308 cases out of which 244 persons were treated and discharged."
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.994,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "\"Because of your courage, around 3,000 people have recovered and returned home,\" he said, commending the dedication and ",
+      "premise": "Tangwami noted that 30 samples sent to National Referral Laboratory (NRL) returned positive for cholera."
+     },
+     {
+      "entailment": 0.0027,
+      "neutral": 0.0047,
+      "contradiction": 0.9926,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "premise": "\"So far, about 308 people were admitted, 244 treated successfully and discharged, 12 deaths were recorded, six at the facility and six at home."
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.0019,
+      "contradiction": 0.9968,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "premise": "The government also confirmed 308 cases out of which 244 persons were treated and discharged."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.0852,
+      "contradiction": 0.9144,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "premise": "Tangwami noted that 30 samples sent to National Referral Laboratory (NRL) returned positive for cholera."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.999,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "He revealed that approximately 3,000 people who contracted the virus have recovered and returned to their homes.",
+      "premise": "We shall continue to update you. Thank you for understanding,\u201d he added."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.0065,
+      "contradiction": 0.993,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than",
+      "premise": "The director general of the agency, Dr Jide Idris, said so far, a total of 164 suspected cases had been identified in six (6) wards of Isa local government area in the following wards: Bargaja (22), I"
+     },
+     {
+      "entailment": 0.0227,
+      "neutral": 0.9146,
+      "contradiction": 0.0627,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than",
+      "premise": "The NCDC director general said initial clinical assessment and investigations of the cases admitted at the teaching hospital ruled out an infectious origin of the event, necessitating the need to sear"
+     },
+     {
+      "entailment": 0.0121,
+      "neutral": 0.9758,
+      "contradiction": 0.0121,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than",
+      "premise": "Commissioner of Health and Human Services, Felix Tangwami, confirmed the outbreak to journalists on Sunday in Yola, the state capital."
+     },
+     {
+      "entailment": 0.066,
+      "neutral": 0.907,
+      "contradiction": 0.027,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Director-General of the World Health Organisation (WHO), Dr Tedros Adhanom Ghebreyesus, has disclosed that more than",
+      "premise": "He further said that the results of test received yesterday showed high levels of lead in the blood of the affected cases, adding that other test were still being carried out to determine the disease."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9767,
+      "contradiction": 0.0228,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The WHO chief disclosed this in a statement marking six months since he declared the outbreak a Public Health Emergency ",
+      "premise": "The commissioner, however, assured that the government is working with relevant authorities to contain the outbreak and safeguard public health."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.5107,
+      "contradiction": 0.4885,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The WHO chief disclosed this in a statement marking six months since he declared the outbreak a Public Health Emergency ",
+      "premise": "Commissioner of Health and Human Services, Felix Tangwami, confirmed the outbreak to journalists on Sunday in Yola, the state capital."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9991,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The WHO chief disclosed this in a statement marking six months since he declared the outbreak a Public Health Emergency ",
+      "premise": "However, the public are assured that the government through its health workers are doing everything possible by the grace of God to contain the situation as done in the past with other similar outbrea"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.7981,
+      "contradiction": 0.2013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The WHO chief disclosed this in a statement marking six months since he declared the outbreak a Public Health Emergency ",
+      "premise": "In a public notice dated March 31, 2026, the state government said the outbreak involves dog rabies and poses serious risk to both animals and humans."
+     },
+     {
+      "entailment": 0.003,
+      "neutral": 0.9935,
+      "contradiction": 0.0035,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros reaffirmed the WHO's commitment to supporting the Congolese government, the Africa Centres for Disease Control an",
+      "premise": "The Nigeria Centre for Disease Control and Prevention (NCDC) has confirmed the outbreak of a disease of unknown origin in Sokoto State."
+     },
+     {
+      "entailment": 0.0169,
+      "neutral": 0.9813,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros reaffirmed the WHO's commitment to supporting the Congolese government, the Africa Centres for Disease Control an",
+      "premise": "\"The government has given all the necessary support to ensure this is prevented from spreading to other areas. We shall continue to update you."
+     },
+     {
+      "entailment": 0.0038,
+      "neutral": 0.9952,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros reaffirmed the WHO's commitment to supporting the Congolese government, the Africa Centres for Disease Control an",
+      "premise": "The commissioner, however, assured that the government is working with relevant authorities to contain the outbreak and safeguard public health."
+     },
+     {
+      "entailment": 0.0087,
+      "neutral": 0.9893,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros reaffirmed the WHO's commitment to supporting the Congolese government, the Africa Centres for Disease Control an",
+      "premise": "Community leaders were also urged to raise awareness among residents on prevention measures."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.1991,
+      "contradiction": 0.8007,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Tedros said the outbreak, which involves the Bundibugyo virus, has become the largest and deadliest Ebola outbreak in th",
+      "premise": "In a public notice dated March 31, 2026, the state government said the outbreak involves dog rabies and poses serious risk to both animals and humans."
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.9935,
+      "contradiction": 0.0063,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros said the outbreak, which involves the Bundibugyo virus, has become the largest and deadliest Ebola outbreak in th",
+      "premise": "Commissioner of Health and Human Services, Felix Tangwami, confirmed the outbreak to journalists on Sunday in Yola, the state capital."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9992,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros said the outbreak, which involves the Bundibugyo virus, has become the largest and deadliest Ebola outbreak in th",
+      "premise": "BREAKING: Nigeria Introduces Border Screening, Temperature Checks For Arriving Travellers As Ebola Threat Looms"
+     },
+     {
+      "entailment": 0.1012,
+      "neutral": 0.8901,
+      "contradiction": 0.0087,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros said the outbreak, which involves the Bundibugyo virus, has become the largest and deadliest Ebola outbreak in th",
+      "premise": "He said, \u201cMost of these cases are children aged 4 \u2013 13 years, including some adults. The patients came from different wards and settlements across the LGA.\u201d"
+     },
+     {
+      "entailment": 0.0037,
+      "neutral": 0.995,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Despite the scale of the crisis, he noted that efforts by local responders, the Congolese government and international p",
+      "premise": "\"The government has given all the necessary support to ensure this is prevented from spreading to other areas."
+     },
+     {
+      "entailment": 0.0047,
+      "neutral": 0.994,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Despite the scale of the crisis, he noted that efforts by local responders, the Congolese government and international p",
+      "premise": "Community leaders were also urged to raise awareness among residents on prevention measures."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9983,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Despite the scale of the crisis, he noted that efforts by local responders, the Congolese government and international p",
+      "premise": "Commissioner of Health and Human Services, Felix Tangwami, confirmed the outbreak to journalists on Sunday in Yola, the state capital."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9963,
+      "contradiction": 0.0025,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Despite the scale of the crisis, he noted that efforts by local responders, the Congolese government and international p",
+      "premise": "The Enugu State Ministry of Agriculture and Agro-Industrialization has confirmed an outbreak of rabies in Igbo Etiti Local Government Area, warning residents to take urgent preventive measures to avoi"
+     },
+     {
+      "entailment": 0.0411,
+      "neutral": 0.9529,
+      "contradiction": 0.006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "He also disclosed that clinical trials, including the Tumaini trial and the development of new vaccine candidates, are a",
+      "premise": "The Enugu State Ministry of Agriculture and Agro-Industrialization has confirmed an outbreak of rabies in Igbo Etiti Local Government Area, warning residents to take urgent preventive measures to avoi"
+     },
+     {
+      "entailment": 0.0416,
+      "neutral": 0.9523,
+      "contradiction": 0.0062,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "He also disclosed that clinical trials, including the Tumaini trial and the development of new vaccine candidates, are a",
+      "premise": "\u201cThe Enugu State Government through the Ministry of Agriculture and Agro-Industrialization hereby notifies the general public of a confirmed outbreak of dog rabies in Igbo Etiti Local Government Area "
+     },
+     {
+      "entailment": 0.016,
+      "neutral": 0.9819,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "He also disclosed that clinical trials, including the Tumaini trial and the development of new vaccine candidates, are a",
+      "premise": "Community leaders were also urged to raise awareness among residents on prevention measures."
+     },
+     {
+      "entailment": 0.0454,
+      "neutral": 0.9503,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "He also disclosed that clinical trials, including the Tumaini trial and the development of new vaccine candidates, are a",
+      "premise": "Dr Idris said the NCDC deployed a National Rapid Response Team (NRRT) to work with the State Ministry of Health to further investigate and respond to this incident."
+     },
+     {
+      "entailment": 0.007,
+      "neutral": 0.9917,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros expressed appreciation to Congolese health workers, particularly nurses, doctors, community health workers, conta",
+      "premise": "Community leaders were also urged to raise awareness among residents on prevention measures."
+     },
+     {
+      "entailment": 0.0021,
+      "neutral": 0.9972,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros expressed appreciation to Congolese health workers, particularly nurses, doctors, community health workers, conta",
+      "premise": "Thank you for understanding,\u201d he added."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9967,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros expressed appreciation to Congolese health workers, particularly nurses, doctors, community health workers, conta",
+      "premise": "He urged members of the affected and nearby communities to be vigilant and report anyone presenting with the stated symptoms to the nearest health facilities to them or call NCDC toll free line."
+     },
+     {
+      "entailment": 0.0025,
+      "neutral": 0.9967,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Tedros expressed appreciation to Congolese health workers, particularly nurses, doctors, community health workers, conta",
+      "premise": "He said, \u201cMost of these cases are children aged 4 \u2013 13 years, including some adults. The patients came from different wards and settlements across the LGA.\u201d"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.993,
+      "contradiction": 0.0063,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to him, the outbreak has devastated communities already struggling with armed conflict, displacement and food ",
+      "premise": "The commissioner, however, assured that the government is working with relevant authorities to contain the outbreak and safeguard public health."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9988,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to him, the outbreak has devastated communities already struggling with armed conflict, displacement and food ",
+      "premise": "Commissioner of Health and Human Services, Felix Tangwami, confirmed the outbreak to journalists on Sunday in Yola, the state capital."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9844,
+      "contradiction": 0.0144,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to him, the outbreak has devastated communities already struggling with armed conflict, displacement and food ",
+      "premise": "However, the public are assured that the government through its health workers are doing everything possible by the grace of God to contain the situation as done in the past with other similar outbrea"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9977,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to him, the outbreak has devastated communities already struggling with armed conflict, displacement and food ",
+      "premise": "The Adamawa State government has confirmed that there is a cholera outbreak in the state with 12 fatalities."
+     }
+    ]
+   }
+  }
+ ],
+ "sweep": [
+  {
+   "support": 0.6,
+   "contradiction": 0.6,
+   "coverage": 0.2105,
+   "selective_accuracy_label_only": 0.875,
+   "decisions": 8,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.7,
+   "coverage": 0.2105,
+   "selective_accuracy_label_only": 0.875,
+   "decisions": 8,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.8,
+   "coverage": 0.2105,
+   "selective_accuracy_label_only": 0.875,
+   "decisions": 8,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.9,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.95,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.98,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 1.01,
+   "coverage": 0.2105,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 8,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.6,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.7,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.8,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.9,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.95,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.98,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 1.01,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.6,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.7,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.8,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 0.8571,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.9,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.95,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.98,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 1.01,
+   "coverage": 0.1842,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 7,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.6,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.7,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.8,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.9,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.95,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.98,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 1.01,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.6,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.7,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.8,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 0.8333,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.9,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.95,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.98,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 1.01,
+   "coverage": 0.1579,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 6,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.6,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 0.8,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.7,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 0.8,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.8,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 0.8,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.9,
+   "coverage": 0.0789,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 3,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.95,
+   "coverage": 0.0789,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 3,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.98,
+   "coverage": 0.0789,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 3,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 1.01,
+   "coverage": 0.1316,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 5,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.6,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 0.75,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.7,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 0.75,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.8,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 0.75,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 1
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.9,
+   "coverage": 0.0526,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 2,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.95,
+   "coverage": 0.0526,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 2,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.98,
+   "coverage": 0.0526,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 2,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 1.01,
+   "coverage": 0.1053,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 4,
+   "false_supports": 0,
+   "false_contradictions": 0
+  }
+ ],
+ "latency": {
+  "first_call_seconds": 29.54,
+  "warm_p50": 11.384,
+  "warm_p95": 14.97,
+  "peak_rss_mib": 1922.7
+ },
+ "baseline_totals": {
+  "claims_output": 9,
+  "claims_labeled": 9,
+  "claims_unlabeled": 0,
+  "decisive_gold": 21,
+  "decisive_gold_extracted": 3,
+  "decisions": 0,
+  "correct_grounded": 0,
+  "correct_label_only": 0,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 6,
+  "non_contradiction_labeled": 9
+ },
+ "semantic_totals": {
+  "claims_output": 40,
+  "claims_labeled": 38,
+  "claims_unlabeled": 2,
+  "decisive_gold": 21,
+  "decisive_gold_extracted": 13,
+  "decisions": 4,
+  "correct_grounded": 3,
+  "correct_label_only": 4,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 27,
+  "non_contradiction_labeled": 36
+ }
+}
