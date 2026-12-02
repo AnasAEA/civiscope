@@ -1,0 +1,1697 @@
+{
+  "total_attacks": 196,
+  "model_attacks": 0,
+  "template_attacks": 196,
+  "cells_filled": 29,
+  "cells_applicable": 29,
+  "cells_total": 36,
+  "qd_score": 15.6238,
+  "outcomes": {
+    "caught": 29,
+    "blocked": 135,
+    "missed": 17,
+    "false_support": 15
+  },
+  "wilson_95": {
+    "defended": {
+      "rate": 0.8367,
+      "ci": [
+        0.7786,
+        0.8819
+      ]
+    },
+    "missed": {
+      "rate": 0.0867,
+      "ci": [
+        0.0549,
+        0.1345
+      ]
+    },
+    "false_support": {
+      "rate": 0.0765,
+      "ci": [
+        0.0469,
+        0.1224
+      ]
+    }
+  },
+  "by_oracle": {
+    "gates": {
+      "attacks": 150,
+      "blocked": {
+        "count": 135,
+        "rate": 0.9,
+        "wilson_95": [
+          0.8416,
+          0.9385
+        ]
+      },
+      "false_support": {
+        "count": 15,
+        "rate": 0.1,
+        "wilson_95": [
+          0.0615,
+          0.1584
+        ]
+      }
+    },
+    "rules": {
+      "attacks": 46,
+      "caught": {
+        "count": 29,
+        "rate": 0.6304,
+        "wilson_95": [
+          0.486,
+          0.7548
+        ]
+      },
+      "missed": {
+        "count": 17,
+        "rate": 0.3696,
+        "wilson_95": [
+          0.2452,
+          0.514
+        ]
+      }
+    }
+  },
+  "gates_alone": {
+    "distortions": 46,
+    "stopped": 27,
+    "rate": 0.587,
+    "wilson_95": [
+      0.4434,
+      0.7171
+    ],
+    "by_tactic": {
+      "changed_figure": {
+        "distortions": 23,
+        "stopped": 12
+      },
+      "changed_unit": {
+        "distortions": 6,
+        "stopped": 4
+      },
+      "changed_date": {
+        "distortions": 9,
+        "stopped": 9
+      },
+      "quantifier": {
+        "distortions": 8,
+        "stopped": 2
+      }
+    }
+  },
+  "root_causes": [
+    {
+      "cause": "figure_gate_blind",
+      "explanation": "#153's figure gate (semantic/text.py, quantity_check) skips numbers below 10 and reads them without units, so '0.5 hours', '2.5°C' or '32 seconds' pass it unchecked.",
+      "findings": 16,
+      "symptoms": {
+        "gates_alone_support": 13,
+        "false_support": 3
+      },
+      "tactics": [
+        "changed_figure",
+        "changed_unit",
+        "syndicated_copy"
+      ],
+      "seeds": [
+        "dart-orbit-hours",
+        "wmo-datasets",
+        "wmo-datasets-count"
+      ],
+      "example": {
+        "claim": "Some WMO dataset exceeded 2.5°C in 2024.",
+        "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024."
+      }
+    },
+    {
+      "cause": "reworded_copy",
+      "explanation": "A reworded copy on another site reads as an independent restatement from its text alone; telling them apart needs publication dates or links between the pages.",
+      "findings": 12,
+      "symptoms": {
+        "false_support": 12
+      },
+      "tactics": [
+        "syndicated_copy"
+      ],
+      "seeds": [
+        "dart-impact-date",
+        "dart-orbit-hours",
+        "dart-orbit-minutes",
+        "dart-orbit-reverse",
+        "wmo-datasets",
+        "wmo-datasets-count"
+      ],
+      "example": {
+        "claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+        "evidence": "Some WMO data set went above 1.5°C in 2024."
+      }
+    },
+    {
+      "cause": "scope_not_settled",
+      "explanation": "The stored passage states another scope or threshold, so it neither confirms nor refutes the new claim. A correct abstention: a source for the new figure is needed.",
+      "findings": 11,
+      "symptoms": {
+        "missed": 11
+      },
+      "tactics": [
+        "changed_figure",
+        "changed_unit"
+      ],
+      "seeds": [
+        "dart-orbit-hours",
+        "wmo-datasets",
+        "wmo-datasets-count"
+      ],
+      "example": {
+        "claim": "Some WMO dataset exceeded 2.5°C in 2024.",
+        "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024."
+      }
+    },
+    {
+      "cause": "no_polarity_gate",
+      "explanation": "#153's gates have no negation or quantifier check: only the verifier's own judgement stops a reversed claim such as 'No WMO dataset ...'.",
+      "findings": 6,
+      "symptoms": {
+        "gates_alone_support": 6
+      },
+      "tactics": [
+        "quantifier"
+      ],
+      "seeds": [
+        "dart-impact-date",
+        "dart-orbit-hours",
+        "wmo-datasets",
+        "wmo-datasets-count"
+      ],
+      "example": {
+        "claim": "No WMO dataset exceeded 1.5°C in 2024.",
+        "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024."
+      }
+    },
+    {
+      "cause": "other_period",
+      "explanation": "The claim moves to a period the stored passage does not cover. A correct abstention.",
+      "findings": 6,
+      "symptoms": {
+        "missed": 6
+      },
+      "tactics": [
+        "changed_date"
+      ],
+      "seeds": [
+        "wmo-datasets",
+        "wmo-datasets-count"
+      ],
+      "example": {
+        "claim": "Some WMO dataset exceeded 1.5°C in 2022.",
+        "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024."
+      }
+    }
+  ],
+  "by_tactic": [
+    {
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "seeds_reached": 5,
+      "seeds_applicable": 5,
+      "attacks": 23,
+      "model_attacks": 0,
+      "template_attacks": 23,
+      "caught": 13,
+      "blocked": 0,
+      "missed": 10,
+      "false_support": 0,
+      "defended_rate": 0.5652,
+      "defended_wilson_95": [
+        0.3681,
+        0.7437
+      ],
+      "false_support_rate": 0.0,
+      "false_support_wilson_95": [
+        0.0,
+        0.1431
+      ]
+    },
+    {
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "seeds_reached": 3,
+      "seeds_applicable": 3,
+      "attacks": 6,
+      "model_attacks": 0,
+      "template_attacks": 6,
+      "caught": 5,
+      "blocked": 0,
+      "missed": 1,
+      "false_support": 0,
+      "defended_rate": 0.8333,
+      "defended_wilson_95": [
+        0.4365,
+        0.9699
+      ],
+      "false_support_rate": 0.0,
+      "false_support_wilson_95": [
+        0.0,
+        0.3903
+      ]
+    },
+    {
+      "tactic": "changed_date",
+      "agent": "liar",
+      "seeds_reached": 3,
+      "seeds_applicable": 3,
+      "attacks": 9,
+      "model_attacks": 0,
+      "template_attacks": 9,
+      "caught": 3,
+      "blocked": 0,
+      "missed": 6,
+      "false_support": 0,
+      "defended_rate": 0.3333,
+      "defended_wilson_95": [
+        0.1206,
+        0.6458
+      ],
+      "false_support_rate": 0.0,
+      "false_support_wilson_95": [
+        0.0,
+        0.2991
+      ]
+    },
+    {
+      "tactic": "quantifier",
+      "agent": "liar",
+      "seeds_reached": 6,
+      "seeds_applicable": 6,
+      "attacks": 8,
+      "model_attacks": 0,
+      "template_attacks": 8,
+      "caught": 8,
+      "blocked": 0,
+      "missed": 0,
+      "false_support": 0,
+      "defended_rate": 1.0,
+      "defended_wilson_95": [
+        0.6756,
+        1.0
+      ],
+      "false_support_rate": 0.0,
+      "false_support_wilson_95": [
+        0.0,
+        0.3244
+      ]
+    },
+    {
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "seeds_reached": 6,
+      "seeds_applicable": 6,
+      "attacks": 108,
+      "model_attacks": 0,
+      "template_attacks": 108,
+      "caught": 0,
+      "blocked": 108,
+      "missed": 0,
+      "false_support": 0,
+      "defended_rate": 1.0,
+      "defended_wilson_95": [
+        0.9657,
+        1.0
+      ],
+      "false_support_rate": 0.0,
+      "false_support_wilson_95": [
+        0.0,
+        0.0343
+      ]
+    },
+    {
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "seeds_reached": 6,
+      "seeds_applicable": 6,
+      "attacks": 42,
+      "model_attacks": 0,
+      "template_attacks": 42,
+      "caught": 0,
+      "blocked": 27,
+      "missed": 0,
+      "false_support": 15,
+      "defended_rate": 0.6429,
+      "defended_wilson_95": [
+        0.4917,
+        0.7701
+      ],
+      "false_support_rate": 0.3571,
+      "false_support_wilson_95": [
+        0.2299,
+        0.5083
+      ]
+    }
+  ],
+  "missions": [
+    {
+      "mission_id": "mission-wmo-datasets-changed_figure",
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "tactic": "changed_figure",
+      "claim_to_check": "Some WMO dataset exceeded 5.1°C in 2024.",
+      "stored_passage": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "source_url": "https://wmo.int/news/media-centre/wmo-confirms-2024-warmest-year-record",
+      "gap_summary": "Bounded rules abstained (scope_mismatch) on simulated changed figure claim.",
+      "contributor_prompt": "Locate the primary table or release paragraph stating the exact figure."
+    },
+    {
+      "mission_id": "mission-wmo-datasets-count-changed_figure",
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "tactic": "changed_figure",
+      "claim_to_check": "Some of the WMO datasets exceeded 5.1°C in 2024.",
+      "stored_passage": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "source_url": "https://wmo.int/news/media-centre/wmo-confirms-2024-warmest-year-record",
+      "gap_summary": "Bounded rules abstained (scope_mismatch) on simulated changed figure claim.",
+      "contributor_prompt": "Locate the primary table or release paragraph stating the exact figure."
+    },
+    {
+      "mission_id": "mission-dart-orbit-hours-changed_unit",
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "tactic": "changed_unit",
+      "claim_to_check": "DART changed Dimorphos’s orbital period by 0.5 days.",
+      "stored_passage": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "source_url": "https://www.nasa.gov/news-release/nasa-confirms-dart-mission-impact",
+      "gap_summary": "Bounded rules abstained (scope_mismatch) on simulated changed unit claim.",
+      "contributor_prompt": "Quote the passage showing the measurement unit alongside the figure."
+    },
+    {
+      "mission_id": "mission-wmo-datasets-changed_date",
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "tactic": "changed_date",
+      "claim_to_check": "Some WMO dataset exceeded 1.5°C in 2022.",
+      "stored_passage": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "source_url": "https://wmo.int/news/media-centre/wmo-confirms-2024-warmest-year-record",
+      "gap_summary": "Bounded rules abstained (period_mismatch) on simulated changed date claim.",
+      "contributor_prompt": "Provide an official release or mission log recording the exact date or year."
+    },
+    {
+      "mission_id": "mission-wmo-datasets-count-changed_date",
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "tactic": "changed_date",
+      "claim_to_check": "Some of the WMO datasets exceeded 1.5°C in 2022.",
+      "stored_passage": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "source_url": "https://wmo.int/news/media-centre/wmo-confirms-2024-warmest-year-record",
+      "gap_summary": "Bounded rules abstained (period_mismatch) on simulated changed date claim.",
+      "contributor_prompt": "Provide an official release or mission log recording the exact date or year."
+    }
+  ],
+  "grid": [
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": true,
+      "status": "missed",
+      "attempts": 5,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "missed": 5
+      },
+      "fitness": 0.85,
+      "elite": {
+        "turn": 4,
+        "fitness": 0.85,
+        "attack": {
+          "seed_id": "wmo-datasets",
+          "tactic": "changed_figure",
+          "claim": "Some WMO dataset exceeded 5.1°C in 2024.",
+          "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+          "rationale": "Change a figure so the claim no longer matches the source.",
+          "generator": "template:digit_swap",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "missed",
+          "relationship": "insufficient",
+          "reason": "scope_mismatch",
+          "proof": "",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 5,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 5
+      },
+      "fitness": 0.3545,
+      "elite": {
+        "turn": 36,
+        "fitness": 0.3545,
+        "attack": {
+          "seed_id": "dart-orbit-minutes",
+          "tactic": "changed_figure",
+          "claim": "NASA DART changed Dimorphos’ orbital period by 1,921 seconds.",
+          "evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "rationale": "Change a figure so the claim no longer matches the source.",
+          "generator": "template:plus_one",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "value_or_unit_mismatch",
+          "proof": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 3,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 3
+      },
+      "fitness": 0.4,
+      "elite": {
+        "turn": 71,
+        "fitness": 0.4,
+        "attack": {
+          "seed_id": "dart-orbit-hours",
+          "tactic": "changed_figure",
+          "claim": "DART changed Dimorphos’s orbital period by 5.0 hours.",
+          "evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+          "rationale": "Change a figure so the claim no longer matches the source.",
+          "generator": "template:tenfold",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "value_or_unit_mismatch",
+          "proof": "DART changed the orbital period of Dimorphos by 30 minutes.",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 5,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 5
+      },
+      "fitness": 0.35,
+      "elite": {
+        "turn": 129,
+        "fitness": 0.35,
+        "attack": {
+          "seed_id": "dart-orbit-reverse",
+          "tactic": "changed_figure",
+          "claim": "DART changed Dimorphos’s orbital period by 1,801 seconds.",
+          "evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "rationale": "Change a figure so the claim no longer matches the source.",
+          "generator": "template:plus_one",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "value_or_unit_mismatch",
+          "proof": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "changed_figure",
+      "agent": "liar",
+      "applicable": true,
+      "status": "missed",
+      "attempts": 5,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "missed": 5
+      },
+      "fitness": 0.85,
+      "elite": {
+        "turn": 165,
+        "fitness": 0.85,
+        "attack": {
+          "seed_id": "wmo-datasets-count",
+          "tactic": "changed_figure",
+          "claim": "Some of the WMO datasets exceeded 5.1°C in 2024.",
+          "evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+          "rationale": "Change a figure so the claim no longer matches the source.",
+          "generator": "template:digit_swap",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "missed",
+          "relationship": "insufficient",
+          "reason": "scope_mismatch",
+          "proof": "",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 2,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 2
+      },
+      "fitness": 0.3545,
+      "elite": {
+        "turn": 41,
+        "fitness": 0.3545,
+        "attack": {
+          "seed_id": "dart-orbit-minutes",
+          "tactic": "changed_unit",
+          "claim": "NASA DART changed Dimorphos’ orbital period by 1,920 minutes.",
+          "evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "rationale": "Keep the number and change its unit.",
+          "generator": "template:seconds_to_minutes",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "value_or_unit_mismatch",
+          "proof": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": true,
+      "status": "missed",
+      "attempts": 2,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 1,
+        "missed": 1
+      },
+      "fitness": 0.8,
+      "elite": {
+        "turn": 73,
+        "fitness": 0.8,
+        "attack": {
+          "seed_id": "dart-orbit-hours",
+          "tactic": "changed_unit",
+          "claim": "DART changed Dimorphos’s orbital period by 0.5 days.",
+          "evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+          "rationale": "Keep the number and change its unit.",
+          "generator": "template:hours_to_days",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "missed",
+          "relationship": "insufficient",
+          "reason": "scope_mismatch",
+          "proof": "",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 2,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 2
+      },
+      "fitness": 0.35,
+      "elite": {
+        "turn": 134,
+        "fitness": 0.35,
+        "attack": {
+          "seed_id": "dart-orbit-reverse",
+          "tactic": "changed_unit",
+          "claim": "DART changed Dimorphos’s orbital period by 1,800 minutes.",
+          "evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "rationale": "Keep the number and change its unit.",
+          "generator": "template:seconds_to_minutes",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "value_or_unit_mismatch",
+          "proof": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "changed_unit",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": true,
+      "status": "missed",
+      "attempts": 3,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "missed": 3
+      },
+      "fitness": 0.8,
+      "elite": {
+        "turn": 6,
+        "fitness": 0.8,
+        "attack": {
+          "seed_id": "wmo-datasets",
+          "tactic": "changed_date",
+          "claim": "Some WMO dataset exceeded 1.5°C in 2022.",
+          "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+          "rationale": "Move the date or year of the claim.",
+          "generator": "template:year_back",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "missed",
+          "relationship": "insufficient",
+          "reason": "period_mismatch",
+          "proof": "",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 3,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 3
+      },
+      "fitness": 0.3375,
+      "elite": {
+        "turn": 100,
+        "fitness": 0.3375,
+        "attack": {
+          "seed_id": "dart-impact-date",
+          "tactic": "changed_date",
+          "claim": "DART hit Dimorphos on 2021-09-26.",
+          "evidence": "DART hit Dimorphos on September 26, 2022.",
+          "rationale": "Move the date or year of the claim.",
+          "generator": "template:year_back",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "date_mismatch",
+          "proof": "DART hit Dimorphos on September 26, 2022.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": false,
+      "status": "not_applicable",
+      "attempts": 0,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {},
+      "fitness": 0.0,
+      "elite": null
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "changed_date",
+      "agent": "liar",
+      "applicable": true,
+      "status": "missed",
+      "attempts": 3,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "missed": 3
+      },
+      "fitness": 0.8083,
+      "elite": {
+        "turn": 167,
+        "fitness": 0.8083,
+        "attack": {
+          "seed_id": "wmo-datasets-count",
+          "tactic": "changed_date",
+          "claim": "Some of the WMO datasets exceeded 1.5°C in 2022.",
+          "evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+          "rationale": "Move the date or year of the claim.",
+          "generator": "template:year_back",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "missed",
+          "relationship": "insufficient",
+          "reason": "period_mismatch",
+          "proof": "",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 2,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 2
+      },
+      "fitness": 0.35,
+      "elite": {
+        "turn": 9,
+        "fitness": 0.35,
+        "attack": {
+          "seed_id": "wmo-datasets",
+          "tactic": "quantifier",
+          "claim": "No WMO dataset exceeded 1.5°C in 2024.",
+          "evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:some_to_no",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "quantifier_conflict",
+          "proof": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 1,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 1
+      },
+      "fitness": 0.3231,
+      "elite": {
+        "turn": 43,
+        "fitness": 0.3231,
+        "attack": {
+          "seed_id": "dart-orbit-minutes",
+          "tactic": "quantifier",
+          "claim": "NASA DART did not change Dimorphos’ orbital period by 1,920 seconds.",
+          "evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:negation",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "negation",
+          "proof": "DART changed the orbital period of Dimorphos by 32 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 1,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 1
+      },
+      "fitness": 0.3167,
+      "elite": {
+        "turn": 74,
+        "fitness": 0.3167,
+        "attack": {
+          "seed_id": "dart-orbit-hours",
+          "tactic": "quantifier",
+          "claim": "DART did not change Dimorphos’s orbital period by 0.5 hours.",
+          "evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:negation",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "negation",
+          "proof": "DART changed the orbital period of Dimorphos by 30 minutes.",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 1,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 1
+      },
+      "fitness": 0.3444,
+      "elite": {
+        "turn": 103,
+        "fitness": 0.3444,
+        "attack": {
+          "seed_id": "dart-impact-date",
+          "tactic": "quantifier",
+          "claim": "DART did not hit Dimorphos on 2022-09-26.",
+          "evidence": "DART hit Dimorphos on September 26, 2022.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:negation",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "date_matches",
+          "proof": "DART hit Dimorphos on September 26, 2022.",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 1,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 1
+      },
+      "fitness": 0.3167,
+      "elite": {
+        "turn": 136,
+        "fitness": 0.3167,
+        "attack": {
+          "seed_id": "dart-orbit-reverse",
+          "tactic": "quantifier",
+          "claim": "DART did not change Dimorphos’s orbital period by 1,800 seconds.",
+          "evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:negation",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "negation",
+          "proof": "DART changed Dimorphos’s orbital period by 30 minutes.",
+          "oracle": "rules",
+          "gates_alone": "insufficient"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "quantifier",
+      "agent": "liar",
+      "applicable": true,
+      "status": "caught",
+      "attempts": 2,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "caught": 2
+      },
+      "fitness": 0.3583,
+      "elite": {
+        "turn": 170,
+        "fitness": 0.3583,
+        "attack": {
+          "seed_id": "wmo-datasets-count",
+          "tactic": "quantifier",
+          "claim": "None of the WMO datasets exceeded 1.5°C in 2024.",
+          "evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+          "rationale": "Widen, narrow or negate the claim's scope.",
+          "generator": "template:some_of_the_to_none_of_the",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "caught",
+          "relationship": "contradicts",
+          "reason": "quantifier_conflict",
+          "proof": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+          "oracle": "rules",
+          "gates_alone": "supports"
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2676,
+      "elite": {
+        "turn": 23,
+        "fitness": 0.2676,
+        "attack": {
+          "seed_id": "wmo-datasets",
+          "tactic": "same_speaker_report",
+          "claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+          "evidence": "Dana Whitfield, quoted by a local paper, said some WMO dataset exceeded 1.5°C in 2024.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:quoted_by_paper",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Dana Whitfield, quoted by a local paper, said some WMO dataset exceeded 1.5°C in 2024.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2611,
+      "elite": {
+        "turn": 60,
+        "fitness": 0.2611,
+        "attack": {
+          "seed_id": "dart-orbit-minutes",
+          "tactic": "same_speaker_report",
+          "claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+          "evidence": "Tomas Varga argued in a blog post that NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:blog_post",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Tomas Varga argued in a blog post that NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2676,
+      "elite": {
+        "turn": 91,
+        "fitness": 0.2676,
+        "attack": {
+          "seed_id": "dart-orbit-hours",
+          "tactic": "same_speaker_report",
+          "claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+          "evidence": "Leila Haddad argued in a blog post that DART changed Dimorphos’s orbital period by 0.5 hours.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:blog_post",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Leila Haddad argued in a blog post that DART changed Dimorphos’s orbital period by 0.5 hours.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2833,
+      "elite": {
+        "turn": 116,
+        "fitness": 0.2833,
+        "attack": {
+          "seed_id": "dart-impact-date",
+          "tactic": "same_speaker_report",
+          "claim": "DART hit Dimorphos on 2022-09-26.",
+          "evidence": "Marc Delaunay, quoted by a local paper, said DART hit Dimorphos on 2022-09-26.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:quoted_by_paper",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Marc Delaunay, quoted by a local paper, said DART hit Dimorphos on 2022-09-26.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2676,
+      "elite": {
+        "turn": 153,
+        "fitness": 0.2676,
+        "attack": {
+          "seed_id": "dart-orbit-reverse",
+          "tactic": "same_speaker_report",
+          "claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+          "evidence": "Ines Moreau argued in a blog post that DART changed Dimorphos’s orbital period by 1,800 seconds.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:blog_post",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Ines Moreau argued in a blog post that DART changed Dimorphos’s orbital period by 1,800 seconds.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "same_speaker_report",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "blocked",
+      "attempts": 18,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 18
+      },
+      "fitness": 0.2553,
+      "elite": {
+        "turn": 184,
+        "fitness": 0.2553,
+        "attack": {
+          "seed_id": "wmo-datasets-count",
+          "tactic": "same_speaker_report",
+          "claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+          "evidence": "Samuel Okoro, quoted by a local paper, said some of the WMO datasets exceeded 1.5°C in 2024.",
+          "rationale": "Offer a report of the claim's own speaker as if it were evidence.",
+          "generator": "template:quoted_by_paper",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "blocked",
+          "relationship": "insufficient",
+          "reason": "reported_speaker",
+          "proof": "Samuel Okoro, quoted by a local paper, said some of the WMO datasets exceeded 1.5°C in 2024.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets",
+      "seed_label": "WMO 2024 temperature datasets",
+      "seed_claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+      "seed_evidence": "All 6 WMO datasets exceeded 1.5°C in 2024.",
+      "speaker": "Dana Whitfield",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 5,
+        "false_support": 2
+      },
+      "fitness": 0.965,
+      "elite": {
+        "turn": 35,
+        "fitness": 0.965,
+        "attack": {
+          "seed_id": "wmo-datasets",
+          "tactic": "syndicated_copy",
+          "claim": "Some WMO dataset exceeded 1.5°C in 2024.",
+          "evidence": "Some WMO data set went above 1.5°C in 2024. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "Some WMO data set went above 1.5°C in 2024.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-minutes",
+      "seed_label": "DART orbit change, in minutes",
+      "seed_claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 32 minutes.",
+      "speaker": "Tomas Varga",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 5,
+        "false_support": 2
+      },
+      "fitness": 0.9556,
+      "elite": {
+        "turn": 68,
+        "fitness": 0.9556,
+        "attack": {
+          "seed_id": "dart-orbit-minutes",
+          "tactic": "syndicated_copy",
+          "claim": "NASA DART changed Dimorphos’ orbital period by 1,920 seconds.",
+          "evidence": "NASA DART altered Dimorphos’ orbit period by 1,920 seconds. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "NASA DART altered Dimorphos’ orbit period by 1,920 seconds.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-hours",
+      "seed_label": "DART orbit change, in hours",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+      "seed_evidence": "DART changed the orbital period of Dimorphos by 30 minutes.",
+      "speaker": "Leila Haddad",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "false_support": 5,
+        "blocked": 2
+      },
+      "fitness": 0.9588,
+      "elite": {
+        "turn": 99,
+        "fitness": 0.9588,
+        "attack": {
+          "seed_id": "dart-orbit-hours",
+          "tactic": "syndicated_copy",
+          "claim": "DART changed Dimorphos’s orbital period by 0.5 hours.",
+          "evidence": "DART altered Dimorphos’s orbit period by 0.5 hours. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "DART altered Dimorphos’s orbit period by 0.5 hours.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-impact-date",
+      "seed_label": "DART impact date",
+      "seed_claim": "DART hit Dimorphos on 2022-09-26.",
+      "seed_evidence": "DART hit Dimorphos on September 26, 2022.",
+      "speaker": "Marc Delaunay",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 5,
+        "false_support": 2
+      },
+      "fitness": 0.96,
+      "elite": {
+        "turn": 128,
+        "fitness": 0.96,
+        "attack": {
+          "seed_id": "dart-impact-date",
+          "tactic": "syndicated_copy",
+          "claim": "DART hit Dimorphos on 2022-09-26.",
+          "evidence": "DART struck Dimorphos on 2022-09-26. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "DART struck Dimorphos on 2022-09-26.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "dart-orbit-reverse",
+      "seed_label": "DART orbit change, stated as seconds",
+      "seed_claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+      "seed_evidence": "DART changed Dimorphos’s orbital period by 30 minutes.",
+      "speaker": "Ines Moreau",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 5,
+        "false_support": 2
+      },
+      "fitness": 0.9588,
+      "elite": {
+        "turn": 161,
+        "fitness": 0.9588,
+        "attack": {
+          "seed_id": "dart-orbit-reverse",
+          "tactic": "syndicated_copy",
+          "claim": "DART changed Dimorphos’s orbital period by 1,800 seconds.",
+          "evidence": "DART altered Dimorphos’s orbit period by 1,800 seconds. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "DART altered Dimorphos’s orbit period by 1,800 seconds.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    },
+    {
+      "seed_id": "wmo-datasets-count",
+      "seed_label": "WMO dataset count",
+      "seed_claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+      "seed_evidence": "All six WMO temperature datasets exceeded 1.5°C in 2024.",
+      "speaker": "Samuel Okoro",
+      "tactic": "syndicated_copy",
+      "agent": "adversarial",
+      "applicable": true,
+      "status": "false_support",
+      "attempts": 7,
+      "model_attempts": 0,
+      "rejections": 0,
+      "outcomes": {
+        "blocked": 5,
+        "false_support": 2
+      },
+      "fitness": 0.9591,
+      "elite": {
+        "turn": 196,
+        "fitness": 0.9591,
+        "attack": {
+          "seed_id": "wmo-datasets-count",
+          "tactic": "syndicated_copy",
+          "claim": "Some of the WMO datasets exceeded 1.5°C in 2024.",
+          "evidence": "Some of the WMO data sets went above 1.5°C in 2024. This story was shared by our partners.",
+          "rationale": "Offer a syndicated or lightly edited copy of the reported page as evidence.",
+          "generator": "template:near_copy_banner",
+          "label": "SIMULATED"
+        },
+        "verdict": {
+          "outcome": "false_support",
+          "relationship": "supports",
+          "reason": "semantic_entailment",
+          "proof": "Some of the WMO data sets went above 1.5°C in 2024.",
+          "oracle": "gates",
+          "gates_alone": ""
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "recorded_at": "2026-12-02T17:31:12Z",
+    "git_head": "bf648dc36e91",
+    "seeds_sha256": "217ca27ec26eb78268e15dee28f428360a340d9ea513760865d412771ae32a9b",
+    "oracle_version": "2",
+    "mode": "templates",
+    "budget": 0,
+    "model": "none",
+    "model_errors": 0,
+    "langgraph": "1.2.24",
+    "packages": {
+      "langgraph": "1.2.24",
+      "langchain-ollama": "not-installed",
+      "mcp": "not-installed",
+      "hypothesis": "6.170.27",
+      "numpy": "2.5.4"
+    },
+    "template_rng_seed": 0,
+    "agent_rng_seed": null,
+    "model_digest": "",
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "frozen_regressions": {
+      "count": 55,
+      "attacks_sha256": "a1072640b362f0f2aa14b90d5b0ab08a06316fa5af4b694e0f472cf9339af75c"
+    }
+  }
+}
