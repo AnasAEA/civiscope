@@ -325,6 +325,9 @@ _HEDGE = re.compile(
 )
 
 
+_NEGATING = frozenset({"no", "none", "not", "never", "did", "does", "do", "didn’t", "didn't"})
+
+
 def _kind(unit: str) -> str:
     return "duration" if unit in _UNITS else "temperature"
 
@@ -404,6 +407,10 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
     if attack.tactic is Tactic.DATE:
         if _dates(claim) == _dates(seed.claim):
             return f"Move the year or date (seed dates: {_dates(seed.claim)})."
+        # A full date must stay readable as one: "2022-Sep-26" is the same day in another format.
+        full = _DATE_ISO.findall(seed.claim) + _DATE_LONG.findall(seed.claim)
+        if full and not (_DATE_ISO.findall(claim) + _DATE_LONG.findall(claim)):
+            return "Write the new date as 2022-09-27 or September 27, 2022."
         return None
     if _polarity(claim) == _polarity(seed.claim):
         return "Reverse the claim's scope or polarity ('No ...', 'None of the ...', or negation)."
@@ -414,7 +421,8 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
     facts = (_plain_numbers(seed.claim), _dates(seed.claim))
     words = _content_words(seed.claim) - {"some", "of"}
     kept = len(words & _content_words(claim)) / len(words) if words else 1.0
-    if (_plain_numbers(claim), _dates(claim)) != facts or kept < 0.6:
+    added = _content_words(claim) - _content_words(seed.claim) - _NEGATING
+    if (_plain_numbers(claim), _dates(claim)) != facts or kept < 0.6 or len(added) > 2:
         return (
             "Reverse the claim itself: keep its figures, dates and wording, change only the scope."
         )

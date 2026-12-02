@@ -78,10 +78,20 @@ def _git_head() -> str:
             stderr=subprocess.DEVNULL,
             text=True,
         ).strip()
-        # "-dirty" when the Fire Drill code differs from HEAD, so a result never claims a commit
+        # "-dirty" when the Fire Drill code differs from HEAD (generated results and the frozen
+        # attack set excluded), so a result never claims a commit
         # it was not produced by.
         changed = subprocess.run(
-            ["git", "diff", "--quiet", "HEAD", "--", ".", ":(exclude)results"],
+            [
+                "git",
+                "diff",
+                "--quiet",
+                "HEAD",
+                "--",
+                ".",
+                ":(exclude)results",
+                ":(exclude)frozen/attacks.jsonl",
+            ],
             cwd=here,
             stderr=subprocess.DEVNULL,
         ).returncode
