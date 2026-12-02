@@ -1,11 +1,14 @@
 "use client";
 
+import type { User } from "firebase/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { buttonVariants } from "@/components/primitives/button";
 import { cn } from "@/lib/utils";
+import { signOutCitizen, subscribeCitizenSession } from "../../lib/citizen-auth";
+import type { CitizenClientConfig } from "../../lib/citizen-config";
 import { PrimaryNavigation, type NavItem } from "../primary-navigation";
 import { Logo } from "./logo";
 
@@ -22,14 +25,18 @@ export function SiteHeader({
   items,
   secondary,
   cta,
+  citizenConfig = null,
 }: {
   items: readonly NavItem[];
   secondary?: HeaderAction;
   cta?: HeaderAction;
+  citizenConfig?: CitizenClientConfig | null;
 }) {
   const pathname = usePathname() ?? "/";
   const overlay = OVERLAY_PATHS.has(pathname);
   const [scrolled, setScrolled] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -38,7 +45,25 @@ export function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const mobileActions = [...(secondary ? [secondary] : []), ...(cta ? [cta] : [])];
+  useEffect(() => {
+    if (!citizenConfig) return;
+    return subscribeCitizenSession(citizenConfig, setUser, () => {});
+  }, [citizenConfig]);
+
+  async function handleSignOut() {
+    if (!citizenConfig) return;
+    setSigningOut(true);
+    try {
+      await signOutCitizen(citizenConfig);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  const mobileActions = [
+    ...(secondary ? [secondary] : []),
+    ...(!user && cta ? [cta] : []),
+  ];
 
   return (
     <header className={cn("cs-header site-header sticky top-0 z-40 text-fg", overlay && !scrolled && "on-dark is-top")}>
@@ -51,7 +76,16 @@ export function SiteHeader({
               {secondary.label}
             </Link>
           ) : null}
-          {cta ? (
+          {user && citizenConfig ? (
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className={cn(buttonVariants({ size: "sm", variant: "outline" }), "hidden h-9 px-4 sm:inline-flex")}
+            >
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          ) : cta ? (
             <Link href={cta.href} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 sm:inline-flex")}>
               {cta.label}
             </Link>
