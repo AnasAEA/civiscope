@@ -17,7 +17,7 @@ def read_rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_bytes().splitlines()]
 
 
-def freeze(root: Path, count: int) -> dict:
+def freeze(root: Path, count: int, dev_count: int | None = None) -> dict:
     corpus = {row["doc_id"]: row for row in read_rows(root / "corpus.jsonl")}
     manifest = {}
     for split in ("train", "dev"):
@@ -49,7 +49,8 @@ def freeze(root: Path, count: int) -> dict:
             ranked = sorted(
                 groups[label], key=lambda row: hashlib.sha256(row["id"].encode()).hexdigest()
             )
-            pairs.extend(ranked[:count])
+            limit = dev_count if split == "dev" and dev_count is not None else count
+            pairs.extend(ranked[:limit])
         manifest[split] = pairs
     manifest["source_sha256"] = {
         file: digest(root / file)
@@ -61,8 +62,12 @@ def freeze(root: Path, count: int) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data_directory", type=Path)
+    parser.add_argument("--train-per-label", type=int, default=30)
     args = parser.parse_args()
-    print(json.dumps(freeze(args.data_directory, count=30), ensure_ascii=False, indent=2))
+    if args.train_per_label < 1:
+        parser.error("--train-per-label must be positive")
+    frozen = freeze(args.data_directory, count=args.train_per_label, dev_count=30)
+    print(json.dumps(frozen, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

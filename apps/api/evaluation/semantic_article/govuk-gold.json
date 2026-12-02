@@ -1,0 +1,93 @@
+{
+  "govuk-vapes-run": {
+    "sha256": "ff90a61c195980351737127e9619901d0650eb6ff4f99201b065531d1de707a7",
+    "labels": [
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          55,
+          209
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          422,
+          513
+        ],
+        "status": "supports",
+        "evidence": [
+          [
+            "av_af7c687f412cb0712875985d3e38f70d",
+            328,
+            528
+          ]
+        ],
+        "basis": "Effective date is anchored by the reported article\u2019s publisher date and the archived guidance blog."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          563,
+          776
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          777,
+          985
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          986,
+          1244
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          1245,
+          1393
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          1394,
+          1557
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      },
+      {
+        "claim": [
+          "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+          1720,
+          1823
+        ],
+        "status": "insufficient",
+        "evidence": [],
+        "basis": "Available passages do not establish all parts of this assertion."
+      }
+    ]
+  }
+}
