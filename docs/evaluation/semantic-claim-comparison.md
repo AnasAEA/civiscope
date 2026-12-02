@@ -142,12 +142,30 @@ libraries" still passed as support, because "announced" was not in the list. The
 has announced, declared, explained, revealed, admitted, acknowledged, stressed, replied and
 responded, and "confirmed", "suggested" and "predicted" count only before "that" or punctuation
 ("Wisconsin confirms its 3rd death" names no speaker). I left out "reported", which mostly
-followed things like "Aftershocks reported by" and "Migrants reported better health". This came
-after the evaluation, so I checked it without the models, from what was saved:
+followed things like "Aftershocks reported by" and "Migrants reported better health".
 
-- the speakers found on the reported pages change in three cases only: two organizations, which
-  only count when a claim's own paragraph names them, and a governor in a sidebar of the crime
-  page;
+Running the 34 window cases of K's review of #155 through these rules showed one more gap. A body
+named without an acronym or a connector ("the Central Statistics Office said", "the Home Office
+said") was read as a person whose surname is "Office", which is a generic word, so it was dropped.
+Even "the Office for National Statistics said" gave nothing. A name of two words or more that ends
+with an institutional word is now an organization, so it counts when the claim attributes itself
+to it. With the verifier forced to a confident support, the told / posted on / possessive /
+pronoun / trailing forms of K's probe are all gated, and so is another outlet quoting the same
+office. Six cases still are not:
+
+- a same-site paraphrase and a same-site paraphrase of a short headline, both left out on purpose
+  (a same-site rule would also drop the correct GOV.UK support);
+- "The opposition leader said ...", which names nobody, and a claim known only by "she wrote" on
+  a probe page that never names her. On a real page the name is collected from the rest of the
+  page. K's verifier readings for these three are 0.003, 0.84 and 0.013, so none would support;
+- a different person with the same surname ("Tom Whitfield"), which is gated because speakers are
+  matched by surname. That costs an abstention, never a support.
+
+Both changes came after the evaluation, so I checked them without the models, from what was saved:
+
+- the speakers found on the reported pages change in four cases only: three organizations (the
+  Office of Rail and Road, the WHO, the Labor Department), which only count when a claim's own
+  paragraph names them, and a governor in a sidebar of the crime page;
 - none of the 11 saved support readings of the development run and the two held-out runs would
   now be gated;
 - calibration and EQUATE, rescored from the saved verifier readings, give exactly the same
@@ -202,9 +220,9 @@ faster. Verifiers ship in fp32.
   the source of the comparison package, so any change to the decision code gives a new version,
   and the leading number moves when the rules change on purpose. The previous head and the clean
   run at `93cc306` both reported `3-ac20bcef5319` with different decisions. This change gives
-  `4-98875bc1c117`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Two changes came
+  `4-38a667055cea`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Two changes came
   after them: the reason given when a claim abstains (`78ad136`, see "Second held-out set") and
-  more reporting verbs (see "Source independence").
+  more reporting verbs and organization names (see "Source independence").
 
 ## Verifier calibration
 
@@ -526,8 +544,8 @@ no Transformers, and it runs `verify_bundle.py` against `model-bundle.json` befo
   passed with the same fingerprint, 1,316,120,716 bytes, ID `sha256:6928d67f25ea...`. The 4 MB
   less is the bytecode the bundle check used to leave behind. A smoke run on one capture of each
   held-out set took 21.6 s and 17.3 s with the semantic profile (3.7 s and 2.7 s without).
-- The last commit only adds reporting verbs to `independence.py`; models, runtime and the
-  Dockerfile are the same as at `78ad136`, and I did not build the image again.
+- The two later commits only change `independence.py`; models, runtime and the Dockerfile are
+  the same as at `78ad136`, and I did not build the image again.
 - Models: 867 MiB (verifier 713 MiB fp32, E5 130 MiB INT8, reranker 23 MiB INT8, plus
   `model-bundle.json`).
 - A copy of the models with one edited byte in the reranker's `config.json` is refused at load

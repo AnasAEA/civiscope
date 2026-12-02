@@ -271,3 +271,53 @@ def test_mentioning_the_speaker_is_not_reporting_them():
     )
     assert attributed_speaker(minutes, speakers) is None
     assert attributed_speaker("According to Jordan Lee, the bond was approved.", speakers)
+
+
+_CERTAIN = np.array([0.999, 0.0005, 0.0005])
+_POLICY = pipeline.Policy(support=0.98, contradiction=1.01, margin=0.30, min_overlap=0.35)
+_WHITFIELD = "On Facebook, Whitfield said: “The council has cut 240 social care jobs since 2021."
+_THIRD = "That is a third of its care workforce.”"
+
+
+def _decide(claim, context, premise):
+    hypothesis = f"{context} {claim}" if context else claim
+    speakers = reported_speakers(hypothesis, people_only=True) | reported_speakers(context or "")
+    return pipeline.decide(_CERTAIN, claim, hypothesis, premise, premise, _POLICY, speakers)
+
+
+@pytest.mark.parametrize(
+    "premise",
+    [
+        "Dana Whitfield told her Facebook followers the council had cut 240 social care jobs "
+        "since 2021, a third of its care workforce.",
+        "Whitfield posted on Facebook that 240 social care jobs, a third of the council's care "
+        "workforce, had been cut since 2021.",
+        "Whitfield's Facebook post said the council had cut 240 social care jobs since 2021, a "
+        "third of its care workforce.",
+        "Councillor Dana Whitfield spoke on Tuesday. She said the council had cut 240 social care "
+        "jobs since 2021, a third of its care workforce.",
+        "The council had cut 240 social care jobs since 2021, a third of its care workforce, "
+        "Whitfield added.",
+    ],
+)
+def test_a_report_of_the_same_post_never_supports(premise):
+    assert _decide(_THIRD, _WHITFIELD, premise) == ("insufficient", "reported_speaker")
+
+
+def test_independent_figures_are_left_to_the_verifier():
+    budget = "Budget papers show 240 social care jobs have gone since 2021, about a third of staff."
+    observer = (
+        "Dana Whitfield attended the meeting. Budget papers show 240 social care jobs have gone "
+        "since 2021, about a third of staff."
+    )
+    assert _decide(_THIRD, _WHITFIELD, budget)[1] != "reported_speaker"
+    assert _decide(_THIRD, _WHITFIELD, observer)[1] != "reported_speaker"
+
+
+def test_a_body_named_without_an_acronym_is_the_speaker_of_its_claim():
+    claim = "Prices for food rose 0.5% in November, the Central Statistics Office said."
+    quoted = "Food prices rose 0.5% in November, the Central Statistics Office said."
+    assert _decide(claim, None, quoted) == ("insufficient", "reported_speaker")
+    own_release = "The food index increased 0.5 percent in November."
+    assert _decide(claim, None, own_release)[1] != "reported_speaker"
+    assert reported_speakers("The Home Office said it.", people_only=True) == frozenset()

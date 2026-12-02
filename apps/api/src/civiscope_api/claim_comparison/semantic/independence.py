@@ -267,15 +267,18 @@ def _keys(phrase: str) -> tuple[set[str], bool]:
     keys = {t for t in tokens if _ACRONYM.fullmatch(t) and t not in _PLACES}
     if len(tokens) == 1 and tokens[0].replace(".", "") in _PLACES:
         return set(), False
-    if keys or any(t in _CONNECTORS for t in tokens):
+    last = tokens[-1].rstrip("’'")
+    if last.endswith(("’s", "'s")):
+        last = last[:-2]
+    # "Central Statistics Office", "Home Office": a body named without an acronym ends with an
+    # institutional word, which a person's name does not.
+    institutional = len(tokens) > 1 and last in _GENERIC
+    if keys or institutional or any(t in _CONNECTORS for t in tokens):
         # An organization: "FBI", "NHS England", "Council on Criminal Justice". Its last word is
         # often a place or a common noun, so only the whole name and its acronyms count.
         if len(tokens) > 1:
             keys.add(" ".join(tokens))
         return keys, True
-    last = tokens[-1].rstrip("’'")
-    if last.endswith(("’s", "'s")):
-        last = last[:-2]
     if last not in _GENERIC and last not in _PLACES and len(last) > 2:
         keys.add(last)
     return keys, False
