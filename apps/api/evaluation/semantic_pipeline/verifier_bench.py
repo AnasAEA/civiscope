@@ -67,7 +67,7 @@ def climate_fever(revision: str, every: int):
 
 def equate(directory: Path):
     mapping = {"entailment": "supports", "contradiction": "contradicts", "neutral": "insufficient"}
-    for path in sorted(directory.glob("*.jsonl")):
+    for path in sorted(p for p in directory.glob("*.jsonl") if not p.name.startswith(".")):
         for i, line in enumerate(path.read_text().splitlines()):
             row = json.loads(line)
             gold = row.get("gold_label")
