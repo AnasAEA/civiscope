@@ -36,7 +36,9 @@ set. 14 of them never made it into the claim list, the pool limit cut the eviden
 crime investigation, see below), and the verifier did not clear the threshold on the rest.
 
 On pair-level data the support threshold is 0.98: 11 right out of 12 decisions on calibration
-(Wilson 95%: 65% to 98.5%), and 159 of 178 on EQUATE (89%, 84% to 93%).
+(Wilson 95%: 65% to 98.5%), and 159 of 178 on EQUATE (89%, 84% to 93%) at the evaluated code. The
+final speaker rule leaves out four more EQUATE supports, all reports of the claim's own speaker:
+155 of 174 (89%, 84% to 93%).
 
 ## Pipeline
 
@@ -96,13 +98,23 @@ after that run only matched the held-out wording ("claimed that", "in a post"); 
 comparison now asks whether a passage is independent of the claim at all
 ([`independence.py`](../../apps/api/src/civiscope_api/claim_comparison/semantic/independence.py)):
 
-- **Reported speaker.** The people the reported page quotes are collected from it ("said Adam
-  Gelb", "Zia Yusuf claimed", "according to ...", an embedded post signed `— Name (@handle)`,
-  "Yusuf's post"). A window that attributes a statement to one of them, with any reporting verb
-  or "according to" within 70 characters of the name, cannot support the claim: it confirms the
-  quote, not the content. An organization is only treated this way when the claim, its context
-  or its own paragraph attributes the claim to it. A body the page cites elsewhere (the ONS, the
-  FBI) is a source, so "The ONS said ..." still supports.
+- **Reported speaker.** Two groups of speakers are kept apart.
+  - The claim's own speaker: whoever the claim, its context or its own paragraph attributes it
+    to ("On Facebook, Whitfield said: ...", "..., the Central Statistics Office said"). Any
+    window that names them cannot support the claim, whatever the words around the name. People
+    are matched by surname and organizations by the full name the text uses, both as whole
+    tokens ("Whitfield's" counts, "Whitfields" does not).
+  - The other people the reported page quotes ("said Adam Gelb", "Zia Yusuf claimed",
+    "according to ...", an embedded post signed `— Name (@handle)`, "Yusuf's post"). A window
+    only stops counting when it reports one of them with a reporting verb or "according to"
+    within 70 characters of the name, so a person quoted about something else does not shut out
+    every window that mentions them.
+
+  Either way the window confirms the quote, not the content. A body the page cites elsewhere (the
+  ONS, the FBI) is a source, so "The ONS said ..." still supports a claim the page does not
+  attribute to the ONS. This is a conservative safeguard for one kind of dependence, a report of
+  the same speaker. It is not a general test of source independence: two outlets that got a
+  figure from the same unnamed briefing still look independent.
 - **Same story.** An artifact that carries the reported article itself is a copy of the story,
   typically wire syndication: at least three, and at least a fifth, of the reported page's
   sentences of six words or more appear in it word for word (or with 80% of their three-word
@@ -173,6 +185,40 @@ Both changes came after the evaluation, so I checked them without the models, fr
 
 So the results below hold for the final code, but they were not produced by it.
 
+### After K's review of `4da55ca`: the claim's own speaker
+
+K's review showed that the verb list could not be finished. When the claim carries its speaker,
+the hypothesis does too ("On Facebook, Whitfield said: ..."), so only a window about that speaker
+reaches 0.98, and any wording the list misses goes straight to support. K mapped 26 same-speaker
+forms: 19 were not gated, and 13 of them read 0.984 to 0.994 on both the attributed claim and the
+"That is a third ..." context claim ("Whitfield pointed out that", "cited council data showing",
+"reiterated", "described how", "flagged", "boasted", "complained", "Per Whitfield, ...", the
+headline "Whitfield: council cut ...", a long appositive before "said", "shared figures
+showing", "highlighted how", "wrote" far after the name).
+
+So I stopped adding verbs and split the speakers as described above: a window that names the
+claim's own speaker is left out with no verb needed, and the verb rule stays only for the other
+people the page quotes. All 26 forms are now gated, and so is K's observer control ("Dana
+Whitfield attended the meeting. Budget papers show ..."), which the verifier read at 0.086 anyway.
+The cost is on purpose: another person with the same surname, or the same word with a capital
+("Young families ..." for a claim by Ed Young), is left out too. Windows without the name (budget
+papers, the office's own release in its own words, "CSO figures show ...", another publisher in
+its own words) are still left to the verifier.
+
+Checked without the models, the same way as above, at the final code:
+
+- none of the 11 saved support readings (development, first set post-hoc, second set) would be
+  left out. Two more non-support windows of the NHS case would be, both naming NHS England with
+  entailment around 0.01;
+- calibration is unchanged (12 decisions at 0.98);
+- EQUATE loses four more supports, all reports of the claim's own speaker with a verb the list
+  did not have: "Federer reflected", "Watson described the victims as", "Defense Secretary
+  Robert Gates ... recommended", "Loblaw expects". EQUATE labels them as entailed, which they
+  are as sentences, but they are the kind of window this rule exists for. EQUATE is now 155 of
+  174 (89%, 84% to 93%).
+
+The held-out sets were only read to report these numbers, nothing was changed after reading them.
+
 ## Models
 
 All models are exported to ONNX from pinned Hugging Face commits by
@@ -205,7 +251,10 @@ faster. Verifiers ship in fp32.
   size, and its SHA-256 for files up to 64 MiB (`config.json`, the tokenizer files). For the
   verifier and the reranker, `id2label` in `config.json` must be the recorded mapping, since it
   decides which column is entailment, and the recorded fp32 parity must have passed. The large
-  weights are hashed once, when the image is built.
+  weights are hashed when the image is built, and the image also sets
+  `SEMANTIC_VERIFY_DIGESTS=1`, which hashes them again at every request. Without it, a same-size
+  edit inside the weights is only caught by the image digest; with it, the fingerprint in
+  `comparison_profile` is checked at each request, not only recorded.
 - [`model-bundle.json`](../../apps/api/evaluation/semantic_pipeline/model-bundle.json) is the
   manifest of the bundle that was evaluated: repository, commit, labels, parity and the SHA-256
   of every shipped file, plus a fingerprint over them (`b192bccea7b4...`). The image build runs
@@ -220,9 +269,10 @@ faster. Verifiers ship in fp32.
   the source of the comparison package, so any change to the decision code gives a new version,
   and the leading number moves when the rules change on purpose. The previous head and the clean
   run at `93cc306` both reported `3-ac20bcef5319` with different decisions. This change gives
-  `4-38a667055cea`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Two changes came
-  after them: the reason given when a claim abstains (`78ad136`, see "Second held-out set") and
-  more reporting verbs and organization names (see "Source independence").
+  `4-c0d349c571c0`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Three changes came
+  after them: the reason given when a claim abstains (`78ad136`, see "Second held-out set"),
+  more reporting verbs and organization names, and the split between the claim's own speaker and
+  the other quoted people (see "Source independence").
 
 ## Verifier calibration
 
@@ -580,7 +630,11 @@ back.
   only cites (the ONS, the FBI, the Migration Observatory) is treated as a source on purpose.
 - Speakers are found with English patterns on names and reporting verbs. An unnamed speaker ("a
   spokesperson said") is not tracked, and page furniture can produce odd names
-  ("Centreville.Police"), which only matter if a window reports them.
+  ("Centreville.Police"), which only matter if a window reports them. The claim's own speaker is
+  matched by surname, so a namesake or the same word with a capital is left out too, and a
+  speaker the claim names only by a pronoun is not found unless the paragraph names them.
+- The speaker rule covers one kind of dependence only. Two outlets repeating the same unnamed
+  briefing, or a page paraphrasing another without naming anyone, still look independent.
 - Some correct readings sit just under the threshold (energy 0.7% at 0.975), and the INT8 encoder
   depends on batch composition, so small changes in the pool can flip a claim.
 - Extraction still takes some page furniture as claims (the IBTimes author bio). The ABC7 sidebar
