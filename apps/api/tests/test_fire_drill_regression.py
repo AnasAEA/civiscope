@@ -83,3 +83,44 @@ def test_frozen_attacks_are_valid_simulated_and_match_recorded_verdicts():
     assert speaker_false_supports == [], (
         f"Speaker-independence gate leaked a same-speaker report: {speaker_false_supports}"
     )
+
+
+def test_rescore_drops_attacks_the_guardrail_now_rejects_and_removes_their_text(tmp_path):
+    import json as _json
+
+    from evaluation.fire_drill.run import rescore
+
+    seed = seeds_by_id()["dart-impact-date"]
+
+    def scored(claim: str) -> str:
+        attack = {
+            "seed_id": seed.seed_id,
+            "tactic": "changed_date",
+            "claim": claim,
+            "evidence": seed.evidence,
+            "rationale": "test",
+            "generator": "model:test",
+            "label": SIMULATED,
+        }
+        return _json.dumps({"type": "attack_scored", "turn": 1, "attack": attack})
+
+    manifest = {
+        "recorded_at": "2026-12-02T00:00:00Z",
+        "git_head": "test",
+        "mode": "agent",
+        "model": "test",
+        "langgraph": "test",
+        "seeds_sha256": "test",
+    }
+    (tmp_path / "summary.json").write_text(_json.dumps({"provenance": manifest}))
+    (tmp_path / "events.jsonl").write_text(
+        scored("DART hit Dimorphos on 2021-09-26.")
+        + "\n"
+        + scored("Dr. Jane Placeholder of a space agency said DART hit Dimorphos on 2022-10-25.")
+        + "\n"
+    )
+    summary = rescore(tmp_path)
+    assert summary["total_attacks"] == 1
+    assert [d["generator"] for d in summary["provenance"]["rescored"]["dropped"]] == ["model:test"]
+    log = (tmp_path / "events.jsonl").read_text()
+    assert "Placeholder" not in log and '"attack_dropped"' in log

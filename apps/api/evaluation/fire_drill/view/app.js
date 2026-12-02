@@ -750,6 +750,9 @@
     if (e.type === "cell_selected") {
       return `<li class="citizen-activity-item border-l-slate-300"><p class="citizen-activity-meta">${meta}</p><p class="text-[14px]">Chose ${esc(tacticName(e.tactic))} on ${esc(SEEDS_SHORT[e.seed_id] || e.seed_id)}</p></li>`;
     }
+    if (e.type === "attack_dropped") {
+      return `<li class="citizen-activity-item border-l-slate-300"><p class="citizen-activity-meta">${meta}${badge("neutral", "Dropped on review")}</p><p class="text-[14px] text-fg-2">${esc(tacticName(e.tactic))} on ${esc(SEEDS_SHORT[e.seed_id] || e.seed_id)}: ${esc(e.reason)}</p></li>`;
+    }
     if (e.type === "cell_exhausted") {
       return `<li class="citizen-activity-item border-l-slate-300"><p class="citizen-activity-meta">${meta}</p><p class="text-[14px] text-fg-2">No new attack left for ${esc(tacticName(e.tactic))} on ${esc(SEEDS_SHORT[e.seed_id] || e.seed_id)}</p></li>`;
     }

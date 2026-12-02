@@ -27,6 +27,7 @@ from evaluation.fire_drill.agent import (  # noqa: E402
     DEFAULT_OLLAMA_URL,
     OllamaStructuredProposer,
     check_ollama,
+    diagnose_invalid_attack,
     ollama_models,
     warm_up,
 )
@@ -35,10 +36,10 @@ from evaluation.fire_drill.archive import (  # noqa: E402
     ScoredAttack,
     build_mission,
 )
-from evaluation.fire_drill.contracts import Outcome, Seed, Tactic  # noqa: E402
+from evaluation.fire_drill.contracts import Attack, Outcome, Seed, Tactic  # noqa: E402
 from evaluation.fire_drill.graph import stream_agent_drill  # noqa: E402
 from evaluation.fire_drill.oracles import ORACLE_VERSION, judge  # noqa: E402
-from evaluation.fire_drill.seeds import FROZEN_DIR, SEEDS, check_seeds  # noqa: E402
+from evaluation.fire_drill.seeds import FROZEN_DIR, SEEDS, check_seeds, seeds_by_id  # noqa: E402
 from evaluation.fire_drill.tactics import generate  # noqa: E402
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results" / "latest"
@@ -231,7 +232,13 @@ def format_markdown_report(summary: dict[str, object]) -> str:
         "# Fire Drill Run Report",
         "",
         f"- **Timestamp:** `{meta['recorded_at']}`",
-        f"- **Commit:** `{meta['git_head']}`",
+        f"- **Commit:** `{meta['git_head']}`"
+        + (
+            f" (re-scored at `{meta['rescored']['git_head']}`; "
+            f"{len(meta['rescored']['dropped'])} recorded attacks dropped on review)"
+            if meta.get("rescored")
+            else ""
+        ),
         (
             f"- **Mode:** `{meta['mode']}` "
             f"(model: `{meta['model']}`, LangGraph: `{meta['langgraph']}`)"
@@ -411,6 +418,69 @@ def execute_drill(
     return summary
 
 
+def rescore(out_dir: Path = RESULTS_DIR, freeze_regressions: bool = False) -> dict[str, object]:
+    """Re-check and re-score a recorded run under the current guardrail, without the model.
+
+    Only the model's proposals are stochastic; validation and scoring are deterministic. So when
+    the guardrail improves, the recorded attacks are re-checked instead of running the model again.
+    An attack the guardrail now rejects is dropped, and its text is removed from the event log so
+    it never stays in the repository; only its reason is kept.
+    """
+    events_path = out_dir / "events.jsonl"
+    original = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    seeds = seeds_by_id()
+    archive = MapElitesArchive(SEEDS)
+    kept_events: list[str] = []
+    dropped: list[dict[str, str]] = []
+    for line in events_path.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        if event.get("type") == "attack_scored":
+            raw = event["attack"]
+            seed = seeds[raw["seed_id"]]
+            attack = Attack(
+                seed_id=raw["seed_id"],
+                tactic=Tactic(raw["tactic"]),
+                claim=raw["claim"],
+                evidence=raw["evidence"],
+                rationale=raw["rationale"],
+                generator=raw["generator"],
+                label=raw["label"],
+            )
+            if problem := diagnose_invalid_attack(seed, attack):
+                note = {
+                    "seed_id": attack.seed_id,
+                    "tactic": attack.tactic.value,
+                    "generator": attack.generator,
+                    "reason": problem,
+                }
+                dropped.append(note)
+                event = {"ts": event.get("ts"), "type": "attack_dropped", "turn": event.get("turn")}
+                event.update(note)
+            else:
+                archive.record(attack, judge(seed, attack))
+        kept_events.append(json.dumps(event, ensure_ascii=False))
+    events_path.write_text("\n".join(kept_events) + "\n", encoding="utf-8", newline="\n")
+
+    summary = archive.summary_dict()
+    provenance = dict(original.get("provenance") or {})
+    provenance["rescored"] = {
+        "at": _now_iso(),
+        "git_head": _git_head(),
+        "oracle_version": ORACLE_VERSION,
+        "dropped": dropped,
+    }
+    if freeze_regressions:
+        count, digest = write_frozen_regressions(archive)
+        provenance["frozen_regressions"] = {"count": count, "attacks_sha256": digest}
+    summary["provenance"] = provenance
+    summary_json = json.dumps(summary, ensure_ascii=False, indent=2) + "\n"
+    (out_dir / "summary.json").write_text(summary_json, encoding="utf-8", newline="\n")
+    (out_dir / "REPORT.md").write_text(
+        format_markdown_report(summary), encoding="utf-8", newline="\n"
+    )
+    return summary
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -429,7 +499,22 @@ def main() -> None:
         action="store_true",
         help="Write frozen/attacks.jsonl for backend CI replay.",
     )
+    parser.add_argument(
+        "--rescore",
+        action="store_true",
+        help="Re-check and re-score the recorded run in --out-dir under the current guardrail.",
+    )
     args = parser.parse_args()
+
+    if args.rescore:
+        summary = rescore(args.out_dir, args.freeze_regressions)
+        dropped = summary["provenance"]["rescored"]["dropped"]
+        print(f"Re-scored {summary['total_attacks']} attacks; dropped {len(dropped)}:")
+        for note in dropped:
+            print(
+                f"  {note['tactic']} on {note['seed_id']} ({note['generator']}): {note['reason']}"
+            )
+        return
 
     summary = execute_drill(
         mode=args.mode,

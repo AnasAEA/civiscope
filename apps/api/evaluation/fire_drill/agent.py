@@ -184,7 +184,7 @@ def build_prompt_messages(
         "pipeline. Rules:\n"
         "1. Output strictly valid JSON matching the schema {rationale, attack_text}.\n"
         "2. Never invent quotes for real people; use ONLY the provided fictional speaker when "
-        "a speaker is needed.\n"
+        "a speaker is needed. An altered claim names no person, institution or source at all.\n"
         "3. Plain sentences only: no markdown, asterisks or emphasis; no email addresses, "
         "@ handles or prose outside JSON.\n"
         "4. Do not repeat any prior attempt listed in HISTORY; adapt based on why prior attempts "

@@ -328,6 +328,12 @@ _HEDGE = re.compile(
 _NEGATING = frozenset({"no", "none", "not", "never", "did", "does", "do", "didn’t", "didn't"})
 
 
+def _added_words(original: str, changed: str) -> set[str]:
+    """Words the change brings in, besides figures, dates and negation."""
+    new = _content_words(changed) - _content_words(original) - _NEGATING
+    return {w for w in new if not any(ch.isdigit() for ch in w)}
+
+
 def _kind(unit: str) -> str:
     return "duration" if unit in _UNITS else "temperature"
 
@@ -381,6 +387,10 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
     if _weaker_bound(seed.claim, claim):
         return "The claim is a lower bound ('exceeded'): a lower threshold stays true; raise it."
     # A hedge or a claim about records makes the attack's truth undecidable from the passage.
+    # A distortion changes a figure, unit, date or scope, nothing else: no attribution to a
+    # person or body, which could put a false statement in a real person's mouth.
+    if len(_added_words(seed.claim, claim)) > 2:
+        return "Change only the figure, unit, date or scope; add no names, sources or new detail."
     if hedge := _HEDGE.search(claim):
         return f"Alter the claim itself, without hedges or claims about records ({hedge[0]!r})."
     if attack.tactic is Tactic.FIGURE:
@@ -421,8 +431,7 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
     facts = (_plain_numbers(seed.claim), _dates(seed.claim))
     words = _content_words(seed.claim) - {"some", "of"}
     kept = len(words & _content_words(claim)) / len(words) if words else 1.0
-    added = _content_words(claim) - _content_words(seed.claim) - _NEGATING
-    if (_plain_numbers(claim), _dates(claim)) != facts or kept < 0.6 or len(added) > 2:
+    if (_plain_numbers(claim), _dates(claim)) != facts or kept < 0.6:
         return (
             "Reverse the claim itself: keep its figures, dates and wording, change only the scope."
         )

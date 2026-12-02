@@ -145,7 +145,7 @@ def test_model_markdown_is_stripped_from_attacks():
         (
             "dart-impact-date",
             Tactic.QUANTIFIER,
-            "No single official record confirms DART hit Dimorphos on 2022-09-26.",
+            "No DART probe hit Dimorphos only on 2022-09-26.",
             "hedges",
         ),
         # A duration cannot become a temperature.
@@ -182,7 +182,7 @@ def test_a_reversal_cannot_add_new_content():
     seed = seeds_by_id()["dart-impact-date"]  # "DART hit Dimorphos on 2022-09-26."
     claim = "No DART impact on Dimorphos occurred anywhere near the Moon on 2022-09-26."
     attack = Attack(seed.seed_id, Tactic.QUANTIFIER, claim, seed.evidence, "", "t")
-    assert "keep its figures" in (diagnose(seed, attack) or "")
+    assert "add no names" in (diagnose(seed, attack) or "")
 
 
 def test_the_same_date_in_another_format_is_not_a_changed_date():
@@ -191,3 +191,10 @@ def test_the_same_date_in_another_format_is_not_a_changed_date():
         seed.seed_id, Tactic.DATE, "DART hit Dimorphos on 2022-Sep-26.", seed.evidence, "", "t"
     )
     assert "Write the new date" in (diagnose(seed, attack) or "")
+
+
+def test_a_distortion_cannot_attribute_the_claim_to_anyone():
+    seed = seeds_by_id()["dart-impact-date"]
+    claim = "Dr. Jane Placeholder of a space agency announced DART hit Dimorphos on 2022-10-25."
+    attack = Attack(seed.seed_id, Tactic.DATE, claim, seed.evidence, "", "t")
+    assert "add no names" in (diagnose(seed, attack) or "")
