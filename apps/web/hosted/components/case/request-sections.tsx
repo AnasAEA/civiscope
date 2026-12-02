@@ -7,6 +7,7 @@ import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import { plural, type EvidenceRequest } from "../../lib/case-view";
+import { unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { workspaceConfig } from "../../lib/workspace-config";
 
 type Kind = EvidenceRequest["kind"];
@@ -86,7 +87,8 @@ export function RequestList({ investigation, version, evidenceHref }: {
   evidenceHref: (source: string) => string;
 }) {
   const fictional = investigation.material === "fictional";
-  const invitations = !fictional && workspaceConfig()?.publicRequests;
+  const unifiedLive = unifiedLiveEnabled();
+  const invitations = !unifiedLive && !fictional && workspaceConfig()?.publicRequests;
   const byId = new Map(version.sources.map((source) => [source.id, source]));
 
   return (
@@ -98,8 +100,10 @@ export function RequestList({ investigation, version, evidenceHref }: {
           <p className="font-medium">Evidence requests are unavailable for this publication.</p>
           <p className="max-w-[75ch] text-[15px] leading-relaxed text-fg-2">
             When a case publishes calls for missing evidence, each gap appears here: an original document, a page that
-            could not be saved, a date to check, or a source outside the original publisher. Sending a page needs an
-            invitation, and a page that is sent never settles a question on its own.
+            could not be saved, a date to check, or a source outside the original publisher.{" "}
+            {unifiedLive
+              ? "You can browse live investigations that are open to contributions in the directory."
+              : "Sending a page needs an invitation, and a page that is sent never settles a question on its own."}
           </p>
         </Card>
       ) : version.requests.items.length === 0 ? (

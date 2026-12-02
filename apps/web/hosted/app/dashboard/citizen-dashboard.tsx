@@ -54,6 +54,7 @@ import type {
 } from "../../lib/citizen-prototype";
 import { collectionLabel } from "../../lib/workspace-client";
 import { CitizenDossierView } from "./citizen-dossier-view";
+import { CitizenLiveHistoryPanel } from "./citizen-live-history-panel";
 import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 
 type DashboardSection =
@@ -86,14 +87,12 @@ export function CitizenDashboard({
   config,
   catalogRequests,
   catalogInvestigations,
-  livePortalHref = null,
-  liveStartHref = null,
+  unifiedLiveEnabled = false,
 }: {
   config: CitizenClientConfig;
   catalogRequests: DiscoveryEvidenceRequest[];
   catalogInvestigations: PublicCitizenInvestigation[];
-  livePortalHref?: string | null;
-  liveStartHref?: string | null;
+  unifiedLiveEnabled?: boolean;
 }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -789,10 +788,10 @@ export function CitizenDashboard({
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
-          {livePortalHref ? (
-            <a href={livePortalHref} className="button-secondary">
-              My live investigations &amp; contributions
-            </a>
+          {unifiedLiveEnabled ? (
+            <Link href="/investigations/new" className="button-secondary">
+              Start investigation
+            </Link>
           ) : null}
           {config.registrationOpen ? (
             <Link href="/register" className="button-secondary">
@@ -1018,10 +1017,10 @@ export function CitizenDashboard({
               Administrator console
             </Link>
           ) : null}
-          {livePortalHref ? (
-            <a href={livePortalHref} className="button-secondary">
-              Live investigations &amp; history
-            </a>
+          {unifiedLiveEnabled ? (
+            <Link href="/investigations/new" className="button-secondary">
+              Start investigation
+            </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
             Published cases
@@ -1145,29 +1144,11 @@ export function CitizenDashboard({
                     })}
                   </div>
 
-                  {livePortalHref ? (
-                    <section className="hosted-panel citizen-card" data-section="live-portal-bridge">
-                      <div className="citizen-card-head">
-                        <h3>Live public-web investigations &amp; contribution history</h3>
-                        <StatusBadge label="Open participation" tone="ok" />
-                      </div>
-                      <p className="hosted-subnote">
-                        This dashboard manages your citizen account, daily allowance, and curated collection dossiers.
-                        Your live public-web investigations, visibility settings, and open-web contribution history
-                        live in the Live Citizen Portal with the same Google account.
-                      </p>
-                      <div className="workspace-toolbar">
-                        <a href={livePortalHref} className="button-primary">
-                          Open my live investigations &amp; contributions
-                        </a>
-                        {liveStartHref ? (
-                          <a href={liveStartHref} className="button-secondary">
-                            Start a live investigation
-                          </a>
-                        ) : null}
-                      </div>
-                    </section>
-                  ) : null}
+                  <CitizenLiveHistoryPanel
+                    config={config}
+                    user={user}
+                    enabled={unifiedLiveEnabled}
+                  />
 
                   <section className="hosted-panel citizen-card">
                     <h3>Ways to take part</h3>
@@ -1185,11 +1166,18 @@ export function CitizenDashboard({
                   </section>
                 </>
               ) : (
-                <StatePanel
-                  kind="empty"
-                  title="Waiting for the citizen service"
-                  description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
-                />
+                <>
+                  <CitizenLiveHistoryPanel
+                    config={config}
+                    user={user}
+                    enabled={unifiedLiveEnabled}
+                  />
+                  <StatePanel
+                    kind="empty"
+                    title="Waiting for the citizen service"
+                    description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
+                  />
+                </>
               )}
             </section>
           ) : null}

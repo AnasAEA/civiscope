@@ -18,8 +18,13 @@ import {
   parseMaterial,
 } from "../../components/case/case-index";
 import { Unavailable } from "../../components/states";
+import { UnifiedLiveDirectory } from "../../components/unified-live-directory";
 import { caseHref, getCatalog } from "../../lib/catalog";
 import { plural } from "../../lib/case-view";
+import {
+  fetchUnifiedPublicInvestigations,
+  unifiedLiveEnabled,
+} from "../../lib/unified-live-server";
 import { citizenPlatformEnabled } from "../../lib/prototype-config";
 import { workspaceConfig } from "../../lib/workspace-config";
 
@@ -75,13 +80,19 @@ export default async function CasesPage({ searchParams }: {
   const publicItems = catalog.investigations.filter((item) => item.material !== "fictional");
   const publicOpenItems = publicItems.filter((item) => openRequestCount(item) > 0);
   const publicOpenRequests = publicOpenItems.reduce((sum, item) => sum + openRequestCount(item), 0);
-  const publicContributionsOpen = Boolean(workspaceConfig()?.publicRequests) && publicOpenRequests > 0;
   const citizen = citizenPlatformEnabled();
+  const unifiedLive = unifiedLiveEnabled();
+  const publicContributionsOpen = !unifiedLive && Boolean(workspaceConfig()?.publicRequests) && publicOpenRequests > 0;
   const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
-  const liveHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
-    ? `${liveOrigin}/live-demo`
-    : null;
-  const livePublicInvestigations = liveHref ? await fetchLivePublicInvestigations(liveOrigin) : [];
+  const legacyLiveHref =
+    !unifiedLive && /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
+      ? `${liveOrigin}/live-demo`
+      : null;
+  const livePublicInvestigations = unifiedLive
+    ? await fetchUnifiedPublicInvestigations()
+    : legacyLiveHref
+      ? await fetchLivePublicInvestigations(liveOrigin)
+      : [];
   const filteredLiveInvestigations = livePublicInvestigations.filter((item) => {
     if (material === "fictional") return false;
     if (material === "needs-evidence" && item.openRequestCount <= 0) return false;
@@ -127,15 +138,19 @@ export default async function CasesPage({ searchParams }: {
                 ? `${liveOpenCount} live public-web ${plural(liveOpenCount, "investigation")} currently ${liveOpenCount === 1 ? "accepts" : "accept"} primary source contributions from signed-in citizens.`
                 : publicContributionsOpen
                   ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
-                  : publicOpenRequests > 0
+                  : !unifiedLive && publicOpenRequests > 0
                     ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
                     : "No published public investigations currently have open evidence requests accepting submissions. Start a new public-web investigation or explore existing dossiers below."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">
-            {liveHref ? (
+            {unifiedLive ? (
               <Button asChild size="default" className="min-h-11 bg-accent text-accent-ink hover:bg-mark sm:min-h-9">
-                <a href={`${liveHref}?view=start`}>Start investigation</a>
+                <Link href="/investigations/new">Start investigation</Link>
+              </Button>
+            ) : legacyLiveHref ? (
+              <Button asChild size="default" className="min-h-11 bg-accent text-accent-ink hover:bg-mark sm:min-h-9">
+                <a href={`${legacyLiveHref}?view=start`}>Start investigation</a>
               </Button>
             ) : null}
             {publicContributionsOpen && publicOpenItems[0] ? (
@@ -152,19 +167,37 @@ export default async function CasesPage({ searchParams }: {
         </div>
       </Card>
 
-      {filteredLiveInvestigations.length > 0 && liveHref ? (
+      {unifiedLive ? (
+        <UnifiedLiveDirectory
+          initialItems={livePublicInvestigations}
+          material={material}
+          searchQuery={searchQuery}
+        />
+      ) : filteredLiveInvestigations.length > 0 && legacyLiveHref ? (
         <section className="mt-10" aria-labelledby="live-public-investigations-heading" data-section="live-directory-section">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="live-public-investigations-heading" className="text-h3">
               Live public-web investigations
             </h2>
-            <a href={liveHref} className="link text-[15px] font-medium">
-              Open live directory
-            </a>
+            {unifiedLive ? (
+              <Link href="/investigations/new" className="link text-[15px] font-medium">
+                Start a new investigation
+              </Link>
+            ) : legacyLiveHref ? (
+              <a href={legacyLiveHref} className="link text-[15px] font-medium">
+                Open live directory
+              </a>
+            ) : null}
           </div>
           <ul className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredLiveInvestigations.map((item) => {
               const vis = visibilityMeta(item.visibility);
+              const detailHref = unifiedLive
+                ? `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`
+                : `${legacyLiveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}`;
+              const contributeHref = unifiedLive
+                ? `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}#evidence-requests`
+                : `${legacyLiveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}#evidence-needed`;
               return (
                 <li key={item.id} className="flex">
                   <Card className="flex w-full min-w-0 flex-col gap-4 p-6">
@@ -197,15 +230,19 @@ export default async function CasesPage({ searchParams }: {
                     </p>
                     <div className="mt-auto flex flex-wrap gap-2 pt-2">
                       <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-9">
-                        <a href={`${liveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}`}>
-                          Inspect investigation
-                        </a>
+                        {unifiedLive ? (
+                          <Link href={detailHref}>Inspect investigation</Link>
+                        ) : (
+                          <a href={detailHref}>Inspect investigation</a>
+                        )}
                       </Button>
                       {item.visibility === "public_open" && item.openRequestCount > 0 ? (
                         <Button asChild size="sm" className="min-h-11 bg-accent text-accent-ink hover:bg-mark sm:min-h-9">
-                          <a href={`${liveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}#evidence-needed`}>
-                            Contribute evidence
-                          </a>
+                          {unifiedLive ? (
+                            <Link href={contributeHref}>Contribute evidence</Link>
+                          ) : (
+                            <a href={contributeHref}>Contribute evidence</a>
+                          )}
                         </Button>
                       ) : null}
                     </div>

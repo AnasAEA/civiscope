@@ -1,5 +1,10 @@
 import { citizenConfig } from "../../../../lib/citizen-config";
 import { resolveCitizenProxyError } from "../../../../lib/citizen-errors";
+import {
+  EDGE_AUTH_HEADER,
+  edgeOriginPolicy,
+  isTrustedCanonicalHost,
+} from "../../../../lib/unified-live-session";
 import { workspaceConfig } from "../../../../lib/workspace-config";
 import { workspacePath } from "../../../../lib/workspace-path";
 
@@ -129,10 +134,21 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   if (request.method !== "GET") {
     if (!writes) return error(404, "Resource not found");
     if (origin) {
-      if (request.headers.get("host") !== new URL(origin).host) {
+      const edgePolicy = citizen?.mode === "emulator"
+        ? { origin, canonicalOrigin: origin, edgeAuthToken: null }
+        : edgeOriginPolicy(origin);
+      if (
+        !edgePolicy ||
+        !isTrustedCanonicalHost(
+          request.headers.get("host"),
+          request.headers.get("x-forwarded-host"),
+          request.headers.get(EDGE_AUTH_HEADER),
+          edgePolicy,
+        )
+      ) {
         return error(404, "Resource not found");
       }
-      if (request.headers.get("origin") !== origin) {
+      if (request.headers.get("origin") !== edgePolicy.canonicalOrigin) {
         return error(403, "Request origin is not allowed");
       }
     }
