@@ -1220,11 +1220,20 @@ export function CitizenDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <StatePanel
-                    kind="empty"
-                    title="No citizen investigations returned"
-                    description="Start a new investigation or adjust the filters."
-                  />
+                  <div className="space-y-4">
+                    <StatePanel
+                      kind="empty"
+                      title="No citizen investigations returned"
+                      description="Start a new public-web investigation or adjust the filters."
+                    />
+                    {unifiedLiveEnabled ? (
+                      <div className="workspace-toolbar">
+                        <Link href="/investigations/new" className="button-primary">
+                          Start investigation
+                        </Link>
+                      </div>
+                    ) : null}
+                  </div>
                 )
               ) : (
                 <section className="citizen-stack">
