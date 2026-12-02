@@ -2,20 +2,20 @@ name: Live release images
 
 on:
   push:
-    branches: [deploy/live-plane]
+    branches: [deploy/live-plane, "hotfix/live-*"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: live-release-images
+  group: live-release-images-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   images:
     name: Build and verify native Linux AMD64 images
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
@@ -52,6 +52,39 @@ jobs:
             mv images/release.tmp images/release.json
           done
 
+          # The hosted citizen reader (Gate D web) carries the homepage changes. Same Dockerfile,
+          # synthetic profile and node base digest as the Gate D web built from 1438588.
+          name=civiscope-citizen-web
+          node_base=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --build-context "node:22-bookworm-slim=docker-image://$node_base" \
+            --build-arg HOSTED_READER_BUILD_PROFILE=synthetic \
+            --label "org.opencontainers.image.revision=$source_commit" \
+            --label "org.civiscope.source.tree=$source_tree" \
+            --file deploy/google-cloud/reader.Dockerfile \
+            --tag "$name" --output "type=oci,dest=images/$name.tar" .
+          digest="$(skopeo inspect --format '{{.Digest}}' "oci-archive:images/$name.tar")"
+          skopeo copy "oci-archive:images/$name.tar" "docker-daemon:$name:release"
+          test "$(docker inspect --format '{{.Architecture}}' "$name:release")" = amd64
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name:release")" = "$source_commit"
+          docker run --rm --network none --entrypoint sh "$name:release" -ceu '
+            test -f /srv/hosted/server.js
+            test -d /srv/hosted/.next/static
+            test -f /srv/licenses/fonts-OFL.txt
+            cd /srv/hosted/public/media
+            for file in hero-earth-night-1080p.webm hero-earth-night-1080p.mp4 hero-earth-night-540p.mp4 \
+              hero-earth-night-1080p-poster.webp hero-earth-night-1080p-poster.jpg loop-earth-aurora-dawn-poster.webp; do
+              test -s "$file"
+            done
+            for file in hero-earth-night-lite.mp4 loop-earth-aurora-dawn.mp4 hero-earth-night-still.webp; do
+              test ! -e "$file"
+            done'
+          jq --arg digest "$digest" --arg archive "$name.tar" --arg base "$node_base" \
+            '.images["citizen-web"] = {manifest_digest:$digest, archive:$archive, platform:"linux/amd64",
+              build_profile:"synthetic", dockerfile:"deploy/google-cloud/reader.Dockerfile", node_base:$base}' \
+            images/release.json > images/release.tmp
+          mv images/release.tmp images/release.json
+
           docker run --rm --network none --entrypoint python civiscope-live-api:release \
             -c 'from public_web_live import analyzer_from_env; assert analyzer_from_env()'
           docker run --rm --network none --entrypoint node civiscope-live-web:release \
@@ -59,6 +92,18 @@ jobs:
           cd images
           sha256sum ./*.tar release.json > SHA256SUMS
           cat release.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Invitation sign-in in Chromium on the release web image
+        working-directory: apps/web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          LIVE_WEB_IMAGE: civiscope-live-web:release
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm exec playwright install --with-deps --only-shell chromium
+          corepack pnpm test:live:origin-browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: civiscope-live-amd64-${{ github.sha }}

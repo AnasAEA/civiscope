@@ -77,7 +77,7 @@ export function PrimaryNavigation({
 
   return (
     <div
-      className="md:flex-1"
+      className="ml-auto md:ml-0 md:flex-1"
       onBlur={(event) => {
         if (open && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}

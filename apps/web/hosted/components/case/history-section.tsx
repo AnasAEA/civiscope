@@ -136,8 +136,10 @@ export function HistorySection({ investigation, version, previous }: {
           )}
         </div>
         <details className="disclosure group text-[14px] text-fg-2">
-          <summary className="inline-flex items-center gap-1.5 font-medium text-fg"><ChevronRight aria-hidden className="chev size-4" /> Technical record</summary>
-          <p className="mt-2 break-all">Analysis run {version.machine_id}</p>
+          <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium text-fg"><ChevronRight aria-hidden className="chev size-4" /> Technical record</summary>
+          <p className="mt-2 break-all text-[13px] text-fg-2">
+            Analysis run <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12.5px] text-fg">{version.machine_id}</code>
+          </p>
         </details>
       </div>
     </section>
