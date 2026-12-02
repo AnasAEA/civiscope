@@ -66,7 +66,9 @@ def comparator_from_env() -> SemanticComparator | None:
         retrieval_precision=os.environ.get("SEMANTIC_RETRIEVAL_PRECISION", "int8"),
         threads=int(os.environ.get("SEMANTIC_THREADS", "4")),
     )
-    return SemanticComparator(models)
+    # The hosted analyzer has 45 s per request, model loading and collection included.
+    budget = float(os.environ.get("SEMANTIC_TIME_BUDGET", "20"))
+    return SemanticComparator(models, Policy(time_budget_seconds=budget))
 
 
 def semantic_compare_requests(

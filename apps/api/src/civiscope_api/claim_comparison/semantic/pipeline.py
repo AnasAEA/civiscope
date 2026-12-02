@@ -36,6 +36,7 @@ from civiscope_api.claim_comparison.semantic.text import (
     words,
     years,
 )
+from civiscope_api.claim_comparison.statements import NO_BINDING_STATEMENT
 from civiscope_api.contracts import (
     ArtifactVersion,
     DiscoveryMethod,
@@ -50,6 +51,7 @@ MAX_CLAIMS = 10
 MAX_POOL = 480
 FIRST_STAGE = 24
 VERIFIED_PER_CLAIM = 4
+VERIFY_BATCH = 8
 RRF_K = 20
 _STOP_WORDS = (
     "the a an and or of to in on for at by with from as is are was were be been that this "
@@ -165,6 +167,14 @@ def quantity_check(claim: str, premise: str) -> str | None:
     return "figure_differs" if same_kind else "figure_absent"
 
 
+def _left_open(entry: EvidenceComparison) -> bool:
+    """The rules did not read this passage as addressing the claim, so the verifier may.
+    Deliberate abstentions (disputed framing, dates, periods, conflicts) are kept."""
+    if entry.reason in ("claim_not_addressed", "unsupported_claim", "insufficient_evidence"):
+        return True
+    return entry.reason == "scope_mismatch" and entry.detail == NO_BINDING_STATEMENT
+
+
 def approximate_only(claim: str, premise: str) -> bool:
     """An approximate figure in the claim meets a nearby, different value in the premise."""
     found = quantities(premise)
@@ -248,7 +258,12 @@ class SemanticComparator:
     def __init__(self, models: SemanticModels, policy: Policy | None = None) -> None:
         self.models = models
         self.policy = policy or Policy()
-        material = "|".join(f"{r.repository}@{r.revision}" for r in models.records)
+        # The version changes with any model revision or decision threshold.
+        thresholds = (
+            f"{self.policy.support}/{self.policy.contradiction}/"
+            f"{self.policy.margin}/{self.policy.min_overlap}"
+        )
+        material = "|".join([*(f"{r.repository}@{r.revision}" for r in models.records), thresholds])
         self.method = MethodRef(
             name=METHOD_NAME, version=f"3-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
         )
@@ -418,23 +433,29 @@ class SemanticComparator:
                 _span_key(span.span): i for span, i in zip(candidates, chosen[c], strict=True)
             }
             for position, entry in enumerate(evidence):
-                if entry.relationship == "insufficient" and entry.reason in (
-                    "claim_not_addressed",
-                    "unsupported_claim",
-                    "insufficient_evidence",
-                ):
+                if entry.relationship == "insufficient" and _left_open(entry):
                     pending.append((c, position, index_of[_span_key(entry.span)]))
             evidence_lists.append(evidence)
 
-        if pending and time.monotonic() < deadline:
+        # Best-ranked window of every claim first, so a slow page still gets one reading per
+        # claim before the budget runs out. The deadline is checked between small batches.
+        pending.sort(key=lambda item: (item[1], item[0]))
+        read: set[int] = set()
+        for begin in range(0, len(pending), VERIFY_BATCH):
+            if time.monotonic() >= deadline:
+                break
+            chunk = pending[begin : begin + VERIFY_BATCH]
             hypotheses = [
                 f"{inputs[c].context} {inputs[c].claim.text}"
                 if inputs[c].context
                 else inputs[c].claim.text
-                for c, _, _ in pending
+                for c, _, _ in chunk
             ]
-            probs = self.models.verifier.nli([pool[i].text for _, _, i in pending], hypotheses)
-            for (c, position, i), row, hypothesis in zip(pending, probs, hypotheses, strict=True):
+            probs = self.models.verifier.nli([pool[i].text for _, _, i in chunk], hypotheses)
+            for offset, ((c, position, i), row, hypothesis) in enumerate(
+                zip(chunk, probs, hypotheses, strict=True)
+            ):
+                read.add(begin + offset)
                 unit = pool[i]
                 passage = containing[(unit.artifact.version_id, unit.start, unit.end)]
                 relationship, reason = decide(
@@ -465,15 +486,16 @@ class SemanticComparator:
                         "reason": reason,
                     }
                 )
-        elif pending:
-            for c, position, _ in pending:
-                entry = evidence_lists[c][position]
-                evidence_lists[c][position] = entry.model_copy(
-                    update={
-                        "reason": "time_budget_exhausted",
-                        "detail": _DETAIL["time_budget_exhausted"],
-                    }
-                )
+        for index, (c, position, _) in enumerate(pending):
+            if index in read:
+                continue
+            entry = evidence_lists[c][position]
+            evidence_lists[c][position] = entry.model_copy(
+                update={
+                    "reason": "time_budget_exhausted",
+                    "detail": _DETAIL["time_budget_exhausted"],
+                }
+            )
 
         for c, item in enumerate(inputs):
             traces[c].fixed = [

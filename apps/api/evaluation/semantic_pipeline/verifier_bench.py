@@ -29,7 +29,19 @@ def bucket(key: str) -> int:
     return int(hashlib.sha256(key.encode()).hexdigest(), 16) % 2
 
 
-def climate_fever(revision: str):
+def sampled(key: str, every: int) -> bool:
+    # Independent of bucket(): uses the next bits of the same digest.
+    return (int(hashlib.sha256(key.encode()).hexdigest(), 16) // 2) % every == 0
+
+
+def resolve(revision: str) -> str:
+    """Pin the parquet branch to the commit it points to, so the run can be repeated."""
+    from huggingface_hub import HfApi
+
+    return HfApi().dataset_info(CLIMATE_FEVER[0], revision=revision).sha
+
+
+def climate_fever(revision: str, every: int):
     import pyarrow.parquet as pq
     from huggingface_hub import hf_hub_download
 
@@ -39,6 +51,8 @@ def climate_fever(revision: str):
     table = pq.read_table(path).to_pylist()
     mapping = {0: "supports", 1: "contradicts", 2: "insufficient"}
     for row in table:
+        if not sampled(str(row["claim_id"]), every):
+            continue
         for evidence in row["evidences"]:
             yield (
                 bucket(str(row["claim_id"])),
@@ -126,6 +140,12 @@ def main() -> None:
     parser.add_argument("--scifact", type=Path, required=True)
     parser.add_argument("--equate", type=Path, required=True)
     parser.add_argument("--climate-fever-revision", default=CLIMATE_FEVER[1])
+    parser.add_argument(
+        "--climate-fever-every",
+        type=int,
+        default=4,
+        help="keep one claim in N (all five evidence sentences of a kept claim are used)",
+    )
     parser.add_argument("--target", type=float, default=0.9)
     args = parser.parse_args()
 
@@ -133,7 +153,8 @@ def main() -> None:
     verifier = PairClassifier(_record(args.models / args.verifier, weights, False), args.threads)
     scifact = json.loads(args.scifact.read_text())
     calibration, evaluation = [], {"climate_fever": [], "scifact_dev": []}
-    for half, row in climate_fever(args.climate_fever_revision):
+    revision = resolve(args.climate_fever_revision)
+    for half, row in climate_fever(revision, args.climate_fever_every):
         (calibration if half == 0 else evaluation["climate_fever"]).append(row)
     calibration.extend(scifact["train"])
     evaluation["scifact_dev"] = scifact["dev"]
@@ -153,6 +174,11 @@ def main() -> None:
         "repository": verifier.record.repository,
         "precision": args.precision,
         "target_precision": args.target,
+        "climate_fever": {
+            "repository": CLIMATE_FEVER[0],
+            "revision": revision,
+            "claims_kept": f"1 in {args.climate_fever_every}",
+        },
         "thresholds": thresholds,
         "calibration": metrics(calibration, cal_probs, policy)
         | {"ms_per_pair": round(1000 * cal_seconds / len(calibration), 2)},
