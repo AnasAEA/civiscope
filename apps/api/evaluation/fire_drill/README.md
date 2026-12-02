@@ -93,7 +93,7 @@ Outcomes per attack:
 | `agent.py` | Ministral 3 8B (Apache 2.0, local GPU, via Ollama) behind a JSON-schema contract; turns `diagnose()` messages into retry feedback |
 | `graph.py` | The agent loop as a LangGraph `StateGraph`; one topology table drives both LangGraph and the dependency-free loop used in CI |
 | `run.py` | Runs a drill, writes `events.jsonl`, `summary.json` (with the run manifest), `REPORT.md` and the frozen regression set |
-| `server.py`, `view/` | Local console in the administrator console's frame (shadcn sidebar, cards, tables, badges, Inter and Google Sans Flex): live node trace while a drill runs, the blind-spot map, root causes and missions. `view/styles.css` is built from the web app's own stylesheet by `view/build_css.mjs` |
+| `server.py`, `view/` | Local console in the administrator console's frame: the agent loop drawn as a live graph (pulses travel each edge as an attack moves through, the working node lights up, counters roll), the blind-spot heat map, an inspector for each attack, root causes and missions. `view/styles.css` is built from the web app's own stylesheet by `view/build_css.mjs` |
 | `mcp_server.py` | MCP server: `list_seeds`, `judge_attack`, `get_blind_spot_map`, `list_missions` |
 
 Agent loop, one turn per archive update:
