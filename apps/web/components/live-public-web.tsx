@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { BrandLogo } from "@/app/brand-logo";
-import { ClaimComparisonPanel } from "@/components/claim-comparison-panel";
+import { ClaimComparisonPanel, ComparisonProfileNotice } from "@/components/claim-comparison-panel";
 import { EvidenceNeeded } from "@/components/evidence-needed";
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
 import { InvestigationDossier } from "@/components/investigation-dossier";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
-import { parseClaimComparisonSidecar } from "@/lib/claim-comparison";
+import {
+  comparisonProfileSummary,
+  parseClaimComparisonSidecar,
+  parseComparisonProfile,
+} from "@/lib/claim-comparison";
 import { parseEvidenceRequests } from "@/lib/evidence-requests";
 import { formatUtc } from "@/lib/investigation";
 import {
@@ -31,6 +35,7 @@ const PARSERS = {
   parseInvestigation,
   parseEvidenceRequests,
   parseClaimComparisonSidecar,
+  parseComparisonProfile,
 };
 
 export type PublishedVersionSummary = {
@@ -501,11 +506,16 @@ function LiveResultView({
       {bundle.evidenceRequests ? (
         <section className="live-panel" aria-label="Evidence requests">
           <h2>Evidence requests</h2>
+          <ComparisonProfileNotice
+            profile={bundle.comparisonProfile}
+            method={bundle.claimComparisons?.method}
+          />
           <EvidenceNeeded
             sequence={activeVersion}
             hasPreviousVersion={activeVersion > 1}
             state={bundle.evidenceRequests}
             claimComparisons={bundle.claimComparisons}
+            comparisonProfile={bundle.comparisonProfile}
             sourceHref={(source) =>
               artifactHref(job.id, source.versionId, source.span, activeVersion)
             }
@@ -522,14 +532,21 @@ function LiveResultView({
         <section className="live-panel" aria-label="Bounded claim comparisons">
           <h2>Bounded claim comparison</h2>
           <p className="field-hint">
-            Explicit rule-based comparison over stored spans, separate from lexical relevance.
+            {comparisonProfileSummary(bundle.claimComparisons.method, bundle.comparisonProfile)}
           </p>
+          {!bundle.evidenceRequests ? (
+            <ComparisonProfileNotice
+              profile={bundle.comparisonProfile}
+              method={bundle.claimComparisons.method}
+            />
+          ) : null}
           <div className="live-results-stack">
             {standaloneComparisons.map((entry) => (
               <ClaimComparisonPanel
                 key={entry.claimId}
                 comparison={entry}
                 method={bundle.claimComparisons!.method}
+                profile={bundle.comparisonProfile}
                 showClaimText
                 spanHref={spanHref}
               />
