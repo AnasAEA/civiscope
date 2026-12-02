@@ -379,9 +379,63 @@ def test_a_common_surname_gates_only_as_a_name():
     claim = "Inflation fell to 2% in the spring, Ed Young said."
     young = "Inflation fell to 2% in the spring, hitting young families less."
     assert _decide(claim, None, young) == ("supports", "semantic_entailment")
-    # The known cost: the same word with a capital is read as the name.
-    capital = "Young families gained as inflation fell to 2% in the spring."
-    assert _decide(claim, None, capital)[1] == "reported_speaker"
+    # The known cost: the same word with a capital is read as the name, in capitals too.
+    for capital in (
+        "Young families gained as inflation fell to 2% in the spring.",
+        "YOUNG FAMILIES GAINED AS INFLATION FELL TO 2% IN THE SPRING.",
+    ):
+        assert _decide(claim, None, capital)[1] == "reported_speaker"
+
+
+# K's review of 4126cff: the name was matched case-sensitively, so capitals got through.
+@pytest.mark.parametrize(
+    "premise",
+    [
+        f"On Facebook, Dana WHITFIELD said {_REST}",
+        "On Facebook, WHITFIELD: council cut 240 social care jobs since 2021, a third of its care "
+        "workforce",
+        f"On Facebook, WHITFIELD'S post said {_REST}",
+        f"On Facebook, Dana WhitField pointed out that {_REST}",
+    ],
+    ids=["caps-said", "caps-headline", "caps-possessive", "mixed-case"],
+)
+@pytest.mark.parametrize(("claim", "context"), [(_WHITFIELD, None), (_THIRD, _WHITFIELD)])
+def test_the_speakers_name_in_any_capitalisation_never_supports(claim, context, premise):
+    assert _decide(claim, context, premise) == ("insufficient", "reported_speaker")
+
+
+@pytest.mark.parametrize(
+    ("premise", "gated"),
+    [
+        ("DESANTIS said Florida added 12,000 teaching jobs in 2023.", True),
+        ("Desantis said Florida added 12,000 teaching jobs in 2023.", True),
+        ("Florida added 12,000 teaching jobs in 2023, DeSantis's office said.", True),
+        # Lowercase is read as words, never as the name.
+        ("Florida added 12,000 teaching jobs in 2023, per desantis-era budget lines.", False),
+        ("STATE BUDGET PAPERS SHOW FLORIDA ADDED 12,000 TEACHING JOBS IN 2023.", False),
+    ],
+)
+def test_a_mixed_case_name_is_matched_whatever_its_capitals(premise, gated):
+    claim = "Florida added 12,000 teaching jobs in 2023, Ron DeSantis said."
+    assert (_decide(claim, None, premise)[1] == "reported_speaker") == gated
+
+
+def test_a_person_quoted_elsewhere_is_found_in_capitals_too():
+    claim = "Murders fell by a fifth last year."
+    gelb = Speakers(quoted=frozenset({"Gelb"}))
+    reported = "Murders fell by a fifth last year, Adam GELB told reporters."
+    mentioned = "Murders fell by a fifth last year, in a study ADAM GELB's council published."
+    assert _decide(claim, None, reported, gelb) == ("insufficient", "reported_speaker")
+    assert _decide(claim, None, mentioned, gelb) == ("supports", "semantic_entailment")
+
+
+def test_an_acronym_is_only_matched_in_capitals():
+    claim = "Cholera cases rose by a third in 2024, the WHO said."
+    assert _decide(claim, None, "WHO figures show cholera cases rose by a third in 2024.")[1] == (
+        "reported_speaker"
+    )
+    who = "Who was hit? Cholera cases rose by a third in 2024 across the region."
+    assert _decide(claim, None, who) == ("supports", "semantic_entailment")
 
 
 _OFFICE = "Prices for food rose 0.5% in November, the Central Statistics Office said."
@@ -391,6 +445,10 @@ _OFFICE = "Prices for food rose 0.5% in November, the Central Statistics Office 
     ("premise", "gated"),
     [
         ("Food prices rose 0.5% in November, the Central Statistics Office said.", True),
+        ("Food prices rose 0.5% in November, the CENTRAL STATISTICS OFFICE said.", True),
+        ("Food prices rose 0.5% in November, the Central statistics office said.", True),
+        # Lowercase is read as words: "home office" is not the Home Office.
+        ("Food prices rose 0.5% in November, the central statistics office said.", False),
         ("The Central Statistics Office's November release put food inflation at 0.5%.", True),
         ("Food prices rose 0.5% in November, according to the Central Statistics Office.", True),
         ("The food index increased 0.5 percent in November.", False),

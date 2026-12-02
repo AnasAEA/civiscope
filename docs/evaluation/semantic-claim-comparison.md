@@ -103,7 +103,10 @@ comparison now asks whether a passage is independent of the claim at all
     to ("On Facebook, Whitfield said: ...", "..., the Central Statistics Office said"). Any
     window that names them cannot support the claim, whatever the words around the name. People
     are matched by surname and organizations by the full name the text uses, both as whole
-    tokens ("Whitfield's" counts, "Whitfields" does not).
+    tokens ("Whitfield's" counts, "Whitfields" does not), in any capitalisation that starts
+    with a capital ("WHITFIELD", "the CENTRAL STATISTICS OFFICE"). A lowercase start is read as
+    words, so "young" is not Young and "home office" is not the Home Office, and an acronym
+    only counts in capitals ("Who" is not the WHO).
   - The other people the reported page quotes ("said Adam Gelb", "Zia Yusuf claimed",
     "according to ...", an embedded post signed `— Name (@handle)`, "Yusuf's post"). A window
     only stops counting when it reports one of them with a reporting verb or "according to"
@@ -219,6 +222,18 @@ Checked without the models, the same way as above, at the final code:
 
 The held-out sets were only read to report these numbers, nothing was changed after reading them.
 
+K's review of the integrated candidate (`4126cff`) found that the name was matched
+case-sensitively: "On Facebook, Dana WHITFIELD said the council had cut ..." still supported both
+claims, and so did a capitals headline "WHITFIELD: council cut ...". Names are now matched in any
+capitalisation that starts with a capital, still as whole tokens, for the claim's own speaker and
+for the verb rule. The regression tests cover capitals, mixed case ("WhitField", "DESANTIS",
+"Desantis" for DeSantis), the office in capitals and in sentence case, lowercase words that must
+stay words, an acronym against the same word at the start of a sentence, and the independent
+controls. Rerun without the models, the checks above barely move: still none of the 11 saved
+supports, calibration and EQUATE identical, and one more non-support window on the CPI case
+("CME Group's FedWatch tool", read at 0.04). The costs listed below grow by the capitals forms
+("YOUNG FAMILIES").
+
 ## Models
 
 All models are exported to ONNX from pinned Hugging Face commits by
@@ -269,10 +284,10 @@ faster. Verifiers ship in fp32.
   the source of the comparison package, so any change to the decision code gives a new version,
   and the leading number moves when the rules change on purpose. The previous head and the clean
   run at `93cc306` both reported `3-ac20bcef5319` with different decisions. This change gives
-  `4-c0d349c571c0`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Three changes came
+  `4-d8207e4959fc`. The runs below were made at `d296b75` (`4-e1a4c9a51afe`). Four changes came
   after them: the reason given when a claim abstains (`78ad136`, see "Second held-out set"),
-  more reporting verbs and organization names, and the split between the claim's own speaker and
-  the other quoted people (see "Source independence").
+  more reporting verbs and organization names, the split between the claim's own speaker and
+  the other quoted people, and matching names in any capitalisation (see "Source independence").
 
 ## Verifier calibration
 
@@ -631,8 +646,16 @@ back.
 - Speakers are found with English patterns on names and reporting verbs. An unnamed speaker ("a
   spokesperson said") is not tracked, and page furniture can produce odd names
   ("Centreville.Police"), which only matter if a window reports them. The claim's own speaker is
-  matched by surname, so a namesake or the same word with a capital is left out too, and a
-  speaker the claim names only by a pronoun is not found unless the paragraph names them.
+  matched by surname, so a namesake or the same word with a capital (or in capitals) is left
+  out too, and a speaker the claim names only by a pronoun is not found unless the paragraph
+  names them. A name written all in lowercase is not matched.
+- When the reported page attributes a claim to a body ("..., the Central Statistics Office
+  said"), a window that names that body cannot support the claim, even in the body's own
+  release ("The Central Statistics Office published its November figures today. Food prices
+  rose 0.5%"). Its other windows, which state the figure without naming the body, are still
+  read. This is deliberate and fails safe: the claim abstains instead of being supported by the
+  speaker confirming itself, but a correct support from an institution's own release can be
+  lost.
 - The speaker rule covers one kind of dependence only. Two outlets repeating the same unnamed
   briefing, or a page paraphrasing another without naming anyone, still look independent.
 - Some correct readings sit just under the threshold (energy 0.7% at 0.975), and the INT8 encoder
