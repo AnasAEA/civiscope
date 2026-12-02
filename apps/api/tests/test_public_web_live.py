@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from time import time
 
@@ -56,6 +57,63 @@ def test_acl_restart_and_real_v1_to_v2(live_modules, monkeypatch):
             self.outcome = "cancelled"
 
     async def publication(payload):
+        if image := os.environ.get("LIVE_RELEASE_ANALYZER_IMAGE"):
+            process = await asyncio.create_subprocess_exec(
+                "docker",
+                "run",
+                "--rm",
+                "-i",
+                "--network",
+                "none",
+                "--entrypoint",
+                "python",
+                image,
+                "-c",
+                """
+import socket
+import subprocess
+import sys
+import time
+from urllib.request import Request, urlopen
+
+from public_web_live import ANALYSIS_TIMEOUT
+
+assert ANALYSIS_TIMEOUT == 45
+request = Request(
+    "http://127.0.0.1:8080/analyze",
+    data=sys.stdin.buffer.read(),
+    headers={"Content-Type": "application/json"},
+)
+with subprocess.Popen(
+    [sys.executable, "-m", "uvicorn", "public_web_live:analyzer_from_env",
+     "--factory", "--port", "8080", "--no-access-log"],
+    stdout=sys.stderr,
+) as server:
+    try:
+        for attempt in range(100):
+            try:
+                with socket.create_connection(("127.0.0.1", 8080), timeout=0.1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        with urlopen(request, timeout=50) as response:
+            sys.stdout.buffer.write(response.read())
+    finally:
+        server.terminate()
+""",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+            )
+            data, _ = await process.communicate(hosted.encode(payload))
+            assert process.returncode == 0
+            bundle = json.loads(data)
+            assert (
+                bundle.get("comparison_profile", {}).get("used", "deterministic") == "deterministic"
+            )
+            version = 1 if "capture" in payload else 2
+            print(f"Deployed deterministic analyzer published V{version} in isolation.")
+            return bundle
+
         bundle = analyze(payload["capture"], []) if "capture" in payload else reassemble(payload)
         return json.loads(hosted.encode(bundle))
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { cpSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -154,20 +154,12 @@ async function freePort() {
   return p;
 }
 
-const standaloneDir = join(process.cwd(), ".next/standalone");
-cpSync(join(process.cwd(), ".next/static"), join(standaloneDir, ".next/static"), { recursive: true });
-const port = await freePort();
-const origin = `http://127.0.0.1:${port}`;
 const inviteKey = "1".repeat(64);
 const proxyKey = "2".repeat(64);
 const stopEpoch = String(Math.floor(Date.now() / 1000) + 86400);
 
-const srv = spawn("node", ["server.js"], {
-  cwd: standaloneDir,
-  env: {
-    ...process.env,
-    HOSTNAME: "127.0.0.1",
-    PORT: String(port),
+async function startWeb() {
+  const env = {
     NEXT_PUBLIC_DEMO_RUNNER_ORIGIN: "/api/live",
     LIVE_PUBLIC_ORIGIN: "https://civiscope-live-web-000000000000.europe-west9.run.app",
     LIVE_GATEWAY_ORIGIN: "https://civiscope-live-gateway-000000000000.europe-west9.run.app",
@@ -175,20 +167,45 @@ const srv = spawn("node", ["server.js"], {
     LIVE_PROXY_KEY: proxyKey,
     LIVE_STOP_EPOCH: stopEpoch,
     LIVE_FIREBASE_PROJECT_ID: "civiscope-citizen-2026-anas",
+    LIVE_FIREBASE_AUTH_DOMAIN: "civiscope-citizen-2026-anas.firebaseapp.com",
     LIVE_FIREBASE_API_KEY: "AIzaSyTestRuntimeKey12345",
-  },
-  stdio: ["ignore", "pipe", "pipe"],
-});
-
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("standalone timeout")), 15000);
-  srv.stdout.on("data", (d) => {
-    if (String(d).includes("Ready")) {
-      clearTimeout(t);
-      resolve();
+  };
+  if (process.env.LIVE_WEB_IMAGE) {
+    const args = ["run", "--detach", "--rm", "--publish", "127.0.0.1::8080"];
+    for (const [name, value] of Object.entries(env)) args.push("--env", `${name}=${value}`);
+    const id = execFileSync("docker", [...args, process.env.LIVE_WEB_IMAGE], { encoding: "utf8" }).trim();
+    const stop = () => execFileSync("docker", ["rm", "--force", id], { stdio: "ignore" });
+    try {
+      const published = execFileSync("docker", ["port", id, "8080/tcp"], { encoding: "utf8" });
+      return { origin: `http://${published.trim().split("\n")[0]}`, stop };
+    } catch (error) {
+      stop();
+      throw error;
     }
+  }
+
+  const standaloneDir = join(process.cwd(), ".next/standalone");
+  cpSync(join(process.cwd(), ".next/static"), join(standaloneDir, ".next/static"), { recursive: true });
+  const port = await freePort();
+  const srv = spawn("node", ["server.js"], {
+    cwd: standaloneDir,
+    env: { ...process.env, ...env, HOSTNAME: "127.0.0.1", PORT: String(port) },
+    stdio: ["ignore", "inherit", "inherit"],
   });
-});
+  return { origin: `http://127.0.0.1:${port}`, stop: () => srv.kill("SIGTERM") };
+}
+
+async function waitForWeb(origin) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const response = await fetch(`${origin}/live-demo`, { signal: AbortSignal.timeout(2000) }).catch(() => null);
+    if (response?.ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`live web did not answer at ${origin}`);
+}
+
+const { origin, stop } = await startWeb();
 
 // Stateful mock of L's /api/live/... responses (exercising the real Next.js SSR + React client!)
 let signedInActor = null;
@@ -197,8 +214,10 @@ let newJobVisibility = "private";
 let newJobCreated = false;
 const contributions = [];
 
-const browser = await chromium.launch();
+let browser;
 try {
+  await waitForWeb(origin);
+  browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
   await page.route(new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/live-demo(?:\\?.*)?$`), async (route) => {
@@ -555,6 +574,9 @@ try {
   }
   console.log("PASS: 0px horizontal overflow at 320, 360, 390, 768, and 1440px");
 } finally {
-  await browser.close();
-  srv.kill("SIGTERM");
+  try {
+    await browser?.close();
+  } finally {
+    stop();
+  }
 }
