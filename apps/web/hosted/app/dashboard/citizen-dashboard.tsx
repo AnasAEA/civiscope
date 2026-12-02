@@ -86,10 +86,14 @@ export function CitizenDashboard({
   config,
   catalogRequests,
   catalogInvestigations,
+  livePortalHref = null,
+  liveStartHref = null,
 }: {
   config: CitizenClientConfig;
   catalogRequests: DiscoveryEvidenceRequest[];
   catalogInvestigations: PublicCitizenInvestigation[];
+  livePortalHref?: string | null;
+  liveStartHref?: string | null;
 }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -785,6 +789,11 @@ export function CitizenDashboard({
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
+          {livePortalHref ? (
+            <a href={livePortalHref} className="button-secondary">
+              My live investigations &amp; contributions
+            </a>
+          ) : null}
           {config.registrationOpen ? (
             <Link href="/register" className="button-secondary">
               Create citizen account
@@ -1009,6 +1018,11 @@ export function CitizenDashboard({
               Administrator console
             </Link>
           ) : null}
+          {livePortalHref ? (
+            <a href={livePortalHref} className="button-secondary">
+              Live investigations &amp; history
+            </a>
+          ) : null}
           <Link href="/cases" className="button-secondary">
             Published cases
           </Link>
@@ -1130,6 +1144,30 @@ export function CitizenDashboard({
                       );
                     })}
                   </div>
+
+                  {livePortalHref ? (
+                    <section className="hosted-panel citizen-card" data-section="live-portal-bridge">
+                      <div className="citizen-card-head">
+                        <h3>Live public-web investigations &amp; contribution history</h3>
+                        <StatusBadge label="Open participation" tone="ok" />
+                      </div>
+                      <p className="hosted-subnote">
+                        This dashboard manages your citizen account, daily allowance, and curated collection dossiers.
+                        Your live public-web investigations, visibility settings, and open-web contribution history
+                        live in the Live Citizen Portal with the same Google account.
+                      </p>
+                      <div className="workspace-toolbar">
+                        <a href={livePortalHref} className="button-primary">
+                          Open my live investigations &amp; contributions
+                        </a>
+                        {liveStartHref ? (
+                          <a href={liveStartHref} className="button-secondary">
+                            Start a live investigation
+                          </a>
+                        ) : null}
+                      </div>
+                    </section>
+                  ) : null}
 
                   <section className="hosted-panel citizen-card">
                     <h3>Ways to take part</h3>

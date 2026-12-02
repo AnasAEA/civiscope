@@ -1,13 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { liveConfig, liveCookie, liveParticipant, liveSession } from "@/lib/live-hosted-session";
+import {
+  liveConfig,
+  liveCookie,
+  liveParticipant,
+  liveSession,
+  verifyFirebaseLiveToken,
+} from "@/lib/live-hosted-session";
 
 export const runtime = "nodejs";
 
 const jobId = "[a-f0-9]{32}";
 const jobs = new RegExp(`^v1/demo/jobs/${jobId}$`);
-const reads = new RegExp(`^v1/demo/(?:replays|jobs/${jobId}(?:/result|/versions(?:/[a-f0-9-]{1,36})?)?)$`);
-const writes = new RegExp(`^v1/demo/jobs(?:/${jobId}/(?:contribute|access))?$`);
+const publicDirectory = /^v1\/demo\/public\/investigations$/;
+const publicReads = new RegExp(
+  `^v1/demo/(?:public/investigations|jobs/${jobId}(?:/result|/versions(?:/[a-f0-9-]{1,36})?)?)$`
+);
+const authReads = /^v1\/demo\/(?:replays|me\/(?:investigations|contributions))$/;
+const writes = new RegExp(`^v1/demo/jobs(?:/${jobId}/(?:contribute|access|visibility))?$`);
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const usage = new Map<string, { tokens: number; time: number }>();
 let gatewayToken: { audience: string; value: string; expires: number } | undefined;
@@ -83,8 +93,38 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
     return error(403, "invalid_origin");
   }
 
+  if (path === "session" && method === "DELETE") {
+    const response = NextResponse.json({ signed_out: true }, { status: 200, headers });
+    response.cookies.set(liveCookie, "", {
+      httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 0, expires: new Date(0),
+    });
+    return response;
+  }
+
   if (path === "session" && method === "POST") {
+    if (request.nextUrl.search) return error(400, "unexpected_query");
+    const contentType = request.headers.get("content-type")?.split(";")[0] ?? "";
     const data = await smallBody(request);
+    if (contentType === "application/json") {
+      if (!config.firebaseProjectId) return error(403, "firebase_auth_disabled");
+      let parsed: { id_token?: unknown };
+      try {
+        parsed = JSON.parse(data ?? "{}") as { id_token?: unknown };
+      } catch {
+        return error(422, "invalid_request");
+      }
+      const verified =
+        typeof parsed.id_token === "string"
+          ? await verifyFirebaseLiveToken(parsed.id_token, config.firebaseProjectId)
+          : null;
+      if (!verified) return error(401, "invalid_firebase_token");
+      const expires = Math.min(config.stop, verified.exp, Math.floor(Date.now() / 1000) + 3600);
+      const response = NextResponse.json({ actor: verified.actor, expires }, { status: 200, headers });
+      response.cookies.set(liveCookie, liveSession(config.inviteKey, verified.actor, expires), {
+        httpOnly: true, secure: true, sameSite: "strict", path: "/", expires: new Date(expires * 1000),
+      });
+      return response;
+    }
     const form = new URLSearchParams(data ?? "");
     const actor = liveParticipant(form.get("invite") ?? undefined, config.inviteKey, "invite");
     const destination = new URL("/live-demo", config.origin);
@@ -105,14 +145,21 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
     return response;
   }
 
-  const allowed = method === "GET" ? reads.test(path)
-    : method === "POST" ? writes.test(path) : method === "DELETE" && jobs.test(path);
-  if (!allowed || request.nextUrl.search || (await params).path.some((part) => part.includes("/"))) {
+  const isPublicRead = method === "GET" && publicReads.test(path);
+  const isAuthRead = method === "GET" && authReads.test(path);
+  const allowed = isPublicRead || isAuthRead
+    || (method === "POST" && writes.test(path))
+    || (method === "DELETE" && jobs.test(path));
+  const query = request.nextUrl.search;
+  const queryAllowed =
+    !query || (publicDirectory.test(path) && (query === "?open_only=true" || query === "?open_only=false"));
+  if (!allowed || !queryAllowed || (await params).path.some((part) => part.includes("/"))) {
     return error(404, "not_found");
   }
   const actor = liveParticipant(request.cookies.get(liveCookie)?.value, config.inviteKey, "session");
-  if (!actor) return error(401, "live_sign_in_required");
-  if (!permit(actor)) return error(429, "actor_rate_limit", { "Retry-After": "1" });
+  if (!actor && !isPublicRead) return error(401, "live_sign_in_required");
+  const rateKey = actor ?? "anonymous";
+  if (!permit(rateKey)) return error(429, "actor_rate_limit", { "Retry-After": "1" });
   let body: string | undefined;
   if (method === "POST") {
     if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
@@ -124,14 +171,15 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
   }
 
   try {
-    const result = await fetch(`${config.gateway}/${path}`, {
+    const gatewayHeaders: Record<string, string> = {
+      Authorization: `Bearer ${await identity(config.gateway)}`,
+      "X-Live-Key": config.proxyKey,
+      "Content-Type": "application/json",
+    };
+    if (actor) gatewayHeaders["X-Live-Actor"] = actor;
+    const result = await fetch(`${config.gateway}/${path}${query}`, {
       method, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(16_000),
-      headers: {
-        Authorization: `Bearer ${await identity(config.gateway)}`,
-        "X-Live-Key": config.proxyKey,
-        "X-Live-Actor": actor,
-        "Content-Type": "application/json",
-      },
+      headers: gatewayHeaders,
     });
     if (!result.headers.get("content-type")?.startsWith("application/json")) {
       return error(503, "live_backend_unavailable");

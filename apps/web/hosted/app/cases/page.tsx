@@ -4,6 +4,12 @@ import { Badge } from "@/components/primitives/badge";
 import { Button } from "@/components/primitives/button";
 import { Card } from "@/components/primitives/card";
 import {
+  formatEpochSeconds,
+  parsePublicInvestigationsResponse,
+  visibilityMeta,
+  type PublicLiveInvestigation,
+} from "@/lib/live-participation";
+import {
   CaseFilters,
   CaseGrid,
   filterCases,
@@ -19,6 +25,22 @@ import { workspaceConfig } from "../../lib/workspace-config";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Published investigations" };
+
+async function fetchLivePublicInvestigations(liveOrigin: string): Promise<PublicLiveInvestigation[]> {
+  try {
+    const response = await fetch(`${liveOrigin}/api/live/v1/demo/public/investigations`, {
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return [];
+    const raw = (await response.json()) as unknown;
+    return parsePublicInvestigationsResponse(raw);
+  } catch {
+    return [];
+  }
+}
 
 export default async function CasesPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -59,6 +81,18 @@ export default async function CasesPage({ searchParams }: {
   const liveHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
     ? `${liveOrigin}/live-demo`
     : null;
+  const livePublicInvestigations = liveHref ? await fetchLivePublicInvestigations(liveOrigin) : [];
+  const filteredLiveInvestigations = livePublicInvestigations.filter((item) => {
+    if (material === "fictional") return false;
+    if (material === "needs-evidence" && item.openRequestCount <= 0) return false;
+    if (!normalizedSearch) return true;
+    return `${item.title} ${item.question ?? ""} ${item.publisher} ${item.seedUrl}`
+      .toLowerCase()
+      .includes(normalizedSearch);
+  });
+  const liveOpenCount = livePublicInvestigations.filter(
+    (item) => item.visibility === "public_open" && item.openRequestCount > 0
+  ).length;
 
   return (
     <main id="main" tabIndex={-1} className="frame pb-24 pt-16 md:pt-20">
@@ -80,39 +114,108 @@ export default async function CasesPage({ searchParams }: {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={publicContributionsOpen ? "secondary" : "outline"}>
-                {publicContributionsOpen
-                  ? `${publicOpenRequests} open public ${plural(publicOpenRequests, "request")}`
-                  : "Public catalog is read-only right now"}
+              <Badge variant={publicContributionsOpen || liveOpenCount > 0 ? "secondary" : "outline"}>
+                {liveOpenCount > 0
+                  ? `${liveOpenCount} live public ${plural(liveOpenCount, "investigation")} open to contributions`
+                  : publicContributionsOpen
+                    ? `${publicOpenRequests} open public ${plural(publicOpenRequests, "request")}`
+                    : "Public catalog is read-only right now"}
               </Badge>
             </div>
             <p className="mt-2 text-[15px] leading-relaxed text-fg-2">
-              {publicContributionsOpen
-                ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
-                : publicOpenRequests > 0
-                  ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
-                  : "No published public investigations in this catalog currently have open evidence requests accepting submissions. Demo cases use fictional sites for illustration."}
+              {liveOpenCount > 0
+                ? `${liveOpenCount} live public-web ${plural(liveOpenCount, "investigation")} currently ${liveOpenCount === 1 ? "accepts" : "accept"} primary source contributions from signed-in citizens.`
+                : publicContributionsOpen
+                  ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
+                  : publicOpenRequests > 0
+                    ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
+                    : "No published public investigations currently have open evidence requests accepting submissions. Start a new public-web investigation or explore existing dossiers below."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">
-            {publicContributionsOpen && publicOpenItems[0] ? (
+            {liveHref ? (
               <Button asChild size="default" className="min-h-11 bg-accent text-accent-ink hover:bg-mark sm:min-h-9">
+                <a href={`${liveHref}?view=start`}>Start investigation</a>
+              </Button>
+            ) : null}
+            {publicContributionsOpen && publicOpenItems[0] ? (
+              <Button asChild size="default" variant="outline" className="min-h-11 sm:min-h-9">
                 <Link href={`${caseHref(publicOpenItems[0].slug)}?tab=evidence`}>Review open requests</Link>
               </Button>
             ) : null}
             {citizen ? (
-              <Button asChild size="default" variant={publicContributionsOpen ? "outline" : "default"} className="min-h-11 sm:min-h-9">
-                <Link href="/dashboard">Open Citizen Portal</Link>
-              </Button>
-            ) : null}
-            {liveHref ? (
               <Button asChild size="default" variant="outline" className="min-h-11 sm:min-h-9">
-                <a href={liveHref}>Live preview (invitation required)</a>
+                <Link href="/dashboard">Open Citizen Portal</Link>
               </Button>
             ) : null}
           </div>
         </div>
       </Card>
+
+      {filteredLiveInvestigations.length > 0 && liveHref ? (
+        <section className="mt-10" aria-labelledby="live-public-investigations-heading" data-section="live-directory-section">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="live-public-investigations-heading" className="text-h3">
+              Live public-web investigations
+            </h2>
+            <a href={liveHref} className="link text-[15px] font-medium">
+              Open live directory
+            </a>
+          </div>
+          <ul className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredLiveInvestigations.map((item) => {
+              const vis = visibilityMeta(item.visibility);
+              return (
+                <li key={item.id} className="flex">
+                  <Card className="flex w-full min-w-0 flex-col gap-4 p-6">
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="secondary" className="border-transparent bg-band text-accent-deep">
+                        Live · {vis.shortLabel}
+                      </Badge>
+                      {item.openRequestCount > 0 ? (
+                        <Badge variant="outline" className="border-amber-500/40 bg-amber-50 text-amber-900">
+                          {item.openRequestCount} open evidence {plural(item.openRequestCount, "request")}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">No open requests</Badge>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-[20px] font-medium leading-tight tracking-[-0.015em] text-fg">
+                        {item.title}
+                      </h3>
+                      {item.question ? (
+                        <p className="mt-2 text-[15px] leading-relaxed text-fg-2">{item.question}</p>
+                      ) : null}
+                    </div>
+                    <p className="text-[13.5px] text-muted-foreground">
+                      <code>{item.publisher}</code>
+                      {" · "}
+                      {item.storedArticles} {plural(item.storedArticles, "page")}
+                      {item.latestVersion ? ` · V${item.latestVersion}` : ""}
+                      {item.updatedAt ? ` · ${formatEpochSeconds(item.updatedAt)}` : ""}
+                    </p>
+                    <div className="mt-auto flex flex-wrap gap-2 pt-2">
+                      <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-9">
+                        <a href={`${liveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}`}>
+                          Inspect investigation
+                        </a>
+                      </Button>
+                      {item.visibility === "public_open" && item.openRequestCount > 0 ? (
+                        <Button asChild size="sm" className="min-h-11 bg-accent text-accent-ink hover:bg-mark sm:min-h-9">
+                          <a href={`${liveHref}?job=${item.id}${item.latestVersion ? `&v=${item.latestVersion}` : ""}#evidence-needed`}>
+                            Contribute evidence
+                          </a>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="mt-10 border-t border-line pt-8">
         {catalog.investigations.length === 0 ? <NoCases /> : (
