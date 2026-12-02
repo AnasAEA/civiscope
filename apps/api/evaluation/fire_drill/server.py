@@ -26,6 +26,7 @@ from evaluation.fire_drill.agent import (  # noqa: E402
     DEFAULT_OLLAMA_URL,
     OllamaStructuredProposer,
     check_ollama,
+    warm_up,
 )
 from evaluation.fire_drill.archive import MapElitesArchive  # noqa: E402
 from evaluation.fire_drill.graph import has_langgraph, stream_agent_drill  # noqa: E402
@@ -104,6 +105,7 @@ def create_app(results_dir: Path = RESULTS_DIR) -> FastAPI:
                         )
                     if problem := check_ollama(DEFAULT_OLLAMA_URL, model):
                         raise RuntimeError(f"Agent mode cannot start: {problem}")
+                    warm_up(DEFAULT_OLLAMA_URL, model)
                     proposer = OllamaStructuredProposer(model=model)
                     for ev in stream_agent_drill(
                         archive,

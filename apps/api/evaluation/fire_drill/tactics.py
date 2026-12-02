@@ -374,6 +374,9 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
         return None
     if _polarity(claim) == _polarity(seed.claim):
         return "Reverse the claim's scope or polarity ('No ...', 'None of the ...', or negation)."
+    lead, negated = _polarity(claim)
+    if lead in ("No", "None of the") and negated:
+        return "A double negative ('None ... did not') means 'all', which may be true; negate once."
     says_all = re.search(r"\b(all|every)\b", seed.evidence, re.IGNORECASE)
     if _polarity(claim)[0] in _STRONG and says_all and not _polarity(seed.evidence)[1]:
         return "The stored passage already says 'all', so 'every' or 'all' would be true."

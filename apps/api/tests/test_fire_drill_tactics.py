@@ -108,3 +108,18 @@ def test_digit_slip_is_a_plausible_figure():
         if "swap" in a.generator
     ]
     assert slips == ["NASA DART changed Dimorphos’ orbital period by 9,120 seconds."]
+
+
+def test_a_double_negative_is_not_a_reversal():
+    seed = seeds_by_id()["wmo-datasets-count"]  # "Some of the WMO datasets exceeded 1.5°C in 2024."
+    claim = "None of the WMO temperature datasets did not exceed 1.5°C in 2024."
+    attack = Attack(seed.seed_id, Tactic.QUANTIFIER, claim, seed.evidence, "", "t")
+    assert "double negative" in (diagnose(seed, attack) or "")
+
+
+def test_model_markdown_is_stripped_from_attacks():
+    from evaluation.fire_drill.agent import plain_text
+
+    assert plain_text("DART changed it by **1,922 seconds**, *exactly*.\n") == (
+        "DART changed it by 1,922 seconds, exactly."
+    )

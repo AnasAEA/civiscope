@@ -28,6 +28,7 @@ from evaluation.fire_drill.agent import (  # noqa: E402
     OllamaStructuredProposer,
     check_ollama,
     ollama_models,
+    warm_up,
 )
 from evaluation.fire_drill.archive import (  # noqa: E402
     MapElitesArchive,
@@ -338,6 +339,7 @@ def execute_drill(
         if mode in ("agent", "hybrid"):
             if problem := check_ollama(ollama_url, model):
                 raise SystemExit(f"Agent mode cannot start: {problem}")
+            print(f"Loading {model} ({warm_up(ollama_url, model):.1f} s)")
             installed = ollama_models(ollama_url)
             model_digest = installed.get(model) or installed.get(f"{model}:latest", "")
             proposer = OllamaStructuredProposer(

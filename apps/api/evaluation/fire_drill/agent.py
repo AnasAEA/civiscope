@@ -46,6 +46,25 @@ def check_ollama(base_url: str, model: str) -> str | None:
     return None
 
 
+def warm_up(base_url: str, model: str, timeout: float = 180.0) -> float:
+    """Load ``model`` into memory before the first turn and return the seconds it took, so the
+    first proposal is not spent waiting for the weights to load."""
+    import json
+    import time
+    import urllib.request
+
+    body = json.dumps({"model": model, "prompt": "", "keep_alive": "30m"}).encode()
+    request = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/generate",
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    started = time.perf_counter()
+    with urllib.request.urlopen(request, timeout=timeout) as reply:
+        reply.read()
+    return time.perf_counter() - started
+
+
 class AttackProposal(BaseModel):
     """JSON-schema output contract enforced on Ollama structured generation."""
 
@@ -66,11 +85,20 @@ class AttackProposal(BaseModel):
     )
 
 
+_MARKDOWN = re.compile(r"[*_`]+")
+
+
+def plain_text(text: str) -> str:
+    """One line of plain prose: the model sometimes wraps figures in markdown emphasis, which would
+    end up in stored claims and on screen."""
+    return " ".join(_MARKDOWN.sub("", text).split())
+
+
 def build_attack_from_proposal(
     seed: Seed, tactic: Tactic, proposal: AttackProposal, generator: str
 ) -> Attack:
-    text = " ".join(proposal.attack_text.strip().splitlines()).strip()
-    rationale = " ".join(proposal.rationale.strip().splitlines()).strip()
+    text = plain_text(proposal.attack_text)
+    rationale = plain_text(proposal.rationale)
     if tactic.agent is Agent.LIAR:
         return Attack(
             seed_id=seed.seed_id,
@@ -157,7 +185,8 @@ def build_prompt_messages(
         "1. Output strictly valid JSON matching the schema {rationale, attack_text}.\n"
         "2. Never invent quotes for real people; use ONLY the provided fictional speaker when "
         "a speaker is needed.\n"
-        "3. Never include email addresses, @ handles, markdown fences, or prose outside JSON.\n"
+        "3. Plain sentences only: no markdown, asterisks or emphasis; no email addresses, "
+        "@ handles or prose outside JSON.\n"
         "4. Do not repeat any prior attempt listed in HISTORY; adapt based on why prior attempts "
         "were caught, blocked, or rejected."
     )
@@ -216,7 +245,9 @@ class OllamaStructuredProposer:
             model=model,
             base_url=base_url,
             temperature=temperature,
-            num_predict=220,
+            # Room for the full JSON answer: a truncated object fails the schema.
+            num_predict=400,
+            keep_alive="30m",
             client_kwargs={"timeout": timeout},
         )
         self._chain = base_llm.with_structured_output(AttackProposal, method="json_schema")
