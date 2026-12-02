@@ -11,6 +11,13 @@ import { StatusBadge } from "@/hosted/components/status-badge";
 import { DashboardShell, Meter } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
+  formatEpochSeconds,
+  visibilityMeta,
+  type MyLiveContribution,
+  type MyLiveInvestigation,
+  type PublicLiveInvestigation,
+} from "@/lib/live-participation";
+import {
   activityDisputableAction,
   CitizenApiError,
   correctionModerationOptions,
@@ -52,6 +59,11 @@ import type {
   DiscoveryEvidenceRequest,
   PublicCitizenInvestigation,
 } from "../../lib/citizen-prototype";
+import {
+  fetchMyContributions,
+  fetchMyInvestigations,
+  fetchPublicInvestigations,
+} from "../../lib/live-api-client";
 import { collectionLabel } from "../../lib/workspace-client";
 import { CitizenDossierView } from "./citizen-dossier-view";
 import { CitizenLiveHistoryPanel } from "./citizen-live-history-panel";
@@ -60,7 +72,6 @@ import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 type DashboardSection =
   | "overview"
   | "explore"
-  | "create"
   | "reviews"
   | "requests"
   | "activity"
@@ -111,19 +122,14 @@ export function CitizenDashboard({
   const [follows, setFollows] = useState<FollowsPage["items"]>([]);
   const [activity, setActivity] = useState<ActivityPage["items"]>([]);
   const [myModerationRequests, setMyModerationRequests] = useState<MyModerationRequestItem[]>([]);
+  const [livePublicInvestigations, setLivePublicInvestigations] = useState<PublicLiveInvestigation[]>([]);
+  const [myLiveInvestigations, setMyLiveInvestigations] = useState<MyLiveInvestigation[]>([]);
+  const [myLiveContributions, setMyLiveContributions] = useState<MyLiveContribution[]>([]);
+  const [liveDirectoryError, setLiveDirectoryError] = useState("");
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
   const [listError, setListError] = useState("");
-
-  // Create investigation form
-  const [newCollection, setNewCollection] = useState("");
-  const [newTitle, setNewTitle] = useState("");
-  const [newUrl, setNewUrl] = useState("");
-  const [newNote, setNewNote] = useState("");
-  const [createBusy, setCreateBusy] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [createResult, setCreateResult] = useState("");
 
   // Contribution form
   const [contribInvId, setContribInvId] = useState("");
@@ -236,9 +242,6 @@ export function CitizenDashboard({
         () => user.emailVerified,
       );
       setAccountState({ kind: "ready", me });
-      if (me.collections[0] && !newCollection) {
-        setNewCollection(me.collections[0].collection_id);
-      }
     } catch (err) {
       if (err instanceof CitizenApiError) {
         if (err.status === 401) {
@@ -270,7 +273,7 @@ export function CitizenDashboard({
         message: "The citizen service is unavailable right now.",
       });
     }
-  }, [api, config, newCollection, user]);
+  }, [api, config, user]);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -306,6 +309,37 @@ export function CitizenDashboard({
       setListError(mapCitizenApiError(err));
     }
   }, [accountState, api, onlyFollowing, onlyOpenRequests]);
+
+  const loadLiveDirectory = useCallback(async () => {
+    if (!unifiedLiveEnabled || !user) return;
+    try {
+      const token = await citizenIdToken(config, user);
+      const [pubList, mineList, contribList] = await Promise.all([
+        fetchPublicInvestigations(),
+        fetchMyInvestigations(token),
+        fetchMyContributions(token),
+      ]);
+      setLivePublicInvestigations(pubList.filter((item) => item.visibility !== "private"));
+      setMyLiveInvestigations(mineList);
+      setMyLiveContributions(contribList);
+      setLiveDirectoryError("");
+    } catch (err) {
+      setLiveDirectoryError(
+        err instanceof Error ? err.message : "Could not load live public investigations.",
+      );
+    }
+  }, [config, unifiedLiveEnabled, user]);
+
+  useEffect(() => {
+    if (!unifiedLiveEnabled || !user) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadLiveDirectory();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadLiveDirectory, unifiedLiveEnabled, user]);
 
   useEffect(() => {
     if (accountState.kind !== "ready") return;
@@ -381,50 +415,6 @@ export function CitizenDashboard({
       await loadLists();
     } catch (err) {
       setListError(mapCitizenApiError(err));
-    }
-  }
-
-  async function handleCreateInvestigation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!api) return;
-    setCreateError("");
-    setCreateResult("");
-    const title = newTitle.trim();
-    const submittedUrl = newUrl.trim();
-    if (title.length < 8 || title.length > 160) {
-      setCreateError("Title must be between 8 and 160 characters.");
-      return;
-    }
-    if (!/^https?:\/\//i.test(submittedUrl)) {
-      setCreateError("Enter a valid source URL.");
-      return;
-    }
-    if (!newCollection) {
-      setCreateError("Select an available collection.");
-      return;
-    }
-    setCreateBusy(true);
-    try {
-      const res = await api.createInvestigation({
-        collection_id: newCollection,
-        submitted_url: submittedUrl,
-        title,
-        note: newNote.trim() || undefined,
-      });
-      setCreateResult(
-        res.created
-          ? `Investigation queued (receipt ${res.receipt_id}).`
-          : `URL already has an investigation (${res.investigation_id}); your report joined it as a contribution (receipt ${res.receipt_id}).`,
-      );
-      setNewTitle("");
-      setNewUrl("");
-      setNewNote("");
-      await loadAccount();
-      await loadLists();
-    } catch (err) {
-      setCreateError(mapCitizenApiError(err));
-    } finally {
-      setCreateBusy(false);
     }
   }
 
@@ -750,7 +740,7 @@ export function CitizenDashboard({
           <div className="rounded-lg border border-line bg-surface p-4">
             <h2 className="text-[15px] font-semibold text-fg">Follow &amp; start investigations</h2>
             <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Follow ongoing cases or submit an article from approved collections to assemble a dated dossier.
+              Follow ongoing cases or start a public-web investigation from an article URL.
             </p>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
@@ -964,18 +954,39 @@ export function CitizenDashboard({
   const accountWritesOpen = backendAvailable && !isReadOnly && config.writes;
   const provider = primarySignInProvider(user);
 
-  const needsEvidenceCount = investigations.filter((inv) => inv.open_requests > 0).length;
-  const myInvestigationsCount = me
-    ? investigations.filter((inv) => inv.created_by.handle === me.handle).length
-    : 0;
-  const displayedInvestigations = onlyMine && me
-    ? investigations.filter((inv) => inv.created_by.handle === me.handle)
+  const nonSyntheticInvestigations = unifiedLiveEnabled
+    ? investigations.filter((inv) => inv.work !== "synthetic")
     : investigations;
+  const liveOpenInvestigations = unifiedLiveEnabled
+    ? livePublicInvestigations.filter(
+        (inv) => inv.visibility === "public_open" && inv.openRequestCount > 0,
+      )
+    : [];
+  const displayedLiveInvestigations: Array<PublicLiveInvestigation & { role?: "owner" | "contributor" }> =
+    !unifiedLiveEnabled || onlyFollowing
+      ? []
+      : onlyMine
+        ? myLiveInvestigations.filter((inv) => !onlyOpenRequests || inv.openRequestCount > 0)
+        : livePublicInvestigations.filter(
+            (inv) => inv.visibility !== "private" && (!onlyOpenRequests || inv.openRequestCount > 0),
+          );
+
+  const needsEvidenceCount =
+    liveOpenInvestigations.length +
+    nonSyntheticInvestigations.filter((inv) => inv.open_requests > 0).length;
+  const myInvestigationsCount =
+    (unifiedLiveEnabled ? myLiveInvestigations.length : 0) +
+    (me ? nonSyntheticInvestigations.filter((inv) => inv.created_by.handle === me.handle).length : 0);
+  const exploreTotalCount =
+    (unifiedLiveEnabled ? livePublicInvestigations.length : 0) + nonSyntheticInvestigations.length;
+  const displayedInvestigations =
+    onlyMine && me
+      ? nonSyntheticInvestigations.filter((inv) => inv.created_by.handle === me.handle)
+      : nonSyntheticInvestigations;
 
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
-    { id: "explore", label: "Explore investigations", count: investigations.length || catalogInvestigations.length },
-    { id: "create", label: "Create investigation" },
+    { id: "explore", label: "Explore investigations", count: exploreTotalCount || catalogInvestigations.length },
     { id: "reviews", label: "Reviews & corrections" },
     { id: "requests", label: "Contribute & requests", count: needsEvidenceCount || catalogRequests.length },
     { id: "activity", label: "Activity & follows", count: activity.length },
@@ -991,6 +1002,7 @@ export function CitizenDashboard({
       onSelect={(id) => {
         setSection(id as DashboardSection);
         if (id === "activity" || id === "explore") void loadLists();
+        if (id === "explore" || id === "requests" || id === "overview") void loadLiveDirectory();
       }}
     >
       <header className="citizen-hero">
@@ -1081,27 +1093,31 @@ export function CitizenDashboard({
                       </button>
                     </div>
                     <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">My &amp; followed cases</p>
+                      <p className="text-[13px] font-medium text-muted-foreground">
+                        {unifiedLiveEnabled ? "My investigations" : "My & followed cases"}
+                      </p>
                       <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
-                        {myInvestigationsCount + follows.length}
+                        {unifiedLiveEnabled ? myInvestigationsCount : myInvestigationsCount + follows.length}
                       </p>
                       <button
                         type="button"
                         className="link mt-1 w-fit text-left text-[14px] font-medium"
                         onClick={() => {
                           setOnlyOpenRequests(false);
-                          setOnlyFollowing(true);
-                          setOnlyMine(false);
+                          setOnlyFollowing(!unifiedLiveEnabled);
+                          setOnlyMine(unifiedLiveEnabled);
                           setSection("explore");
                         }}
                       >
-                        View followed cases
+                        {unifiedLiveEnabled ? "View my investigations" : "View followed cases"}
                       </button>
                     </div>
                     <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">Contributions today</p>
+                      <p className="text-[13px] font-medium text-muted-foreground">
+                        {unifiedLiveEnabled ? "My contributions" : "Contributions today"}
+                      </p>
                       <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
-                        {me.limits.contributions.used}
+                        {unifiedLiveEnabled ? myLiveContributions.length : me.limits.contributions.used}
                       </p>
                       <button
                         type="button"
@@ -1191,7 +1207,7 @@ export function CitizenDashboard({
                     <input
                       type="checkbox"
                       checked={onlyOpenRequests}
-                      disabled={!backendAvailable}
+                      disabled={!backendAvailable && !unifiedLiveEnabled}
                       onChange={(event) => setOnlyOpenRequests(event.target.checked)}
                     />
                     <span>Needs evidence</span>
@@ -1209,7 +1225,7 @@ export function CitizenDashboard({
                     <input
                       type="checkbox"
                       checked={onlyMine}
-                      disabled={!backendAvailable}
+                      disabled={!backendAvailable && !unifiedLiveEnabled}
                       onChange={(event) => setOnlyMine(event.target.checked)}
                     />
                     <span>My investigations</span>
@@ -1217,6 +1233,59 @@ export function CitizenDashboard({
                 </div>
               </div>
               {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
+              {liveDirectoryError ? <p role="alert" className="form-alert">{liveDirectoryError}</p> : null}
+
+              {displayedLiveInvestigations.length > 0 ? (
+                <ul className="published-list" data-section="portal-live-explore">
+                  {displayedLiveInvestigations.map((item) => {
+                    const vis = visibilityMeta(item.visibility);
+                    const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
+                    const contributeHref = `${detailHref}#evidence-requests`;
+                    return (
+                      <li key={item.id} className="hosted-panel citizen-card">
+                        <div className="citizen-card-head">
+                          <div className="citizen-hero-badges">
+                            <StatusBadge label={`Live · ${vis.shortLabel}`} tone={vis.tone} />
+                            {item.role ? (
+                              <StatusBadge
+                                label={item.role === "owner" ? "Owner" : "Contributor"}
+                                tone="info"
+                              />
+                            ) : null}
+                            {item.openRequestCount > 0 ? (
+                              <StatusBadge
+                                label={`${item.openRequestCount} open ${item.openRequestCount === 1 ? "request" : "requests"}`}
+                                tone="warn"
+                              />
+                            ) : null}
+                          </div>
+                          {item.updatedAt ? (
+                            <span className="text-[13px] text-fg-3">{formatEpochSeconds(item.updatedAt)}</span>
+                          ) : null}
+                        </div>
+                        <h3>{item.title}</h3>
+                        {item.question ? <p className="hosted-subnote">{item.question}</p> : null}
+                        <p className="hosted-subnote">
+                          <code>{item.publisher}</code>
+                          {" · "}
+                          {item.storedArticles} {item.storedArticles === 1 ? "page" : "pages"}
+                          {item.latestVersion ? ` · V${item.latestVersion}` : ""}
+                        </p>
+                        <div className="workspace-toolbar">
+                          {item.visibility === "public_open" && item.openRequestCount > 0 ? (
+                            <Link href={contributeHref} className="button-primary">
+                              Contribute evidence
+                            </Link>
+                          ) : null}
+                          <Link href={detailHref} className="button-secondary">
+                            Inspect investigation
+                          </Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
 
               {backendAvailable ? (
                 displayedInvestigations.length ? (
@@ -1277,14 +1346,37 @@ export function CitizenDashboard({
                       </li>
                     ))}
                   </ul>
+                ) : displayedLiveInvestigations.length === 0 ? (
+                  <div className="space-y-4">
+                    <StatePanel
+                      kind="empty"
+                      title="No investigations match these filters"
+                      description="Start a new public-web investigation or adjust the filters."
+                    />
+                    {unifiedLiveEnabled ? (
+                      <div className="workspace-toolbar">
+                        <Link href="/investigations/new" className="button-primary">
+                          Start investigation
+                        </Link>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null
+              ) : displayedLiveInvestigations.length === 0 ? (
+                unifiedLiveEnabled ? (
+                  <div className="space-y-4">
+                    <StatePanel
+                      kind="empty"
+                      title="No investigations match these filters"
+                      description="Start a new public-web investigation or adjust the filters."
+                    />
+                    <div className="workspace-toolbar">
+                      <Link href="/investigations/new" className="button-primary">
+                        Start investigation
+                      </Link>
+                    </div>
+                  </div>
                 ) : (
-                  <StatePanel
-                    kind="empty"
-                    title="No citizen investigations returned"
-                    description="Start a new investigation or adjust the filters."
-                  />
-                )
-              ) : (
                 <section className="citizen-stack">
                   <p className="hosted-subnote">
                     Showing reviewed public catalog dossiers (read-only) while the citizen backend API is unavailable.
@@ -1304,101 +1396,8 @@ export function CitizenDashboard({
                     ))}
                   </ul>
                 </section>
-              )}
-            </section>
-          ) : null}
-
-          {section === "create" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="create-inv-heading">
-              <div className="citizen-card-head">
-                <h2 id="create-inv-heading">Create investigation</h2>
-                <StatusBadge
-                  label={
-                    !backendAvailable
-                      ? "Service unavailable"
-                      : !me?.controls.investigations
-                        ? "Paused by admins"
-                        : "Open"
-                  }
-                  tone={canWrite && me?.controls.investigations ? "info" : "warn"}
-                />
-              </div>
-              <form className="auth-form" onSubmit={handleCreateInvestigation} noValidate>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-collection">
-                    Collection
-                  </label>
-                  <select
-                    id="create-collection"
-                    className="field-input"
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newCollection}
-                    onChange={(event) => setNewCollection(event.target.value)}
-                  >
-                    {me?.collections.length ? (
-                      me.collections.map((col) => (
-                        <option key={col.collection_id} value={col.collection_id}>
-                          {collectionLabel(col.collection_id)} ({col.work})
-                        </option>
-                      ))
-                    ) : (
-                      <option value="">No collections available until the service responds</option>
-                    )}
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-title">
-                    Investigation title (8 to 160 characters)
-                  </label>
-                  <input
-                    id="create-title"
-                    type="text"
-                    className="field-input"
-                    minLength={8}
-                    maxLength={160}
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newTitle}
-                    onChange={(event) => setNewTitle(event.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-url">
-                    Source URL
-                  </label>
-                  <input
-                    id="create-url"
-                    type="url"
-                    className="field-input"
-                    placeholder="https://..."
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newUrl}
-                    onChange={(event) => setNewUrl(event.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-note">
-                    Private note <span className="optional">(owner only, max 2,000 chars)</span>
-                  </label>
-                  <textarea
-                    id="create-note"
-                    className="field-input"
-                    rows={3}
-                    maxLength={2000}
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newNote}
-                    onChange={(event) => setNewNote(event.target.value)}
-                  />
-                </div>
-                {createError ? <p role="alert" className="form-alert">{createError}</p> : null}
-                {createResult ? <p role="status" className="hosted-subnote">{createResult}</p> : null}
-                <button
-                  type="submit"
-                  className="button-primary"
-                  disabled={!canWrite || !me?.controls.investigations || createBusy}
-                >
-                  {createBusy ? "Submitting..." : "Submit investigation"}
-                </button>
-              </form>
+                )
+              ) : null}
             </section>
           ) : null}
 
@@ -1856,9 +1855,78 @@ export function CitizenDashboard({
 
           {section === "requests" ? (
             <section className="citizen-stack" aria-labelledby="requests-heading">
+              {unifiedLiveEnabled ? (
+                <div className="hosted-panel citizen-card space-y-4" data-section="portal-live-requests">
+                  <div className="citizen-card-head">
+                    <h2 id="requests-heading">Open public-web evidence requests</h2>
+                    <StatusBadge
+                      label={
+                        liveOpenInvestigations.length > 0
+                          ? `${liveOpenInvestigations.length} open`
+                          : "No open live requests"
+                      }
+                      tone={liveOpenInvestigations.length > 0 ? "ok" : "neutral"}
+                    />
+                  </div>
+                  <p className="hosted-subnote">
+                    Select an open public-web investigation below to review its exact claim passages and submit a
+                    primary source directly on the investigation dossier.
+                  </p>
+                  {liveOpenInvestigations.length > 0 ? (
+                    <ul className="published-list">
+                      {liveOpenInvestigations.map((item) => {
+                        const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
+                        return (
+                          <li key={item.id} className="hosted-panel citizen-card">
+                            <div className="citizen-card-head">
+                              <div className="citizen-hero-badges">
+                                <StatusBadge label="Live · Open to contributions" tone="ok" />
+                                <StatusBadge
+                                  label={`${item.openRequestCount} open ${item.openRequestCount === 1 ? "request" : "requests"}`}
+                                  tone="warn"
+                                />
+                              </div>
+                              {item.updatedAt ? (
+                                <span className="text-[13px] text-fg-3">{formatEpochSeconds(item.updatedAt)}</span>
+                              ) : null}
+                            </div>
+                            <h3>{item.title}</h3>
+                            {item.question ? <p className="hosted-subnote">{item.question}</p> : null}
+                            <p className="hosted-subnote">
+                              <code>{item.publisher}</code>
+                              {item.latestVersion ? ` · V${item.latestVersion}` : ""}
+                            </p>
+                            <div className="workspace-toolbar">
+                              <Link href={`${detailHref}#evidence-requests`} className="button-primary">
+                                Contribute evidence
+                              </Link>
+                              <Link href={detailHref} className="button-secondary">
+                                Inspect investigation
+                              </Link>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="workspace-toolbar">
+                      <Link href="/investigations/new" className="button-primary">
+                        Start investigation
+                      </Link>
+                      <Link href="/cases" className="button-secondary">
+                        Explore investigations
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {(!unifiedLiveEnabled || nonSyntheticInvestigations.some((i) => i.open_requests > 0)) ? (
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
-                  <h2 id="requests-heading">Contribute evidence</h2>
+                  <h2 id={unifiedLiveEnabled ? "legacy-requests-heading" : "requests-heading"}>
+                    {unifiedLiveEnabled ? "Historical dossier contributions" : "Contribute evidence"}
+                  </h2>
                   <StatusBadge
                     label={canWrite && me?.controls.contributions ? "Open contributions" : "Unavailable"}
                     tone={canWrite && me?.controls.contributions ? "info" : "warn"}
@@ -1872,7 +1940,7 @@ export function CitizenDashboard({
                   review, and you can track collection status in your private receipts.
                 </p>
                 <form className="auth-form" onSubmit={handleAddContribution} noValidate>
-                  {investigations.length > 0 ? (
+                  {nonSyntheticInvestigations.length > 0 ? (
                     <div className="field-group">
                       <label className="field-label" htmlFor="contrib-inv-select">
                         Choose an investigation
@@ -1881,13 +1949,13 @@ export function CitizenDashboard({
                         id="contrib-inv-select"
                         className="field-input"
                         disabled={!canWrite || !me?.controls.contributions}
-                        value={investigations.some((i) => i.investigation_id === contribInvId) ? contribInvId : ""}
+                        value={nonSyntheticInvestigations.some((i) => i.investigation_id === contribInvId) ? contribInvId : ""}
                         onChange={(event) => {
                           if (event.target.value) setContribInvId(event.target.value);
                         }}
                       >
                         <option value="">Select from active investigations…</option>
-                        {investigations.map((inv) => (
+                        {nonSyntheticInvestigations.map((inv) => (
                           <option key={inv.investigation_id} value={inv.investigation_id}>
                             {inv.title} ({inv.open_requests} open requests)
                           </option>
@@ -1959,6 +2027,7 @@ export function CitizenDashboard({
                   </button>
                 </form>
               </div>
+              ) : null}
 
               {catalogRequests.length ? (
                 <div className="citizen-stack">

@@ -125,22 +125,26 @@ export default async function CasesPage({ searchParams }: {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={publicContributionsOpen || liveOpenCount > 0 ? "secondary" : "outline"}>
+              <Badge variant={publicContributionsOpen || liveOpenCount > 0 || unifiedLive ? "secondary" : "outline"}>
                 {liveOpenCount > 0
                   ? `${liveOpenCount} live public ${plural(liveOpenCount, "investigation")} open to contributions`
-                  : publicContributionsOpen
-                    ? `${publicOpenRequests} open public ${plural(publicOpenRequests, "request")}`
-                    : "Public catalog is read-only right now"}
+                  : unifiedLive
+                    ? "Open public-web investigations"
+                    : publicContributionsOpen
+                      ? `${publicOpenRequests} open public ${plural(publicOpenRequests, "request")}`
+                      : "Public catalog is read-only right now"}
               </Badge>
             </div>
             <p className="mt-2 text-[15px] leading-relaxed text-fg-2">
               {liveOpenCount > 0
                 ? `${liveOpenCount} live public-web ${plural(liveOpenCount, "investigation")} currently ${liveOpenCount === 1 ? "accepts" : "accept"} primary source contributions from signed-in citizens.`
-                : publicContributionsOpen
-                  ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
-                  : !unifiedLive && publicOpenRequests > 0
-                    ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
-                    : "No published public investigations currently have open evidence requests accepting submissions. Start a new public-web investigation or explore existing dossiers below."}
+                : unifiedLive
+                  ? "Start a new public-web investigation from any public HTTPS article URL, or inspect published dossiers below."
+                  : publicContributionsOpen
+                    ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
+                    : publicOpenRequests > 0
+                      ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
+                      : "No published public investigations currently have open evidence requests accepting submissions. Start a new public-web investigation or explore existing dossiers below."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">
@@ -179,11 +183,7 @@ export default async function CasesPage({ searchParams }: {
             <h2 id="live-public-investigations-heading" className="text-h3">
               Live public-web investigations
             </h2>
-            {unifiedLive ? (
-              <Link href="/investigations/new" className="link text-[15px] font-medium">
-                Start a new investigation
-              </Link>
-            ) : legacyLiveHref ? (
+            {legacyLiveHref ? (
               <a href={legacyLiveHref} className="link text-[15px] font-medium">
                 Open live directory
               </a>

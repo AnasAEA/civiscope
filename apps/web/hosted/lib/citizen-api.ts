@@ -195,13 +195,6 @@ export const investigationsPageSchema = z.object({
 });
 export type InvestigationsPage = z.infer<typeof investigationsPageSchema>;
 
-export const createInvestigationResponseSchema = z.object({
-  receipt_id: uuid,
-  investigation_id: uuid,
-  created: z.boolean(),
-});
-export type CreateInvestigationResponse = z.infer<typeof createInvestigationResponseSchema>;
-
 export const contributionResponseSchema = z.object({
   contribution_id: uuid,
   investigation_id: uuid,
@@ -726,21 +719,6 @@ export function createCitizenApiClient(getToken: TokenProvider, fetchImpl: Fetch
         ? `/investigations/${investigationId}/versions/${versionRecordId}/evidence-requests`
         : `/investigations/${investigationId}/evidence-requests`;
       return request<unknown>("GET", path, { signal });
-    },
-    createInvestigation(input: {
-      collection_id: string;
-      submitted_url: string;
-      title: string;
-      note?: string;
-      idempotency_key?: string;
-    }) {
-      return request("POST", "/investigations", {
-        body: {
-          ...input,
-          idempotency_key: input.idempotency_key ?? createIdempotencyKey("inv"),
-        },
-        schema: createInvestigationResponseSchema,
-      });
     },
     addContribution(
       investigationId: string,
