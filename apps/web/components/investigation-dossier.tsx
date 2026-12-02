@@ -14,6 +14,7 @@ import type {
 import {
   buildPageLookup,
   cardLimitations,
+  EVIDENCE_PROVENANCE_BADGE,
   formatUtc,
   hostAndPath,
   partitionChronology,
@@ -23,6 +24,7 @@ import {
   sourceFieldLabel,
   verifyDossierEvidence,
   verifyEvidenceSpan,
+  type EvidenceProvenance,
   type ResolvedPage,
 } from "@/lib/investigation";
 import { PageLabel } from "./page-label";
@@ -34,6 +36,7 @@ type InvestigationDossierProps = {
   machineVersion: MachineSummary | null;
   artifactTexts: ArtifactTextLookup;
   historyAvailable?: boolean;
+  provenance?: EvidenceProvenance;
 };
 
 const RUN_STATUS_LABELS: Record<string, string> = {
@@ -197,6 +200,7 @@ export function InvestigationDossier({
   machineVersion,
   artifactTexts,
   historyAvailable = false,
+  provenance,
 }: InvestigationDossierProps) {
   const { pages, submittedVersionId } = buildPageLookup(version, machineVersion);
   const pageList = Array.from(pages.values());
@@ -219,7 +223,9 @@ export function InvestigationDossier({
     version.relationships,
     artifactTexts
   );
-  const isFixture = machineVersion?.fixture !== false;
+  const resolvedProvenance: EvidenceProvenance =
+    provenance ?? (machineVersion?.fixture === false ? "live" : "synthetic");
+  const provenanceBadge = EVIDENCE_PROVENANCE_BADGE[resolvedProvenance];
   const showHistoryNotice = version.hasChanges && !historyAvailable;
 
   return (
@@ -233,9 +239,12 @@ export function InvestigationDossier({
             <span className="meta-badge">
               {historyAvailable ? "No human endorsement" : "Not reviewed or endorsed by a person"}
             </span>
-            {isFixture ? (
-              <span className="meta-badge meta-badge-fixture">Synthetic fixture data</span>
-            ) : null}
+            <span
+              className={provenanceBadge.className}
+              data-evidence-provenance={resolvedProvenance}
+            >
+              {provenanceBadge.label}
+            </span>
           </p>
         </div>
 

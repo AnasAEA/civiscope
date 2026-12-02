@@ -369,6 +369,13 @@ try {
   const fetchWrong = await submitWithFetch(page, wrongCode("e".repeat(32)));
   assert.equal(fetchWrong.status(), 303);
   await page.locator('[role="alert"]', { hasText: "invalid or expired" }).waitFor();
+  await page.waitForFunction(
+    () => document.activeElement?.id === "live-invite",
+    undefined,
+    { timeout: 3000 },
+  );
+  assert.equal(await page.locator("#live-invite").getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator("#live-invite").getAttribute("aria-describedby"), "live-invite-error");
   assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, SHARED);
   assert.equal(await hasSession(scripted), false);
 

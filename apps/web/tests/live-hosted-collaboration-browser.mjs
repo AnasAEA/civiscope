@@ -362,7 +362,15 @@ try {
     assert.equal(await heroLink.getAttribute("href"), `${LIVE_PUBLIC_ORIGIN}/live-demo`);
     assert.equal(await bandLink.getAttribute("href"), `${LIVE_PUBLIC_ORIGIN}/live-demo`);
     await runAxe(pageOn, "hosted-home-gated-live-entry");
-    await assertNoOverflow(pageOn, "hosted-home-gated-live-entry");
+    await pageOn.locator("footer").getByText(/time-lapse by NASA astronaut Jack Fischer/).waitFor();
+    for (const width of [320, 360, 390, 1440]) {
+      await pageOn.setViewportSize({ width, height: 844 });
+      await assertNoOverflow(pageOn, `hosted-home-gated-live-entry at ${width}px`);
+      for (const link of [heroLink, bandLink]) {
+        const bounds = await link.boundingBox();
+        assert(bounds && bounds.x >= -1 && bounds.x + bounds.width <= width + 1);
+      }
+    }
     if (SCREENSHOT_DIR) {
       await pageOn.screenshot({ path: join(SCREENSHOT_DIR, "hosted-home-gated-live-entry.png"), fullPage: false });
     }
@@ -739,10 +747,12 @@ try {
   await pageB.locator("#live-contrib-url").fill(WMO_URL);
   await pageB.getByRole("button", { name: "Collect source & create next version" }).click();
   await pageB.locator('[data-section="live-contribution-form"] [role="alert"]').filter({ hasText: /already stored/i }).waitFor();
+  assert.equal(await pageB.getByRole("alert").filter({ hasText: /already stored/i }).count(), 1);
 
   await pageB.locator("#live-contrib-url").fill(FAILING_URL);
   await pageB.getByRole("button", { name: "Collect source & create next version" }).click();
   await pageB.locator('[data-section="live-contribution-form"] [role="alert"]').filter({ hasText: /previously published versions remain intact/i }).waitFor();
+  assert.equal(await pageB.getByRole("alert").filter({ hasText: /previously published versions remain intact/i }).count(), 1);
   await pageB.getByText("Viewing V1 of 1 (max 3)", { exact: true }).waitFor();
 
   await pageB.locator("#live-contrib-url").fill(COPERNICUS_URL);

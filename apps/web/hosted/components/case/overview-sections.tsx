@@ -66,11 +66,11 @@ function PageCard({ source, hub, passage, differs, fictional, name }: {
   source: Source; hub: Source; passage: string; differs: boolean; fictional: boolean; name: string;
 }) {
   return (
-    <Card className="gap-5 py-6">
+    <Card className="min-w-0 gap-5 py-6">
       <CardHeader className="flex flex-wrap items-start justify-between gap-2 px-6">
-        <span className="min-w-0">
+        <span className="min-w-0 max-w-full">
           <span className="block truncate text-[15px] font-medium">{name}</span>
-          <span className="block text-[13px] text-muted-foreground">{hostOf(source.url)}</span>
+          <span className="block truncate text-[13px] text-muted-foreground">{hostOf(source.url)}</span>
         </span>
         <span className="flex flex-wrap gap-1.5">
           {fictional ? <Badge variant="outline">Fictional site</Badge> : null}
@@ -148,7 +148,7 @@ export function StatedDates({ version, compact = false }: { version: Publication
   const sorted = [...version.sources].filter((s) => s.declared_at).sort((a, b) => Date.parse(a.declared_at!) - Date.parse(b.declared_at!));
 
   return (
-    <figure aria-labelledby="stated-dates-title">
+    <figure aria-labelledby="stated-dates-title" className="relative">
       <p className="eyebrow">When does each page say it was published?</p>
       <h2 id="stated-dates-title" className={compact ? "mt-2 text-[22px] font-medium leading-tight tracking-[-0.015em]" : "mt-2 text-h3"}>{title}</h2>
       <div className="mt-6 min-w-0 overflow-hidden" role="img" aria-label={`${title}. Each date is the one the page states about itself.`}>
@@ -160,7 +160,7 @@ export function StatedDates({ version, compact = false }: { version: Publication
         </p>
       ) : null}
       <figcaption className="mt-2 text-[15px] text-fg-2">Each date is the one the page states about itself. Civiscope does not decide which is right.</figcaption>
-      <div className="sr-only">
+      <div className="sr-only left-0 top-0">
       <table>
         <caption>Dates stated by each saved page</caption>
         <thead><tr><th scope="col">Page</th><th scope="col">Date it states</th><th scope="col">Saved</th></tr></thead>
