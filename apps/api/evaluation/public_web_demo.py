@@ -25,7 +25,6 @@ from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.claim_comparison.semantic import (
-    ModelUnavailable,
     comparator_from_env,
     semantic_compare_requests,
 )
@@ -224,25 +223,34 @@ def _bundle_from_publication(
         response = requests_output.model_dump(mode="json")
         try:
             comparator = comparator_from_env()
-        except ModelUnavailable as error:
+        except Exception as error:  # missing or damaged models: keep the rules comparison
             comparator = None
-            profile = {"requested": "semantic", "used": None, "fallback": str(error)[:200]}
+            profile = {
+                "requested": "semantic",
+                "used": None,
+                "fallback": f"{type(error).__name__}: {error}"[:200],
+            }
         if comparator is not None:
             profile["requested"] = "semantic"
-            comparisons = semantic_compare_requests(
-                comparator,
-                run,
-                response,
-                version_record_id=record_id,
-                machine_version_id=version.machine_version_id,
-                artifacts=published,
-            )
-            profile["used"] = "semantic"
-            profile["models"] = [
-                {"repository": r.repository, "revision": r.revision, "file": r.weights}
-                for r in comparator.models.records
-            ]
-        else:
+            try:
+                comparisons = semantic_compare_requests(
+                    comparator,
+                    run,
+                    response,
+                    version_record_id=record_id,
+                    machine_version_id=version.machine_version_id,
+                    artifacts=published,
+                )
+            except Exception as error:  # the bundle must still be produced
+                comparator = None
+                profile["fallback"] = f"{type(error).__name__}: {error}"[:200]
+            else:
+                profile["used"] = "semantic"
+                profile["models"] = [
+                    {"repository": r.repository, "revision": r.revision, "file": r.weights}
+                    for r in comparator.models.records
+                ]
+        if comparator is None:
             comparisons = compare_requests(
                 response,
                 version_record_id=record_id,

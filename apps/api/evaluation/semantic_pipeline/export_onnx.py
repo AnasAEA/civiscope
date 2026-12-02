@@ -14,19 +14,27 @@ import time
 from pathlib import Path
 
 CHECKPOINTS = {
-    # name: (repository, revision or None to resolve and record, kind)
+    # name: (repository, pinned commit, kind)
     "verifier-deberta-base-fever": (
         "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
         "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
         "classifier",
     ),
-    "verifier-deberta-small-long": ("tasksource/deberta-small-long-nli", None, "classifier"),
-    "verifier-deberta-large-wanli": (
-        "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli",
-        None,
+    "verifier-deberta-small-long": (
+        "tasksource/deberta-small-long-nli",
+        "9a77395d4d3751be9e2a69c4ae318491d9b3fffb",
         "classifier",
     ),
-    "reranker-minilm-l6": ("cross-encoder/ms-marco-MiniLM-L6-v2", None, "classifier"),
+    "verifier-deberta-large-wanli": (
+        "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli",
+        "b3546ea6b0346eb6f8d5d68b13c7dc6d0376b3d7",
+        "classifier",
+    ),
+    "reranker-minilm-l6": (
+        "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+        "classifier",
+    ),
     "encoder-e5-small": (
         "intfloat/multilingual-e5-small",
         "614241f622f53c4eeff9890bdc4f31cfecc418b3",
@@ -53,12 +61,11 @@ def export(name: str, out: Path) -> dict:
     import numpy as np
     import onnxruntime as ort
     import torch
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import snapshot_download
     from onnxruntime.quantization import QuantType, quantize_dynamic
     from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
 
     repo, revision, kind = CHECKPOINTS[name]
-    revision = revision or HfApi().model_info(repo).sha
     local = snapshot_download(
         repo,
         revision=revision,

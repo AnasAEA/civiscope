@@ -136,3 +136,25 @@ def test_exhausted_budget_leaves_unread_passages_open(monkeypatch):
     unread = [item for item in evidence if item.reason == "time_budget_exhausted"]
     assert unread
     assert all(item.relationship == "insufficient" for item in unread)
+
+
+def test_verifier_failure_falls_back_to_the_rules(monkeypatch):
+    payload = _capture_pages(
+        monkeypatch,
+        "The county council opened twelve new public libraries across the region last spring.",
+        "Visitors praised the reading rooms and the longer opening hours at the county libraries.",
+    )
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "evaluation"))
+    import public_web_demo
+
+    comparator = fake_comparator()
+
+    def broken(premises, hypotheses):
+        raise RuntimeError("onnxruntime session failed")
+
+    monkeypatch.setattr(comparator.models.verifier, "nli", broken)
+    monkeypatch.setattr(public_web_demo, "comparator_from_env", lambda: comparator)
+    bundle = public_web_demo.analyze(payload, [])
+    assert bundle["comparison_profile"]["used"] == "deterministic"
+    assert bundle["comparison_profile"]["fallback"].startswith("RuntimeError")
+    assert bundle["claim_comparisons"].method.name == "civiscope-bounded-claim-comparison"
