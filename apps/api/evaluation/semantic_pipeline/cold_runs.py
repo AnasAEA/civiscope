@@ -141,6 +141,10 @@ def summarize(runs: list[dict]) -> dict:
             "within_hosted_deadline": sum(run["within_hosted_deadline"] for run in ok),
             "peak_rss_mib_max": max((run["peak_rss_mib"] for run in chosen), default=None),
             "time_budget_exhausted": sum(run["time_budget_exhausted"] for run in ok),
+            "windows_dropped_max": max(
+                (run["comparison_profile"].get("pool", {}).get("windows_dropped", 0) for run in ok),
+                default=None,
+            ),
             "fallbacks": fallbacks,
         }
     return out
@@ -163,6 +167,9 @@ def main() -> None:
     parser.add_argument("--models", type=Path, required=True)
     parser.add_argument("--verifier", default="verifier-deberta-base-fever")
     parser.add_argument("--repeat", type=int, default=2)
+    parser.add_argument(
+        "--deadline", type=float, help="SEMANTIC_DEADLINE_SECONDS for the semantic runs"
+    )
     parser.add_argument("--v2-gold", type=Path)
     parser.add_argument("--v2-captures", type=Path)
     parser.add_argument("captures", type=Path, nargs="*")
@@ -175,9 +182,12 @@ def main() -> None:
         "SEMANTIC_MODEL_DIR": str(args.models),
         "SEMANTIC_VERIFIER": args.verifier,
     }
+    if args.deadline is not None:
+        semantic["SEMANTIC_DEADLINE_SECONDS"] = str(args.deadline)
     report = {
         "verifier": args.verifier,
         "hosted_deadline_seconds": HOSTED_DEADLINE,
+        "semantic_deadline_seconds": args.deadline,
         "runtime": runtime(),
         "runs": [],
     }

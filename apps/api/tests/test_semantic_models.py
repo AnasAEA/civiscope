@@ -15,7 +15,7 @@ def _model(directory: Path, *, labels=LABELS, parity=None, int8=True) -> Path:
     directory.mkdir()
     contents = {
         "model.onnx": b"fp32 weights",
-        "config.json": json.dumps({"id2label": labels}).encode(),
+        "config.json": json.dumps({"id2label": labels} if labels else {}).encode(),
         "tokenizer.json": b'{"model": "tokens"}',
     }
     if int8:
@@ -29,6 +29,7 @@ def _model(directory: Path, *, labels=LABELS, parity=None, int8=True) -> Path:
         "repository": "test/model",
         "revision": "a" * 40,
         "labels": LABELS,
+        "kind": "classifier",
         "parity": parity or {"fp32": {"max_abs_diff": 1e-5, "argmax_agreement": 1.0}},
         "files": files,
     }
@@ -60,6 +61,14 @@ def test_labels_that_differ_from_provenance_are_refused(tmp_path):
     directory = _model(tmp_path / "verifier", labels=swapped)
     with pytest.raises(ModelUnavailable, match="labels differ"):
         _record(directory, "model.onnx", verify=False)
+
+
+def test_an_encoder_needs_no_labels(tmp_path):
+    directory = _model(tmp_path / "encoder", labels=None)
+    provenance = json.loads((directory / "provenance.json").read_text())
+    provenance["kind"] = "encoder"
+    (directory / "provenance.json").write_text(json.dumps(provenance))
+    assert _record(directory, "model.onnx", verify=True).name == "encoder"
 
 
 def test_a_missing_tokenizer_is_refused(tmp_path):

@@ -74,12 +74,14 @@ def _record(directory: Path, weights: str, verify: bool) -> ModelRecord:
         if name in WEIGHTS and name != weights:
             continue
         used.append((name, expected["sha256"], expected["bytes"]))
-    config = json.loads((directory / "config.json").read_text())
-    recorded = provenance.get("labels")
-    if recorded is not None and {str(k): v for k, v in (config.get("id2label") or {}).items()} != {
-        str(k): v for k, v in recorded.items()
-    }:
-        raise ModelUnavailable(f"{directory.name}: config.json labels differ from provenance")
+    # Labels only mean something for a classifier: for the verifier they decide which column is
+    # entailment. An encoder's config.json has none.
+    if provenance.get("kind", "classifier") == "classifier":
+        config = json.loads((directory / "config.json").read_text())
+        found = {str(k): v for k, v in (config.get("id2label") or {}).items()}
+        recorded = {str(k): v for k, v in (provenance.get("labels") or {}).items()}
+        if not found or found != recorded:
+            raise ModelUnavailable(f"{directory.name}: config.json labels differ from provenance")
     precision = "int8" if weights == "model.int8.onnx" else "fp32"
     parity = (provenance.get("parity") or {}).get(precision) or {}
     if precision == "fp32" and not (
