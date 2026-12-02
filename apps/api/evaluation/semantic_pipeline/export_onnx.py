@@ -140,10 +140,14 @@ def export(name: str, out: Path) -> dict:
             exporter = "dynamo" if dynamo else "torchscript"
             break
     int8 = target / "model.int8.onnx"
-    quantize_dynamic(str(fp32), str(int8), weight_type=QuantType.QInt8, per_channel=True)
+    # Dynamic INT8 changed 15% of DeBERTa verifier decisions on SciFact pairs (quantize_check.py),
+    # so verifiers ship in fp32 and only the retrieval models are quantized.
+    quantized = not name.startswith("verifier-")
+    if quantized:
+        quantize_dynamic(str(fp32), str(int8), weight_type=QuantType.QInt8, per_channel=True)
     export_seconds = time.perf_counter() - started
     parity = {}
-    for label, path in (("fp32", fp32), ("int8", int8)):
+    for label, path in (("fp32", fp32), ("int8", int8)) if quantized else (("fp32", fp32),):
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         got = session.run(None, feeds)[0]
         entry = {"max_abs_diff": float(np.abs(got - reference).max())}
@@ -167,7 +171,7 @@ def export(name: str, out: Path) -> dict:
             "torch": torch.__version__,
             "onnxruntime": ort.__version__,
             "exporter": exporter,
-            "quantization": "dynamic QInt8 weights, per-channel",
+            "quantization": "dynamic QInt8 weights, per-channel" if quantized else "none",
             "seconds": round(export_seconds, 2),
         },
         "parity": parity,

@@ -249,7 +249,8 @@ def main() -> None:
     parser.add_argument("--verifier", required=True)
     parser.add_argument("--reranker", default="reranker-minilm-l6")
     parser.add_argument("--encoder", default="encoder-e5-small")
-    parser.add_argument("--precision", default="int8", choices=("int8", "fp32"))
+    parser.add_argument("--verifier-precision", default="fp32", choices=("int8", "fp32"))
+    parser.add_argument("--retrieval-precision", default="int8", choices=("int8", "fp32"))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--support", type=float, default=Policy().support)
@@ -266,7 +267,8 @@ def main() -> None:
         verifier=args.verifier,
         reranker=args.reranker or None,
         encoder=args.encoder or None,
-        precision=args.precision,
+        verifier_precision=args.verifier_precision,
+        retrieval_precision=args.retrieval_precision,
         threads=args.threads,
     )
     load_seconds = time.perf_counter() - started
@@ -283,7 +285,7 @@ def main() -> None:
             }
             for r in models.records
         ],
-        "precision": args.precision,
+        "precision": {"verifier": args.verifier_precision, "retrieval": args.retrieval_precision},
         "threads": args.threads,
         "policy": {"support": args.support, "contradiction": args.contradiction},
         "load_seconds": round(load_seconds, 3),

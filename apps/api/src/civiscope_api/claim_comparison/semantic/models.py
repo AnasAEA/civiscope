@@ -77,23 +77,23 @@ class _Session:
         self.inputs = [item.name for item in self.session.get_inputs()]
         self.tokenizer = Tokenizer.from_file(str(record.path / "tokenizer.json"))
         self.tokenizer.no_padding()
-        self.tokenizer.no_truncation()
         config = json.loads((record.path / "config.json").read_text())
         self.pad_id = int(config.get("pad_token_id") or 0)
         self.labels = {int(k): v.casefold() for k, v in (config.get("id2label") or {}).items()}
 
     def _encode(self, first: Sequence[str], second: Sequence[str] | None, max_tokens: int):
         if second is None:
-            encodings = self.tokenizer.encode_batch(list(first))
-        else:
-            encodings = self.tokenizer.encode_batch(list(zip(first, second, strict=True)))
-        rows = []
-        for encoding in encodings:
-            if len(encoding.ids) > max_tokens:
-                # Pairs keep the hypothesis whole: trim the premise from its end.
-                encoding.truncate(max_tokens, direction="right")
-            rows.append(encoding)
-        return rows
+            self.tokenizer.enable_truncation(max_tokens)
+            return self.tokenizer.encode_batch(list(first))
+        pairs = list(zip(first, second, strict=True))
+        # Trim the premise (or passage) only, so the claim is always read whole. A claim longer
+        # than the budget on its own makes only_first fail; then both sides are cut.
+        try:
+            self.tokenizer.enable_truncation(max_tokens, strategy="only_first")
+            return self.tokenizer.encode_batch(pairs)
+        except Exception:
+            self.tokenizer.enable_truncation(max_tokens, strategy="longest_first")
+            return self.tokenizer.encode_batch(pairs)
 
     def _run(self, rows, batch: int) -> list[np.ndarray]:
         order = sorted(range(len(rows)), key=lambda i: len(rows[i].ids))
@@ -193,19 +193,26 @@ def load_models(
     verifier: str,
     reranker: str | None = "reranker-minilm-l6",
     encoder: str | None = "encoder-e5-small",
-    precision: str = "int8",
+    verifier_precision: str = "fp32",
+    retrieval_precision: str = "int8",
     threads: int = 4,
     verify_digests: bool = False,
 ) -> SemanticModels:
+    """DeBERTa verifiers lose too much under dynamic INT8 (see the evaluation write-up), so the
+    verifier defaults to fp32 while the retrieval models use INT8."""
     if not 1 <= threads <= 8:
         raise ValueError("choose between one and eight inference threads")
-    weights = "model.int8.onnx" if precision == "int8" else "model.onnx"
 
-    def record(name: str) -> ModelRecord:
+    def record(name: str, precision: str) -> ModelRecord:
+        if precision not in ("int8", "fp32"):
+            raise ValueError(f"precision must be int8 or fp32, got {precision!r}")
+        weights = "model.int8.onnx" if precision == "int8" else "model.onnx"
         return _record(root / name, weights, verify_digests)
 
     return SemanticModels(
-        verifier=PairClassifier(record(verifier), threads),
-        reranker=PairClassifier(record(reranker), threads) if reranker else None,
-        encoder=Encoder(record(encoder), threads) if encoder else None,
+        verifier=PairClassifier(record(verifier, verifier_precision), threads),
+        reranker=PairClassifier(record(reranker, retrieval_precision), threads)
+        if reranker
+        else None,
+        encoder=Encoder(record(encoder, retrieval_precision), threads) if encoder else None,
     )

@@ -62,7 +62,8 @@ def comparator_from_env() -> SemanticComparator | None:
     models = load_models(
         root,
         verifier=os.environ.get("SEMANTIC_VERIFIER", DEFAULT_VERIFIER),
-        precision=os.environ.get("SEMANTIC_PRECISION", "int8"),
+        verifier_precision=os.environ.get("SEMANTIC_VERIFIER_PRECISION", "fp32"),
+        retrieval_precision=os.environ.get("SEMANTIC_RETRIEVAL_PRECISION", "int8"),
         threads=int(os.environ.get("SEMANTIC_THREADS", "4")),
     )
     return SemanticComparator(models)

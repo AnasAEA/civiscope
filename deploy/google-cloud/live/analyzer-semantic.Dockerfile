@@ -18,7 +18,8 @@ ARG VERIFIER=verifier-deberta-large-wanli
 # The large verifier needs about 10 GiB while exporting; build where swap or RAM allows it.
 RUN python export_onnx.py /models encoder-e5-small reranker-minilm-l6 "$VERIFIER" \
     && python -c "import json,sys; r=json.load(open('/models/exports.json')); sys.exit(0 if len(r)==3 else 'export failed')" \
-    && find /models -name 'model.onnx' -delete \
+    && find /models -path '*/encoder-*/model.onnx' -delete \
+    && find /models -path '*/reranker-*/model.onnx' -delete \
     && find /models -name 'model.*.onnx' ! -name 'model.int8.onnx' -delete
 
 FROM python:3.13-slim AS build
@@ -38,7 +39,8 @@ COPY apps/api/evaluation/public_web_cloud.py apps/api/evaluation/public_web_live
 ARG VERIFIER=verifier-deberta-large-wanli
 ENV PYTHONPATH=/srv/apps/api/src PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 \
     CLAIM_COMPARISON_PROFILE=semantic SEMANTIC_MODEL_DIR=/srv/models \
-    SEMANTIC_VERIFIER=$VERIFIER SEMANTIC_PRECISION=int8 SEMANTIC_THREADS=4 \
+    SEMANTIC_VERIFIER=$VERIFIER SEMANTIC_VERIFIER_PRECISION=fp32 \
+    SEMANTIC_RETRIEVAL_PRECISION=int8 SEMANTIC_THREADS=4 \
     HF_HUB_OFFLINE=1
 USER 65532:65532
 ENTRYPOINT ["python", "/srv/public_web_live.py"]

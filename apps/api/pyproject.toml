@@ -52,3 +52,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# Frozen gold: quotes are copied verbatim from the captured pages.
+"evaluation/semantic_pipeline/frozen/*" = ["E501"]
