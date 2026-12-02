@@ -24,6 +24,11 @@ from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.claim_comparison.projection import compare_requests
+from civiscope_api.claim_comparison.semantic import (
+    ModelUnavailable,
+    comparator_from_env,
+    semantic_compare_requests,
+)
 from civiscope_api.contracts import (
     AcquisitionBudget,
     AcquisitionRequest,
@@ -211,15 +216,40 @@ def _bundle_from_publication(
     requests_output = publication.evidence_requests
     artifacts = {artifact.version_id: artifact for artifact in run.artifacts}
     comparisons = None
+    profile = {"requested": "deterministic", "used": None}
     if version is not None and requests_output is not None and record_id is not None:
         # A's bounded comparison (#140) over the claim requests above, read against the
         # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
-        comparisons = compare_requests(
-            requests_output.model_dump(mode="json"),
-            version_record_id=record_id,
-            machine_version_id=version.machine_version_id,
-            artifacts={ref.version_id: artifacts[ref.version_id] for ref in version.artifacts},
-        )
+        published = {ref.version_id: artifacts[ref.version_id] for ref in version.artifacts}
+        response = requests_output.model_dump(mode="json")
+        try:
+            comparator = comparator_from_env()
+        except ModelUnavailable as error:
+            comparator = None
+            profile = {"requested": "semantic", "used": None, "fallback": str(error)[:200]}
+        if comparator is not None:
+            profile["requested"] = "semantic"
+            comparisons = semantic_compare_requests(
+                comparator,
+                run,
+                response,
+                version_record_id=record_id,
+                machine_version_id=version.machine_version_id,
+                artifacts=published,
+            )
+            profile["used"] = "semantic"
+            profile["models"] = [
+                {"repository": r.repository, "revision": r.revision, "file": r.weights}
+                for r in comparator.models.records
+            ]
+        else:
+            comparisons = compare_requests(
+                response,
+                version_record_id=record_id,
+                machine_version_id=version.machine_version_id,
+                artifacts=published,
+            )
+            profile["used"] = "deterministic"
     by_url = {artifact.source_url: artifact for artifact in run.artifacts}
     reviewed = []
     for url, quote in quotes:
@@ -228,7 +258,7 @@ def _bundle_from_publication(
             raise ValueError("review quote must match exactly once in the acquired original")
         start = artifact.text.index(quote)
         reviewed.append({"source_url": url, "span": artifact.span(start, start + len(quote))})
-    return {
+    bundle = {
         "format": 1,
         "run_result": run_payload,
         "machine_version": version,
@@ -242,6 +272,10 @@ def _bundle_from_publication(
         ],
         "analysis_seconds": round(perf_counter() - started, 4),
     }
+    if profile["requested"] != "deterministic":
+        # Only present when the semantic profile was asked for, so default bundles are unchanged.
+        bundle["comparison_profile"] = profile
+    return bundle
 
 
 def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
