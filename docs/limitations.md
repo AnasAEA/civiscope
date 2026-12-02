@@ -11,9 +11,9 @@ product handles the boundary today and what is planned next.
 |---|---|---|---|
 | Held-out semantic recall | `1 / 23` decisive gold passages on frozen set 2 (`100%` precision on decisions made, `0` false supports) | Unresolved claims remain open evidence requests instead of weak labels | Per-artifact pool quotas and broader claim-candidate recall |
 | Pool crowding (`MAX_POOL = 480`) | `14 / 22` gold passages cut on the US crime investigation by a single `548`-window report | Citizen contributions are placed first; dropped window and artifact counts are recorded in `comparison_profile.pool` | Per-artifact window cap before global pool truncation |
-| Contradiction detection | `0` NLI contradictions emitted (`90%` calibration target not met); rules caught `29 / 46` template distortions (`0` false supports) | Only deterministic rules emit `contradicts`; the NLI model is restricted to gated entailment and abstains elsewhere | Dedicated contradiction calibration and cross-window conflict abstention |
-| AI-path gates (defence in depth) | With the verifier wrongly confident, #153's gates alone stop `27 / 46` distortions (`44.3%–71.7%` Wilson 95%) | The verifier must reach `0.98` entailment before the gates run, and contradictions come from rules only | Units and numbers below `10` in `quantity_check`; a negation and quantifier gate |
-| Speaker & copy independence | `108 / 108` same-speaker reports blocked (`96.6%–100%` Wilson 95%); `27 / 42` template copies blocked | `reported_claim` and `same_story` / same-site near-copy gates block repeats; single-sentence cross-site rewrites remain indistinguishable from text alone | Provenance-graph timestamp ordering and time-unit figure gate fix |
+| Contradiction detection | `0` NLI contradictions emitted (`90%` calibration target not met); rules caught `56 / 82` altered claims from templates and Ministral 3 8B (`0` false supports) | Only deterministic rules emit `contradicts`; the NLI model is restricted to gated entailment and abstains elsewhere | Dedicated contradiction calibration and cross-window conflict abstention |
+| AI-path gates (defence in depth) | With the verifier wrongly confident, #153's gates alone stop `54 / 82` altered claims (`55%–75%` Wilson 95%) | The verifier must reach `0.98` entailment before the gates run, and contradictions come from rules only | Units and numbers below `10` in `quantity_check`; a negation and quantifier gate |
+| Speaker & copy independence | `128 / 128` same-speaker reports blocked (`97%–100%` Wilson 95%); `27 / 42` copies blocked | `reported_claim` and `same_story` / same-site near-copy gates block repeats; single-sentence cross-site rewrites remain indistinguishable from text alone | Provenance-graph timestamp ordering and time-unit figure gate fix |
 | Language coverage | English evaluated (`155 / 174` EQUATE, `89%`); day-first dates (`26 September 2022`) not supported by the rules; French verification `not measured` | Multilingual E5 retrieves passages, but claim extraction, speaker rules and NLI verification assume English | French extraction, speaker grammar and bilingual Fire Drill seeds |
 | Semantic latency on CPU | `19.0–26.0 s` median (`37.2 s` max, `1,868 MiB` peak RSS on `4 vCPU`) vs `2.9–3.1 s` deterministic | Hard `33 s` semantic deadline (`14 s` minimum to load models) with automatic deterministic fallback | Warm worker model residency and quantized verifier benchmarking |
 | Multimodal & social access | Images, audio/video and closed social feeds `not measured` | Ingests public HTML and PDF text only; refuses access-gated pages explicitly | Citizen-contributed primary URLs, OCR/transcript intake and C2PA display |
@@ -47,21 +47,25 @@ product handles the boundary today and what is planned next.
 - **Distortions that miss a rule become citizen missions.** On Fire Drill's frozen WMO and NASA DART
   seeds, `compare_claim()` produced **zero false supports** on altered figures, units, dates and
   quantifiers. Where a rule matches (such as seconds-to-minutes mismatch or quantifier negation), it
-  returns `contradicts` with the exact stored sentence (`29 / 46`); where the passage cannot settle
+  returns `contradicts` with the exact stored sentence (`56 / 82`); where the passage cannot settle
   the new claim (`"exceeded 2.5°C"` against `"exceeded 1.5°C"`, or another year), it abstains
-  (`17 / 46`) and Fire Drill turns the gap into a targeted citizen source mission. Attacks that
+  (`26 / 82`) and Fire Drill turns the gap into a targeted citizen source mission. Attacks that
   keep the claim true (a lower threshold, `"exceeded 1.5°F"`, the same duration in other units) are
   rejected before scoring, so they are never counted as findings.
-- **Figure gate gap in the AI path (`#153` finding, 16 findings, one root cause).**
+- **Figure gate gap in the AI path (`#153` finding, 21 findings, one root cause).**
   `semantic/text.py` reads `"0.5 hours"` as a bare number and `quantity_check` skips numbers below
   `10` and compares numbers without units (`"32 minutes"` against `"32 seconds"`). With a verifier
   double forced to a confident support (`0.999`), this lets an off-topic banner sentence support a
-  claim stated in hours (`3` copies) and lets `13` altered figures or units through the gates. The
+  claim stated in hours (`3` copies) and lets `18` altered figures or units through the gates. The
   verifier itself must still reach `0.98` entailment, so this measures defence in depth, not a
   false support of the product.
-- **No negation or quantifier gate in the AI path (`6` findings).** `"No WMO dataset exceeded
-  1.5°C"` passes the gates when the verifier is wrongly confident; only the rules (which catch all
-  `8` quantifier attacks) and the verifier's own judgement stand in the way.
+- **No negation or quantifier gate in the AI path (`10` findings).** `"No WMO dataset exceeded
+  1.5°C"` passes the gates when the verifier is wrongly confident; only the rules and the
+  verifier's own judgement stand in the way.
+- **The rules' negation and quantifier checks depend on wording.** The model agent found that
+  `"DART never hit Dimorphos on 2022-09-26"` and `"None of the global WMO datasets exceeded 1.5°C
+  in 2024"` make the rules abstain, while `"did not"` and `"No WMO dataset"` are caught (`9 / 13`
+  quantifier attacks caught). Abstaining is safe, but the claim stays open.
 - **Restatements the rules cannot support yet.** Metamorphic tests found `"half an hour"`, a
   day-first date (`"26 September 2022"`, the French order) and `"went above"` for `"exceeded"`. The
   rules abstain on them, which is safe but leaves the claim open.

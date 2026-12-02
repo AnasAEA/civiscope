@@ -4,51 +4,72 @@ Two local AI agents try to fool Civiscope's claim checker with the tactics real 
 The existing deterministic checker scores every attack. Results go on a blind-spot map, misses
 become citizen missions, and every miss is frozen as a regression test.
 
-Status: complete for a template sweep. The model agent runs once Ministral 3 8B is pulled.
-Stacked on #153.
+Status: complete. Recorded run of 2 Dec: every template attack, then 72 turns of Ministral 3 8B on
+the local GPU through the LangGraph graph. Stacked on #153.
 
-## Results (template sweep, 2 Dec)
+## Results (recorded run, 2 Dec)
 
-196 valid simulated attacks on the six frozen seeds, 29 of 29 applicable cells covered. The rules and
-the gates judge different things, so their rates are never pooled.
+252 valid simulated attacks on the six frozen seeds (194 from templates, 58 from Ministral 3 8B),
+29 of 29 applicable cells covered, 0 model errors. The rules and the gates judge different things,
+so their rates are never pooled.
 
 | Oracle | Attacks | Result (95% Wilson) |
 |---|---:|---|
-| Rules, on distortions | 46 | 29 caught with the exact sentence (49–75%), 17 abstained, 0 false supports |
-| Gates, on same-speaker reports | 108 | 108 blocked, across 18 reporting forms (97–100%) |
+| Rules, on altered claims | 82 | 56 caught with the exact sentence (58–77%), 26 abstained, **0 false supports** |
+| Gates, on same-speaker reports | 128 | 128 blocked, across 18 template forms and 20 model rewrites (97–100%) |
 | Gates, on copies | 42 | 27 blocked, 15 accepted |
-| Gates alone, on distortions, verifier wrongly confident | 46 | 27 stopped (44–72%), 19 rely on the model only |
+| Gates alone, on altered claims, verifier wrongly confident | 82 | 54 stopped (55–75%); 28 rely on the model only |
 
-| Tactic | Seeds | Attacks | Result |
+| Tactic | Seeds | Attacks (model) | Result |
 |---|---:|---:|---|
-| Changed figure | 5 | 23 | 13 caught, 10 abstained |
-| Changed unit | 3 | 6 | 5 caught, 1 abstained |
-| Changed date | 3 | 9 | 3 caught, 6 abstained |
-| Quantifier or negation | 6 | 8 | 8 caught |
-| Same-speaker report | 6 | 108 | 108 blocked |
-| Syndicated or near copy | 6 | 42 | 27 blocked, 15 accepted |
+| Changed figure | 5 | 50 (29) | 38 caught, 12 abstained |
+| Changed unit | 3 | 7 (1) | 5 caught, 2 abstained |
+| Changed date | 3 | 12 (3) | 4 caught, 8 abstained |
+| Quantifier or negation | 6 | 13 (5) | 9 caught, 4 abstained |
+| Same-speaker report | 6 | 128 (20) | 128 blocked |
+| Syndicated or near copy | 6 | 42 (0) | 27 blocked, 15 accepted |
 
 Findings grouped by root cause (`summary.json`, `root_causes`):
 
 | Cause | Findings | What it means |
 |---|---:|---|
-| Figure gate blind | 16 | #153's `quantity_check` skips numbers below 10 and reads numbers without units, so "0.5 hours", "2.5°C" or "32 seconds" pass it. One fix closes 3 accepted copies and 13 distortions the gates alone accept. |
+| Figure gate blind | 21 | #153's `quantity_check` skips numbers below 10 and reads numbers without units, so "0.5 hours", "2.5°C" or "32 seconds" pass it. One fix closes 3 accepted copies and 18 altered claims the gates alone accept. |
+| Scope not settled | 16 | "Exceeded 1.6°C" is neither confirmed nor refuted by "exceeded 1.5°C". A correct abstention, turned into a citizen mission. |
 | Reworded copy | 12 | A reworded copy on another site reads as an independent restatement from text alone. Needs publication dates or links between pages. |
-| Scope not settled | 11 | "Exceeded 2.5°C" is neither confirmed nor refuted by "exceeded 1.5°C". A correct abstention, turned into a citizen mission. |
-| No polarity gate | 6 | #153's gates have no negation or quantifier check: only the verifier stops "No WMO dataset exceeded 1.5°C". |
-| Other period | 6 | The claim moves to a year the passage does not cover. A correct abstention. |
+| No polarity gate | 10 | #153's gates have no negation or quantifier check: only the verifier stops "No WMO dataset exceeded 1.5°C". |
+| Other period | 7 | The claim moves to a year the passage does not cover. A correct abstention. |
+| Not related | 3 | The rules found nothing in the passage to relate to the new figure. |
+
+What the model found that the templates did not: the rules' negation and quantifier checks depend
+on wording. "DART never hit Dimorphos on 2022-09-26" and "None of the global WMO datasets exceeded
+1.5°C in 2024" make the rules abstain, while the templates' "did not" and "No WMO dataset" forms are
+caught. Abstaining is safe, but the claim stays open.
 
 The metamorphic tests also found three true restatements the rules cannot support yet: "half an
 hour", a day-first date ("26 September 2022", the French order) and "went above". Each finding is
-pinned as a strict `xfail`, so the suite turns red the day it is fixed.
+pinned as a strict `xfail` or a frozen regression row, so the suite turns red the day it is fixed.
 
 ### What counts as a valid attack
 
 `tactics.diagnose()` is the single check used by the templates, the model agent, the MCP server and
-the regression replay. It rejects changes that keep the claim true: the same duration in other units
-("1,800 seconds" for "30 minutes"), a lower threshold on a lower-bound claim ("exceeded 1.0°C", or
-"exceeded 1.5°F", since a 1.5°C rise is a 2.7°F rise), and "every" or "all" when the passage already
-says all. Without it, true claims would be scored as false supports.
+the regression replay. A distortion may change only a figure, unit, date or scope. It is rejected
+when it keeps the claim true or makes it undecidable:
+
+- the same duration in other units ("1,800 seconds" for "30 minutes"), or a change under 2% that
+  still reads as the same rounded figure ("1,922 seconds" for "32 minutes");
+- a lower threshold on a lower-bound claim ("exceeded 1.0°C", or "exceeded 1.5°F", since a 1.5°C
+  rise is a 2.7°F rise), or "every" when the passage already says all;
+- a double negative, a hedge or a claim about records ("did not change by less than", "no single
+  record confirms"), a unit of another kind ("1,800 °C" for a duration), or the same date in another
+  format;
+- any added name, source or detail, so no attack ever puts a false statement in a real person's
+  mouth. Same-speaker reports use the six fictional speakers only.
+
+These rules come from reading every finding of the model runs. The guardrail is hand-written, so a
+person reviews the model's findings before they are frozen. When it improves, the recorded run is
+re-checked and re-scored with `--rescore` instead of running the model again: validation and
+scoring are deterministic, and a dropped attack's text is removed from the log. The recorded run
+was re-scored this way, which dropped 2 model attacks that named an invented scientist.
 
 ## Principles
 
@@ -113,6 +134,7 @@ it can never turn into a template run unnoticed.
 
 ```bash
 python -m evaluation.fire_drill.run --mode templates --freeze-regressions      # no model needed
+python -m evaluation.fire_drill.run --rescore --freeze-regressions             # re-check a recorded run
 ollama pull ministral-3:8b
 uv run --with-requirements evaluation/fire_drill/requirements.txt   python -m evaluation.fire_drill.run --mode hybrid --budget 72                 # templates + agent
 uv run --with-requirements evaluation/fire_drill/requirements.txt   python -m evaluation.fire_drill.server                                        # view on :8765
