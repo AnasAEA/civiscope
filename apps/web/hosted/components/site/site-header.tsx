@@ -76,7 +76,7 @@ export function SiteHeader({
               {secondary.label}
             </Link>
           ) : null}
-          {user && citizenConfig ? (
+          {user && citizenConfig && pathname !== "/dashboard" ? (
             <button
               type="button"
               disabled={signingOut}
@@ -85,7 +85,7 @@ export function SiteHeader({
             >
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
-          ) : cta ? (
+          ) : !user && cta ? (
             <Link href={cta.href} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 sm:inline-flex")}>
               {cta.label}
             </Link>
