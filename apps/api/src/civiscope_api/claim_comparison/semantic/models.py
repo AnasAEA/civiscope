@@ -65,6 +65,9 @@ class _Session:
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
+        # The analyzer has no egress anyway; do not let the runtime try to report usage.
+        if disable := getattr(ort, "disable_telemetry_events", None):
+            disable()
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
         options.inter_op_num_threads = 1
