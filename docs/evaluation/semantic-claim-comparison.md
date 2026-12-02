@@ -149,4 +149,67 @@ held-out run. Nothing was changed after this run.
 - Verification misses: the HSTS sentence is a paraphrase the verifier reads as neutral (0.32
   entailment), and the GOV.UK lead uses a relative date ("from tomorrow"), as A2 found.
 
-<!-- held-out results below -->
+## Held-out run (four new investigations)
+
+Four public investigations collected with the real collector on 2026-12-02, labeled sentence by
+sentence before any semantic run (`frozen/public-investigations.json`, SHA-256 `e850f665...`):
+
+- **Migration statistics (UK).** An IBTimes article on Zia Yusuf's claim that 13.1 million
+  foreign-born people lived in the UK in 2024, "up 143% in a decade". Contributions: the
+  Migration Observatory briefing and the Full Fact check, reassembled into V2. The gold has real
+  contradictions: Full Fact says the increase over the decade was "significantly less", and the
+  Migration Observatory corrected its own "143% increase compared to 2004" to 149% (a typo it
+  acknowledged), which the IBTimes article still repeats.
+- **US consumer prices.** An ABC7 article on the October CPI, with the CBS News and
+  StockAnalysis reports as contributions.
+- **Cholera** (CIDRAP) and **Ebola** (Sahara Reporters), without contributions. For cholera the
+  WHO and CDC pages were `blocked_by_robots`; for Ebola the five-page budget went to Sahara
+  Reporters' own section pages and never reached WHO. Only same-publisher pages were captured, so
+  every claim is labeled insufficient. These two measure abstention when the primary source was
+  never acquired, which is an acquisition failure, not a verification one.
+
+The run was registered to happen once, with the configuration at `1c284da`. The first attempt
+stopped while loading the cases: my contribution captures had been collected without
+`--investigation-id`, and reassembly refused them. Nothing was scored or printed. The bench now
+binds a contribution to the report's investigation the way the live flow does (`93cc306`), and
+the scored run below is the only one with that configuration.
+
+| | Deterministic | Semantic |
+| --- | ---: | ---: |
+| Claims compared | 9 (the claim requests) | 40 (requests and extracted sentences) |
+| Decisive gold sentences covered (of 21) | 3 | 13 |
+| Decisions | 0 | 7 |
+| Right relationship | 0 | 6 |
+| Right relationship and a designated passage cited | 0 | 3 |
+| False supports | 0 | 1 |
+| False contradictions | 0 | 0 |
+
+Retrieval, for the 13 decisive gold sentences the semantic claim list covers, with the designated
+passage in the first four: BM25 8, E5 10, fused 9, after reranking 11.
+
+The three verified supports with a designated passage are the CPI figures (0.6% in September,
+energy up 0.7% after 5.2%) and the 13.1 million estimate from Full Fact. The other decisions:
+
+- **False support on "That's up 143% in a decade."** The cited window is Full Fact reporting the
+  claim: "Zia Yusuf claimed that the UK's foreign-born population was 13.1 million in 2024, and
+  that this was 'up 143% in a decade'." The verifier is right that the window says this, but a
+  report of the claim is not evidence for it. The copied-wording check did not catch it because
+  the claim is quoted inside a longer sentence.
+- Two right supports on the 13.1 million figure cite the same kind of window ("Yusuf claimed
+  that ...") instead of the designated estimate. Right label, wrong evidence.
+- The ABC7 headline ("Consumer prices increased 0.4% in October, higher than expected") is
+  supported by other outlets' headlines on the same figure rather than the designated passages.
+
+On cholera and Ebola nothing was decided, which is the right outcome when the source was not
+captured.
+
+### After the held-out run: reported claims
+
+The first failure is general enough to fix: a window that reports someone making the claim
+("claimed that", "alleged", "wrote on X", "in a post") is now never read as support
+(`reported_claim`). This was decided after seeing the held-out results, so the numbers below are
+not a clean test. With the saved verifier readings the gate changes nothing on calibration (same
+0.98 threshold and 12 decisions) and removes 2 correct EQUATE supports (183 decisions, still 20
+false supports).
+
+<!-- post-hoc held-out rerun below -->
