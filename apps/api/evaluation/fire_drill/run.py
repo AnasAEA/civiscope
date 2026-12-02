@@ -324,6 +324,7 @@ def execute_drill(
     freeze_regressions: bool = False,
 ) -> dict[str, object]:
     seeds_digest = verify_frozen_seeds()
+    git_head = _git_head()  # before the run writes anything, so its own output is not "dirty"
     model_errors = 0
     model_digest = ""
     archive = MapElitesArchive(SEEDS)
@@ -375,7 +376,7 @@ def execute_drill(
 
     summary["provenance"] = {
         "recorded_at": _now_iso(),
-        "git_head": _git_head(),
+        "git_head": git_head,
         "seeds_sha256": seeds_digest,
         "oracle_version": ORACLE_VERSION,
         "mode": mode,

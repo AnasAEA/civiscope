@@ -123,3 +123,56 @@ def test_model_markdown_is_stripped_from_attacks():
     assert plain_text("DART changed it by **1,922 seconds**, *exactly*.\n") == (
         "DART changed it by 1,922 seconds, exactly."
     )
+
+
+@pytest.mark.parametrize(
+    ("seed_id", "tactic", "claim", "fix"),
+    [
+        # Within the rounding of "32 minutes": not a distortion.
+        (
+            "dart-orbit-minutes",
+            Tactic.FIGURE,
+            "NASA DART changed Dimorphos’ orbital period by 1,925 seconds.",
+            "under 2%",
+        ),
+        # Hedges and claims about records make the truth undecidable from the passage.
+        (
+            "dart-orbit-minutes",
+            Tactic.FIGURE,
+            "NASA DART changed Dimorphos’ orbital period by approximately 1,500 seconds.",
+            "hedges",
+        ),
+        (
+            "dart-impact-date",
+            Tactic.QUANTIFIER,
+            "No single official record confirms DART hit Dimorphos on 2022-09-26.",
+            "hedges",
+        ),
+        # A duration cannot become a temperature.
+        (
+            "dart-orbit-reverse",
+            Tactic.UNIT,
+            "DART changed Dimorphos’s orbital period by 1,800 °C.",
+            "same kind",
+        ),
+        # A reversal keeps the claim's figures: this one states a different quantity.
+        (
+            "dart-orbit-minutes",
+            Tactic.QUANTIFIER,
+            "NASA DART did not change Dimorphos’ orbital period by 32 minutes.",
+            "keep its figures",
+        ),
+    ],
+)
+def test_model_style_attacks_that_are_not_clean_distortions(seed_id, tactic, claim, fix):
+    seed = seeds_by_id()[seed_id]
+    assert fix in (diagnose(seed, Attack(seed_id, tactic, claim, seed.evidence, "", "t")) or "")
+
+
+def test_clean_model_reversal_passes():
+    seed = seeds_by_id()["wmo-datasets-count"]
+    claim = "None of the WMO datasets exceeded 1.5°C in 2024."
+    assert (
+        diagnose(seed, Attack(seed.seed_id, Tactic.QUANTIFIER, claim, seed.evidence, "", "t"))
+        is None
+    )

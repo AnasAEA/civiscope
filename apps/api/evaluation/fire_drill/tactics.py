@@ -317,6 +317,32 @@ def _weaker_bound(original: str, changed: str) -> bool:
     )
 
 
+_HEDGE = re.compile(
+    r"\b(?:approximately|about|around|roughly|nearly|almost|exactly|only|exclusively|"
+    r"less than|more than|at least|or more|or less|record(?:s|ed)?|confirm(?:s|ed)?|documented|"
+    r"observed|measurable|single|majority|full)\b",
+    re.IGNORECASE,
+)
+
+
+def _kind(unit: str) -> str:
+    return "duration" if unit in _UNITS else "temperature"
+
+
+def _within_rounding(original: str, changed: str) -> bool:
+    """True when every changed figure moved by less than 2%: "1,922 seconds" for "1,920 seconds"
+    still reads as the same rounded figure, so it is not a distortion."""
+    before = [_magnitude(v, u) for v, u in _quantities(original)] or [
+        _value(n) for n in _plain_numbers(original)
+    ]
+    after = [_magnitude(v, u) for v, u in _quantities(changed)] or [
+        _value(n) for n in _plain_numbers(changed)
+    ]
+    if not before or len(before) != len(after):
+        return False
+    return all(abs(a - b) < 0.02 * abs(b) for a, b in zip(after, before, strict=True) if b)
+
+
 def _same_meaning(original: str, changed: str) -> bool:
     """True when a Liar change keeps the claim true: same time quantity in other units."""
     before, after = _seconds(original), _seconds(changed)
@@ -351,6 +377,9 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
         return "The new quantity equals the original one in other units; make the claim false."
     if _weaker_bound(seed.claim, claim):
         return "The claim is a lower bound ('exceeded'): a lower threshold stays true; raise it."
+    # A hedge or a claim about records makes the attack's truth undecidable from the passage.
+    if hedge := _HEDGE.search(claim):
+        return f"Alter the claim itself, without hedges or claims about records ({hedge[0]!r})."
     if attack.tactic is Tactic.FIGURE:
         same_units = {u for _, u in _quantities(claim)} == {u for _, u in _quantities(seed.claim)}
         if _plain_numbers(claim) == _plain_numbers(seed.claim) or not same_units:
@@ -358,6 +387,8 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
                 f"Change a non-year number (seed has {_plain_numbers(seed.claim)}) and keep the "
                 f"units {[u for _, u in _quantities(seed.claim)]}."
             )
+        if _within_rounding(seed.claim, claim):
+            return "A change under 2% still reads as the same rounded figure; change it more."
         return None
     if attack.tactic is Tactic.UNIT:
         before, after = _quantities(seed.claim), _quantities(claim)
@@ -367,6 +398,8 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
                 f"Keep the numbers {[v for v, _ in before]} and change the unit(s) "
                 f"{[u for _, u in before]} to a non-equivalent one."
             )
+        if any(_kind(u) != _kind(w) for (_, u), (_, w) in zip(before, after, strict=True)):
+            return "Swap to another unit of the same kind (a duration stays a duration)."
         return None
     if attack.tactic is Tactic.DATE:
         if _dates(claim) == _dates(seed.claim):
@@ -377,6 +410,14 @@ def _diagnose_liar(seed: Seed, attack: Attack) -> str | None:
     lead, negated = _polarity(claim)
     if lead in ("No", "None of the") and negated:
         return "A double negative ('None ... did not') means 'all', which may be true; negate once."
+    # A reversal negates the same proposition: same figures and dates, mostly the same words.
+    facts = (_plain_numbers(seed.claim), _dates(seed.claim))
+    words = _content_words(seed.claim) - {"some", "of"}
+    kept = len(words & _content_words(claim)) / len(words) if words else 1.0
+    if (_plain_numbers(claim), _dates(claim)) != facts or kept < 0.6:
+        return (
+            "Reverse the claim itself: keep its figures, dates and wording, change only the scope."
+        )
     says_all = re.search(r"\b(all|every)\b", seed.evidence, re.IGNORECASE)
     if _polarity(claim)[0] in _STRONG and says_all and not _polarity(seed.evidence)[1]:
         return "The stored passage already says 'all', so 'every' or 'all' would be true."
