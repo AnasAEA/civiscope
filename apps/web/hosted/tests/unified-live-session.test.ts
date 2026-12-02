@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   classifyUnifiedLiveRoute,
+  edgeOriginPolicy,
   firebaseActorId,
   isTrustedCanonicalHost,
   mintUnifiedSessionCookie,
@@ -20,9 +21,12 @@ const pair2 = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk1 = { ...pair1.publicKey.export({ format: "jwk" }), kid: "key-1" };
 const jwk2 = { ...pair2.publicKey.export({ format: "jwk" }), kid: "key-2" };
 
+const EDGE_TOKEN = "edge-shared-secret-token-0123456789abcdef";
+
 const CONFIG: UnifiedLiveConfig = {
   origin: "https://civiscope-citizen-web-667190067067.europe-west9.run.app",
   canonicalOrigin: "https://civiscope.cloud.run",
+  edgeAuthToken: EDGE_TOKEN,
   gateway: "https://civiscope-live-gateway-251562048715.europe-west9.run.app",
   proxyKey: "a".repeat(64),
   sessionKey: "b".repeat(64),
@@ -248,12 +252,33 @@ test("classifyUnifiedLiveRoute enforces strict path/query allowlist and blocks t
   assert.equal(classifyUnifiedLiveRoute("DELETE", ["v1", "demo", "public", "investigations"], ""), "rejected");
 });
 
-test("canonical origin trusted-proxy host checks, dedicated session key, and account switching", async () => {
+test("canonical origin EDGE_AUTH_TOKEN checks, direct vs edge, spoofing, dedicated key, and account switching", async () => {
+  // Fail-closed when canonicalOrigin != origin without EDGE_AUTH_TOKEN
+  assert.equal(
+    edgeOriginPolicy(CONFIG.origin, { LIVE_CANONICAL_ORIGIN: CONFIG.canonicalOrigin }),
+    null
+  );
+  assert.equal(
+    edgeOriginPolicy(CONFIG.origin, {
+      LIVE_CANONICAL_ORIGIN: CONFIG.canonicalOrigin,
+      EDGE_AUTH_TOKEN: "too-short",
+    }),
+    null
+  );
+  // Direct upstream mode (no edge router configured) works without EDGE_AUTH_TOKEN
+  const directPolicy = edgeOriginPolicy(CONFIG.origin, {});
+  assert.ok(directPolicy);
+  assert.equal(
+    isTrustedCanonicalHost("civiscope-citizen-web-667190067067.europe-west9.run.app", null, null, directPolicy!),
+    true
+  );
+
   // Rejects reusing LIVE_PROXY_KEY as LIVE_SESSION_KEY or missing dedicated LIVE_SESSION_KEY
   assert.equal(
     unifiedLiveConfig({
       HOSTED_WEB_ORIGIN: CONFIG.origin,
       LIVE_CANONICAL_ORIGIN: CONFIG.canonicalOrigin,
+      EDGE_AUTH_TOKEN: EDGE_TOKEN,
       LIVE_GATEWAY_ORIGIN: CONFIG.gateway,
       LIVE_PROXY_KEY: CONFIG.proxyKey,
       LIVE_SESSION_KEY: CONFIG.proxyKey,
@@ -274,22 +299,55 @@ test("canonical origin trusted-proxy host checks, dedicated session key, and acc
     null
   );
 
-  // Trusted proxy host validation for https://civiscope.cloud.run
-  assert.equal(isTrustedCanonicalHost("civiscope.cloud.run", null, CONFIG), true);
+  // Legitimate edge request (upstream Host + X-Forwarded-Host + valid X-Civiscope-Edge-Auth)
   assert.equal(
     isTrustedCanonicalHost(
       "civiscope-citizen-web-667190067067.europe-west9.run.app",
       "civiscope.cloud.run",
+      EDGE_TOKEN,
       CONFIG
     ),
     true
   );
+  // Direct canonical host request
+  assert.equal(isTrustedCanonicalHost("civiscope.cloud.run", null, null, CONFIG), true);
+  // Direct upstream request without edge headers when edge router is configured -> rejected
   assert.equal(
-    isTrustedCanonicalHost("civiscope-citizen-web-667190067067.europe-west9.run.app", null, CONFIG),
+    isTrustedCanonicalHost("civiscope-citizen-web-667190067067.europe-west9.run.app", null, null, CONFIG),
+    false
+  );
+  // Spoofed X-Forwarded-Host without X-Civiscope-Edge-Auth -> rejected
+  assert.equal(
+    isTrustedCanonicalHost(
+      "civiscope-citizen-web-667190067067.europe-west9.run.app",
+      "civiscope.cloud.run",
+      null,
+      CONFIG
+    ),
+    false
+  );
+  // Incorrect X-Civiscope-Edge-Auth token (same length and different length) -> rejected
+  assert.equal(
+    isTrustedCanonicalHost(
+      "civiscope-citizen-web-667190067067.europe-west9.run.app",
+      "civiscope.cloud.run",
+      EDGE_TOKEN.slice(0, -1) + "0",
+      CONFIG
+    ),
     false
   );
   assert.equal(
-    isTrustedCanonicalHost("evil.example", "civiscope.cloud.run", CONFIG),
+    isTrustedCanonicalHost(
+      "civiscope-citizen-web-667190067067.europe-west9.run.app",
+      "civiscope.cloud.run",
+      "wrong-token",
+      CONFIG
+    ),
+    false
+  );
+  // Foreign Host with valid edge token -> rejected
+  assert.equal(
+    isTrustedCanonicalHost("evil.example", "civiscope.cloud.run", EDGE_TOKEN, CONFIG),
     false
   );
 

@@ -8,6 +8,7 @@ import {
 } from "node:crypto";
 
 export const UNIFIED_LIVE_COOKIE = "__Host-civiscope-live";
+export const EDGE_AUTH_HEADER = "x-civiscope-edge-auth";
 
 const TOKEN_PATTERN = /^([a-f0-9]{32})\.([0-9]{10})\.([a-f0-9]{64})$/;
 const JOB_ID = "[a-f0-9]{32}";
@@ -26,6 +27,7 @@ let cachedJwks: { keys: Map<string, JsonWebKey>; expires: number; lastForcedRefr
 export type UnifiedLiveConfig = {
   origin: string;
   canonicalOrigin: string;
+  edgeAuthToken: string | null;
   gateway: string;
   proxyKey: string;
   sessionKey: string;
@@ -34,30 +36,49 @@ export type UnifiedLiveConfig = {
   googleOnly: boolean;
 };
 
+export function constantTimeEqual(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+export function edgeOriginPolicy(
+  upstreamOrigin: string,
+  env: Record<string, string | undefined> = process.env
+): { origin: string; canonicalOrigin: string; edgeAuthToken: string | null } | null {
+  const httpsOrigin = /^https:\/\/[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
+  const canonicalOrigin = env.LIVE_CANONICAL_ORIGIN?.trim() || upstreamOrigin;
+  const edgeAuthToken = env.EDGE_AUTH_TOKEN?.trim() || null;
+  if (!httpsOrigin.test(upstreamOrigin) || !httpsOrigin.test(canonicalOrigin)) return null;
+  if (edgeAuthToken !== null && edgeAuthToken.length < 16) return null;
+  // When running behind the edge router (canonicalOrigin != upstreamOrigin), EDGE_AUTH_TOKEN is required.
+  if (canonicalOrigin !== upstreamOrigin && !edgeAuthToken) return null;
+  return { origin: upstreamOrigin, canonicalOrigin, edgeAuthToken };
+}
+
 export function unifiedLiveConfig(
   env: Record<string, string | undefined> = process.env
 ): UnifiedLiveConfig | null {
   const origin = env.HOSTED_WEB_ORIGIN;
-  const canonicalOrigin = env.LIVE_CANONICAL_ORIGIN || origin;
   const gateway = env.LIVE_GATEWAY_ORIGIN;
   const proxyKey = env.LIVE_PROXY_KEY;
   // Require a dedicated session-signing key for civiscope-citizen-web (never reuse LIVE_INVITE_KEY).
   const sessionKey = env.LIVE_SESSION_KEY;
   const stop = env.LIVE_STOP_EPOCH;
   const firebaseProjectId = env.HOSTED_FIREBASE_PROJECT_ID;
-  const httpsOrigin = /^https:\/\/[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
   const runOrigin = /^https:\/\/[a-z0-9][a-z0-9.-]*\.run\.app$/;
   const keyRe = /^[a-f0-9]{64}$/;
   const projectRe = /^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$/;
+  if (!origin) return null;
+  const edge = edgeOriginPolicy(origin, env);
   if (
-    !origin ||
-    !httpsOrigin.test(origin) ||
-    !canonicalOrigin ||
-    !httpsOrigin.test(canonicalOrigin) ||
+    !edge ||
     !gateway ||
     !runOrigin.test(gateway) ||
-    gateway === origin ||
-    gateway === canonicalOrigin ||
+    gateway === edge.origin ||
+    gateway === edge.canonicalOrigin ||
     !proxyKey ||
     !keyRe.test(proxyKey) ||
     !sessionKey ||
@@ -71,8 +92,9 @@ export function unifiedLiveConfig(
     return null;
   }
   return {
-    origin,
-    canonicalOrigin,
+    origin: edge.origin,
+    canonicalOrigin: edge.canonicalOrigin,
+    edgeAuthToken: edge.edgeAuthToken,
     gateway,
     proxyKey,
     sessionKey,
@@ -85,17 +107,20 @@ export function unifiedLiveConfig(
 export function isTrustedCanonicalHost(
   hostHeader: string | null,
   forwardedHostHeader: string | null,
-  config: UnifiedLiveConfig
+  edgeAuthHeader: string | null,
+  policy: { origin: string; canonicalOrigin: string; edgeAuthToken: string | null }
 ): boolean {
-  const canonicalHost = new URL(config.canonicalOrigin).host;
-  const upstreamHost = new URL(config.origin).host;
+  const canonicalHost = new URL(policy.canonicalOrigin).host;
+  const upstreamHost = new URL(policy.origin).host;
   if (!hostHeader) return false;
   if (hostHeader === canonicalHost) return true;
-  // Behind a trusted reverse proxy (e.g. civiscope.cloud.run -> Cloud Run service host),
-  // accept upstream Host only when X-Forwarded-Host matches the exact canonical host.
+  // Behind B1's edge router (civiscope.cloud.run -> Cloud Run upstream), never trust
+  // X-Forwarded-Host alone: require exact upstream Host, matching X-Forwarded-Host,
+  // and constant-time match on X-Civiscope-Edge-Auth against EDGE_AUTH_TOKEN.
   if (canonicalHost !== upstreamHost && hostHeader === upstreamHost) {
     const firstForwarded = forwardedHostHeader?.split(",")[0]?.trim();
-    return firstForwarded === canonicalHost;
+    if (firstForwarded !== canonicalHost) return false;
+    return constantTimeEqual(edgeAuthHeader, policy.edgeAuthToken);
   }
   return false;
 }

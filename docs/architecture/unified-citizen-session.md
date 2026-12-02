@@ -28,7 +28,8 @@ One canonical website (`civiscope-citizen-web` / `https://civiscope.cloud.run`) 
 
 No new Cloud Run service and no DB migration. On `civiscope-citizen-web`, B1 configures:
 1. Env vars:
-   - `LIVE_CANONICAL_ORIGIN=https://civiscope.cloud.run` (canonical browser origin; trusted proxy accepts `Host: civiscope.cloud.run` or upstream `Host` with `X-Forwarded-Host: civiscope.cloud.run`, and enforces `Origin: https://civiscope.cloud.run` on all non-`GET` requests).
+   - `LIVE_CANONICAL_ORIGIN=https://civiscope.cloud.run` (canonical browser origin; enforced on `Origin` across `hosted/proxy.ts`, `/api/workspace/[...path]`, and `/api/investigations/[...path]`).
+   - `EDGE_AUTH_TOKEN` (Secret Manager — shared with B1's edge router `9174884`; required whenever `LIVE_CANONICAL_ORIGIN !== HOSTED_WEB_ORIGIN`. Verified in constant time via `X-Civiscope-Edge-Auth`; `X-Forwarded-Host` alone is never trusted).
    - `LIVE_GATEWAY_ORIGIN` (`https://civiscope-live-gateway-...run.app`)
    - `LIVE_PROXY_KEY` (Secret Manager — gateway caller credential)
    - `LIVE_SESSION_KEY` (Secret Manager — **dedicated** 64-hex signing key for `civiscope-citizen-web`; must not reuse `LIVE_INVITE_KEY` or `LIVE_PROXY_KEY`)

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import {
   classifyUnifiedLiveRoute,
+  EDGE_AUTH_HEADER,
   isTrustedCanonicalHost,
   mintUnifiedSessionCookie,
   resolveUnifiedLiveAuth,
@@ -112,6 +113,7 @@ async function handle(
     !isTrustedCanonicalHost(
       request.headers.get("host"),
       request.headers.get("x-forwarded-host"),
+      request.headers.get(EDGE_AUTH_HEADER),
       config
     )
   ) {
