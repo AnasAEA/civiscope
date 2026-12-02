@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from semantic_doubles import fake_comparator
 
+from civiscope_api.claim_comparison import ComparisonClaim
 from civiscope_api.claim_comparison.semantic import pipeline
 from civiscope_api.claim_comparison.semantic.independence import (
     attributed_speaker,
@@ -12,7 +13,13 @@ from civiscope_api.claim_comparison.semantic.independence import (
     reported_speakers,
     same_story,
 )
-from civiscope_api.claim_comparison.semantic.pipeline import Policy, SemanticComparator, decide
+from civiscope_api.claim_comparison.semantic.pipeline import (
+    ClaimInput,
+    Policy,
+    SemanticComparator,
+    claim_speakers,
+    decide,
+)
 from civiscope_api.contracts.examples import example_artifact
 
 STRICT = Policy(support=0.9, contradiction=0.9)
@@ -182,3 +189,24 @@ def test_the_method_version_changes_with_thresholds_and_models():
     )
     moved = SemanticComparator(other_models, Policy(support=0.9, contradiction=0.9))
     assert moved.method.version != comparator.method.version
+
+
+def test_a_body_the_page_only_cites_is_a_source_not_the_speaker():
+    page = (
+        "Murders fell by a fifth last year, according to the FBI.\n"
+        "Adam Gelb, president of the council, said the drop was the largest on record.\n"
+        "Crime fell in 30 of the 35 cities studied."
+    )
+    seed = example_artifact("https://example.org/seed", page, title="Crime")
+    people = reported_speakers(page, people_only=True)
+    assert people == frozenset({"Gelb"})
+
+    def speakers_for(line):
+        start = page.index(line)
+        claim = ComparisonClaim(claim_id="c", text=line, span=seed.span(start, start + len(line)))
+        return claim_speakers(people, ClaimInput(claim, None), {seed.version_id: seed})
+
+    # The FBI is the source of the first sentence's figure, so another page reporting it is
+    # not independent; for the last sentence it is just a source.
+    assert "FBI" in speakers_for("Murders fell by a fifth last year, according to the FBI.")
+    assert speakers_for("Crime fell in 30 of the 35 cities studied.") == frozenset({"Gelb"})

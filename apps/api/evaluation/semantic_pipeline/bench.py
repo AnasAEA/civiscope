@@ -203,13 +203,13 @@ def retrieval(traces, comparisons, gold_claims):
     return out
 
 
-def sweep(all_traces, all_rows, all_speakers, grid):
+def sweep(all_traces, all_rows, grid):
     """Selective accuracy and coverage for other thresholds, from recorded verifier readings."""
     curve = []
     for support, contradiction in grid:
         policy = Policy(support=support, contradiction=contradiction)
         decisions = correct = false_s = false_c = total = 0
-        for traces, rows, speakers in zip(all_traces, all_rows, all_speakers, strict=True):
+        for traces, rows in zip(all_traces, all_rows, strict=True):
             for trace, row in zip(traces, rows, strict=True):
                 if row["gold"] not in ("supports", "contradicts", "insufficient"):
                     continue
@@ -223,7 +223,7 @@ def sweep(all_traces, all_rows, all_speakers, grid):
                         r["premise"],
                         r["passage"],
                         policy,
-                        speakers,
+                        frozenset(trace.speakers),
                     )
                     relationships.append(rel)
 
@@ -303,7 +303,7 @@ def main() -> None:
         "load_seconds": round(load_seconds, 3),
         "investigations": [],
     }
-    all_traces, all_rows, all_speakers, first_call = [], [], [], None
+    all_traces, all_rows, first_call = [], [], None
     for name, domain, publication, gold_claims, default_label, source in cases(args):
         version = publication.machine_version
         artifacts = {a.version_id: a for a in publication.run.artifacts}
@@ -331,7 +331,6 @@ def main() -> None:
         sem_rows = score(semantic.comparisons, gold_claims, default_label)
         all_traces.append(traces)
         all_rows.append(sem_rows)
-        all_speakers.append(frozenset(info.get("speakers", ())))
         report["investigations"].append(
             {
                 "name": name,
@@ -346,7 +345,8 @@ def main() -> None:
                     "retrieval": retrieval(traces, semantic.comparisons, gold_claims),
                     "seconds": [round(t, 3) for t in timings],
                     "pool": info["pool"],
-                    "speakers": info.get("speakers", []),
+                    "page_speakers": info.get("speakers", []),
+                    "claim_speakers": {t.claim_id: t.speakers for t in traces if t.speakers},
                     "story_copies": [published[v].source_url for v in info.get("story_copies", [])],
                     "not_independent": [
                         {
@@ -384,7 +384,7 @@ def main() -> None:
         for s in (0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98)
         for c in (0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 1.01)
     ]
-    report["sweep"] = sweep(all_traces, all_rows, all_speakers, grid)
+    report["sweep"] = sweep(all_traces, all_rows, grid)
     warm = [t for inv in report["investigations"] for t in inv["semantic"]["seconds"][1:]]
     report["latency"] = {
         "first_call_seconds": round(first_call or 0, 3),

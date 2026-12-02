@@ -135,6 +135,7 @@ class ClaimTrace:
     reranked: list[tuple[str, int, int]] = field(default_factory=list)
     readings: list[dict] = field(default_factory=list)
     fixed: list[str] = field(default_factory=list)
+    speakers: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,8 +256,8 @@ def decide(
     policy: Policy,
     speakers: frozenset[str] = frozenset(),
 ) -> tuple[str, str]:
-    """Return (relationship, reason) for one claim and one cited window. ``speakers`` are the
-    people and bodies the reported page quotes: a window that reports one of them saying
+    """Return (relationship, reason) for one claim and one cited window. ``speakers`` are who
+    the claim comes from (see ``claim_speakers``): a window that reports one of them saying
     something confirms the quote, not the content, so it never supports."""
     entail, neutral, contra = (float(x) for x in probs)
     if entail >= max(neutral, contra):
@@ -327,6 +328,28 @@ def _package_digest() -> str:
         sha.update(path.relative_to(package).as_posix().encode())
         sha.update(path.read_bytes())
     return sha.hexdigest()
+
+
+def _paragraph(artifacts: Mapping[str, ArtifactVersion], claim: ComparisonClaim) -> str:
+    span = claim.span
+    artifact = artifacts.get(span.artifact_version_id) if span is not None else None
+    if artifact is None:
+        return ""
+    for passage in artifact.passages:
+        if passage.start <= span.start < passage.end:
+            return artifact.passage_text(passage)
+    return ""
+
+
+def claim_speakers(
+    page_people: frozenset[str], item: ClaimInput, artifacts: Mapping[str, ArtifactVersion]
+) -> frozenset[str]:
+    """People the reported page quotes, plus anyone the claim, its context or its paragraph
+    attributes it to."""
+    found = set(page_people)
+    for text in (item.claim.text, item.context or "", _paragraph(artifacts, item.claim)):
+        found |= reported_speakers(text)
+    return frozenset(found)
 
 
 def _summary_with_independence(evidence: Sequence[EvidenceComparison]) -> tuple[str, str]:
@@ -504,7 +527,12 @@ class SemanticComparator:
             return Outcome(comparisons, traces, info)
 
         # Who the reported page quotes, and which artifacts are copies of its story.
-        speakers = reported_speakers(seed.text) if seed is not None else frozenset()
+        page_people = (
+            reported_speakers(seed.text, people_only=True) if seed is not None else frozenset()
+        )
+        speakers = [claim_speakers(page_people, item, artifacts) for item in inputs]
+        for trace, found in zip(traces, speakers, strict=True):
+            trace.speakers = sorted(found)
         copies: set[str] = set()
         seed_publisher = publisher(seed.source_url) if seed is not None else None
         if seed is not None:
@@ -515,7 +543,7 @@ class SemanticComparator:
                 ):
                     copies.add(artifact.version_id)
         info["story_copies"] = sorted(copies)
-        info["speakers"] = sorted(speakers)
+        info["speakers"] = sorted(page_people)
 
         def not_independent(claim: str, unit: Unit) -> bool:
             if unit.artifact.version_id in copies:
@@ -643,7 +671,7 @@ class SemanticComparator:
                     unit.text,
                     passage.text,
                     self.policy,
-                    speakers,
+                    speakers[c],
                 )
                 entry = evidence_lists[c][position]
                 update = {

@@ -3,9 +3,11 @@
 Support has to come from something other than the people the reported page quotes and other than
 a copy of the reported article. Two cases are not independent:
 
-- reported speaker: the passage attributes the statement to someone the reported page itself
-  quotes ("Zia Yusuf claimed that ...", "said Adam Gelb"), whatever the reporting verb. A page
-  that repeats what the speaker said confirms the quote, not the content;
+- reported speaker: the passage attributes the statement to a person the reported page quotes
+  ("Zia Yusuf claimed that ...", "said Adam Gelb"), or to anyone, person or body, the claim's own
+  paragraph attributes it to, whatever the reporting verb. A page that repeats what the speaker
+  said confirms the quote, not the content. A body the page only cites elsewhere (the ONS, the
+  FBI) is a source, not the speaker of this claim, so "the ONS said ..." can still support;
 - same story: the passage comes from a copy of the reported article on another site (wire
   syndication), or it is on the reported page's own site and nearly repeats the claim (a tag page
   or a headline list carrying the same story).
@@ -241,13 +243,14 @@ _STOP = frozenset(
 )
 
 
-def _keys(phrase: str) -> set[str]:
+def _keys(phrase: str) -> tuple[set[str], bool]:
+    """Search keys for a speaker phrase, and whether it names an organization."""
     tokens = phrase.strip().rstrip(".,").split()
     # "On Monday the Government": drop openers and the connectors left after them.
     while tokens and (tokens[0] in _GENERIC or tokens[0] in _CONNECTORS):
         tokens = tokens[1:]
     if not tokens:
-        return set()
+        return set(), False
     while tokens and tokens[-1] in _CONNECTORS:
         tokens = tokens[:-1]
     keys = {t for t in tokens if _ACRONYM.fullmatch(t) and t not in _PLACES}
@@ -256,16 +259,16 @@ def _keys(phrase: str) -> set[str]:
         # often a place or a common noun, so only the whole name and its acronyms count.
         if len(tokens) > 1:
             keys.add(" ".join(tokens))
-        return keys
+        return keys, True
     last = tokens[-1].rstrip("’'")
     if last.endswith(("’s", "'s")):
         last = last[:-2]
     if last not in _GENERIC and last not in _PLACES and len(last) > 2:
         keys.add(last)
-    return keys
+    return keys, False
 
 
-def reported_speakers(text: str) -> frozenset[str]:
+def reported_speakers(text: str, *, people_only: bool = False) -> frozenset[str]:
     """Names the text quotes or reports, as they would appear in another page about it."""
     found: set[str] = set()
     for index, pattern in enumerate(_SPEAKER_PATTERNS):
@@ -273,7 +276,9 @@ def reported_speakers(text: str) -> frozenset[str]:
             # A name can run over a sentence end ("... in June. Association of ..."): keep the
             # part next to the verb.
             parts = _SENTENCE_END.split(match.group(1))
-            found |= _keys(parts[0] if index in (1, 2) else parts[-1])
+            keys, organization = _keys(parts[0] if index in (1, 2) else parts[-1])
+            if not (people_only and organization):
+                found |= keys
     return frozenset(found)
 
 
