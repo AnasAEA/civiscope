@@ -5,7 +5,7 @@ const tokenPattern = /^([a-f0-9]{32})\.([0-9]{10})\.([a-f0-9]{64})$/;
 const FIREBASE_JWKS_URL =
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com";
 
-let cachedJwks: { keys: Map<string, JsonWebKey>; expires: number } | undefined;
+let cachedJwks: { keys: Map<string, JsonWebKey>; expires: number; lastForcedRefresh: number } | undefined;
 
 function sign(key: string, purpose: "invite" | "session", subject: string) {
   return createHmac("sha256", Buffer.from(key, "hex"))
@@ -39,8 +39,12 @@ export function firebaseActorId(uid: string): string {
   return createHash("sha256").update(`firebase:${uid}`).digest("hex").slice(0, 32);
 }
 
-async function fetchFirebaseJwks(): Promise<Map<string, JsonWebKey>> {
-  if (cachedJwks && cachedJwks.expires > Date.now()) {
+async function fetchFirebaseJwks(forceRefresh = false): Promise<Map<string, JsonWebKey>> {
+  const now = Date.now();
+  if (!forceRefresh && cachedJwks && cachedJwks.expires > now) {
+    return cachedJwks.keys;
+  }
+  if (forceRefresh && cachedJwks && now - cachedJwks.lastForcedRefresh < 15_000) {
     return cachedJwks.keys;
   }
   const response = await fetch(FIREBASE_JWKS_URL, {
@@ -58,15 +62,21 @@ async function fetchFirebaseJwks(): Promise<Map<string, JsonWebKey>> {
   }
   const maxAgeMatch = /max-age=(\d+)/i.exec(response.headers.get("cache-control") ?? "");
   const ttlMs = Math.min(3600, Math.max(60, Number(maxAgeMatch?.[1] ?? 300))) * 1000;
-  cachedJwks = { keys, expires: Date.now() + ttlMs };
+  cachedJwks = {
+    keys,
+    expires: now + ttlMs,
+    lastForcedRefresh: forceRefresh ? now : cachedJwks?.lastForcedRefresh ?? 0,
+  };
   return keys;
 }
+
+export type VerifiedFirebaseSession = { actor: string; exp: number };
 
 export async function verifyFirebaseLiveToken(
   idToken: string | undefined,
   projectId: string,
-  jwksLoader: () => Promise<Map<string, JsonWebKey>> = fetchFirebaseJwks
-): Promise<string | null> {
+  jwksLoader: (forceRefresh?: boolean) => Promise<Map<string, JsonWebKey>> = fetchFirebaseJwks
+): Promise<VerifiedFirebaseSession | null> {
   if (!idToken || idToken.length > 8192) return null;
   const parts = idToken.split(".");
   if (parts.length !== 3) return null;
@@ -81,6 +91,7 @@ export async function verifyFirebaseLiveToken(
       sub?: string;
       exp?: number;
       iat?: number;
+      auth_time?: number;
       email_verified?: boolean;
     };
     const now = Math.floor(Date.now() / 1000);
@@ -96,17 +107,23 @@ export async function verifyFirebaseLiveToken(
       payload.exp <= now ||
       typeof payload.iat !== "number" ||
       payload.iat > now + 300 ||
+      (payload.auth_time !== undefined &&
+        (typeof payload.auth_time !== "number" || payload.auth_time > now + 300)) ||
       payload.email_verified !== true
     ) {
       return null;
     }
-    const keys = await jwksLoader();
-    const jwk = keys.get(header.kid);
+    let keys = await jwksLoader(false);
+    let jwk = keys.get(header.kid);
+    if (!jwk) {
+      keys = await jwksLoader(true);
+      jwk = keys.get(header.kid);
+    }
     if (!jwk) return null;
     const publicKey = createPublicKey({ key: jwk, format: "jwk" });
     const sig = Buffer.from(parts[2], "base64url");
     const ok = verify("RSA-SHA256", Buffer.from(`${parts[0]}.${parts[1]}`), publicKey, sig);
-    return ok ? firebaseActorId(payload.sub) : null;
+    return ok ? { actor: firebaseActorId(payload.sub), exp: payload.exp } : null;
   } catch {
     return null;
   }

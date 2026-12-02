@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from contextlib import asynccontextmanager, suppress
+from hashlib import sha256
 from hmac import compare_digest
 from random import uniform
 from secrets import token_hex
@@ -45,6 +46,9 @@ MAX_ANALYSIS_INPUT = 24_000_000
 MAX_VERSIONS = 6
 MAX_PARTICIPANTS = 12
 MAX_STARTS_PER_HOUR = 12
+MAX_PUBLIC_INDEX = 250
+MAX_ACTOR_JOBS = 100
+MAX_ACTOR_CONTRIBUTIONS = 200
 ANALYSIS_TIMEOUT = 45
 JOB_TIMEOUT = 120
 ACTIVE = {"running", "cancelling"}
@@ -171,6 +175,15 @@ def directory_entry(job: dict, bundle: dict | None = None) -> dict:
     }
 
 
+def public_contributor_label(job_id: str, owner: str, contributor: str | None) -> str | None:
+    if not contributor:
+        return None
+    if contributor == owner:
+        return "owner"
+    digest = sha256(f"{job_id}:{contributor}".encode()).hexdigest()[:12]
+    return f"contributor_{digest}"
+
+
 def finished(job: dict, state: str, error: str | None = None) -> None:
     job.update(state=state, phase="finished", error=error, finished_at=time(), slot_held=False)
 
@@ -201,7 +214,13 @@ def summary(job: dict, actor: str | None = None) -> dict:
         "contributors": job["contributors"] if is_owner else [],
         "directory": job.get("directory") or directory_entry(job),
         "versions": [
-            {k: v for k, v in version.items() if k != "object"} for version in job["versions"]
+            {
+                **{k: v for k, v in version.items() if k not in ("object", "contributed_by")},
+                "contributed_by": public_contributor_label(
+                    job["id"], job["owner"], version.get("contributed_by")
+                ),
+            }
+            for version in job["versions"]
         ],
     }
 
@@ -269,15 +288,80 @@ class LiveJobs:
             raise HTTPException(404, "unknown_job")
         return json.loads(data)
 
-    async def change(self, job_id: str, update, *, capacity: bool = False):
+    @staticmethod
+    def _apply_public_index(index: dict, job: dict) -> dict:
+        entries = index.setdefault("investigations", {})
+        vis = visibility_of(job)
+        if vis in PUBLIC_VISIBILITIES and bool(job.get("versions")):
+            entries[job["id"]] = job.get("directory") or directory_entry(job)
+            if len(entries) > MAX_PUBLIC_INDEX:
+                ordered = sorted(
+                    entries.items(),
+                    key=lambda kv: kv[1].get("updated_at") or 0,
+                    reverse=True,
+                )
+                index["investigations"] = dict(ordered[:MAX_PUBLIC_INDEX])
+        else:
+            entries.pop(job["id"], None)
+        return index
+
+    @staticmethod
+    def _apply_actor_event(record: dict, event: dict) -> dict:
+        jobs = record.setdefault("jobs", [])
+        job_id = event["job_id"]
+        if job_id in jobs:
+            jobs.remove(job_id)
+        jobs.append(job_id)
+        if len(jobs) > MAX_ACTOR_JOBS:
+            record["jobs"] = jobs[-MAX_ACTOR_JOBS:]
+        if event.get("role") == "contributor" and event.get("request_id"):
+            contribs = record.setdefault("contributions", [])
+            op = event["operation"]
+            ts = event.get("timestamp") or time()
+            existing = next((c for c in contribs if c.get("operation") == op), None)
+            entry = {
+                "operation": op,
+                "job_id": job_id,
+                "evidence_request_id": event["request_id"],
+                "submitted_url": event["url"],
+                "outcome": event.get("outcome", "running"),
+                "version": event.get("version"),
+                "submitted_at": existing["submitted_at"] if existing else ts,
+                "updated_at": ts,
+            }
+            if existing is not None:
+                existing.update(entry)
+            else:
+                contribs.append(entry)
+            if len(contribs) > MAX_ACTOR_CONTRIBUTIONS:
+                record["contributions"] = contribs[-MAX_ACTOR_CONTRIBUTIONS:]
+        return record
+
+    async def change(
+        self,
+        job_id: str,
+        update,
+        *,
+        capacity: bool = False,
+        sync_public: bool = False,
+        actor_event: dict | None = None,
+    ):
         if not ACTOR.fullmatch(job_id):
             raise HTTPException(404, "unknown_job")
         job_name = f"job-{job_id}"
-        names = (job_name, STATE) if capacity else (job_name,)
+        names = [job_name]
+        if capacity:
+            names.append(STATE)
+        if sync_public:
+            names.append(PUBLIC_INDEX)
+        actor_doc = f"actor-{actor_event['actor']}" if actor_event else None
+        if actor_doc:
+            names.append(actor_doc)
         for attempt in range(8):
             snapshots = await asyncio.gather(*(self.metadata.read(name) for name in names))
-            job_data, job_generation = snapshots[0]
-            control_data, generation = snapshots[1] if capacity else (None, "0")
+            snap_map = dict(zip(names, snapshots, strict=True))
+            job_data, job_generation = snap_map[job_name]
+            control_data, generation = snap_map[STATE] if capacity else (None, "0")
             state = json.loads(control_data) if control_data else {"starts": [], "active": []}
             state["jobs"] = {job_id: json.loads(job_data)} if job_data else {}
             result = update(state)
@@ -287,6 +371,21 @@ class LiveJobs:
                 changes[job_name] = (data, job_generation)
             if capacity and (data := encode(state)) != control_data:
                 changes[STATE] = (data, generation)
+            if sync_public and updated_job is not None:
+                pub_data, pub_gen = snap_map[PUBLIC_INDEX]
+                pub_index = json.loads(pub_data) if pub_data else {"investigations": {}}
+                new_pub = encode(self._apply_public_index(pub_index, updated_job))
+                if new_pub != pub_data:
+                    changes[PUBLIC_INDEX] = (new_pub, pub_gen)
+            if actor_doc and actor_event is not None:
+                act_data, act_gen = snap_map[actor_doc]
+                act_rec = json.loads(act_data) if act_data else {"jobs": [], "contributions": []}
+                event = dict(actor_event)
+                if callable(event.get("outcome")):
+                    event["outcome"] = event["outcome"](updated_job)
+                new_act = encode(self._apply_actor_event(act_rec, event))
+                if new_act != act_data:
+                    changes[actor_doc] = (new_act, act_gen)
             try:
                 await self.metadata.commit(changes)
             except FileExistsError:
@@ -347,74 +446,6 @@ class LiveJobs:
         if vis == "public_read":
             raise HTTPException(403, "contributions_closed")
         raise HTTPException(404, "unknown_job")
-
-    async def _sync_public_index(self, job: dict) -> None:
-        vis = visibility_of(job)
-        should_list = vis in PUBLIC_VISIBILITIES and bool(job.get("versions"))
-        for attempt in range(8):
-            raw, gen = await self.metadata.read(PUBLIC_INDEX)
-            index = json.loads(raw) if raw else {"investigations": {}}
-            entries = index.setdefault("investigations", {})
-            if should_list:
-                entries[job["id"]] = job.get("directory") or directory_entry(job)
-            else:
-                entries.pop(job["id"], None)
-            new_raw = encode(index)
-            if new_raw == raw:
-                return
-            try:
-                await self.metadata.write(PUBLIC_INDEX, new_raw, generation=gen)
-                return
-            except FileExistsError:
-                await asyncio.sleep(uniform(0.01, 0.035) * (attempt + 1))
-        raise HTTPException(503, "state_busy")
-
-    async def _record_actor_event(
-        self,
-        actor: str,
-        *,
-        job_id: str,
-        role: str,
-        operation: str,
-        url: str,
-        request_id: str | None = None,
-        outcome: str = "running",
-        version: int | None = None,
-        timestamp: float | None = None,
-    ) -> None:
-        doc_name = f"actor-{actor}"
-        ts = timestamp if timestamp is not None else time()
-        for attempt in range(8):
-            raw, gen = await self.metadata.read(doc_name)
-            record = json.loads(raw) if raw else {"jobs": [], "contributions": []}
-            jobs = record.setdefault("jobs", [])
-            if job_id not in jobs:
-                jobs.append(job_id)
-            if role == "contributor" and request_id:
-                contribs = record.setdefault("contributions", [])
-                existing = next((c for c in contribs if c.get("operation") == operation), None)
-                entry = {
-                    "operation": operation,
-                    "job_id": job_id,
-                    "evidence_request_id": request_id,
-                    "submitted_url": url,
-                    "outcome": outcome,
-                    "version": version,
-                    "submitted_at": existing["submitted_at"] if existing else ts,
-                    "updated_at": ts,
-                }
-                if existing is not None:
-                    existing.update(entry)
-                else:
-                    contribs.append(entry)
-            new_raw = encode(record)
-            if new_raw == raw:
-                return
-            try:
-                await self.metadata.write(doc_name, new_raw, generation=gen)
-                return
-            except FileExistsError:
-                await asyncio.sleep(uniform(0.01, 0.035) * (attempt + 1))
 
     async def public_investigations(self, *, open_only: bool = False) -> list[dict]:
         raw, _ = await self.metadata.read(PUBLIC_INDEX)
@@ -501,8 +532,7 @@ class LiveJobs:
             job["directory"] = directory_entry(job)
             return job
 
-        updated = await self.change(job_id, update)
-        await self._sync_public_index(updated)
+        updated = await self.change(job_id, update, sync_public=True)
         return summary(updated, owner)
 
     async def access(self, job_id: str, owner: str, participant: str, grant: bool) -> dict:
@@ -642,16 +672,20 @@ class LiveJobs:
             state["starts"].append([actor, now])
             return current
 
-        reserved = await self.change(job_id, reserve, capacity=True)
-        await self._record_actor_event(
-            actor,
-            job_id=job_id,
-            role="contributor" if existing else "owner",
-            operation=job_operation,
-            url=url,
-            request_id=request_id,
-            outcome="running",
-            timestamp=now,
+        reserved = await self.change(
+            job_id,
+            reserve,
+            capacity=True,
+            actor_event={
+                "actor": actor,
+                "job_id": job_id,
+                "role": "contributor" if existing else "owner",
+                "operation": job_operation,
+                "url": url,
+                "request_id": request_id,
+                "outcome": "running",
+                "timestamp": now,
+            },
         )
         try:
             execution = await self.executions.start(
@@ -669,15 +703,19 @@ class LiveJobs:
                     state["active"].remove(job_id)
                 return job
 
-            failed_job = await self.change(job_id, rejected, capacity=True)
-            await self._record_actor_event(
-                actor,
-                job_id=job_id,
-                role="contributor" if existing else "owner",
-                operation=job_operation,
-                url=url,
-                request_id=request_id,
-                outcome=failed_job["state"],
+            failed_job = await self.change(
+                job_id,
+                rejected,
+                capacity=True,
+                actor_event={
+                    "actor": actor,
+                    "job_id": job_id,
+                    "role": "contributor" if existing else "owner",
+                    "operation": job_operation,
+                    "url": url,
+                    "request_id": request_id,
+                    "outcome": lambda j: j["state"],
+                },
             )
             return summary(failed_job, actor)
         except (aiohttp.ClientError, TimeoutError, ValueError, CloudError):
@@ -727,15 +765,18 @@ class LiveJobs:
                     if current["operation"] == operation and current["state"] == "running":
                         current["error"] = "seed_unavailable"
 
-                await self.change(job_id, mark_unavailable)
-                await self._record_actor_event(
-                    job["actor"],
-                    job_id=job_id,
-                    role="contributor",
-                    operation=operation,
-                    url=job["url"],
-                    request_id=job["request_id"],
-                    outcome="failed",
+                await self.change(
+                    job_id,
+                    mark_unavailable,
+                    actor_event={
+                        "actor": job["actor"],
+                        "job_id": job_id,
+                        "role": "contributor",
+                        "operation": operation,
+                        "url": job["url"],
+                        "request_id": job["request_id"],
+                        "outcome": "failed",
+                    },
                 )
                 raise HTTPException(422, "seed_unavailable")
             addressed.append({"request_id": job["request_id"], "submitted_url": job["url"]})
@@ -796,17 +837,20 @@ class LiveJobs:
             current["slot_held"] = True
             return current
 
-        published_job = await self.change(job_id, publish)
-        await self._sync_public_index(published_job)
-        await self._record_actor_event(
-            published_job["actor"],
-            job_id=job_id,
-            role="contributor" if job["request_id"] else "owner",
-            operation=operation,
-            url=job["url"],
-            request_id=job["request_id"],
-            outcome="published" if machine else "failed",
-            version=len(runs) if machine else None,
+        await self.change(
+            job_id,
+            publish,
+            sync_public=True,
+            actor_event={
+                "actor": job["actor"],
+                "job_id": job_id,
+                "role": "contributor" if job["request_id"] else "owner",
+                "operation": operation,
+                "url": job["url"],
+                "request_id": job["request_id"],
+                "outcome": "published" if machine else "failed",
+                "version": len(runs) if machine else None,
+            },
         )
 
     async def cancel(self, actor: str, job_id: str) -> dict:

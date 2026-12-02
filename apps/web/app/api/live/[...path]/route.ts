@@ -93,7 +93,16 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
     return error(403, "invalid_origin");
   }
 
+  if (path === "session" && method === "DELETE") {
+    const response = NextResponse.json({ signed_out: true }, { status: 200, headers });
+    response.cookies.set(liveCookie, "", {
+      httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 0, expires: new Date(0),
+    });
+    return response;
+  }
+
   if (path === "session" && method === "POST") {
+    if (request.nextUrl.search) return error(400, "unexpected_query");
     const contentType = request.headers.get("content-type")?.split(";")[0] ?? "";
     const data = await smallBody(request);
     if (contentType === "application/json") {
@@ -104,14 +113,14 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
       } catch {
         return error(422, "invalid_request");
       }
-      const actor =
+      const verified =
         typeof parsed.id_token === "string"
           ? await verifyFirebaseLiveToken(parsed.id_token, config.firebaseProjectId)
           : null;
-      if (!actor) return error(401, "invalid_firebase_token");
-      const expires = Math.min(config.stop, Math.floor(Date.now() / 1000) + 3600);
-      const response = NextResponse.json({ actor }, { status: 200, headers });
-      response.cookies.set(liveCookie, liveSession(config.inviteKey, actor, expires), {
+      if (!verified) return error(401, "invalid_firebase_token");
+      const expires = Math.min(config.stop, verified.exp, Math.floor(Date.now() / 1000) + 3600);
+      const response = NextResponse.json({ actor: verified.actor, expires }, { status: 200, headers });
+      response.cookies.set(liveCookie, liveSession(config.inviteKey, verified.actor, expires), {
         httpOnly: true, secure: true, sameSite: "strict", path: "/", expires: new Date(expires * 1000),
       });
       return response;
