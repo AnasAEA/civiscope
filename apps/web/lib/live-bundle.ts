@@ -96,6 +96,7 @@ export type LiveRunBudget = {
 export type ParsedLiveBundle = {
   format: 1;
   seedUrl: string;
+  connector: string | null;
   runStatus: string;
   stopReason: string;
   startedAt: string | null;
@@ -299,9 +300,16 @@ export function parseLiveAnalysisBundle(
       ? parsers.parseComparisonProfile(raw.comparison_profile)
       : null;
 
+  const runConnector =
+    typeof runResult.connector === "string" && runResult.connector.length > 0
+      ? runResult.connector
+      : Object.values(artifactsById).find((artifact) => artifact.provenance.connector !== null)
+          ?.provenance.connector ?? null;
+
   return {
     format: 1,
     seedUrl: runResult.request.seed_url,
+    connector: runConnector,
     runStatus: typeof runResult.status === "string" ? runResult.status : "unknown",
     stopReason: typeof runResult.stop_reason === "string" ? runResult.stop_reason : "unknown",
     startedAt: typeof runResult.started_at === "string" ? runResult.started_at : null,

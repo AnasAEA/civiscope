@@ -15,7 +15,11 @@ import {
   parseComparisonProfile,
 } from "@/lib/claim-comparison";
 import { parseEvidenceRequests } from "@/lib/evidence-requests";
-import { formatUtc } from "@/lib/investigation";
+import {
+  classifyLiveBundleProvenance,
+  formatUtc,
+  type EvidenceProvenance,
+} from "@/lib/investigation";
 import {
   LIVE_SEED_PRESETS,
   parseLiveAnalysisBundle,
@@ -264,6 +268,13 @@ function LiveResultView({
   onCancelContribute: () => void;
 }) {
   const isReplay = job.mode === "replay";
+  const evidenceProvenance = classifyLiveBundleProvenance({
+    connector: bundle.connector,
+    artifactConnectors: Object.values(bundle.artifactsById).map(
+      (artifact) => artifact.provenance.connector
+    ),
+    jobMode: job.mode,
+  });
   const budgetCapped = isIntentionalBudgetCap(job, bundle);
   const latestVersion = versions.length > 0 ? versions[versions.length - 1]!.version : activeVersion;
   const viewingHistorical = versions.length > 1 && activeVersion < latestVersion;
@@ -356,10 +367,26 @@ function LiveResultView({
         </p>
       ) : null}
 
+      {contribError && !contributingRequestId ? (
+        <div role="alert" className="live-alert live-alert-row">
+          <span>{contribError}</span>
+          {contribStale ? (
+            <button
+              type="button"
+              className="live-btn live-btn--secondary"
+              onClick={onReloadLatest}
+            >
+              Load latest version
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <section
         className={`live-panel ${provenanceToneClass}`}
         aria-label="Run provenance"
         data-live-mode={isReplay ? "offline_replay" : "live_acquisition"}
+        data-evidence-provenance={evidenceProvenance}
         data-job-state={job.state}
         data-stop-reason={bundle.stopReason}
       >
@@ -367,9 +394,21 @@ function LiveResultView({
           <div className="live-badge-row">
             <StatusBadge
               label={
-                isReplay ? "Offline replay (saved snapshot)" : "Live public-web acquisition"
+                evidenceProvenance === "synthetic"
+                  ? "Synthetic fixture data"
+                  : evidenceProvenance === "replay"
+                    ? "Offline replay (saved snapshot)"
+                    : evidenceProvenance === "cached"
+                      ? "Cached public-web capture"
+                      : "Live public-web acquisition"
               }
-              tone={isReplay ? "warn" : "ok"}
+              tone={
+                evidenceProvenance === "live"
+                  ? "ok"
+                  : evidenceProvenance === "cached"
+                    ? "info"
+                    : "warn"
+              }
             />
             {budgetCapped ? (
               <StatusBadge label="Budget limit reached (intentional cap)" tone="info" />
@@ -674,6 +713,7 @@ function LiveResultView({
             machineVersion={null}
             artifactTexts={bundle.artifactTexts}
             historyAvailable={versions.length > 1}
+            provenance={evidenceProvenance}
           />
         </section>
       ) : (
@@ -897,6 +937,8 @@ export function LivePublicWeb({
         setJob(status);
         if (isFinished) {
           if (status.mode === "contribute") {
+            setError("");
+            setErrorCode(null);
             const nextCount = status.versions?.length ?? 0;
             if (nextCount > preContribVersionCount) {
               const latestMeta = status.versions?.[nextCount - 1];
@@ -913,8 +955,7 @@ export function LivePublicWeb({
             } else if (status.error) {
               setContribError(runnerErrorMessage(status.error));
             }
-          }
-          if (status.error) {
+          } else if (status.error) {
             setError(runnerErrorMessage(status.error));
             setErrorCode(status.error);
           }
@@ -1035,6 +1076,8 @@ export function LivePublicWeb({
   async function handleSubmitContribute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!jobId || !contributingRequestId) return;
+    setError("");
+    setErrorCode(null);
     setContribError("");
     setContribNotice("");
     setContribStale(false);
@@ -1592,6 +1635,7 @@ export function LiveArtifact({
   version?: number | null;
 }) {
   const [artifact, setArtifact] = useState<ReturnType<typeof parseArtifact>>(null);
+  const [artifactProvenance, setArtifactProvenance] = useState<EvidenceProvenance | undefined>(undefined);
   const [error, setError] = useState("");
 
   const backHref =
@@ -1603,8 +1647,12 @@ export function LiveArtifact({
       version !== null
         ? `${jobsPath}/${jobId}/versions/${version}`
         : `${jobsPath}/${jobId}/result`;
-    runnerRequest<unknown>(endpoint)
-      .then((raw) => {
+    // A loopback replay keeps the original capture connector. Read the job to identify the replay.
+    const job = hostedLive
+      ? Promise.resolve(null)
+      : runnerRequest<RunnerJob>(`${jobsPath}/${jobId}`).catch(() => null);
+    Promise.all([runnerRequest<unknown>(endpoint), job])
+      .then(([raw, status]) => {
         if (disposed) return;
         const parsed = parseLiveAnalysisBundle(raw, PARSERS);
         const found = parsed?.artifactsById[versionId] ?? null;
@@ -1613,6 +1661,13 @@ export function LiveArtifact({
           return;
         }
         setArtifact(found);
+        setArtifactProvenance(
+          classifyLiveBundleProvenance({
+            connector: parsed?.connector,
+            artifactConnectors: [found.provenance.connector],
+            jobMode: status?.mode,
+          })
+        );
       })
       .catch((err) => {
         if (!disposed) {
@@ -1657,6 +1712,7 @@ export function LiveArtifact({
         baseReaderHref={artifactHref(jobId, versionId, undefined, version)}
         span={span}
         requested={start !== null || end !== null}
+        provenance={artifactProvenance}
       />
     </div>
   );

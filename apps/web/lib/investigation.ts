@@ -723,3 +723,69 @@ export function buildHighlightedPassages(
 export function validLanguage(lang: string | null | undefined): string | undefined {
   return typeof lang === "string" && BCP47_RE.test(lang) ? lang : undefined;
 }
+
+export type EvidenceProvenance = "live" | "cached" | "replay" | "synthetic";
+
+export const EVIDENCE_PROVENANCE_BADGE: Record<
+  EvidenceProvenance,
+  { readonly label: string; readonly className: string }
+> = {
+  live: { label: "Live public-web capture", className: "meta-badge meta-badge-live" },
+  cached: { label: "Cached public-web capture", className: "meta-badge meta-badge-cached" },
+  replay: { label: "Replayed capture", className: "meta-badge meta-badge-replay" },
+  synthetic: { label: "Synthetic fixture data", className: "meta-badge meta-badge-fixture" },
+};
+
+export function classifyLiveBundleProvenance(options: {
+  connector: string | null | undefined;
+  artifactConnectors?: readonly (string | null | undefined)[];
+  jobMode?: "live" | "replay" | "contribute" | null;
+  cached?: boolean;
+}): EvidenceProvenance {
+  const normalized = options.connector?.toLowerCase() ?? null;
+  const artifactNorms = (options.artifactConnectors ?? [])
+    .map((c) => c?.toLowerCase() ?? null)
+    .filter((c): c is string => c !== null);
+
+  if (normalized === "fixture" || artifactNorms.some((c) => c === "fixture")) {
+    return "synthetic";
+  }
+  if (options.jobMode === "replay" || normalized === "replay" || artifactNorms.some((c) => c === "replay")) {
+    return "replay";
+  }
+  if (
+    options.cached === true ||
+    normalized === "cache" ||
+    normalized === "cached" ||
+    artifactNorms.some((c) => c === "cache" || c === "cached")
+  ) {
+    return "cached";
+  }
+  if (normalized === "public" || (artifactNorms.length > 0 && artifactNorms.every((c) => c === "public"))) {
+    return "live";
+  }
+  return "synthetic";
+}
+
+export function classifyArtifactProvenance(
+  connector: string | null | undefined,
+  override?: EvidenceProvenance
+): EvidenceProvenance {
+  const normalized = connector?.toLowerCase() ?? null;
+  if (normalized === "fixture") {
+    return "synthetic";
+  }
+  if (override) {
+    return override;
+  }
+  if (normalized === "replay") {
+    return "replay";
+  }
+  if (normalized === "cache" || normalized === "cached") {
+    return "cached";
+  }
+  if (normalized === "public") {
+    return "live";
+  }
+  return "synthetic";
+}

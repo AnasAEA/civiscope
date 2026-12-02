@@ -195,7 +195,7 @@ export default async function Home() {
         <section aria-labelledby="live-investigation-entry-title" className="border-b border-line bg-surface">
           <div className="frame py-8">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="max-w-2xl">
+              <div className="min-w-0 max-w-2xl">
                 <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-accent">
                   Invitation preview · Live public web
                 </p>
@@ -207,7 +207,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="shrink-0">
-                <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark">
+                <Button asChild size="lg" className="max-w-full bg-accent text-accent-ink hover:bg-mark">
                   <a href={liveHref}>Open live investigation <ArrowRight aria-hidden /></a>
                 </Button>
               </div>
@@ -220,15 +220,15 @@ export default async function Home() {
         <section aria-labelledby="demo-title" className="border-b border-line">
           <div className="frame section-y">
             <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
-              <div className="reveal lg:col-span-5">
+              <div className="reveal min-w-0 lg:col-span-5">
                 <Badge variant="secondary">{materialLabel(demo)}</Badge>
                 <h2 id="demo-title" className="mt-5 text-h2">{demo.title}</h2>
                 <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{demo.summary}</p>
                 <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">Civiscope does not decide which page is right. It shows what each one says, and asks for the evidence that is still missing.</p>
                 <Button asChild size="lg" className="mt-8"><Link href={caseHref(demo.slug)}>Open the case <ArrowRight aria-hidden /></Link></Button>
               </div>
-              <div className="reveal lg:col-span-7">
-                <Card className="block gap-0 px-6 py-6 sm:px-8 sm:py-8">
+              <div className="reveal min-w-0 lg:col-span-7">
+                <Card className="block min-w-0 gap-0 px-6 py-6 sm:px-8 sm:py-8">
                   <StatedDates version={version} compact />
                 </Card>
               </div>
