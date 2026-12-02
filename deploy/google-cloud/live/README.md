@@ -181,7 +181,11 @@ deploy/google-cloud/live/cloud.sh schedule-cutoff
   ```
 
 - Submit five distinct investigations together and confirm they each reach collection. Confirm a
-  sixth is rejected while all slots are held. Cancel one run and observe a verified slot release.
+  sixth is rejected while all slots are held. Cancel one run before its task starts and one while
+  it runs, and observe a verified slot release for each. Run never sets a completion time on an
+  execution cancelled before its task started, so the gateway also releases a slot on a final
+  `Completed` condition (cancelled, or a failed task) once nothing runs or reconciles. A
+  cancelling or unclear execution keeps its slot.
   Restart the gateway and check counts, grants, versions, and continued admission. Record cold and
   warm browser-to-job and job-to-dossier times.
 - Verify all three cutoff jobs have the fixed UTC schedule, OAuth identity and exact targets.
