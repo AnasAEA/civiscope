@@ -21,6 +21,10 @@ export default async function DashboardPage() {
   const catalog = await getCatalog();
   const catalogRequests = catalog ? catalogToDiscoveryRequests(catalog.investigations) : [];
   const catalogInvestigations = catalog ? catalogToPublicInvestigations(catalog.investigations) : [];
+  const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
+  const liveBaseHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
+    ? `${liveOrigin}/live-demo`
+    : null;
 
   return (
     <main id="main" tabIndex={-1} className="hosted-main">
@@ -28,6 +32,8 @@ export default async function DashboardPage() {
         config={toCitizenClientConfig(runtime)}
         catalogRequests={catalogRequests}
         catalogInvestigations={catalogInvestigations}
+        livePortalHref={liveBaseHref ? `${liveBaseHref}?view=portal` : null}
+        liveStartHref={liveBaseHref ? `${liveBaseHref}?view=start` : null}
       />
     </main>
   );

@@ -441,10 +441,16 @@ def test_public_directory_open_contributions_and_private_isolation(live_modules,
         publish_capture(client, source)
         assert not client.get(endpoint, headers=headers(STRANGER)).json()["slot_held"]
 
-        # V2 published with attribution, immutable V1 preserved, directory updated
+        # V2 published with pseudonymous attribution, immutable V1 preserved, directory updated
         v2_status = client.get(endpoint, headers=anon).json()
         assert v2_status["latest_version"] == 2
-        assert v2_status["versions"][1]["contributed_by"] == STRANGER
+        assert v2_status["versions"][0]["contributed_by"] == "owner"
+        assert v2_status["versions"][1]["contributed_by"].startswith("contributor_")
+        assert STRANGER not in json.dumps(v2_status)
+        assert OWNER not in json.dumps(v2_status)
+        for forbidden in ("nonce", "operation", "execution", "object"):
+            assert forbidden not in v2_status
+            assert all(forbidden not in item for item in v2_status["versions"])
         assert client.get(f"{endpoint}/versions/1", headers=anon).json() == v1
 
         directory_v2 = client.get(
@@ -497,3 +503,92 @@ def test_public_directory_open_contributions_and_private_isolation(live_modules,
             "contributions"
         ]
         assert after_priv[0]["accessible"] is False
+
+
+def test_hardening_attribution_bounds_concurrency_and_quotas(live_modules, monkeypatch):
+    cloud, hosted = live_modules
+    monkeypatch.setattr(hosted, "MAX_PUBLIC_INDEX", 2)
+    monkeypatch.setattr(hosted, "MAX_ACTOR_JOBS", 2)
+    monkeypatch.setattr(hosted, "MAX_ACTOR_CONTRIBUTIONS", 2)
+    monkeypatch.setattr(hosted, "MAX_STARTS_PER_HOUR", 2)
+
+    # Pseudonymous contributor labels are stable within a job and unlinkable across jobs
+    tag_a = hosted.public_contributor_label("a" * 32, OWNER, STRANGER)
+    tag_b = hosted.public_contributor_label("b" * 32, OWNER, STRANGER)
+    assert tag_a is not None and tag_b is not None
+    assert tag_a.startswith("contributor_") and tag_b.startswith("contributor_")
+    assert tag_a != tag_b
+    assert STRANGER not in tag_a and STRANGER not in tag_b
+    assert hosted.public_contributor_label("a" * 32, OWNER, OWNER) == "owner"
+
+    # Bounded document growth for public index and actor history
+    index: dict = {"investigations": {}}
+    for idx in range(4):
+        fake_job = {
+            "id": f"{idx:032x}",
+            "visibility": "public_open",
+            "url": SEED,
+            "state": "complete",
+            "versions": [{"version": 1}],
+            "started_at": 100 + idx,
+            "finished_at": 200 + idx,
+        }
+        hosted.LiveJobs._apply_public_index(index, fake_job)
+    assert len(index["investigations"]) == 2
+    assert set(index["investigations"].keys()) == {f"{2:032x}", f"{3:032x}"}
+
+    actor_rec: dict = {"jobs": [], "contributions": []}
+    for idx in range(4):
+        hosted.LiveJobs._apply_actor_event(
+            actor_rec,
+            {
+                "job_id": f"{idx:032x}",
+                "role": "contributor",
+                "operation": f"op-{idx}",
+                "url": SOURCE,
+                "request_id": "erq_1234",
+                "outcome": "published",
+                "version": 2,
+                "timestamp": 100 + idx,
+            },
+        )
+    assert len(actor_rec["jobs"]) == 2
+    assert len(actor_rec["contributions"]) == 2
+    assert [c["operation"] for c in actor_rec["contributions"]] == ["op-2", "op-3"]
+
+    # Atomic retry on Firestore commit conflict (FileExistsError) preserves consistency
+    class FlakyStore(cloud.MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.fail_once = True
+
+        async def commit(self, changes):
+            if self.fail_once and changes:
+                self.fail_once = False
+                raise FileExistsError("simulated concurrent write")
+            await super().commit(changes)
+
+    async def check_atomic_and_rate_limits():
+        store = FlakyStore()
+
+        class StubExec:
+            async def start(self, args):
+                return f"{JOB}/executions/e-{args[1]}"
+
+            async def get(self, name):
+                return cloud.Execution(name, "succeeded")
+
+            async def cancel(self, name):
+                return None
+
+        live = hosted.LiveJobs(store, StubExec(), None, 10, int(time()) + 600, slots=5)
+        first = await live.start(OWNER, SEED)
+        assert not store.fail_once
+        await live.start(OWNER, SEED)
+        with pytest.raises(HTTPException) as exc:
+            await live.start(OWNER, SEED)
+        assert exc.value.status_code == 429 and exc.value.detail == "actor_rate_limit"
+        assert len(await live.actor_investigations(OWNER)) == 2
+        assert first["visibility"] == "private"
+
+    asyncio.run(check_atomic_and_rate_limits())

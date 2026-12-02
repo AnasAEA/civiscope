@@ -18,7 +18,7 @@ Every investigation keeps `"visibility": "private"` by default. Existing private
   - Never exposes `owner`, `contributors`, or private jobs.
 - `GET /v1/demo/jobs/{id}`, `/result`, `/versions`, `/versions/{ref}` *(anonymous allowed for `public_read` / `public_open`; `404` for `private`)*
   - Summary adds `visibility`, `can_contribute`, `can_manage_visibility`, and `directory`.
-  - Version entries record `contributed_by` (32-hex pseudonymous actor ID) and `created_at`.
+  - Version entries expose per-investigation pseudonymous `contributed_by` (`"owner"` or `"contributor_<12hex>"`, unlinkable across investigations) and `created_at`. Internal fields (`owner`, `contributors`, `nonce`, `operation`, `execution`, `object`) are never exposed to anonymous callers.
 - `POST /v1/demo/jobs` *(authenticated)*
   - Accepts optional `visibility` (`private` default), `title` (<= 160 chars), `question` (<= 280 chars).
 - `POST /v1/demo/jobs/{id}/visibility` *(owner only; `403 owner_required`, `409 job_not_ready` before V1)*
@@ -29,6 +29,10 @@ Every investigation keeps `"visibility": "private"` by default. Existing private
 - `GET /v1/demo/me/contributions` *(authenticated; `401` anonymous at proxy)*
   - Returns `{"contributions": [...]}` with `job_id`, `evidence_request_id`, `submitted_url`, `outcome`, `version`, `submitted_at`, `updated_at`, and `accessible`.
 
-## Unified Google/Firebase sign-in (opt-in)
+## Unified Google/Firebase sign-in & logout (opt-in)
 
-When `LIVE_FIREBASE_PROJECT_ID` is set on `civiscope-live-web`, `POST /api/live/session` with `Content-Type: application/json` and `{"id_token": "<firebase-jwt>"}` verifies the RS256 signature against Google's public Firebase JWKS (zero PostgreSQL or Gate D secret access), requires `email_verified: true`, derives deterministic `actor = sha256("firebase:" + sub)[:32]`, and sets the existing `__Host-civiscope-live` cookie. Invitation-code sign-in remains supported in parallel.
+When `LIVE_FIREBASE_PROJECT_ID` is set on `civiscope-live-web`:
+- `POST /api/live/session` with `Content-Type: application/json` and `{"id_token": "<firebase-jwt>"}` verifies the RS256 signature against Google's public Firebase JWKS (with single forced-refresh retry on unknown `kid` for key rotation, zero PostgreSQL or Gate D secret access), validates `iss`, `aud`, `exp`, `iat`, `auth_time`, and `email_verified: true`, derives deterministic `actor = sha256("firebase:" + sub)[:32]`, and sets `__Host-civiscope-live` capped to `min(config.stop, token.exp, now + 3600)`.
+- `DELETE /api/live/session` (strict same-origin) clears `__Host-civiscope-live` (`Max-Age=0`) and returns `200 {"signed_out": true}`.
+- Invitation-code sign-in remains supported in parallel.
+- Firestore updates (`job-{id}`, `control.json`, `public-index.json`, `actor-{id}`) commit atomically in a single `commit()` transaction with bounded document caps (`MAX_PUBLIC_INDEX = 250`, `MAX_ACTOR_JOBS = 100`, `MAX_ACTOR_CONTRIBUTIONS = 200`).
