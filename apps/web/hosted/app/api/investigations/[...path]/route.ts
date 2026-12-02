@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import {
   classifyUnifiedLiveRoute,
+  EDGE_AUTH_HEADER,
+  isTrustedCanonicalHost,
   mintUnifiedSessionCookie,
   resolveUnifiedLiveAuth,
   UNIFIED_LIVE_COOKIE,
@@ -107,13 +109,20 @@ async function handle(
 ) {
   const config = unifiedLiveConfig();
   if (!config) return jsonError(404, "not_found");
-  if (request.headers.get("host") !== new URL(config.origin).host) {
+  if (
+    !isTrustedCanonicalHost(
+      request.headers.get("host"),
+      request.headers.get("x-forwarded-host"),
+      request.headers.get(EDGE_AUTH_HEADER),
+      config
+    )
+  ) {
     return jsonError(404, "not_found");
   }
   if (Date.now() / 1000 >= config.stop) return jsonError(503, "live_window_closed");
 
   const method = request.method;
-  if (method !== "GET" && request.headers.get("origin") !== config.origin) {
+  if (method !== "GET" && request.headers.get("origin") !== config.canonicalOrigin) {
     return jsonError(403, "invalid_origin");
   }
 
@@ -195,7 +204,11 @@ async function handle(
 
   if (!resolved.ok) {
     if (kind !== "public_read" || resolved.reason === "invalid_token") {
-      return jsonError(401, "live_sign_in_required");
+      const denied = jsonError(401, "live_sign_in_required");
+      if (resolved.reason === "invalid_token" || resolved.reason === "invalid_cookie") {
+        clearSessionCookie(denied);
+      }
+      return denied;
     }
   }
 
