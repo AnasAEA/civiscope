@@ -19,11 +19,18 @@ import { chromium } from "playwright";
  * reaches the canonical run.app host through --host-resolver-rules. Nothing is routed,
  * fulfilled or rewritten: Origin is whatever Chromium computes from the page's referrer policy.
  *
- * 1. The page as served: Referrer-Policy same-origin, the native invitation form sends the
- *    exact Origin, the session cookie is set, and in-page fetch writes pass the origin check.
- * 2. The same form in a document whose policy is no-referrer (what 7e8837c served): Chromium
- *    sends `Origin: null` and /api/live still answers 403 invalid_origin.
- * 3. Direct requests with a null, missing or foreign Origin are all refused.
+ * The form signs in two ways, and each is tested on its own:
+ * 1. Native form, JavaScript off (no-JS users, or a submit before hydration). This is the path
+ *    the Referrer-Policy header decides: same-origin sends the exact Origin, so a wrong code
+ *    comes back to the form with the alert and a valid one gets the session and the same job
+ *    and version. From a no-referrer document the same form sends `Origin: null` (what 7e8837c
+ *    served) and still gets 403 invalid_origin.
+ * 2. fetch sign-in, JavaScript on (components/live-invite-form.tsx): exact Origin, a wrong code
+ *    shows the inline alert without leaving the page, a valid one lands signed in, and in-page
+ *    writes pass the origin check.
+ * 3. Direct requests with a null, missing, foreign or http:// Origin are all refused, and no
+ *    write without the exact Origin was ever accepted. No invitation code shows up in a URL or a
+ *    Location header.
  */
 
 const HOST = "civiscope-live-web-000000000000.europe-west9.run.app";
@@ -137,14 +144,33 @@ async function startTlsFront(upstreamPort, directory) {
   return server;
 }
 
-function watchWrites(page) {
-  const writes = [];
+const JOB = "a".repeat(32);
+const SHARED = `/live-demo?job=${JOB}&v=2`;
+const tokens = [];
+
+function code(actor) {
+  const token = invite(actor);
+  tokens.push(token);
+  return token;
+}
+
+function wrongCode(actor) {
+  return `${actor}.${STOP - 60}.${"0".repeat(64)}`;
+}
+
+function watch(page) {
+  const seen = { writes: [], urls: [], locations: [] };
   page.on("request", (request) => {
+    seen.urls.push(request.url());
     if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/live/")) {
-      writes.push(request);
+      seen.writes.push(request);
     }
   });
-  return writes;
+  page.on("response", (response) => {
+    const location = response.headers().location;
+    if (location) seen.locations.push(location);
+  });
+  return seen;
 }
 
 async function describe(request) {
@@ -160,17 +186,49 @@ async function describe(request) {
     kind: request.isNavigationRequest() ? "native form" : request.resourceType(),
     origin: headers.origin ?? null,
     status: response?.status() ?? null,
+    location: response?.headers().location ?? null,
     detail,
   };
 }
 
-async function submitInvite(page, token) {
+async function hasSession(context) {
+  return (await context.cookies(ORIGIN)).some((cookie) => cookie.name === COOKIE);
+}
+
+async function noReferrer(page) {
+  await page.evaluate(() => {
+    const meta = document.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "no-referrer";
+    document.head.append(meta);
+  });
+}
+
+async function submitNative(page, token) {
   await page.fill('input[name="invite"]', token);
   const [response] = await Promise.all([
     page.waitForResponse((item) => new URL(item.url()).pathname === "/api/live/session"),
     page.click('form[action="/api/live/session"] button[type="submit"]'),
   ]);
   await page.waitForLoadState("load");
+  return response;
+}
+
+async function hydrated(page) {
+  // Before hydration a click submits natively, so wait until React owns the form.
+  await page.waitForFunction(() => {
+    const form = document.querySelector('form[action="/api/live/session"]');
+    return Boolean(form) && Object.keys(form).some((key) => key.startsWith("__reactProps"));
+  });
+}
+
+async function submitWithFetch(page, token) {
+  await hydrated(page);
+  await page.fill('input[name="invite"]', token);
+  const [response] = await Promise.all([
+    page.waitForResponse((item) => new URL(item.url()).pathname === "/api/live/session"),
+    page.click('form[action="/api/live/session"] button[type="submit"]'),
+  ]);
   return response;
 }
 
@@ -194,8 +252,17 @@ async function pageWrites(page) {
   });
 }
 
+function assertSignedInOn(page, label) {
+  const url = new URL(page.url());
+  assert.deepEqual(
+    [url.pathname, url.searchParams.get("job"), url.searchParams.get("v"), url.searchParams.get("access")],
+    ["/live-demo", JOB, "2", null],
+    `${label}: landed on ${url.pathname}${url.search}`
+  );
+}
+
 function direct(tlsPort, headers) {
-  const body = new URLSearchParams({ invite: invite("c".repeat(32)) }).toString();
+  const body = new URLSearchParams({ invite: code("c".repeat(32)) }).toString();
   return new Promise((resolve, reject) => {
     const request = httpsRequest({
       host: "127.0.0.1",
@@ -235,75 +302,111 @@ const browser = await chromium.launch({
   args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${tlsPort}`],
 });
 const evidence = { server: web.server, origin: ORIGIN, browser: browser.version() };
+const watched = [];
 
 try {
-  // 1. The page as the release serves it.
-  const served = await browser.newContext({ ignoreHTTPSErrors: true });
-  const page = await served.newPage();
-  const writes = watchWrites(page);
-  const landing = await page.goto(`${ORIGIN}/live-demo`);
+  // 1. Native form, JavaScript off.
+  const native = await browser.newContext({ ignoreHTTPSErrors: true, javaScriptEnabled: false });
+  const nativePage = await native.newPage();
+  const nativeSeen = watch(nativePage);
+  watched.push(nativeSeen);
+  const landing = await nativePage.goto(`${ORIGIN}${SHARED}`);
   assert.equal(landing.status(), 200);
   evidence.served_referrer_policy = landing.headers()["referrer-policy"];
   assert.equal(evidence.served_referrer_policy, "same-origin");
-  assert.equal(await page.evaluate(() => document.referrer === "" && window.isSecureContext), true);
+  assert.equal(await nativePage.evaluate(() => document.referrer === "" && window.isSecureContext), true);
 
-  const signIn = await submitInvite(page, invite("a".repeat(32)));
+  const wrong = await submitNative(nativePage, wrongCode("b".repeat(32)));
+  assert.equal(wrong.status(), 303);
+  assert.equal(new URL(nativePage.url()).searchParams.get("access"), "invalid");
+  assert.equal(new URL(nativePage.url()).searchParams.get("job"), JOB);
+  assert.match(await nativePage.locator('[role="alert"]').innerText(), /invalid or expired/);
+  assert.equal(await hasSession(native), false);
+
+  await nativePage.goto(`${ORIGIN}${SHARED}`);
+  const signIn = await submitNative(nativePage, code("a".repeat(32)));
   if (signIn.status() !== 303) {
-    assert.fail(`sign-in answered ${signIn.status()} ${await signIn.text()}, expected a 303 redirect`);
+    assert.fail(`native sign-in answered ${signIn.status()} ${await signIn.text()}, expected a 303 redirect`);
   }
   assert.equal(signIn.headers()["referrer-policy"], "same-origin");
-  await page.locator("#live-hero-title").waitFor();
-  assert.equal(new URL(page.url()).pathname, "/live-demo");
-  assert.equal(await page.locator('input[name="invite"]').count(), 0);
-  const session = (await served.cookies(ORIGIN)).find((cookie) => cookie.name === COOKIE);
-  assert(session, "the session cookie was not stored");
+  await nativePage.locator("#live-hero-title").waitFor();
+  assert.equal(await nativePage.locator('input[name="invite"]').count(), 0);
+  assertSignedInOn(nativePage, "native sign-in");
+  const session = (await native.cookies(ORIGIN)).find((cookie) => cookie.name === COOKIE);
+  assert(session, "the native sign-in stored no session cookie");
   assert.deepEqual([session.secure, session.httpOnly, session.sameSite], [true, true, "Strict"]);
+  evidence.native_requests = await Promise.all(nativeSeen.writes.map(describe));
+  assert.deepEqual(evidence.native_requests.map((item) => [item.kind, item.origin, item.status]), [
+    ["native form", ORIGIN, 303],
+    ["native form", ORIGIN, 303],
+  ]);
+
+  // The same native form from a no-referrer document must still be refused.
+  const strict = await browser.newContext({ ignoreHTTPSErrors: true, javaScriptEnabled: false });
+  const strictPage = await strict.newPage();
+  const strictSeen = watch(strictPage);
+  watched.push(strictSeen);
+  await strictPage.goto(`${ORIGIN}${SHARED}`);
+  await noReferrer(strictPage);
+  const refused = await submitNative(strictPage, code("d".repeat(32)));
+  assert.equal(refused.status(), 403);
+  assert.equal((await refused.json()).detail, "invalid_origin");
+  assert.equal(await hasSession(strict), false);
+  evidence.no_referrer_native_requests = await Promise.all(strictSeen.writes.map(describe));
+  assert.deepEqual(evidence.no_referrer_native_requests.map((item) => [item.kind, item.origin]), [
+    ["native form", "null"],
+  ]);
+
+  // 2. fetch sign-in, JavaScript on.
+  const scripted = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await scripted.newPage();
+  const scriptedSeen = watch(page);
+  watched.push(scriptedSeen);
+  await page.goto(`${ORIGIN}${SHARED}`);
+  const fetchWrong = await submitWithFetch(page, wrongCode("e".repeat(32)));
+  assert.equal(fetchWrong.status(), 303);
+  await page.locator('[role="alert"]', { hasText: "invalid or expired" }).waitFor();
+  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, SHARED);
+  assert.equal(await hasSession(scripted), false);
+
+  const fetchSignIn = await submitWithFetch(page, code("f".repeat(32)));
+  assert.equal(fetchSignIn.status(), 303);
+  await page.locator("#live-hero-title").waitFor();
+  assertSignedInOn(page, "fetch sign-in");
+  assert.equal(await hasSession(scripted), true);
 
   // Past the origin check the proxy asks the metadata server for a gateway token, and there is
   // none here: 503 live_backend_unavailable is the expected answer, 403 would be the bug.
-  evidence.served_page_writes = await pageWrites(page);
-  for (const result of evidence.served_page_writes) {
+  evidence.page_writes = await pageWrites(page);
+  for (const result of evidence.page_writes) {
     assert.deepEqual([result.status, result.detail], [503, "live_backend_unavailable"], result.method);
   }
-  evidence.served_requests = await Promise.all(writes.map(describe));
-  assert.equal(evidence.served_requests.length, 3);
-  for (const request of evidence.served_requests) {
-    assert.equal(request.origin, ORIGIN, `${request.kind} ${request.method} ${request.path}`);
-  }
-  assert.equal(evidence.served_requests[0].kind, "native form");
+  evidence.fetch_requests = await Promise.all(scriptedSeen.writes.map(describe));
+  assert.deepEqual(evidence.fetch_requests.map((item) => [item.kind, item.path, item.origin]), [
+    ["fetch", "/api/live/session", ORIGIN],
+    ["fetch", "/api/live/session", ORIGIN],
+    ["fetch", "/api/live/v1/demo/jobs", ORIGIN],
+    ["fetch", `/api/live/v1/demo/jobs/${"0".repeat(32)}`, ORIGIN],
+  ]);
 
-  // 2. The same native form from a no-referrer document must still be refused.
-  const strict = await browser.newContext({ ignoreHTTPSErrors: true });
-  const strictPage = await strict.newPage();
-  const strictWrites = watchWrites(strictPage);
-  await strictPage.goto(`${ORIGIN}/live-demo`);
-  await strictPage.evaluate(() => {
-    const meta = document.createElement("meta");
-    meta.name = "referrer";
-    meta.content = "no-referrer";
-    document.head.append(meta);
-  });
-  const refused = await submitInvite(strictPage, invite("b".repeat(32)));
-  assert.equal(refused.status(), 403);
-  assert.equal((await refused.json()).detail, "invalid_origin");
-  assert.equal((await strict.cookies(ORIGIN)).some((cookie) => cookie.name === COOKIE), false);
-  // Also record what Chromium sends for fetch writes from such a document, with a valid session.
-  await strict.addCookies([{ ...session, sameSite: "Strict" }]);
-  await strictPage.goto(`${ORIGIN}/live-demo`);
-  await strictPage.evaluate(() => {
-    const meta = document.createElement("meta");
-    meta.name = "referrer";
-    meta.content = "no-referrer";
-    document.head.append(meta);
-  });
-  evidence.no_referrer_page_writes = await pageWrites(strictPage);
-  evidence.no_referrer_requests = await Promise.all(strictWrites.map(describe));
-  assert.equal(evidence.no_referrer_requests[0].kind, "native form");
-  assert.equal(evidence.no_referrer_requests[0].origin, "null");
-  for (const request of evidence.no_referrer_requests) {
-    if (request.origin !== ORIGIN) {
-      assert.deepEqual([request.status, request.detail], [403, "invalid_origin"], JSON.stringify(request));
-    }
+  // fetch from a no-referrer document. Chromium 149 still sends the exact Origin there, but the
+  // spec says null, so only the invariant is asserted: anything but the exact Origin gets 403.
+  const loose = await browser.newContext({ ignoreHTTPSErrors: true });
+  const loosePage = await loose.newPage();
+  const looseSeen = watch(loosePage);
+  watched.push(looseSeen);
+  await loosePage.goto(`${ORIGIN}${SHARED}`);
+  await hydrated(loosePage);
+  await noReferrer(loosePage);
+  await submitWithFetch(loosePage, code("9".repeat(32)));
+  const [looseSession] = await Promise.all(looseSeen.writes.map(describe));
+  evidence.no_referrer_fetch_session = looseSession;
+  if (looseSession.origin === ORIGIN) {
+    await loosePage.locator("#live-hero-title").waitFor();
+    assert.equal(await hasSession(loose), true);
+  } else {
+    assert.deepEqual([looseSession.status, looseSession.detail], [403, "invalid_origin"]);
+    assert.equal(await hasSession(loose), false);
   }
 
   // 3. Direct requests: only the exact origin gets a session.
@@ -313,10 +416,25 @@ try {
     null_same_site_fetch: await direct(tlsPort, { origin: "null", "sec-fetch-site": "same-origin" }),
     missing: await direct(tlsPort, {}),
     foreign: await direct(tlsPort, { origin: "https://civiscope-live-web-000000000001.europe-west9.run.app" }),
+    plain_http: await direct(tlsPort, { origin: `http://${HOST}` }),
   };
   assert.deepEqual(evidence.direct.exact, { status: 303, detail: null, cookie: true });
-  for (const name of ["null", "null_same_site_fetch", "missing", "foreign"]) {
+  for (const name of ["null", "null_same_site_fetch", "missing", "foreign", "plain_http"]) {
     assert.deepEqual(evidence.direct[name], { status: 403, detail: "invalid_origin", cookie: false }, name);
+  }
+
+  // No write without the exact Origin was ever accepted, and no code leaked into a URL.
+  for (const seen of watched) {
+    for (const request of await Promise.all(seen.writes.map(describe))) {
+      if (request.origin !== ORIGIN) {
+        assert.deepEqual([request.status, request.detail], [403, "invalid_origin"], JSON.stringify(request));
+      }
+    }
+    for (const value of [...seen.urls, ...seen.locations]) {
+      for (const token of tokens) {
+        assert(!value.includes(token) && !value.includes(token.split(".")[2]), `invitation code in ${value}`);
+      }
+    }
   }
 
   console.log(JSON.stringify(evidence, null, 2));
