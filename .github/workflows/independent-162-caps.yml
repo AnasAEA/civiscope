@@ -1,0 +1,68 @@
+name: Independent native speaker case replay
+
+on:
+  push:
+    branches: [verification/independent-8852406]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check both directions of capitalization offline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          head=8852406914d3c14e9bc8e3f0bcfad45fd9fc3668
+          tree=08f6029d5caa451e2e5094edc9f335c4be1106cd
+          digest=sha256:e7c7df0f0aa3a8d1a7cc131e2bc9c1e1ed25858a690333e5fbb0ef63d83ec96e
+          gh run download 46933824588 --name "civiscope-semantic-amd64-$head" --dir "$RUNNER_TEMP/oci"
+          mkdir "$RUNNER_TEMP/evidence"
+          cd "$RUNNER_TEMP/oci"
+          sha256sum --check SHA256SUMS
+          jq -e --arg head "$head" --arg tree "$tree" --arg digest "$digest" \
+            '.source_commit==$head and .source_tree==$tree and .platform=="linux/amd64" and
+            .images["civiscope-semantic-analyzer"].manifest_digest==$digest' release.json
+          archive=civiscope-semantic-analyzer.tar
+          test "sha256:$(tar -xOf "$archive" "blobs/sha256/${digest#sha256:}" | sha256sum | cut -d ' ' -f1)" = "$digest"
+          image=civiscope-semantic-analyzer:latest
+          if ! docker load -i "$archive"; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends skopeo
+            skopeo copy "oci-archive:$archive" "docker-daemon:$image"
+          fi
+          test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$head"
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.civiscope.source.tree"}}')" = "$tree"
+          for fixture in caps_in_prose transcript_verbatim reverse-whitfield reverse-office; do
+            docker run --rm -i --pull never --network none --cpus 2 --memory 8g --entrypoint python \
+              "$image" /srv/public_web_demo.py --max-input-bytes 24000000 analyze \
+              < "$GITHUB_WORKSPACE/verification/independent-162/$fixture.json" \
+              | jq -e '{profile:.comparison_profile,method:.claim_comparisons.method,
+                        rows:[.claim_comparisons.comparisons[]|{claim:.claim.span,status,reason,evidence}]}
+                         | select(.profile.used=="semantic" and .method.version=="4-d8207e4959fc")' \
+              > "$RUNNER_TEMP/evidence/$fixture.json"
+          done
+          for expectation in caps_in_prose=0 transcript_verbatim=0 reverse-whitfield=2 reverse-office=1; do
+            fixture="${expectation%=*}"
+            expected="${expectation#*=}"
+            jq -e --argjson expected "$expected" \
+              '[.rows[]|select(.status=="supports")]|length==$expected' "$RUNNER_TEMP/evidence/$fixture.json"
+          done
+          cp release.json "$RUNNER_TEMP/evidence/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: independent-native-speaker-cases-8852406
+          path: ${{ runner.temp }}/evidence/*.json
+          retention-days: 7
+          if-no-files-found: warn
