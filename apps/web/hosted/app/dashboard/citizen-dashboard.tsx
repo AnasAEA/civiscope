@@ -60,7 +60,6 @@ import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 type DashboardSection =
   | "overview"
   | "explore"
-  | "create"
   | "reviews"
   | "requests"
   | "activity"
@@ -115,15 +114,6 @@ export function CitizenDashboard({
   const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
   const [listError, setListError] = useState("");
-
-  // Create investigation form
-  const [newCollection, setNewCollection] = useState("");
-  const [newTitle, setNewTitle] = useState("");
-  const [newUrl, setNewUrl] = useState("");
-  const [newNote, setNewNote] = useState("");
-  const [createBusy, setCreateBusy] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [createResult, setCreateResult] = useState("");
 
   // Contribution form
   const [contribInvId, setContribInvId] = useState("");
@@ -236,9 +226,6 @@ export function CitizenDashboard({
         () => user.emailVerified,
       );
       setAccountState({ kind: "ready", me });
-      if (me.collections[0] && !newCollection) {
-        setNewCollection(me.collections[0].collection_id);
-      }
     } catch (err) {
       if (err instanceof CitizenApiError) {
         if (err.status === 401) {
@@ -270,7 +257,7 @@ export function CitizenDashboard({
         message: "The citizen service is unavailable right now.",
       });
     }
-  }, [api, config, newCollection, user]);
+  }, [api, config, user]);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -381,50 +368,6 @@ export function CitizenDashboard({
       await loadLists();
     } catch (err) {
       setListError(mapCitizenApiError(err));
-    }
-  }
-
-  async function handleCreateInvestigation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!api) return;
-    setCreateError("");
-    setCreateResult("");
-    const title = newTitle.trim();
-    const submittedUrl = newUrl.trim();
-    if (title.length < 8 || title.length > 160) {
-      setCreateError("Title must be between 8 and 160 characters.");
-      return;
-    }
-    if (!/^https?:\/\//i.test(submittedUrl)) {
-      setCreateError("Enter a valid source URL.");
-      return;
-    }
-    if (!newCollection) {
-      setCreateError("Select an available collection.");
-      return;
-    }
-    setCreateBusy(true);
-    try {
-      const res = await api.createInvestigation({
-        collection_id: newCollection,
-        submitted_url: submittedUrl,
-        title,
-        note: newNote.trim() || undefined,
-      });
-      setCreateResult(
-        res.created
-          ? `Investigation queued (receipt ${res.receipt_id}).`
-          : `URL already has an investigation (${res.investigation_id}); your report joined it as a contribution (receipt ${res.receipt_id}).`,
-      );
-      setNewTitle("");
-      setNewUrl("");
-      setNewNote("");
-      await loadAccount();
-      await loadLists();
-    } catch (err) {
-      setCreateError(mapCitizenApiError(err));
-    } finally {
-      setCreateBusy(false);
     }
   }
 
@@ -750,7 +693,7 @@ export function CitizenDashboard({
           <div className="rounded-lg border border-line bg-surface p-4">
             <h2 className="text-[15px] font-semibold text-fg">Follow &amp; start investigations</h2>
             <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Follow ongoing cases or submit an article from approved collections to assemble a dated dossier.
+              Follow ongoing cases or start a public-web investigation from an article URL.
             </p>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
@@ -975,7 +918,6 @@ export function CitizenDashboard({
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
     { id: "explore", label: "Explore investigations", count: investigations.length || catalogInvestigations.length },
-    { id: "create", label: "Create investigation" },
     { id: "reviews", label: "Reviews & corrections" },
     { id: "requests", label: "Contribute & requests", count: needsEvidenceCount || catalogRequests.length },
     { id: "activity", label: "Activity & follows", count: activity.length },
@@ -1305,100 +1247,6 @@ export function CitizenDashboard({
                   </ul>
                 </section>
               )}
-            </section>
-          ) : null}
-
-          {section === "create" ? (
-            <section className="hosted-panel citizen-card" aria-labelledby="create-inv-heading">
-              <div className="citizen-card-head">
-                <h2 id="create-inv-heading">Create investigation</h2>
-                <StatusBadge
-                  label={
-                    !backendAvailable
-                      ? "Service unavailable"
-                      : !me?.controls.investigations
-                        ? "Paused by admins"
-                        : "Open"
-                  }
-                  tone={canWrite && me?.controls.investigations ? "info" : "warn"}
-                />
-              </div>
-              <form className="auth-form" onSubmit={handleCreateInvestigation} noValidate>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-collection">
-                    Collection
-                  </label>
-                  <select
-                    id="create-collection"
-                    className="field-input"
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newCollection}
-                    onChange={(event) => setNewCollection(event.target.value)}
-                  >
-                    {me?.collections.length ? (
-                      me.collections.map((col) => (
-                        <option key={col.collection_id} value={col.collection_id}>
-                          {collectionLabel(col.collection_id)} ({col.work})
-                        </option>
-                      ))
-                    ) : (
-                      <option value="">No collections available until the service responds</option>
-                    )}
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-title">
-                    Investigation title (8 to 160 characters)
-                  </label>
-                  <input
-                    id="create-title"
-                    type="text"
-                    className="field-input"
-                    minLength={8}
-                    maxLength={160}
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newTitle}
-                    onChange={(event) => setNewTitle(event.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-url">
-                    Source URL
-                  </label>
-                  <input
-                    id="create-url"
-                    type="url"
-                    className="field-input"
-                    placeholder="https://..."
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newUrl}
-                    onChange={(event) => setNewUrl(event.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="create-note">
-                    Private note <span className="optional">(owner only, max 2,000 chars)</span>
-                  </label>
-                  <textarea
-                    id="create-note"
-                    className="field-input"
-                    rows={3}
-                    maxLength={2000}
-                    disabled={!canWrite || !me?.controls.investigations}
-                    value={newNote}
-                    onChange={(event) => setNewNote(event.target.value)}
-                  />
-                </div>
-                {createError ? <p role="alert" className="form-alert">{createError}</p> : null}
-                {createResult ? <p role="status" className="hosted-subnote">{createResult}</p> : null}
-                <button
-                  type="submit"
-                  className="button-primary"
-                  disabled={!canWrite || !me?.controls.investigations || createBusy}
-                >
-                  {createBusy ? "Submitting..." : "Submit investigation"}
-                </button>
-              </form>
             </section>
           ) : null}
 
