@@ -152,18 +152,20 @@ export default async function Home() {
     <main id="main" tabIndex={-1}>
       <section aria-labelledby="hero-title" className="relative -mt-(--header-h) flex h-svh max-h-[1100px] min-h-[640px] items-end overflow-hidden bg-black">
         <VideoBackdrop
-          video="/media/hero-earth-night-lite.mp4"
-          poster={{ webp: "/media/hero-earth-night-poster.webp", jpg: "/media/hero-earth-night-poster.jpg" }}
-          still={{ webp: "/media/hero-earth-night-still.webp", jpg: "/media/hero-earth-night-still.jpg" }}
+          video="/media/hero-earth-night-1080p.mp4"
+          webm="/media/hero-earth-night-1080p.webm"
+          mobileVideo="/media/hero-earth-night-540p.mp4"
+          poster={{ webp: "/media/hero-earth-night-1080p-poster.webp", jpg: "/media/hero-earth-night-1080p-poster.jpg" }}
+          still={{ webp: "/media/hero-earth-night-1080p-poster.webp", jpg: "/media/hero-earth-night-1080p-poster.jpg" }}
           controlsClassName={`bottom-6 ${EDGE}`}
         >
-          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.88)_0%,rgb(0_0_0/0.6)_45%,rgb(0_0_0/0.15)_100%)] md:bg-[linear-gradient(90deg,rgb(0_0_0/0.84)_0%,rgb(0_0_0/0.6)_34%,rgb(0_0_0/0.08)_66%,rgb(0_0_0/0)_100%)]" />
-          <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-linear-to-b from-black/60 to-transparent" />
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.9)_0%,rgb(0_0_0/0.68)_46%,rgb(0_0_0/0.18)_100%)] md:bg-[linear-gradient(90deg,rgb(0_0_0/0.86)_0%,rgb(0_0_0/0.72)_42%,rgb(0_0_0/0.22)_66%,rgb(0_0_0/0)_100%)]" />
+          <div aria-hidden className="absolute inset-x-0 top-0 h-44 bg-linear-to-b from-black/70 to-transparent" />
         </VideoBackdrop>
         <div className="frame relative z-10 pb-[clamp(88px,13vh,136px)] pt-36">
           <div className="max-w-[min(100%,700px)]">
             <h1 id="hero-title" className="rise text-display text-white">Trace a story across the pages that pick it up.</h1>
-            <p className="rise rise-1 mt-7 max-w-[50ch] text-lead text-white/85">
+            <p className="rise rise-1 mt-7 max-w-[50ch] text-lead text-white/90">
               Civiscope saves a dated copy of the pages around a news article and shows which ones link to each other or
               repeat the same paragraph, with each passage one click away.
             </p>
@@ -174,17 +176,17 @@ export default async function Home() {
                 <Button asChild size="lg" className="bg-accent text-accent-ink hover:bg-mark"><Link href="/cases">Read the cases</Link></Button>
               )}
               {liveHref ? (
-                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
+                <Button asChild size="lg" variant="outline" className="border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
                   <a href={liveHref}>Investigate a public article</a>
                 </Button>
               ) : null}
               {demo ? (
-                <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
+                <Button asChild size="lg" variant="outline" className="border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
                   <Link href={caseHref(demo.slug)}>Open the demo case</Link>
                 </Button>
               ) : null}
             </div>
-            {demo?.material === "fictional" ? <p className="rise rise-3 mt-5 text-[14px] text-white/75">The demo case uses fictional websites, labelled on every page.</p> : null}
+            {demo?.material === "fictional" ? <p className="rise rise-3 mt-5 text-[14px] text-white/85">The demo case uses fictional websites, labelled on every page.</p> : null}
           </div>
         </div>
       </section>

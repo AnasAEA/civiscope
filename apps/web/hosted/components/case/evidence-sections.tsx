@@ -18,7 +18,7 @@ const SOURCE_KIND: Record<string, string> = {
 
 const KIND_TONE = {
   observed: "border-transparent bg-band text-accent-deep",
-  suggested: "border-dashed text-muted-foreground",
+  suggested: "border-dashed border-suggest/75 bg-muted/45 text-fg-2",
 };
 
 /** Pages around the submitted link, grouped by how each one connects to it. */
@@ -211,16 +211,21 @@ export function PagesTable({ investigation, version, evidenceHref, showScope = f
           <TableBody>
             {version.sources.map((source) => (
               <TableRow key={source.id}>
-                <TableCell className="px-5 py-3.5 align-top">
-                  <Link href={evidenceHref(source.id)} className="line-clamp-2 max-w-[38ch] font-medium hover:underline">{name(source)}</Link>
-                  <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                    {hostOf(source.url)}
-                    {!fictional ? (
-                      <a href={source.url} rel="noreferrer" className="inline-flex items-center hover:text-fg" aria-label={`Original page on ${hostOf(source.url)}`}>
-                        <ArrowUpRight aria-hidden className="size-3.5" />
-                      </a>
-                    ) : null}
-                  </span>
+                <TableCell className="whitespace-normal px-5 py-3.5 align-top">
+                  <Link href={evidenceHref(source.id)} className="line-clamp-2 max-w-[38ch] font-medium leading-snug hover:underline">{name(source)}</Link>
+                  {!fictional ? (
+                    <a
+                      href={source.url}
+                      rel="noreferrer"
+                      className="mt-0.5 inline-flex min-h-7 items-center gap-1 py-1 text-sm text-muted-foreground hover:text-fg hover:underline"
+                      aria-label={`Original page on ${hostOf(source.url)}`}
+                    >
+                      <span>{hostOf(source.url)}</span>
+                      <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">{hostOf(source.url)}</span>
+                  )}
                 </TableCell>
                 <TableCell className="px-5 py-3.5 align-top text-fg-2">{howFound(source, hub)}</TableCell>
                 <TableCell className="px-5 py-3.5 align-top text-fg-2">{source.source_type ? SOURCE_KIND[source.source_type] : "Not recorded"}</TableCell>

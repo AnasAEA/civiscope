@@ -45,7 +45,7 @@ export function SiteHeader({
       <div className="frame flex h-16 items-center gap-6 md:gap-10">
         <Logo />
         <PrimaryNavigation items={items} mobileActions={mobileActions} />
-        <div className="ml-auto flex items-center gap-4">
+        <div className="hidden items-center gap-4 sm:flex md:ml-auto">
           {secondary ? (
             <Link href={secondary.href} className="hidden text-[15px] text-fg-2 transition-colors hover:text-fg md:inline">
               {secondary.label}
