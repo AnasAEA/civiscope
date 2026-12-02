@@ -93,6 +93,14 @@ async function forward(request: NextRequest, { params }: RouteContext<"/api/live
     return error(403, "invalid_origin");
   }
 
+  if (path === "session" && method === "DELETE") {
+    const response = NextResponse.json({ signed_out: true }, { status: 200, headers });
+    response.cookies.set(liveCookie, "", {
+      httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 0,
+    });
+    return response;
+  }
+
   if (path === "session" && method === "POST") {
     const contentType = request.headers.get("content-type")?.split(";")[0] ?? "";
     const data = await smallBody(request);

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
 
-import { firebaseActorId, verifyFirebaseLiveToken } from "./live-hosted-session.ts";
+import {
+  buildLiveCsp,
+  firebaseActorId,
+  liveFirebaseClientConfig,
+  verifyFirebaseLiveToken,
+} from "./live-hosted-session.ts";
 
 const PROJECT = "civiscope-citizen-2026-anas";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -47,4 +52,32 @@ test("verifyFirebaseLiveToken rejects expired, wrong-audience, unverified-email,
   const valid = makeJwt(base);
   const tampered = valid.slice(0, -4) + "AAAA";
   assert.equal(await verifyFirebaseLiveToken(tampered, PROJECT, jwksLoader), null);
+});
+
+test("liveFirebaseClientConfig reads runtime server env vars and buildLiveCsp scopes Firebase endpoints narrowly", () => {
+  assert.equal(liveFirebaseClientConfig({}), null);
+  const strictCsp = buildLiveCsp(null);
+  assert.ok(strictCsp.includes("connect-src 'self'"));
+  assert.equal(strictCsp.includes("identitytoolkit.googleapis.com"), false);
+
+  const cfg = liveFirebaseClientConfig({
+    LIVE_FIREBASE_PROJECT_ID: PROJECT,
+    LIVE_FIREBASE_API_KEY: "AIzaSyExampleKey12345",
+    LIVE_FIREBASE_AUTH_EMULATOR_URL: "https://evil.example:9099", // non-loopback must be ignored
+  });
+  assert.deepEqual(cfg, {
+    projectId: PROJECT,
+    apiKey: "AIzaSyExampleKey12345",
+    authDomain: `${PROJECT}.firebaseapp.com`,
+    emulatorUrl: null,
+  });
+
+  const firebaseCsp = buildLiveCsp(cfg);
+  assert.ok(firebaseCsp.includes("https://identitytoolkit.googleapis.com"));
+  assert.ok(firebaseCsp.includes("https://securetoken.googleapis.com"));
+  assert.ok(firebaseCsp.includes("https://apis.google.com"));
+  assert.ok(firebaseCsp.includes(`https://${PROJECT}.firebaseapp.com`));
+  assert.ok(firebaseCsp.includes("frame-src https://civiscope-citizen-2026-anas.firebaseapp.com https://accounts.google.com"));
+  assert.ok(firebaseCsp.includes("frame-ancestors 'none'"));
+  assert.equal(firebaseCsp.includes("evil.example"), false);
 });
