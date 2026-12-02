@@ -16,6 +16,7 @@ import type { Investigation, Publication } from "../lib/catalog-contract";
 import {
   caseStats, connectionGroups, datePair, formatDay, formatStated, hostOf, pageNamer, rankedSuggestions, RELATIONSHIP_LABELS,
 } from "../lib/case-view";
+import { unifiedLiveEnabled } from "../lib/unified-live-server";
 import { citizenPlatformEnabled } from "../lib/prototype-config";
 
 export const dynamic = "force-dynamic";
@@ -142,8 +143,9 @@ export default async function Home() {
   const pair = version ? datePair(version) : null;
   const stats = version ? caseStats(version) : null;
   const citizen = citizenPlatformEnabled();
+  const unifiedLive = unifiedLiveEnabled();
   const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
-  const liveHref = /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
+  const legacyLiveHref = !unifiedLive && /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
     ? `${liveOrigin}/live-demo`
     : null;
   const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
@@ -172,7 +174,11 @@ export default async function Home() {
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
                 <Link href="/cases">Explore investigations</Link>
               </Button>
-              {citizen ? (
+              {unifiedLive ? (
+                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
+                  <Link href="/investigations/new">Start investigation</Link>
+                </Button>
+              ) : citizen ? (
                 <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
                   <Link href="/dashboard">Open Citizen Portal</Link>
                 </Button>
@@ -182,11 +188,11 @@ export default async function Home() {
                 </Button>
               ) : null}
             </div>
-            {liveHref ? (
+            {legacyLiveHref ? (
               <p className="rise rise-2 mt-5 text-[14.5px] text-white/95">
                 Have an invitation code?{" "}
                 <a
-                  href={liveHref}
+                  href={legacyLiveHref}
                   className="inline-flex min-h-11 items-center font-medium text-white underline decoration-white/75 underline-offset-4 transition-colors hover:decoration-white sm:min-h-0"
                 >
                   Investigate a public article
@@ -200,7 +206,7 @@ export default async function Home() {
         </div>
       </section>
 
-      {liveHref ? (
+      {legacyLiveHref ? (
         <section aria-labelledby="live-investigation-entry-title" className="border-b border-line bg-surface">
           <div className="frame py-8">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -222,7 +228,7 @@ export default async function Home() {
               </div>
               <div className="shrink-0">
                 <Button asChild size="lg" className="min-h-11 max-w-full bg-accent text-accent-ink hover:bg-mark">
-                  <a href={liveHref}>Open live investigation <ArrowRight aria-hidden /></a>
+                  <a href={legacyLiveHref}>Open live investigation <ArrowRight aria-hidden /></a>
                 </Button>
               </div>
             </div>
