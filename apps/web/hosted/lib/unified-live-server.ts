@@ -14,7 +14,8 @@ let cachedToken: { audience: string; value: string; expires: number } | undefine
 export function unifiedLiveEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  if (unifiedLiveConfig(env) !== null) return true;
+  // The canonical website keeps its own routes even when the Gateway is unavailable.
+  if (env.LIVE_CANONICAL_ORIGIN === "https://civiscope.cloud.run" || unifiedLiveConfig(env) !== null) return true;
   // Loopback-only local emulator testing (refused when HTTPS HOSTED_WEB_ORIGIN is present).
   if (env.HOSTED_WEB_ORIGIN?.startsWith("https://")) return false;
   return Boolean(

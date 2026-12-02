@@ -257,6 +257,7 @@ async function startHostedServer(authEmulatorOrigin) {
       HOSTED_FIREBASE_AUTH_DOMAIN: "demo-civiscope.firebaseapp.com",
       HOSTED_FIREBASE_AUTH_EMULATOR_URL: authEmulatorOrigin,
       HOSTED_LIVE_DEV_GATEWAY_ORIGIN: "http://127.0.0.1:8787",
+      CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN: "https://civiscope-live-web-000000000001.europe-west9.run.app",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -615,6 +616,15 @@ async function main() {
     await page.goto(`${origin}/investigations/${JOB_PRIVATE_NEW}`, { waitUntil: "domcontentloaded" });
     await page.locator('[data-section="private-denied"]').waitFor({ timeout: 10000 });
     console.log("PASS 9: Coherent single logout clears live session + Firebase auth, and private job returns 404 denied state");
+
+    for (const path of ["/", "/cases", "/login", "/register", "/investigations/new", `/investigations/${JOB_PUBLIC_OPEN}`, "/dashboard"]) {
+      await page.goto(`${origin}${path}`, { waitUntil: "domcontentloaded" });
+      assert.equal(new URL(page.url()).origin, origin, path);
+      assert.equal(await page.locator('input[name="invite"], #contribution-code').count(), 0, path);
+      assert.doesNotMatch(await page.locator("main").innerText(), /invitation code|invitation required|operator invitation/i, path);
+      assert.equal(await page.locator('a[href*="://civiscope-live-web-"]').count(), 0, path);
+    }
+    console.log("PASS 10: Ordinary citizen routes show no invitation code or links to the old live site");
   } finally {
     await browser.close();
     child.kill("SIGTERM");

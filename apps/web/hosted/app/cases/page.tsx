@@ -80,9 +80,9 @@ export default async function CasesPage({ searchParams }: {
   const publicItems = catalog.investigations.filter((item) => item.material !== "fictional");
   const publicOpenItems = publicItems.filter((item) => openRequestCount(item) > 0);
   const publicOpenRequests = publicOpenItems.reduce((sum, item) => sum + openRequestCount(item), 0);
-  const publicContributionsOpen = Boolean(workspaceConfig()?.publicRequests) && publicOpenRequests > 0;
   const citizen = citizenPlatformEnabled();
   const unifiedLive = unifiedLiveEnabled();
+  const publicContributionsOpen = !unifiedLive && Boolean(workspaceConfig()?.publicRequests) && publicOpenRequests > 0;
   const liveOrigin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
   const legacyLiveHref =
     !unifiedLive && /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(liveOrigin)
@@ -138,7 +138,7 @@ export default async function CasesPage({ searchParams }: {
                 ? `${liveOpenCount} live public-web ${plural(liveOpenCount, "investigation")} currently ${liveOpenCount === 1 ? "accepts" : "accept"} primary source contributions from signed-in citizens.`
                 : publicContributionsOpen
                   ? `${publicOpenItems.length} published ${plural(publicOpenItems.length, "investigation")} currently ${publicOpenItems.length === 1 ? "has" : "have"} open evidence requests accepting contributions.`
-                  : publicOpenRequests > 0
+                  : !unifiedLive && publicOpenRequests > 0
                     ? "Open evidence requests on published catalog cases currently require an operator invitation to submit directly. You can inspect every case here or participate through the Citizen Portal."
                     : "No published public investigations currently have open evidence requests accepting submissions. Start a new public-web investigation or explore existing dossiers below."}
             </p>
