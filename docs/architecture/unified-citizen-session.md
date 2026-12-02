@@ -24,8 +24,14 @@ One canonical website (`civiscope-citizen-web` / `https://civiscope.cloud.run`) 
    - `GET /api/investigations/v1/demo/public/investigations[?open_only=true]` and `GET /api/investigations/v1/demo/jobs/{id}(/result|/versions(/...))?` work anonymously; private jobs return `404 unknown_job`.
    - Authenticated citizens can start jobs (`POST /api/investigations/v1/demo/jobs`), contribute to `public_open` jobs without owner grants (`POST /api/investigations/v1/demo/jobs/{id}/contribute`), manage owner visibility/access, and read personal history (`GET /api/investigations/v1/demo/me/investigations` & `/me/contributions`).
 
-## B1 Deployment Requirements (Zero Firebase Authorized Domain Changes)
+## B1 Deployment Requirements (Canonical Origin `https://civiscope.cloud.run`)
 
-No new Cloud Run service, no DB migration, and no Firebase Authorized Domain change (runs on the already-authorized `civiscope-citizen-web` origin). On `civiscope-citizen-web`, B1 adds:
-1. Env vars: `LIVE_GATEWAY_ORIGIN`, `LIVE_PROXY_KEY` (Secret Manager), `LIVE_SESSION_KEY` (Secret Manager), `LIVE_STOP_EPOCH`.
+No new Cloud Run service and no DB migration. On `civiscope-citizen-web`, B1 configures:
+1. Env vars:
+   - `LIVE_CANONICAL_ORIGIN=https://civiscope.cloud.run` (canonical browser origin; trusted proxy accepts `Host: civiscope.cloud.run` or upstream `Host` with `X-Forwarded-Host: civiscope.cloud.run`, and enforces `Origin: https://civiscope.cloud.run` on all non-`GET` requests).
+   - `LIVE_GATEWAY_ORIGIN` (`https://civiscope-live-gateway-...run.app`)
+   - `LIVE_PROXY_KEY` (Secret Manager — gateway caller credential)
+   - `LIVE_SESSION_KEY` (Secret Manager — **dedicated** 64-hex signing key for `civiscope-citizen-web`; must not reuse `LIVE_INVITE_KEY` or `LIVE_PROXY_KEY`)
+   - `LIVE_STOP_EPOCH` (Dec 5 `18:00 UTC` cutoff epoch)
 2. Single IAM grant: `civiscope-citizen-web` service account → `roles/run.invoker` on `civiscope-live-gateway` only (no Firestore, GCS, or collector permissions on `civiscope-citizen-web`; no Gate D permissions on `civiscope-live-*`).
+3. Firebase Authorized Domains: confirm `civiscope.cloud.run` is listed in Firebase Auth Authorized Domains for `civiscope-citizen-2026-anas` (no `civiscope-live-web` domain needed).

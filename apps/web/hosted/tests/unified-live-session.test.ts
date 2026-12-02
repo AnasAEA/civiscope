@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   classifyUnifiedLiveRoute,
   firebaseActorId,
+  isTrustedCanonicalHost,
   mintUnifiedSessionCookie,
   readUnifiedSessionCookie,
   resolveUnifiedLiveAuth,
@@ -21,6 +22,7 @@ const jwk2 = { ...pair2.publicKey.export({ format: "jwk" }), kid: "key-2" };
 
 const CONFIG: UnifiedLiveConfig = {
   origin: "https://civiscope-citizen-web-667190067067.europe-west9.run.app",
+  canonicalOrigin: "https://civiscope.cloud.run",
   gateway: "https://civiscope-live-gateway-251562048715.europe-west9.run.app",
   proxyKey: "a".repeat(64),
   sessionKey: "b".repeat(64),
@@ -244,4 +246,79 @@ test("classifyUnifiedLiveRoute enforces strict path/query allowlist and blocks t
   assert.equal(classifyUnifiedLiveRoute("POST", ["internal", "capture", id], ""), "rejected");
   assert.equal(classifyUnifiedLiveRoute("GET", ["v1", "demo", "..", "internal"], ""), "rejected");
   assert.equal(classifyUnifiedLiveRoute("DELETE", ["v1", "demo", "public", "investigations"], ""), "rejected");
+});
+
+test("canonical origin trusted-proxy host checks, dedicated session key, and account switching", async () => {
+  // Rejects reusing LIVE_PROXY_KEY as LIVE_SESSION_KEY or missing dedicated LIVE_SESSION_KEY
+  assert.equal(
+    unifiedLiveConfig({
+      HOSTED_WEB_ORIGIN: CONFIG.origin,
+      LIVE_CANONICAL_ORIGIN: CONFIG.canonicalOrigin,
+      LIVE_GATEWAY_ORIGIN: CONFIG.gateway,
+      LIVE_PROXY_KEY: CONFIG.proxyKey,
+      LIVE_SESSION_KEY: CONFIG.proxyKey,
+      LIVE_STOP_EPOCH: String(CONFIG.stop),
+      HOSTED_FIREBASE_PROJECT_ID: PROJECT,
+    }),
+    null
+  );
+  assert.equal(
+    unifiedLiveConfig({
+      HOSTED_WEB_ORIGIN: CONFIG.origin,
+      LIVE_GATEWAY_ORIGIN: CONFIG.gateway,
+      LIVE_PROXY_KEY: CONFIG.proxyKey,
+      LIVE_INVITE_KEY: CONFIG.sessionKey,
+      LIVE_STOP_EPOCH: String(CONFIG.stop),
+      HOSTED_FIREBASE_PROJECT_ID: PROJECT,
+    }),
+    null
+  );
+
+  // Trusted proxy host validation for https://civiscope.cloud.run
+  assert.equal(isTrustedCanonicalHost("civiscope.cloud.run", null, CONFIG), true);
+  assert.equal(
+    isTrustedCanonicalHost(
+      "civiscope-citizen-web-667190067067.europe-west9.run.app",
+      "civiscope.cloud.run",
+      CONFIG
+    ),
+    true
+  );
+  assert.equal(
+    isTrustedCanonicalHost("civiscope-citizen-web-667190067067.europe-west9.run.app", null, CONFIG),
+    false
+  );
+  assert.equal(
+    isTrustedCanonicalHost("evil.example", "civiscope.cloud.run", CONFIG),
+    false
+  );
+
+  // Account switching: User B's Bearer token immediately supersedes User A's cookie
+  const now = Math.floor(Date.now() / 1000);
+  const actorA = firebaseActorId("citizen-account-A");
+  const actorB = firebaseActorId("citizen-account-B");
+  const cookieA = mintUnifiedSessionCookie(CONFIG.sessionKey, actorA, now + 600);
+  const tokenB = makeJwt({
+    iss: `https://securetoken.google.com/${PROJECT}`,
+    aud: PROJECT,
+    sub: "citizen-account-B",
+    iat: now - 5,
+    exp: now + 1200,
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+  });
+  const switched = await resolveUnifiedLiveAuth({
+    authorizationHeader: `Bearer ${tokenB}`,
+    cookieValue: cookieA,
+    config: CONFIG,
+    nowSeconds: now,
+    jwksLoader: async () => new Map([["key-1", jwk1]]),
+  });
+  assert.equal(switched.ok, true);
+  if (switched.ok) {
+    assert.equal(switched.actor, actorB);
+    assert.notEqual(switched.actor, actorA);
+    assert.equal(switched.source, "bearer");
+    assert.equal(switched.shouldRefreshCookie, true);
+  }
 });

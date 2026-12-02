@@ -25,6 +25,7 @@ let cachedJwks: { keys: Map<string, JsonWebKey>; expires: number; lastForcedRefr
 
 export type UnifiedLiveConfig = {
   origin: string;
+  canonicalOrigin: string;
   gateway: string;
   proxyKey: string;
   sessionKey: string;
@@ -37,9 +38,11 @@ export function unifiedLiveConfig(
   env: Record<string, string | undefined> = process.env
 ): UnifiedLiveConfig | null {
   const origin = env.HOSTED_WEB_ORIGIN;
+  const canonicalOrigin = env.LIVE_CANONICAL_ORIGIN || origin;
   const gateway = env.LIVE_GATEWAY_ORIGIN;
   const proxyKey = env.LIVE_PROXY_KEY;
-  const sessionKey = env.LIVE_SESSION_KEY || env.LIVE_INVITE_KEY;
+  // Require a dedicated session-signing key for civiscope-citizen-web (never reuse LIVE_INVITE_KEY).
+  const sessionKey = env.LIVE_SESSION_KEY;
   const stop = env.LIVE_STOP_EPOCH;
   const firebaseProjectId = env.HOSTED_FIREBASE_PROJECT_ID;
   const httpsOrigin = /^https:\/\/[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
@@ -49,13 +52,17 @@ export function unifiedLiveConfig(
   if (
     !origin ||
     !httpsOrigin.test(origin) ||
+    !canonicalOrigin ||
+    !httpsOrigin.test(canonicalOrigin) ||
     !gateway ||
     !runOrigin.test(gateway) ||
     gateway === origin ||
+    gateway === canonicalOrigin ||
     !proxyKey ||
     !keyRe.test(proxyKey) ||
     !sessionKey ||
     !keyRe.test(sessionKey) ||
+    sessionKey === proxyKey ||
     !stop ||
     !/^\d{10}$/.test(stop) ||
     !firebaseProjectId ||
@@ -65,6 +72,7 @@ export function unifiedLiveConfig(
   }
   return {
     origin,
+    canonicalOrigin,
     gateway,
     proxyKey,
     sessionKey,
@@ -72,6 +80,24 @@ export function unifiedLiveConfig(
     firebaseProjectId,
     googleOnly: env.HOSTED_PASSWORD_AUTH_ENABLED !== "true",
   };
+}
+
+export function isTrustedCanonicalHost(
+  hostHeader: string | null,
+  forwardedHostHeader: string | null,
+  config: UnifiedLiveConfig
+): boolean {
+  const canonicalHost = new URL(config.canonicalOrigin).host;
+  const upstreamHost = new URL(config.origin).host;
+  if (!hostHeader) return false;
+  if (hostHeader === canonicalHost) return true;
+  // Behind a trusted reverse proxy (e.g. civiscope.cloud.run -> Cloud Run service host),
+  // accept upstream Host only when X-Forwarded-Host matches the exact canonical host.
+  if (canonicalHost !== upstreamHost && hostHeader === upstreamHost) {
+    const firstForwarded = forwardedHostHeader?.split(",")[0]?.trim();
+    return firstForwarded === canonicalHost;
+  }
+  return false;
 }
 
 export function firebaseActorId(uid: string): string {
