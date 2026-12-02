@@ -65,7 +65,15 @@ def cases(args):
                 cpath = args.captures / "contrib" / Path(entry["file"]).name
                 if sha(cpath) != entry["sha256"]:
                     raise SystemExit(f"{name}: contribution checksum differs")
-                contributions.append(DemoContribution(run=load_run(cpath)))
+                run = load_run(cpath)
+                # These captures were collected without --investigation-id. The live flow passes
+                # the report's ID when it collects a contribution, so bind it the same way.
+                request = run.request.model_copy(
+                    update={"investigation_id": initial.request.investigation_id}
+                )
+                contributions.append(
+                    DemoContribution(run=run.model_copy(update={"request": request}))
+                )
             publication = (
                 reassemble_version(initial, tuple(contributions))
                 if contributions

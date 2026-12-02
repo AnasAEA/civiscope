@@ -126,4 +126,27 @@ seats" read as "got 33 seats", and a headline phrased as a question. This is my 
 counts above keep EQUATE's labels. The reports are in
 [`results/`](../../apps/api/evaluation/semantic_pipeline/results/).
 
-<!-- end-to-end results below are filled from the runs -->
+## Development run (A2's captures)
+
+These are the six public captures A2 already reported on (HSTS, NOAA, PACE, USGS, ORR and the
+GOV.UK vapes article), with A2's frozen labels. They were allowed for fixing bugs before the
+held-out run. Nothing was changed after this run.
+
+- The deterministic comparison reads the 18 claim requests and decides none.
+- The semantic profile reads 60 claims (the requests plus extracted sentences, at most 10 per
+  investigation). It makes no decision on the 20 claims A2 labeled, so no false support and no
+  false contradiction there.
+- It makes 3 support decisions on extracted sentences A2 did not label. I checked them by hand
+  and all three are right: the PACE launch on a Falcon 9, its two polarimeters, and
+  "Single-use vapes banned from 1 June 2025"
+  from the GOV.UK guidance ("On 1 June 2025, it will become illegal for businesses to sell or
+  supply all single-use vapes").
+- Extraction: of the 5 claims A2 labeled as supported, the requests cover 1 and the semantic
+  claim list covers 3.
+- Retrieval, rank of the designated passage (BM25 / E5 / fused / reranked): HSTS 19 / 12 / 14 / 5,
+  PACE 12 / 7 / 10 / 3, GOV.UK 1 / 2 / 1 / 1. The reranker moves HSTS from 14 to 5 and PACE from
+  10 to 3, but HSTS stays just outside the four windows that are verified.
+- Verification misses: the HSTS sentence is a paraphrase the verifier reads as neutral (0.32
+  entailment), and the GOV.UK lead uses a relative date ("from tomorrow"), as A2 found.
+
+<!-- held-out results below -->
