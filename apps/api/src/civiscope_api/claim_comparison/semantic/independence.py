@@ -258,6 +258,7 @@ _STOP = frozenset(
         "but",
     ]
 )
+_POSSESSIVE_NOUN = re.compile(rf"[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b")
 
 
 def _keys(phrase: str) -> tuple[set[str], bool]:
@@ -312,11 +313,26 @@ def reported_speakers(
     return frozenset(found)
 
 
+def name_mentions(key: str, passage: str) -> Iterable[re.Match[str]]:
+    """Where ``passage`` names ``key`` as a whole token ("Whitfield's" and "Whitfield-led"
+    count, "Whitfields" does not).
+
+    A name is matched in any capitalisation that starts with a capital: "Whitfield",
+    "WHITFIELD", "WhitField", "CENTRAL STATISTICS OFFICE". A lowercase start is read as words,
+    not as the name, so "young" is not Young and "home office" is not the Home Office. A key
+    written in capitals (an acronym: WHO, ONS) only matches in capitals, so "Who" is not the
+    WHO."""
+    acronym = key.isupper()
+    for match in re.finditer(rf"(?<![\w]){re.escape(key)}(?![\w])", passage, re.IGNORECASE):
+        text = match.group(0)
+        if text.isupper() if acronym else text[0].isupper():
+            yield match
+
+
 def names_speaker(passage: str, keys: Iterable[str]) -> str | None:
-    """The first of ``keys`` the passage names as a whole token: "Whitfield's" and
-    "Whitfield-led" count, "Whitfields" does not. Case matters, so "may" is not "May"."""
+    """The first of ``keys`` the passage names (see ``name_mentions``)."""
     for key in sorted(keys, key=len, reverse=True):
-        if re.search(rf"(?<![\w]){re.escape(key)}(?![\w])", passage):
+        if next(iter(name_mentions(key, passage)), None) is not None:
             return key
     return None
 
@@ -359,11 +375,9 @@ class Speakers:
 def attributed_speaker(passage: str, speakers: Iterable[str]) -> str | None:
     """The speaker this passage reports as saying something, if it is one of ``speakers``."""
     for key in sorted(speakers, key=len, reverse=True):
-        for match in re.finditer(rf"(?<![\w]){re.escape(key)}(?![\w])", passage):
+        for match in name_mentions(key, passage):
             around = passage[max(0, match.start() - _NEAR) : match.end() + _NEAR]
-            if _REPORTING.search(around) or re.search(
-                rf"{re.escape(key)}[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b", around
-            ):
+            if _REPORTING.search(around) or _POSSESSIVE_NOUN.match(passage, match.end()):
                 return key
     return None
 
