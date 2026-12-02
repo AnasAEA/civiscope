@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- a 32px mark; next/image would add an inline style the CSP forbids */
 import {
-  Activity, ArrowLeft, FilePlus2, FileSearch, FolderOpen, Gauge, LayoutDashboard, LayoutList, MessageSquareText,
+  Activity, ArrowLeft, FileSearch, FolderOpen, Gauge, LayoutDashboard, LayoutList, MessageSquareText,
   ScrollText, ShieldCheck, SlidersHorizontal, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 export type DashSection = { id: string; label: string; count?: number; disabled?: boolean };
 
 const ICONS: Record<string, LucideIcon> = {
-  overview: LayoutDashboard, explore: FolderOpen, create: FilePlus2, reviews: MessageSquareText, requests: FileSearch,
+  overview: LayoutDashboard, explore: FolderOpen, reviews: MessageSquareText, requests: FileSearch,
   activity: Activity, settings: UserRound, accounts: Users, queue: ShieldCheck, moderation: ShieldCheck,
   investigations: FolderOpen, actions: SlidersHorizontal, controls: Gauge, pauses: Gauge, audit: ScrollText,
 };

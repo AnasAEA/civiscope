@@ -380,7 +380,7 @@ export function UnifiedInvestigation({
           <p className="hosted-kicker">Open citizen investigation</p>
           <h1 className="text-h1 mt-2">Start a public-web investigation</h1>
           <p className="mt-4 text-lead text-fg-2">
-            Submit a public HTTPS news or report URL. Civiscope saves dated copies of the article and linked pages,
+            Submit a public HTTPS news or report URL. Civiscope tries to save dated copies of accessible pages,
             maps observed links and shared passages, and surfaces open evidence requests.
           </p>
         </div>

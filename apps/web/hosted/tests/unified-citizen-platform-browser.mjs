@@ -435,6 +435,12 @@ async function main() {
       if (path === "v1/demo/jobs" && method === "POST") {
         assert.ok(hasBearer, "Starting investigation must carry unified Firebase Bearer token");
         const body = req.postDataJSON();
+        assert.deepEqual(body, {
+          mode: "live",
+          url: "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o",
+          visibility: "private",
+          title: "Public article investigation",
+        });
         createdJob = {
           id: JOB_PRIVATE_NEW,
           mode: "live",
@@ -450,9 +456,9 @@ async function main() {
           can_manage_visibility: true,
           latest_version: 1,
           directory: {
-            title: body.title || "Alpine glacier retreat 2026",
+            title: body.title || "Public article investigation",
             question: body.question || null,
-            publisher: "climate-report.example.org",
+            publisher: "www.bbc.co.uk",
             open_request_count: 1,
           },
           versions: [
@@ -567,22 +573,36 @@ async function main() {
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-investigation-v2-1440.png") });
     console.log("PASS 5: Open contribution without second sign-in publishes V2 while preserving V1");
 
-    // 6. Start a private investigation on /investigations/new and explicitly publish it
-    await page.goto(`${origin}/investigations/new`, { waitUntil: "domcontentloaded" });
+    // 6. Start from the portal, submit to the public-web Gateway, then publish
+    await page.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
+    const portalStart = page.locator(".citizen-hero-actions").getByRole("link", {
+      name: "Start investigation",
+      exact: true,
+    });
+    await portalStart.waitFor();
+    assert.equal(await page.getByRole("tab", { name: "Create investigation", exact: true }).count(), 0);
+    assert.deepEqual(
+      await page.getByRole("link", { name: "Start investigation", exact: true })
+        .evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")))]),
+      ["/investigations/new"]
+    );
+    await portalStart.click();
+    await page.waitForURL(`${origin}/investigations/new`);
+    assert.equal(await page.getByLabel("Collection", { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-section="unified-start-auth"]').count(), 0, "Signed-in user must not see sign-in prompt on /investigations/new");
-    await page.fill("#unified-seed-url", "https://climate-report.example.org/2026/glaciers");
-    await page.fill("#unified-title", "Alpine glacier retreat 2026");
+    await page.fill("#unified-seed-url", "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o");
+    await page.fill("#unified-title", "Public article investigation");
     await page.getByRole("button", { name: "Start investigation" }).click();
     await page.waitForURL(`${origin}/investigations/${JOB_PRIVATE_NEW}`, { timeout: 10000 });
     await page.locator('[data-section="owner-visibility"]').getByRole("button", { name: /Public — open to contributions/i }).click();
     await page.getByText(/Visibility updated to Public — open to contributions/i).waitFor({ timeout: 10000 });
-    console.log("PASS 6: Started private investigation and explicitly published via owner visibility controls");
+    console.log("PASS 6: Portal sent the BBC URL to the public-web Gateway and explicitly published via owner visibility controls");
 
     // 7. Unified Citizen Portal (/dashboard) directly renders personal live investigations & contributions
     await page.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
     const historySection = page.locator('[data-section="citizen-live-history"]');
     await historySection.waitFor({ timeout: 10000 });
-    await historySection.getByText("Alpine glacier retreat 2026").waitFor({ timeout: 10000 });
+    await historySection.getByText("Public article investigation").waitFor({ timeout: 10000 });
     await historySection.getByText("https://treasury.example.gov/decrees/2026-14").waitFor({ timeout: 10000 });
     assert.equal(await page.locator('a[href*="civiscope-live-web"]').count(), 0, "Dashboard must not link to a second portal");
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-dashboard-1440.png") });
