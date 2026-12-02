@@ -53,7 +53,9 @@ class EvidenceComparison(ContractModel):
     detail: ShortText
     span: EvidenceSpan
     uncertainty: ShortText | None = None
-    source_independence: Literal["unknown", "shared_wording"] = "unknown"
+    source_independence: Literal["unknown", "shared_wording", "same_story", "reported_claim"] = (
+        "unknown"
+    )
 
 
 class ClaimComparison(ContractModel):

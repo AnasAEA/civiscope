@@ -5,7 +5,10 @@ decomposition from the reported page, hybrid BM25 and dense retrieval, a cross-e
 and an NLI verifier, all from bundled ONNX files and without network access.
 """
 
+import json
 import os
+import platform
+import time
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
@@ -13,20 +16,40 @@ from pathlib import Path
 from civiscope_api.claim_comparison import ClaimComparisons, ComparisonClaim
 from civiscope_api.claim_comparison.projection import _reference_span
 from civiscope_api.claim_comparison.semantic.models import ModelUnavailable, load_models
-from civiscope_api.claim_comparison.semantic.pipeline import Policy, SemanticComparator
+from civiscope_api.claim_comparison.semantic.pipeline import (
+    DeadlineExceeded,
+    Outcome,
+    Policy,
+    SemanticComparator,
+)
 from civiscope_api.contracts import ArtifactVersion, InvestigationRunResult
 
 PROFILE_ENV = "CLAIM_COMPARISON_PROFILE"
+PROFILES = ("deterministic", "semantic")
 MODEL_DIR_ENV = "SEMANTIC_MODEL_DIR"
+DEADLINE_ENV = "SEMANTIC_DEADLINE_SECONDS"
+FINGERPRINT_ENV = "SEMANTIC_BUNDLE_FINGERPRINT"
+# The evaluated bundle's manifest, copied next to the models by the image build.
+BUNDLE_MANIFEST = "model-bundle.json"
 DEFAULT_VERIFIER = "verifier-deberta-base-fever"
+# The hosted analyzer gives a request 45 s, process start and the reply included. The semantic
+# stage must be done by 33 s from the start of the analysis, which leaves time for the
+# deterministic fallback, the bundle and the process around it.
+DEFAULT_DEADLINE_SECONDS = 33.0
+# Loading the models and retrieval take about 8 to 12 s on the analyzer's 4 vCPUs: with less
+# time left than this the semantic stage is not started.
+MIN_SECONDS_TO_START = 14.0
 
 __all__ = [
+    "DeadlineExceeded",
     "ModelUnavailable",
     "Policy",
     "SemanticComparator",
     "comparator_from_env",
     "request_claims",
+    "requested_profile",
     "semantic_compare_requests",
+    "semantic_profile",
 ]
 
 
@@ -53,11 +76,13 @@ def request_claims(
     return claims
 
 
+def requested_profile() -> str:
+    return os.environ.get(PROFILE_ENV, "deterministic").strip() or "deterministic"
+
+
 @lru_cache(maxsize=1)
-def comparator_from_env() -> SemanticComparator | None:
-    """The semantic comparator when the profile is enabled and its models are present."""
-    if os.environ.get(PROFILE_ENV, "deterministic") != "semantic":
-        return None
+def comparator_from_env() -> SemanticComparator:
+    """Load the bundled models named by the environment. Raises when they cannot be used."""
     root = Path(os.environ.get(MODEL_DIR_ENV, "/srv/models"))
     models = load_models(
         root,
@@ -65,10 +90,16 @@ def comparator_from_env() -> SemanticComparator | None:
         verifier_precision=os.environ.get("SEMANTIC_VERIFIER_PRECISION", "fp32"),
         retrieval_precision=os.environ.get("SEMANTIC_RETRIEVAL_PRECISION", "int8"),
         threads=int(os.environ.get("SEMANTIC_THREADS", "4")),
+        verify_digests=os.environ.get("SEMANTIC_VERIFY_DIGESTS") == "1",
     )
-    # The hosted analyzer has 45 s per request, model loading and collection included.
-    budget = float(os.environ.get("SEMANTIC_TIME_BUDGET", "20"))
-    return SemanticComparator(models, Policy(time_budget_seconds=budget))
+    expected = os.environ.get(FINGERPRINT_ENV)
+    if not expected and (root / BUNDLE_MANIFEST).is_file():
+        expected = json.loads((root / BUNDLE_MANIFEST).read_text())["fingerprint"]
+    if expected and models.fingerprint != expected:
+        raise ModelUnavailable(
+            f"model bundle {models.fingerprint[:16]} is not the expected {expected[:16]}"
+        )
+    return SemanticComparator(models)
 
 
 def semantic_compare_requests(
@@ -79,7 +110,8 @@ def semantic_compare_requests(
     version_record_id: str,
     machine_version_id: str,
     artifacts: Mapping[str, ArtifactVersion],
-) -> ClaimComparisons:
+    deadline: float | None = None,
+) -> Outcome:
     """Same publication checks as the deterministic join, then the semantic comparison."""
     if (
         response.get("contract") != "evidence-request-1"
@@ -87,10 +119,70 @@ def semantic_compare_requests(
         or response.get("machine_version_id") != machine_version_id
     ):
         raise ValueError("evidence requests must come from the same publication")
-    comparisons, _ = comparator.compare(
+    return comparator.compare(
         run,
         artifacts,
         version_record_id=version_record_id,
         requests=request_claims(response, artifacts),
+        deadline=deadline,
     )
-    return comparisons
+
+
+def _cpu() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or "unknown"
+
+
+def semantic_profile(
+    run: InvestigationRunResult,
+    response: dict,
+    *,
+    version_record_id: str,
+    machine_version_id: str,
+    artifacts: Mapping[str, ArtifactVersion],
+    started: float,
+) -> tuple[ClaimComparisons | None, dict]:
+    """Run the profile the environment asks for. Never raises: on any problem it returns no
+    comparisons and says why, and the caller uses the deterministic comparison.
+
+    ``started`` is the ``time.monotonic()`` value at which the analysis began."""
+    requested = requested_profile()
+    profile: dict = {"requested": requested, "used": None}
+    if requested not in PROFILES:
+        profile["fallback"] = f"unknown {PROFILE_ENV} {requested[:40]!r}"
+        return None, profile
+    if requested == "deterministic":
+        return None, profile
+    try:
+        deadline = started + float(os.environ.get(DEADLINE_ENV, DEFAULT_DEADLINE_SECONDS))
+        if deadline - time.monotonic() < MIN_SECONDS_TO_START:
+            raise DeadlineExceeded("too little time left to load the models")
+        comparator = comparator_from_env()
+        outcome = semantic_compare_requests(
+            comparator,
+            run,
+            response,
+            version_record_id=version_record_id,
+            machine_version_id=machine_version_id,
+            artifacts=artifacts,
+            deadline=deadline,
+        )
+    except Exception as error:  # missing or damaged models, deadline, runtime failure
+        profile["fallback"] = f"{type(error).__name__}: {error}"[:200]
+        return None, profile
+    profile["used"] = "semantic"
+    profile["models"] = [
+        {"repository": r.repository, "revision": r.revision, "file": r.weights}
+        for r in comparator.models.records
+    ]
+    profile["bundle_fingerprint"] = comparator.models.fingerprint
+    profile["pool"] = outcome.info["pool"]
+    profile["windows_unread"] = outcome.info["windows_unread"]
+    profile["runtime"] = {"machine": platform.machine(), "cpu": _cpu()}
+    profile["seconds"] = round(time.monotonic() - started, 2)
+    return outcome.comparisons, profile

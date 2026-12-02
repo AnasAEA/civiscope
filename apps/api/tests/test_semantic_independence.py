@@ -1,0 +1,184 @@
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from semantic_doubles import fake_comparator
+
+from civiscope_api.claim_comparison.semantic import pipeline
+from civiscope_api.claim_comparison.semantic.independence import (
+    attributed_speaker,
+    near_copy,
+    publisher,
+    reported_speakers,
+    same_story,
+)
+from civiscope_api.claim_comparison.semantic.pipeline import Policy, SemanticComparator, decide
+from civiscope_api.contracts.examples import example_artifact
+
+STRICT = Policy(support=0.9, contradiction=0.9)
+SURE = np.array([0.99, 0.005, 0.005])
+
+
+@pytest.mark.parametrize(
+    ("text", "speaker"),
+    [
+        ("Reform's Zia Yusuf claimed that the figure was up 143% in a decade.", "Yusuf"),
+        ("Crime is falling, said Adam Gelb, president of the council.", "Gelb"),
+        ("Adam Gelb, president of the council, told reporters crime was falling.", "Gelb"),
+        ("Murders fell by a fifth, according to the FBI.", "FBI"),
+        ("Up 143% in a decade. — Zia Yusuf (@ZiaYusufUK) June 3, 2025", "Yusuf"),
+        ("Yusuf's post was shared thousands of times.", "Yusuf"),
+        ("Sarah Creagh warned that the ban would be enforced.", "Creagh"),
+    ],
+)
+def test_reported_speakers_are_found_whatever_the_verb(text, speaker):
+    assert speaker in reported_speakers(text)
+
+
+def test_titles_places_and_sentence_starts_are_not_speakers():
+    text = (
+        "The Director said the line would reopen. UK officials said nothing. "
+        "On Monday the Government said it would act."
+    )
+    assert reported_speakers(text) == frozenset()
+
+
+def test_an_organization_is_named_by_its_full_name_not_its_last_word():
+    speakers = reported_speakers("Waiting lists fell in August, NHS England said.")
+    assert "NHS" in speakers
+    assert "England" not in speakers
+
+
+def test_a_passage_reporting_the_speaker_is_attributed():
+    speakers = frozenset({"Yusuf"})
+    passage = "Zia Yusuf wrote on X that the population was up 143% in a decade."
+    assert attributed_speaker(passage, speakers) == "Yusuf"
+    # The same figure from someone the reported page does not quote.
+    official = "The foreign-born population rose 143% in a decade, the ONS said."
+    assert attributed_speaker(official, speakers) is None
+    # The name appears, but nobody is reported as saying anything near it.
+    mention = "Yusuf is the party's head of policy. The population was 13.1 million in 2024."
+    assert attributed_speaker(mention, speakers) is None
+
+
+def test_support_from_the_reported_speaker_is_refused():
+    claim = "The depot closed in 2024 with 80 job losses."
+    premise = "Mr Gelb said the depot closed in 2024 with 80 job losses."
+    assert decide(SURE, claim, claim, premise, premise, STRICT, frozenset({"Gelb"})) == (
+        "insufficient",
+        "reported_speaker",
+    )
+    # Another body saying the same thing is independent.
+    other = "The depot closed in 2024 with 80 job losses, the county council said."
+    assert decide(SURE, claim, claim, other, other, STRICT, frozenset({"Gelb"})) == (
+        "supports",
+        "semantic_entailment",
+    )
+
+
+def test_a_speaker_named_in_the_claim_cannot_support_it():
+    claim = "Gelb said the depot closed in 2024 with 80 job losses."
+    premise = "The depot closed in 2024 with 80 job losses, Gelb told the paper."
+    assert decide(SURE, claim, claim, premise, premise, STRICT)[1] == "reported_speaker"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://www.gov.uk/government/news/vapes", "gov.uk"),
+        ("https://abc7.com/tag/crime/", "abc7.com"),
+        ("https://news.sky.com/story/x", "sky.com"),
+        ("https://www.bbc.co.uk/news/x", "bbc.co.uk"),
+        ("https://www.england.nhs.uk/statistics/", "england.nhs.uk"),
+    ],
+)
+def test_publisher_is_the_registrable_domain(url, expected):
+    assert publisher(url) == expected
+
+
+def test_a_headline_list_repeating_the_claim_is_a_near_copy():
+    claim = "Homicides dropped 18.1% in 2025 in the cities studied, a new report found."
+    tag_page = (
+        "Crime: Homicides dropped 18.1% in 2025 in the cities studied, report finds. "
+        "Read more stories."
+    )
+    assert near_copy(claim, tag_page)
+
+
+def test_the_same_fact_in_other_words_is_not_a_near_copy():
+    claim = "Single-use vapes are banned from 1 June 2025."
+    guidance = (
+        "From 1 June 2025 it is against the law for any business to sell or supply single-use "
+        "vapes, whether online or in store."
+    )
+    assert not near_copy(claim, guidance)
+
+
+SEED_SENTENCES = [
+    "The county council opened twelve new public libraries across the region last spring.",
+    "Each library has a public reading room with forty seats for students.",
+    "The libraries open at eight every weekday morning and close at nine.",
+    "Visitors can borrow up to ten books at a time from any branch.",
+    "The council said it would open three more next year if the budget allows.",
+]
+
+
+def test_a_syndicated_copy_is_the_same_story():
+    copy = " ".join(SEED_SENTENCES[:4]) + " Copyright 2025 Wire Service."
+    assert same_story(SEED_SENTENCES, copy)
+
+
+def test_one_shared_quote_does_not_make_the_same_story():
+    other = (
+        "Our own report on the region's libraries. "
+        + SEED_SENTENCES[0]
+        + " We found the new branches busy but short of staff, and the waiting list for study "
+        "rooms is long."
+    )
+    assert not same_story(SEED_SENTENCES, other)
+
+
+def _artifact(url, text, run_id):
+    artifact = example_artifact(url, text, title="A")
+    return artifact.model_copy(
+        update={"provenance": artifact.provenance.model_copy(update={"run_id": run_id})}
+    )
+
+
+def test_contributed_evidence_enters_the_pool_first_and_cuts_are_counted(monkeypatch):
+    monkeypatch.setattr(pipeline, "MAX_POOL", 3)
+    seed = _artifact("https://example.org/seed", "The council opened twelve libraries.", "run-1")
+    found = [
+        _artifact(
+            f"https://example.org/found-{i}",
+            f"Found page {i} says the libraries opened in spring with forty seats each.\n"
+            f"Found page {i} also lists the opening hours of every branch in the region.",
+            "run-1",
+        )
+        for i in range(2)
+    ]
+    contributed = _artifact(
+        "https://citizen.example.org/report",
+        "The contributed report gives the council's own count of twelve new libraries.",
+        "run-2",
+    )
+    run = SimpleNamespace(run_id="run-3", passage_structure_for=lambda artifact: None)
+    units, _, stats = fake_comparator().pool(run, [seed, *found, contributed], seed)
+    assert units[0].artifact.version_id == contributed.version_id
+    assert len(units) == 3
+    assert stats["contributed_artifacts"] == 1
+    assert stats["windows_dropped"] == 2
+    assert stats["artifacts_cut"] == [found[1].version_id]
+
+
+def test_the_method_version_changes_with_thresholds_and_models():
+    comparator = fake_comparator()
+    assert comparator.method.version.startswith(f"{pipeline.METHOD_GENERATION}-")
+    stricter = SemanticComparator(comparator.models, Policy(support=0.95, contradiction=0.9))
+    assert stricter.method.version != comparator.method.version
+    other_models = fake_comparator().models
+    other_models.verifier.record = other_models.verifier.record.__class__(
+        "verifier", "test/verifier", "f" * 40, other_models.verifier.record.path, "model.onnx"
+    )
+    moved = SemanticComparator(other_models, Policy(support=0.9, contradiction=0.9))
+    assert moved.method.version != comparator.method.version

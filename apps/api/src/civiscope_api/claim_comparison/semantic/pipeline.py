@@ -3,7 +3,8 @@
 Every claim and every evidence window is an exact range of a stored artifact. The model readings
 only choose between ``supports``, ``contradicts`` and ``insufficient`` for one cited window, and
 deterministic checks have the last word on figures, dates and named scope. Copies of the reported
-wording are marked as shared wording and never verified.
+wording, copies of the reported story and passages that only report one of the story's speakers
+are not independent evidence and never count as support (see ``independence``).
 """
 
 import hashlib
@@ -12,6 +13,8 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
+from pathlib import Path
+from typing import NamedTuple
 
 import bm25s
 import numpy as np
@@ -25,6 +28,13 @@ from civiscope_api.claim_comparison import (
     _summary,
     compare_claim,
 )
+from civiscope_api.claim_comparison.semantic.independence import (
+    attributed_speaker,
+    near_copy,
+    publisher,
+    reported_speakers,
+    same_story,
+)
 from civiscope_api.claim_comparison.semantic.models import SemanticModels
 from civiscope_api.claim_comparison.semantic.text import (
     Quantity,
@@ -32,6 +42,7 @@ from civiscope_api.claim_comparison.semantic.text import (
     claim_candidates,
     passages,
     quantities,
+    sentences,
     windows,
     words,
     years,
@@ -47,12 +58,19 @@ from civiscope_api.contracts.common import derive_id
 from civiscope_api.retrieval.bm25 import BM25Baseline, _tokenize
 
 METHOD_NAME = "civiscope-semantic-claim-comparison"
+# Bump when the decision rules change; the version also hashes the model files, the thresholds
+# and the source of the comparison package, so an unbumped change still gets a new version.
+METHOD_GENERATION = 4
 MAX_CLAIMS = 10
 MAX_POOL = 480
 FIRST_STAGE = 24
 VERIFIED_PER_CLAIM = 4
 VERIFY_BATCH = 8
 RRF_K = 20
+# Windows that are not independent (copies of the claim or of the story) are shown but do not
+# take one of the verified places; a few are kept so the reader sees where the copies are.
+MAX_REPEATS_SHOWN = 2
+ENCODE_CHUNK = 96
 _STOP_WORDS = (
     "the a an and or of to in on for at by with from as is are was were be been that this "
     "these those it its their his her than then there which who whom what when where while "
@@ -89,7 +107,21 @@ class Policy:
     contradiction: float = 1.01
     margin: float = 0.30
     min_overlap: float = 0.35
-    time_budget_seconds: float = 30.0
+
+
+class DeadlineExceeded(RuntimeError):
+    """The analysis deadline passed before retrieval or reranking finished."""
+
+
+def _check_deadline(deadline: float | None, stage: str) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise DeadlineExceeded(f"the analysis deadline passed before {stage}")
+
+
+class Outcome(NamedTuple):
+    comparisons: ClaimComparisons
+    traces: list["ClaimTrace"]
+    info: dict
 
 
 @dataclass(slots=True)
@@ -215,13 +247,23 @@ def overlap(claim: str, premise: str) -> float:
 
 
 def decide(
-    probs: np.ndarray, claim: str, hypothesis: str, premise: str, passage: str, policy: Policy
+    probs: np.ndarray,
+    claim: str,
+    hypothesis: str,
+    premise: str,
+    passage: str,
+    policy: Policy,
+    speakers: frozenset[str] = frozenset(),
 ) -> tuple[str, str]:
-    """Return (relationship, reason) for one claim and one cited window."""
+    """Return (relationship, reason) for one claim and one cited window. ``speakers`` are the
+    people and bodies the reported page quotes: a window that reports one of them saying
+    something confirms the quote, not the content, so it never supports."""
     entail, neutral, contra = (float(x) for x in probs)
     if entail >= max(neutral, contra):
         if entail < policy.support or entail - max(neutral, contra) < policy.margin:
             return "insufficient", "below_support_threshold"
+        if attributed_speaker(premise, speakers | reported_speakers(hypothesis)):
+            return "insufficient", "reported_speaker"
         if _REPORTED_CLAIM.search(premise):
             return "insufficient", "reported_claim"
         if reason := scope_check(claim, premise, passage):
@@ -260,6 +302,14 @@ _DETAIL = {
     "approximate_figure": "The claim's figure is approximate, so a nearby value is not a conflict.",
     "topic_only": "The passage is on the same topic but does not address this assertion.",
     "reported_claim": "The passage reports someone making this claim, which is no evidence for it.",
+    "reported_speaker": (
+        "The passage reports what a speaker of this story said: it confirms the quote, "
+        "not the claim."
+    ),
+    "repeated_story": (
+        "The passage carries the same story as the reported page, so it is not an "
+        "independent source."
+    ),
     "not_addressed": "The passage does not address this claim.",
     "time_budget_exhausted": "The analysis time budget ran out before this passage was read.",
 }
@@ -269,18 +319,41 @@ def _span_key(span) -> tuple[str, int, int]:
     return (span.artifact_version_id, span.start, span.end)
 
 
+def _package_digest() -> str:
+    """SHA-256 of the comparison package's source, so any change to it changes the version."""
+    package = Path(__file__).resolve().parent.parent
+    sha = hashlib.sha256()
+    for path in sorted(package.rglob("*.py")):
+        sha.update(path.relative_to(package).as_posix().encode())
+        sha.update(path.read_bytes())
+    return sha.hexdigest()
+
+
+def _summary_with_independence(evidence: Sequence[EvidenceComparison]) -> tuple[str, str]:
+    status, reason = _summary(evidence)
+    open_ended = status == "abstains" and reason in (
+        "insufficient_evidence",
+        "repeated_wording_only",
+    )
+    if open_ended and any(
+        e.source_independence in ("same_story", "reported_claim") for e in evidence
+    ):
+        return status, "no_independent_source"
+    return status, reason
+
+
 class SemanticComparator:
     def __init__(self, models: SemanticModels, policy: Policy | None = None) -> None:
         self.models = models
         self.policy = policy or Policy()
-        # The version changes with any model revision or decision threshold.
         thresholds = (
             f"{self.policy.support}/{self.policy.contradiction}/"
             f"{self.policy.margin}/{self.policy.min_overlap}"
         )
-        material = "|".join([*(f"{r.repository}@{r.revision}" for r in models.records), thresholds])
+        material = "|".join([models.fingerprint, thresholds, _package_digest()])
         self.method = MethodRef(
-            name=METHOD_NAME, version=f"3-{hashlib.sha256(material.encode()).hexdigest()[:12]}"
+            name=METHOD_NAME,
+            version=f"{METHOD_GENERATION}-{hashlib.sha256(material.encode()).hexdigest()[:12]}",
         )
 
     # -- claims ---------------------------------------------------------------------------
@@ -319,29 +392,57 @@ class SemanticComparator:
     # -- evidence -------------------------------------------------------------------------
     def pool(
         self, run: InvestigationRunResult, artifacts: Sequence[ArtifactVersion], seed
-    ) -> tuple[list[Unit], dict[tuple[str, int, int], Unit]]:
+    ) -> tuple[list[Unit], dict[tuple[str, int, int], Unit], dict]:
+        """Evidence windows, contributed artifacts first so the pool limit never drops them
+        before the pages the collector found on its own. Anything cut is counted."""
+        report_run = seed.provenance.run_id if seed is not None else run.run_id
+        others = [
+            artifact
+            for artifact in artifacts
+            if seed is None
+            or (
+                artifact.artifact_id != seed.artifact_id
+                and artifact.text_digest != seed.text_digest
+            )
+        ]
+        contributed = [a for a in others if a.provenance.run_id != report_run]
+        ordered = contributed + [a for a in others if a.provenance.run_id == report_run]
         units: list[Unit] = []
         containing: dict[tuple[str, int, int], Unit] = {}
         seen: set[str] = set()
-        for artifact in artifacts:
-            if seed is not None and (
-                artifact.artifact_id == seed.artifact_id or artifact.text_digest == seed.text_digest
-            ):
-                continue
-            body = passages(run, artifact)
-            for passage in body:
+        dropped = 0
+        cut: list[str] = []
+        for artifact in ordered:
+            for passage in passages(run, artifact):
                 for window in windows([passage]):
                     key = _normalized(window.text)
                     if key in seen or len(window.text) < 30:
                         continue
                     seen.add(key)
+                    if len(units) >= MAX_POOL:
+                        dropped += 1
+                        if artifact.version_id not in cut:
+                            cut.append(artifact.version_id)
+                        continue
                     units.append(window)
                     containing[(artifact.version_id, window.start, window.end)] = passage
-                    if len(units) >= MAX_POOL:
-                        return units, containing
-        return units, containing
+        stats = {
+            "artifacts": len(ordered),
+            "contributed_artifacts": len(contributed),
+            "windows": len(units),
+            "windows_dropped": dropped,
+            "artifacts_cut": cut,
+        }
+        return units, containing, stats
 
-    def _rank(self, queries: list[str], pool: list[Unit]):
+    def _encode(self, texts: list[str], deadline: float | None) -> np.ndarray:
+        parts = []
+        for begin in range(0, len(texts), ENCODE_CHUNK):
+            _check_deadline(deadline, "dense retrieval finished")
+            parts.append(self.models.encoder.embed(texts[begin : begin + ENCODE_CHUNK]))
+        return np.concatenate(parts) if parts else np.zeros((0, 384), dtype=np.float32)
+
+    def _rank(self, queries: list[str], pool: list[Unit], deadline: float | None):
         texts = [u.text for u in pool]
         baseline = BM25Baseline()
         index = bm25s.BM25(method="lucene", k1=baseline.k1, b=baseline.b)
@@ -349,11 +450,12 @@ class SemanticComparator:
         lexical, scores = index.retrieve(_tokenize(queries), k=len(pool), show_progress=False)
         dense_order = None
         if self.models.encoder is not None:
-            vectors = self.models.encoder.embed(
-                [*(f"query: {q}" for q in queries), *(f"passage: {t}" for t in texts)]
+            vectors = self._encode(
+                [*(f"query: {q}" for q in queries), *(f"passage: {t}" for t in texts)], deadline
             )
             similarity = vectors[: len(queries)] @ vectors[len(queries) :].T
             dense_order = np.argsort(-similarity, axis=1, kind="stable")
+        ranked = []
         for row in range(len(queries)):
             bm = [int(i) for i, s in zip(lexical[row], scores[row], strict=True) if s > 0]
             dense = [int(i) for i in dense_order[row]] if dense_order is not None else []
@@ -362,7 +464,19 @@ class SemanticComparator:
                 for rank, i in enumerate(order, 1):
                     fused_score[i] = fused_score.get(i, 0.0) + 1.0 / (RRF_K + rank)
             fused = sorted(fused_score, key=lambda i: (-fused_score[i], i))
-            yield bm, dense, fused
+            ranked.append((bm, dense, fused))
+        return ranked
+
+    def _relevance(self, queries: list[str], passages_: list[str], deadline: float | None):
+        scores = []
+        for begin in range(0, len(queries), ENCODE_CHUNK):
+            _check_deadline(deadline, "reranking finished")
+            scores.extend(
+                self.models.reranker.relevance(
+                    queries[begin : begin + ENCODE_CHUNK], passages_[begin : begin + ENCODE_CHUNK]
+                )
+            )
+        return scores
 
     def compare(
         self,
@@ -372,21 +486,47 @@ class SemanticComparator:
         version_record_id: str,
         requests: Sequence[ComparisonClaim] = (),
         deadline: float | None = None,
-    ) -> tuple[ClaimComparisons, list[ClaimTrace]]:
-        started = time.monotonic()
-        deadline = deadline or started + self.policy.time_budget_seconds
+    ) -> Outcome:
+        """``deadline`` is a ``time.monotonic()`` value. Retrieval and reranking raise
+        ``DeadlineExceeded`` past it (the caller falls back to the rules); verification stops
+        and marks the windows it did not read."""
+        _check_deadline(deadline, "claim extraction")
         published = list(artifacts.values())
         seed = seed_artifact(run, published)
         inputs = self.claims(run, published, requests)
-        pool, containing = self.pool(run, published, seed)
+        pool, containing, pool_stats = self.pool(run, published, seed)
         traces = [ClaimTrace(item.claim.claim_id) for item in inputs]
-        results: list[ClaimComparison] = []
+        info: dict = {"pool": pool_stats, "windows_unread": 0, "story_copies": []}
         if not inputs:
-            return ClaimComparisons(
+            comparisons = ClaimComparisons(
                 version_record_id=version_record_id, method=self.method, comparisons=()
-            ), traces
+            )
+            return Outcome(comparisons, traces, info)
+
+        # Who the reported page quotes, and which artifacts are copies of its story.
+        speakers = reported_speakers(seed.text) if seed is not None else frozenset()
+        copies: set[str] = set()
+        seed_publisher = publisher(seed.source_url) if seed is not None else None
+        if seed is not None:
+            seed_sentences = [u.text for p in passages(run, seed) for u in sentences(p)]
+            for artifact in published:
+                if artifact.version_id != seed.version_id and same_story(
+                    seed_sentences, artifact.text
+                ):
+                    copies.add(artifact.version_id)
+        info["story_copies"] = sorted(copies)
+        info["speakers"] = sorted(speakers)
+
+        def not_independent(claim: str, unit: Unit) -> bool:
+            if unit.artifact.version_id in copies:
+                return True
+            return publisher(unit.artifact.source_url) == seed_publisher and near_copy(
+                claim, unit.text
+            )
+
         queries = [f"{i.context} {i.claim.text}" if i.context else i.claim.text for i in inputs]
-        ranked = list(self._rank(queries, pool)) if pool else [([], [], []) for _ in inputs]
+        _check_deadline(deadline, "retrieval")
+        ranked = self._rank(queries, pool, deadline) if pool else [([], [], []) for _ in inputs]
 
         def key(i: int) -> tuple[str, int, int]:
             unit = pool[i]
@@ -402,8 +542,11 @@ class SemanticComparator:
             selections.append(fused[:FIRST_STAGE])
             rerank_pairs.extend((c, i) for i in fused[:FIRST_STAGE])
         if self.models.reranker is not None and rerank_pairs:
-            relevance = self.models.reranker.relevance(
-                [queries[c] for c, _ in rerank_pairs], [pool[i].text for _, i in rerank_pairs]
+            _check_deadline(deadline, "reranking")
+            relevance = self._relevance(
+                [queries[c] for c, _ in rerank_pairs],
+                [pool[i].text for _, i in rerank_pairs],
+                deadline,
             )
             by_claim: dict[int, list[tuple[float, int]]] = {}
             for (c, i), score in zip(rerank_pairs, relevance, strict=True):
@@ -413,32 +556,41 @@ class SemanticComparator:
                 selections[c] = [i for _, i in ordered]
                 traces[c].reranked = [key(i) for i in selections[c]]
 
-        # Pick a few non-overlapping windows per claim.
+        # Pick a few non-overlapping windows per claim. Copies are kept for the record but do
+        # not use up the verified places.
         chosen: list[list[int]] = []
-        for order in selections:
+        for c, order in enumerate(selections):
             picked: list[int] = []
+            repeats: list[int] = []
+            claim_text = inputs[c].claim.text
             for i in order:
                 unit = pool[i]
                 if any(
                     pool[j].artifact.version_id == unit.artifact.version_id
                     and pool[j].start < unit.end
                     and unit.start < pool[j].end
-                    for j in picked
+                    for j in (*picked, *repeats)
                 ):
+                    continue
+                if shared_wording(claim_text, unit.text) or not_independent(claim_text, unit):
+                    if len(repeats) < MAX_REPEATS_SHOWN:
+                        repeats.append(i)
                     continue
                 picked.append(i)
                 if len(picked) == VERIFIED_PER_CLAIM:
                     break
-            chosen.append(picked)
+            rank = {i: n for n, i in enumerate(order)}
+            chosen.append(sorted((*picked, *repeats), key=rank.__getitem__))
 
         # Deterministic comparison first; the verifier reads only what it leaves open.
         pending: list[tuple[int, int, int]] = []  # claim, position in evidence list, pool index
         evidence_lists: list[list[EvidenceComparison]] = []
         for c, item in enumerate(inputs):
+            story = {i for i in chosen[c] if not_independent(item.claim.text, pool[i])}
             candidates = [
                 EvidenceCandidate(
                     span=pool[i].artifact.span(pool[i].start, pool[i].end),
-                    repeated_claim=shared_wording(item.claim.text, pool[i].text),
+                    repeated_claim=i in story or shared_wording(item.claim.text, pool[i].text),
                 )
                 for i in chosen[c]
             ]
@@ -448,16 +600,27 @@ class SemanticComparator:
                 _span_key(span.span): i for span, i in zip(candidates, chosen[c], strict=True)
             }
             for position, entry in enumerate(evidence):
-                if entry.relationship == "insufficient" and _left_open(entry):
-                    pending.append((c, position, index_of[_span_key(entry.span)]))
+                i = index_of[_span_key(entry.span)]
+                if i in story:
+                    evidence[position] = entry.model_copy(
+                        update={
+                            "relationship": "repeated",
+                            "reason": "repeated_story",
+                            "detail": _DETAIL["repeated_story"],
+                            "uncertainty": None,
+                            "source_independence": "same_story",
+                        }
+                    )
+                elif entry.relationship == "insufficient" and _left_open(entry):
+                    pending.append((c, position, i))
             evidence_lists.append(evidence)
 
         # Best-ranked window of every claim first, so a slow page still gets one reading per
-        # claim before the budget runs out. The deadline is checked between small batches.
+        # claim before the deadline. The deadline is checked between small batches.
         pending.sort(key=lambda item: (item[1], item[0]))
         read: set[int] = set()
         for begin in range(0, len(pending), VERIFY_BATCH):
-            if time.monotonic() >= deadline:
+            if deadline is not None and time.monotonic() >= deadline:
                 break
             chunk = pending[begin : begin + VERIFY_BATCH]
             hypotheses = [
@@ -474,19 +637,26 @@ class SemanticComparator:
                 unit = pool[i]
                 passage = containing[(unit.artifact.version_id, unit.start, unit.end)]
                 relationship, reason = decide(
-                    row, inputs[c].claim.text, hypothesis, unit.text, passage.text, self.policy
+                    row,
+                    inputs[c].claim.text,
+                    hypothesis,
+                    unit.text,
+                    passage.text,
+                    self.policy,
+                    speakers,
                 )
                 entry = evidence_lists[c][position]
-                evidence_lists[c][position] = entry.model_copy(
-                    update={
-                        "relationship": relationship,
-                        "reason": reason,
-                        "detail": _DETAIL[reason],
-                        "uncertainty": None
-                        if relationship != "insufficient"
-                        else "No finding is drawn from this passage.",
-                    }
-                )
+                update = {
+                    "relationship": relationship,
+                    "reason": reason,
+                    "detail": _DETAIL[reason],
+                    "uncertainty": None
+                    if relationship != "insufficient"
+                    else "No finding is drawn from this passage.",
+                }
+                if reason in ("reported_claim", "reported_speaker"):
+                    update["source_independence"] = "reported_claim"
+                evidence_lists[c][position] = entry.model_copy(update=update)
                 traces[c].readings.append(
                     {
                         "window": [unit.artifact.version_id, unit.start, unit.end],
@@ -504,6 +674,7 @@ class SemanticComparator:
         for index, (c, position, _) in enumerate(pending):
             if index in read:
                 continue
+            info["windows_unread"] += 1
             entry = evidence_lists[c][position]
             evidence_lists[c][position] = entry.model_copy(
                 update={
@@ -512,6 +683,7 @@ class SemanticComparator:
                 }
             )
 
+        results: list[ClaimComparison] = []
         for c, item in enumerate(inputs):
             traces[c].fixed = [
                 entry.relationship
@@ -523,13 +695,11 @@ class SemanticComparator:
                 )
             ]
             evidence = tuple(evidence_lists[c])
-            status, reason = _summary(evidence)
+            status, reason = _summary_with_independence(evidence)
             results.append(
                 ClaimComparison(claim=item.claim, status=status, reason=reason, evidence=evidence)
             )
-        return (
-            ClaimComparisons(
-                version_record_id=version_record_id, method=self.method, comparisons=tuple(results)
-            ),
-            traces,
+        comparisons = ClaimComparisons(
+            version_record_id=version_record_id, method=self.method, comparisons=tuple(results)
         )
+        return Outcome(comparisons, traces, info)

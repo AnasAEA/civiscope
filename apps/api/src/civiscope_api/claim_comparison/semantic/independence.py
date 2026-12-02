@@ -1,0 +1,363 @@
+"""Is a passage independent evidence for a claim, or the same story told again?
+
+Support has to come from something other than the people the reported page quotes and other than
+a copy of the reported article. Two cases are not independent:
+
+- reported speaker: the passage attributes the statement to someone the reported page itself
+  quotes ("Zia Yusuf claimed that ...", "said Adam Gelb"), whatever the reporting verb. A page
+  that repeats what the speaker said confirms the quote, not the content;
+- same story: the passage comes from a copy of the reported article on another site (wire
+  syndication), or it is on the reported page's own site and nearly repeats the claim (a tag page
+  or a headline list carrying the same story).
+
+A page on the same site that says the thing in its own words (the GOV.UK guidance behind a GOV.UK
+news item) stays independent, and so does a speaker's own publication: the FBI's release names
+no one as "saying" its figures.
+"""
+
+import math
+import re
+from collections.abc import Iterable
+from urllib.parse import urlsplit
+
+from civiscope_api.claim_comparison.semantic.text import words
+
+_VERBS = (
+    "said|says|say|told|tells|wrote|writes|posted|posts|tweeted|tweets|claimed|claims|stated|"
+    "states|added|adds|argued|argues|insisted|insists|alleged|alleges|asserted|asserts|warned|"
+    "warns|noted|notes|cautioned|cautions|quoted"
+)
+_REPORTING = re.compile(rf"\b(?:{_VERBS})\b|\baccording to\b", re.I)
+_NOUNS = r"(?:claim|claims|post|posts|tweet|tweets|statement|statements|remarks|comments|words)"
+_TOKEN = r"[A-Z][\w’'.&-]*"
+_NAME = rf"{_TOKEN}(?:\s+(?:(?:of|on|for|and|the|de|du|des|la|le|van|von)\s+)*{_TOKEN}){{0,7}}"
+# "Yusuf said", "Adam Gelb, president of the council, told", "said Zia Yusuf", "according to the
+# FBI", "— Zia Yusuf (@ZiaYusufUK)" (an embedded post) and "Yusuf's post".
+_SPEAKER_PATTERNS = (
+    re.compile(
+        rf"(?<![\w’'])({_NAME})(?:,[^,.;]{{1,90}},)?\s+(?:has\s+|had\s+|have\s+)?(?:{_VERBS})\b"
+    ),
+    re.compile(
+        r"\b(?:said|says|wrote|writes|posted|tweeted|claimed|stated|added|argued|insisted|"
+        rf"alleged|asserted|warned|noted)\s+(?:by\s+)?(?:the\s+)?({_NAME})"
+    ),
+    re.compile(rf"\baccording to (?:the |a |an )?({_NAME})"),
+    re.compile(rf"[—–]\s*({_NAME})\s*\(@\w+\)"),
+    re.compile(rf"({_NAME})[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b"),
+)
+_SENTENCE_END = re.compile(r"(?<=[a-z0-9]{2})\.\s+")
+_CONNECTORS = frozenset(
+    ["of", "on", "for", "and", "the", "de", "du", "des", "la", "le", "van", "von"]
+)
+# Capitalized words that open sentences or titles and do not name anyone.
+_GENERIC = frozenset(
+    [
+        "The",
+        "A",
+        "An",
+        "But",
+        "And",
+        "Or",
+        "So",
+        "Yet",
+        "If",
+        "As",
+        "At",
+        "In",
+        "On",
+        "Of",
+        "For",
+        "By",
+        "To",
+        "From",
+        "With",
+        "He",
+        "She",
+        "They",
+        "We",
+        "It",
+        "I",
+        "You",
+        "This",
+        "That",
+        "These",
+        "Those",
+        "His",
+        "Her",
+        "Their",
+        "Its",
+        "Our",
+        "Your",
+        "There",
+        "Here",
+        "Who",
+        "What",
+        "When",
+        "Where",
+        "Why",
+        "How",
+        "Officials",
+        "Experts",
+        "Researchers",
+        "Analysts",
+        "Critics",
+        "Data",
+        "Figures",
+        "Report",
+        "Study",
+        "Mr",
+        "Mrs",
+        "Ms",
+        "Dr",
+        "Prof",
+        "Professor",
+        "Sir",
+        "Dame",
+        "Lord",
+        "Lady",
+        "President",
+        "Minister",
+        "Secretary",
+        "Chancellor",
+        "Spokesperson",
+        "Spokesman",
+        "Spokeswoman",
+        "Director",
+        "Chief",
+        "Executive",
+        "Administrator",
+        "Chair",
+        "Chairman",
+        "Chairwoman",
+        "Commissioner",
+        "Head",
+        "Government",
+        "Department",
+        "Office",
+        "Agency",
+        "Bureau",
+        "Council",
+        "Statistics",
+        "News",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+        "Today",
+        "Yesterday",
+        "Last",
+        "Earlier",
+        "Later",
+        "Read",
+        "More",
+        "Share",
+        "Photo",
+        "Picture",
+        "Image",
+        "Copyright",
+    ]
+)
+# Country codes are written like acronyms but say nothing about who is speaking.
+_PLACES = frozenset(["UK", "US", "USA", "EU", "UN", "GB", "NI"])
+_ACRONYM = re.compile(r"[A-Z][A-Z0-9]{1,9}")
+_NEAR = 70
+_COPY_TRIGRAM_SHARE = 0.5
+_COPY_CONTENT_SHARE = 0.8
+_STORY_SHARE = 0.2
+_STORY_MIN = 3
+_STOP = frozenset(
+    [
+        "the",
+        "a",
+        "an",
+        "and",
+        "or",
+        "of",
+        "to",
+        "in",
+        "on",
+        "for",
+        "at",
+        "by",
+        "with",
+        "from",
+        "as",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "that",
+        "this",
+        "these",
+        "those",
+        "it",
+        "its",
+        "their",
+        "than",
+        "then",
+        "there",
+        "which",
+        "who",
+        "what",
+        "when",
+        "where",
+        "while",
+        "into",
+        "over",
+        "under",
+        "about",
+        "after",
+        "before",
+        "during",
+        "per",
+        "said",
+        "says",
+        "say",
+        "also",
+        "has",
+        "have",
+        "had",
+        "not",
+        "no",
+        "but",
+    ]
+)
+
+
+def _keys(phrase: str) -> set[str]:
+    tokens = phrase.strip().rstrip(".,").split()
+    # "On Monday the Government": drop openers and the connectors left after them.
+    while tokens and (tokens[0] in _GENERIC or tokens[0] in _CONNECTORS):
+        tokens = tokens[1:]
+    if not tokens:
+        return set()
+    while tokens and tokens[-1] in _CONNECTORS:
+        tokens = tokens[:-1]
+    keys = {t for t in tokens if _ACRONYM.fullmatch(t) and t not in _PLACES}
+    if keys or any(t in _CONNECTORS for t in tokens):
+        # An organization: "FBI", "NHS England", "Council on Criminal Justice". Its last word is
+        # often a place or a common noun, so only the whole name and its acronyms count.
+        if len(tokens) > 1:
+            keys.add(" ".join(tokens))
+        return keys
+    last = tokens[-1].rstrip("’'")
+    if last.endswith(("’s", "'s")):
+        last = last[:-2]
+    if last not in _GENERIC and last not in _PLACES and len(last) > 2:
+        keys.add(last)
+    return keys
+
+
+def reported_speakers(text: str) -> frozenset[str]:
+    """Names the text quotes or reports, as they would appear in another page about it."""
+    found: set[str] = set()
+    for index, pattern in enumerate(_SPEAKER_PATTERNS):
+        for match in pattern.finditer(text):
+            # A name can run over a sentence end ("... in June. Association of ..."): keep the
+            # part next to the verb.
+            parts = _SENTENCE_END.split(match.group(1))
+            found |= _keys(parts[0] if index in (1, 2) else parts[-1])
+    return frozenset(found)
+
+
+def attributed_speaker(passage: str, speakers: Iterable[str]) -> str | None:
+    """The speaker this passage reports as saying something, if it is one of ``speakers``."""
+    for key in sorted(speakers, key=len, reverse=True):
+        for match in re.finditer(rf"(?<![\w]){re.escape(key)}(?![\w])", passage):
+            around = passage[max(0, match.start() - _NEAR) : match.end() + _NEAR]
+            if _REPORTING.search(around) or re.search(
+                rf"{re.escape(key)}[’']s\s+(?:\w+\s+){{0,2}}{_NOUNS}\b", around
+            ):
+                return key
+    return None
+
+
+def publisher(url: str) -> str:
+    """The registrable part of a host: abc7.com, fullfact.org, bbc.co.uk, gov.uk."""
+    host = (urlsplit(url).hostname or "").casefold().removeprefix("www.")
+    labels = host.split(".")
+    if (
+        len(labels) >= 3
+        and len(labels[-1]) == 2
+        and labels[-2]
+        in {
+            "co",
+            "com",
+            "org",
+            "gov",
+            "ac",
+            "net",
+            "edu",
+            "govt",
+            "nhs",
+            "police",
+            "ltd",
+            "plc",
+            "sch",
+        }
+    ):
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def _trigrams(tokens: list[str]) -> set[tuple[str, ...]]:
+    return set(zip(tokens, tokens[1:], tokens[2:], strict=False))
+
+
+def near_copy(claim: str, passage: str) -> bool:
+    """Half of the claim's three-word sequences and 80% of its content words are in the passage."""
+    claim_words = words(claim)
+    grams = _trigrams(claim_words)
+    if len(grams) < 3:
+        return False
+    passage_words = words(passage)
+    share = len(grams & _trigrams(passage_words)) / len(grams)
+    content = {w for w in claim_words if w not in _STOP and (len(w) > 3 or w.isdigit())}
+    contained = len(content & set(passage_words)) / len(content) if content else 0.0
+    return share >= _COPY_TRIGRAM_SHARE and contained >= _COPY_CONTENT_SHARE
+
+
+def copied_sentences(sentences: list[str], text: str) -> int:
+    """How many of the reported page's sentences appear, word for word, in ``text``."""
+    tokens = words(text)
+    joined = f" {' '.join(tokens)} "
+    grams = _trigrams(tokens)
+    copied = 0
+    for sentence in sentences:
+        own = words(sentence)
+        if len(own) < 6:
+            continue
+        if f" {' '.join(own)} " in joined:
+            copied += 1
+            continue
+        mine = _trigrams(own)
+        if mine and len(mine & grams) / len(mine) >= 0.8:
+            copied += 1
+    return copied
+
+
+def same_story(sentences: list[str], text: str) -> bool:
+    """The text carries the reported article itself: at least a fifth of its sentences (and
+    three or more) word for word, as a syndicated copy does."""
+    usable = [s for s in sentences if len(words(s)) >= 6]
+    if not usable:
+        return False
+    needed = max(_STORY_MIN, math.ceil(_STORY_SHARE * len(usable)))
+    return copied_sentences(usable, text) >= needed

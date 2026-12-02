@@ -92,7 +92,8 @@ def cases(args):
                 }
                 for c in case["claims"]
             ]
-            yield name, case["domain"], publication, claims, case["default_label"], "a4-2026-12-02"
+            source = gold.get("protocol", "a4-public-investigations-1")
+            yield name, case["domain"], publication, claims, case["default_label"], source
     if args.a2_gold:
         gold = json.loads(args.a2_gold.read_text())
         for name, case in gold.items():
@@ -202,13 +203,13 @@ def retrieval(traces, comparisons, gold_claims):
     return out
 
 
-def sweep(all_traces, all_rows, grid):
+def sweep(all_traces, all_rows, all_speakers, grid):
     """Selective accuracy and coverage for other thresholds, from recorded verifier readings."""
     curve = []
     for support, contradiction in grid:
         policy = Policy(support=support, contradiction=contradiction)
         decisions = correct = false_s = false_c = total = 0
-        for traces, rows in zip(all_traces, all_rows, strict=True):
+        for traces, rows, speakers in zip(all_traces, all_rows, all_speakers, strict=True):
             for trace, row in zip(traces, rows, strict=True):
                 if row["gold"] not in ("supports", "contradicts", "insufficient"):
                     continue
@@ -222,6 +223,7 @@ def sweep(all_traces, all_rows, grid):
                         r["premise"],
                         r["passage"],
                         policy,
+                        speakers,
                     )
                     relationships.append(rel)
 
@@ -284,6 +286,8 @@ def main() -> None:
         models, Policy(support=args.support, contradiction=args.contradiction)
     )
     report = {
+        "method_version": comparator.method.version,
+        "bundle_fingerprint": models.fingerprint,
         "models": [
             {
                 "name": r.name,
@@ -299,7 +303,7 @@ def main() -> None:
         "load_seconds": round(load_seconds, 3),
         "investigations": [],
     }
-    all_traces, all_rows, first_call = [], [], None
+    all_traces, all_rows, all_speakers, first_call = [], [], [], None
     for name, domain, publication, gold_claims, default_label, source in cases(args):
         version = publication.machine_version
         artifacts = {a.version_id: a for a in publication.run.artifacts}
@@ -314,18 +318,20 @@ def main() -> None:
         timings = []
         for _ in range(args.repeat):
             t0 = time.perf_counter()
-            semantic, traces = comparator.compare(
+            outcome = comparator.compare(
                 publication.run,
                 published,
                 version_record_id=publication.version_record_id,
                 requests=request_claims(requests, published),
             )
             timings.append(time.perf_counter() - t0)
+        semantic, traces, info = outcome
         first_call = first_call if first_call is not None else timings[0]
         base_rows = score(baseline.comparisons, gold_claims, default_label)
         sem_rows = score(semantic.comparisons, gold_claims, default_label)
         all_traces.append(traces)
         all_rows.append(sem_rows)
+        all_speakers.append(frozenset(info.get("speakers", ())))
         report["investigations"].append(
             {
                 "name": name,
@@ -339,6 +345,21 @@ def main() -> None:
                     "rows": sem_rows,
                     "retrieval": retrieval(traces, semantic.comparisons, gold_claims),
                     "seconds": [round(t, 3) for t in timings],
+                    "pool": info["pool"],
+                    "speakers": info.get("speakers", []),
+                    "story_copies": [published[v].source_url for v in info.get("story_copies", [])],
+                    "not_independent": [
+                        {
+                            "claim": c.claim.text[:120],
+                            "reason": e.reason,
+                            "source_independence": e.source_independence,
+                            "url": published[e.span.artifact_version_id].source_url,
+                            "quote": e.span.quote[:200],
+                        }
+                        for c in semantic.comparisons
+                        for e in c.evidence
+                        if e.source_independence in ("same_story", "reported_claim")
+                    ],
                     "readings": [
                         {
                             k: r[k]
@@ -363,7 +384,7 @@ def main() -> None:
         for s in (0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98)
         for c in (0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 1.01)
     ]
-    report["sweep"] = sweep(all_traces, all_rows, grid)
+    report["sweep"] = sweep(all_traces, all_rows, all_speakers, grid)
     warm = [t for inv in report["investigations"] for t in inv["semantic"]["seconds"][1:]]
     report["latency"] = {
         "first_call_seconds": round(first_call or 0, 3),
