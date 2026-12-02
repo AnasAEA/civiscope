@@ -134,7 +134,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   if (request.method !== "GET") {
     if (!writes) return error(404, "Resource not found");
     if (origin) {
-      const edgePolicy = edgeOriginPolicy(origin);
+      const edgePolicy = citizen?.mode === "emulator"
+        ? { origin, canonicalOrigin: origin, edgeAuthToken: null }
+        : edgeOriginPolicy(origin);
       if (
         !edgePolicy ||
         !isTrustedCanonicalHost(
