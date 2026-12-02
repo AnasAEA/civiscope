@@ -83,24 +83,24 @@ const STAGE_ORDER: Record<RunnerJob["phase"], number> = {
 function stagesForMode(mode: RunnerJob["mode"]) {
   if (mode === "replay") {
     return [
-      { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
-      { phase: "analyzing" as const, marker: 75, label: "Offline BM25, v4 claims & comparison (stage 75)" },
-      { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+      { phase: "queued" as const, marker: 0, label: "Investigation queued" },
+      { phase: "analyzing" as const, marker: 75, label: "Examining claims & saved evidence" },
+      { phase: "finished" as const, marker: 100, label: "Investigation ready" },
     ];
   }
   if (mode === "contribute") {
     return [
-      { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
-      { phase: "collecting" as const, marker: 25, label: "Collecting submitted primary source (stage 25)" },
-      { phase: "analyzing" as const, marker: 75, label: "Reassembling next version & v4 claims (stage 75)" },
-      { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+      { phase: "queued" as const, marker: 0, label: "Source submitted" },
+      { phase: "collecting" as const, marker: 25, label: "Retrieving the source" },
+      { phase: "analyzing" as const, marker: 75, label: "Examining the evidence & updating the investigation" },
+      { phase: "finished" as const, marker: 100, label: "Source incorporated (review open gaps below)" },
     ];
   }
   return [
-    { phase: "queued" as const, marker: 0, label: "Queued (stage 0)" },
-    { phase: "collecting" as const, marker: 25, label: "Collecting public links (stage 25)" },
-    { phase: "analyzing" as const, marker: 75, label: "Offline BM25, v4 claims & comparison (stage 75)" },
-    { phase: "finished" as const, marker: 100, label: "Finished (stage 100)" },
+    { phase: "queued" as const, marker: 0, label: "Investigation queued" },
+    { phase: "collecting" as const, marker: 25, label: "Collecting linked public pages" },
+    { phase: "analyzing" as const, marker: 75, label: "Examining claims & evidence" },
+    { phase: "finished" as const, marker: 100, label: "Investigation ready" },
   ];
 }
 
@@ -419,7 +419,6 @@ function LiveResultView({
               />
             )}
             <StatusBadge label={`Version V${activeVersion}`} tone="neutral" />
-            <StatusBadge label={`Format ${bundle.format}`} tone="neutral" />
           </div>
           {bundle.finishedAt ? (
             <span className="field-hint">
@@ -482,9 +481,20 @@ function LiveResultView({
             <code>{contributingRequestId}</code>
           </div>
           {contributingRequest ? (
-            <p className="live-subnote">
-              <strong>{contributingRequest.title}:</strong> {contributingRequest.action}
-            </p>
+            <div className="live-contribute-guide">
+              <p className="live-subnote">
+                <strong>What is needed:</strong> {contributingRequest.action}
+              </p>
+              <p className="field-hint">
+                <strong>Why:</strong> {contributingRequest.reason}
+              </p>
+              <p className="field-hint">
+                <strong>What happens next:</strong> Civiscope collects and stores a dated copy of the submitted URL,
+                attaches it as candidate evidence, and publishes V{latestVersion + 1} while preserving V{latestVersion}.
+                Receiving a source never verifies a claim automatically — <em>Candidate received</em> and{" "}
+                <em>Gap open</em> remain visible together for review.
+              </p>
+            </div>
           ) : null}
           <form className="live-form-section" onSubmit={onSubmitContribute}>
             <label className="live-label" htmlFor="live-contrib-url">
@@ -617,16 +627,16 @@ function LiveResultView({
             <tbody>
               {bundle.acquisitions.map((item, idx) => (
                 <tr key={`${item.requestedUrl}-${idx}`}>
-                  <td>
+                  <td data-label="Publisher">
                     <code>{item.publisher}</code>
                   </td>
-                  <td>
+                  <td data-label="Outcome">
                     <StatusBadge
                       label={item.fetchStatus.replaceAll("_", " ")}
                       tone={FETCH_OUTCOME_TONE[item.fetchStatus] ?? "neutral"}
                     />
                   </td>
-                  <td>
+                  <td data-label="URL">
                     <a
                       href={item.finalUrl ?? item.requestedUrl}
                       target="_blank"
@@ -636,7 +646,7 @@ function LiveResultView({
                       {item.finalUrl ?? item.requestedUrl}
                     </a>
                   </td>
-                  <td>
+                  <td data-label="Discovered from">
                     {item.discoveryParentUrl ? (
                       <code>{item.discoveryParentUrl}</code>
                     ) : (
@@ -1496,18 +1506,16 @@ export function LivePublicWeb({
                 <StatusBadge
                   label={
                     job.mode === "live"
-                      ? "Live mode"
+                      ? "Live investigation"
                       : job.mode === "contribute"
-                        ? "Contribution mode"
-                        : "Offline replay mode"
+                        ? "Evidence contribution"
+                        : "Saved replay"
                   }
                   tone={job.mode === "replay" ? "warn" : "ok"}
                 />
-                <StatusBadge label={`State: ${job.state}`} tone={JOB_STATE_TONE[job.state]} />
-                <StatusBadge label={`Phase: ${job.phase}`} tone="neutral" />
-                <StatusBadge label={`Stage marker ${job.progress}`} tone="neutral" />
+                <StatusBadge label={job.state === "complete" ? "Ready" : job.state === "running" ? "In progress" : `Status: ${job.state}`} tone={JOB_STATE_TONE[job.state]} />
                 {releasingSlot ? (
-                  <StatusBadge label="Releasing execution slot..." tone="info" />
+                  <StatusBadge label="Finishing up..." tone="info" />
                 ) : null}
               </div>
               <div className="live-badge-row">
@@ -1535,29 +1543,61 @@ export function LivePublicWeb({
               </div>
             </div>
 
-            <ol className="live-progress-list">
-              {visibleStages.map((stage) => {
-                const currentIdx = STAGE_ORDER[job.phase];
-                const stageIdx = STAGE_ORDER[stage.phase];
-                const stepState =
-                  job.state === "cancelled" || job.state === "failed"
-                    ? stageIdx < currentIdx
-                      ? "done"
-                      : stageIdx === currentIdx
-                        ? "stopped"
-                        : "pending"
-                    : stageIdx < currentIdx || (job.phase === "finished" && stageIdx === currentIdx)
-                      ? "done"
-                      : stageIdx === currentIdx
-                        ? "active"
-                        : "pending";
-                return (
-                  <li key={stage.phase} className="live-progress-step" data-state={stepState}>
-                    <span>{stage.label}</span>
-                  </li>
-                );
-              })}
-            </ol>
+            {running || !bundle ? (
+              <ol className="live-progress-list">
+                {visibleStages.map((stage) => {
+                  const currentIdx = STAGE_ORDER[job.phase];
+                  const stageIdx = STAGE_ORDER[stage.phase];
+                  const stepState =
+                    job.state === "cancelled" || job.state === "failed"
+                      ? stageIdx < currentIdx
+                        ? "done"
+                        : stageIdx === currentIdx
+                          ? "stopped"
+                          : "pending"
+                      : stageIdx < currentIdx || (job.phase === "finished" && stageIdx === currentIdx)
+                        ? "done"
+                        : stageIdx === currentIdx
+                          ? "active"
+                          : "pending";
+                  return (
+                    <li key={stage.phase} className="live-progress-step" data-state={stepState}>
+                      <span>{stage.label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <details className="live-diagnostics-disclosure">
+                <summary>Technical run diagnostics ({visibleStages.length} stages · {job.elapsed_seconds.toFixed(1)} s)</summary>
+                <p className="field-hint">
+                  Job ID: <code>{job.id}</code> · Phase: <code>{job.phase}</code> · Progress marker: <code>{job.progress}</code> · Bundle format: <code>{bundle.format}</code>
+                </p>
+                <ol className="live-progress-list">
+                  {visibleStages.map((stage) => {
+                    const currentIdx = STAGE_ORDER[job.phase];
+                    const stageIdx = STAGE_ORDER[stage.phase];
+                    const stepState =
+                      job.state === "cancelled" || job.state === "failed"
+                        ? stageIdx < currentIdx
+                          ? "done"
+                          : stageIdx === currentIdx
+                            ? "stopped"
+                            : "pending"
+                        : stageIdx < currentIdx || (job.phase === "finished" && stageIdx === currentIdx)
+                          ? "done"
+                          : stageIdx === currentIdx
+                            ? "active"
+                            : "pending";
+                    return (
+                      <li key={stage.phase} className="live-progress-step" data-state={stepState}>
+                        <span>{stage.label}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </details>
+            )}
 
             {job.state === "cancelled" ? (
               <p className="field-hint">

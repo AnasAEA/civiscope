@@ -10,7 +10,7 @@ import { citizenConfig } from "../lib/citizen-config";
 import { workspaceConfig } from "../lib/workspace-config";
 import "./styles.css";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { label: "Investigations", href: "/cases" },
   { label: "Method", href: "/method" },
   { label: "About", href: "/mission" },
@@ -38,9 +38,17 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const hasWorkspace = workspaceConfig() !== null;
   const citizen = citizenConfig();
   const hasCitizen = citizen !== null;
+  const navItems = hasCitizen
+    ? [
+        { label: "Investigations", href: "/cases" },
+        { label: "Citizen Portal", href: "/dashboard" },
+        { label: "Method", href: "/method" },
+        { label: "About", href: "/mission" },
+      ]
+    : BASE_NAV_ITEMS;
   const citizenLinks = citizen
     ? [
-        { label: "Citizen dashboard", href: "/dashboard" },
+        { label: "Citizen Portal", href: "/dashboard" },
         ...(citizen.registration ? [{ label: "Create account", href: "/register" }] : []),
         { label: "Sign in", href: "/login" },
       ]
@@ -57,9 +65,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
         </a>
         <WorkspaceNavigation enabled={hasWorkspace} disabled={hasCitizen}>
           <SiteHeader
-            items={NAV_ITEMS}
-            secondary={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
-            cta={hasCitizen ? { label: "Trace a link", href: "/dashboard" } : undefined}
+            items={navItems}
+            cta={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
           />
           <div className="flex-1">{children}</div>
           <SiteFooter
