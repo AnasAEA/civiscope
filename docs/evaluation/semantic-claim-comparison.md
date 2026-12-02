@@ -261,6 +261,11 @@ checks that all three exported. The final stage is the existing analyzer runtime
   deterministic 2.8 s median (3.4 s slowest, 113 MiB), semantic 16.8 s median (24.2 s slowest,
   1,826 MiB). Every request finished inside the 45 s deadline and no window hit the 20 s budget.
 
+Those runs used the image built from `610d8d9`. The image was rebuilt at `20254e4` (ONNX Runtime
+telemetry turned off, no other runtime change): 1,316,087,632 bytes, ID `sha256:1e0ff602b91b...`,
+with the three pinned revisions read back from `provenance.json` inside it. A smoke run on two
+held-out captures took 19.2 s and 16.4 s with the semantic profile (3.2 s and 2.9 s without).
+
 The image was not pushed anywhere. To try it on the hosted analyzer, only the analyzer service
 needs the new image; `cloud.sh` already starts it with its own command
 (`uvicorn public_web_live:analyzer_from_env`), and 4 vCPU, 8 GiB, concurrency 1 and the 55 s
