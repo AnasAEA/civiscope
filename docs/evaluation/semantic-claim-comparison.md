@@ -214,3 +214,31 @@ not a clean test. With the saved verifier readings the gate changes nothing on c
 false supports).
 
 <!-- post-hoc held-out rerun below -->
+
+## Latency and memory
+
+Measured on a temporary `e2-custom-4-8192` VM (4 x86-64 vCPUs, 8 GiB, Intel Xeon 2.20 GHz with
+AVX2 and no VNNI, no GPU),
+the same shape as the hosted analyzer. `cold_runs.py` calls the analyzer the way the hosted
+service does: one fresh `public_web_demo.py analyze` process per request, with the 24 MB input
+cap, so every semantic run pays for Python start-up and model loading.
+
+| Per request, fresh process | Deterministic | Semantic |
+| --- | ---: | ---: |
+| Median | 1.8 s | 15.5 s |
+| Slowest | 2.3 s | 22.2 s |
+| Peak RSS | 126 MiB | 1,839 MiB |
+| Over the 45 s deadline | 0 | 0 |
+| Windows cut by the 20 s budget | | 0 |
+
+That is 10 captures, twice per profile. Three more of A2's older captures (HSTS, PACE, USGS) are
+refused by the analyzer's own input validation before any comparison, the same way in both
+profiles ("the capture predates the current scope and request accounting", "seed acquisition does
+not match the capture"); the bench reads them directly, which is why they appear above.
+
+Inside one process (`bench.py`, held-out run): models load in 4.7 s, the first investigation takes
+14.1 s and warm investigations 10.8 s median, 13.8 s p95, with 1.96 GiB peak RSS. The time goes
+mostly to the verifier: up to 40 pairs at roughly 110 ms each on four threads. On the small
+verifier dynamic INT8 was only 23% faster on this CPU, and it changed too many labels.
+
+<!-- image results below -->
