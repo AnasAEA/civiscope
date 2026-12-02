@@ -536,6 +536,10 @@ async function main() {
     assert.ok(navLinks.some((l) => l.href === "/dashboard"), "Nav must include /dashboard");
     const externalLiveLinks = await page.locator('a[href*="civiscope-live-web"]').count();
     assert.equal(externalLiveLinks, 0, "Homepage must not link to external civiscope-live-web");
+    assert.ok(
+      (await page.locator('main a[href="/investigations/new"]').count()) >= 2,
+      "Homepage hero and bottom CTA must route Start investigation to /investigations/new"
+    );
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-home-1440.png") });
     console.log("PASS 1: Unified homepage & permanent single-origin navigation (0 external live-web links)");
 
