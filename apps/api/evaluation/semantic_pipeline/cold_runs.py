@@ -12,6 +12,7 @@ Linux only: ru_maxrss is read as KiB.
 import argparse
 import json
 import os
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -58,7 +59,7 @@ def run_once(capture: Path, env: dict) -> dict:
     bundle = json.loads(output)
     comparisons = (bundle.get("claim_comparisons") or {}).get("comparisons", [])
     entry |= {
-        "profile": bundle.get("comparison_profile", {"used": "deterministic"}),
+        "comparison_profile": bundle.get("comparison_profile", {"used": "deterministic"}),
         "comparisons": len(comparisons),
         "decisions": sum(c["status"] in ("supports", "contradicts") for c in comparisons),
         "time_budget_exhausted": sum(
@@ -67,6 +68,26 @@ def run_once(capture: Path, env: dict) -> dict:
         "bundle_bytes": len(output),
     }
     return entry
+
+
+def summarize(runs: list[dict]) -> dict:
+    out = {}
+    for profile in ("deterministic", "semantic"):
+        chosen = [run for run in runs if run["profile"] == profile]
+        ok = [run for run in chosen if run["exit"] == 0]
+        seconds = sorted(run["seconds"] for run in ok)
+        out[profile] = {
+            "runs": len(chosen),
+            # The analyzer rejects some older research captures before any comparison runs.
+            "rejected_inputs": sorted({run["capture"] for run in chosen if run["exit"] != 0}),
+            "used": sorted({run["comparison_profile"]["used"] for run in ok}),
+            "seconds_p50": statistics.median(seconds) if seconds else None,
+            "seconds_max": seconds[-1] if seconds else None,
+            "within_hosted_deadline": sum(run["within_hosted_deadline"] for run in ok),
+            "peak_rss_mib_max": max((run["peak_rss_mib"] for run in chosen), default=None),
+            "time_budget_exhausted": sum(run["time_budget_exhausted"] for run in ok),
+        }
+    return out
 
 
 def main() -> None:
@@ -93,6 +114,7 @@ def main() -> None:
                     {"capture": capture.name, "profile": profile, "attempt": attempt} | entry
                 )
                 print(f"{capture.name} {profile} {entry['seconds']} s", file=sys.stderr)
+    report["summary"] = summarize(report["runs"])
     print(json.dumps(report, indent=1))
 
 
