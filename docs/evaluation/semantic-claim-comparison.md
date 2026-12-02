@@ -241,4 +241,24 @@ Inside one process (`bench.py`, held-out run): models load in 4.7 s, the first i
 mostly to the verifier: up to 40 pairs at roughly 110 ms each on four threads. On the small
 verifier dynamic INT8 was only 23% faster on this CPU, and it changed too many labels.
 
-<!-- image results below -->
+## Linux AMD64 image
+
+`deploy/google-cloud/live/analyzer-semantic.Dockerfile` was built natively on the same VM
+(`docker build --platform linux/amd64`, 209 s with the base images already pulled). The first
+stage installs CPU torch and Transformers, exports the three models from their pinned commits and
+checks that all three exported. The final stage is the existing analyzer runtime plus
+`onnxruntime` 1.32.0 and `tokenizers` 0.23.3; torch and Transformers are not in it.
+
+- Image: 1,316,087,451 bytes, `linux/amd64`. The models take 866 MiB of it (verifier 713 MiB
+  fp32, E5 130 MiB INT8, reranker 23 MiB INT8).
+- Same cold-process runs inside the container, with `--network none --cpus 4 --memory 8g`:
+  deterministic 2.8 s median (3.4 s slowest, 113 MiB), semantic 16.8 s median (24.2 s slowest,
+  1,826 MiB). Every request finished inside the 45 s deadline and no window hit the 20 s budget.
+
+The image was not pushed anywhere. To try it on the hosted analyzer, only the analyzer service
+needs the new image; `cloud.sh` already starts it with its own command
+(`uvicorn public_web_live:analyzer_from_env`), and 4 vCPU, 8 GiB, concurrency 1 and the 55 s
+service timeout all fit the numbers above. Setting `CLAIM_COMPARISON_PROFILE=deterministic` on
+the service turns the profile off without a rebuild.
+
+<!-- image results above -->
