@@ -34,6 +34,7 @@ from civiscope_api.acquisition.urls import normalize_url
 
 ROOT = "/v1/demo"
 STATE = "control.json"
+PUBLIC_INDEX = "public-index.json"
 READ_BUDGET = "request-budget.json"
 DOWNLOAD_BUDGET = "download-budget.json"
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
@@ -47,6 +48,8 @@ MAX_STARTS_PER_HOUR = 12
 ANALYSIS_TIMEOUT = 45
 JOB_TIMEOUT = 120
 ACTIVE = {"running", "cancelling"}
+VISIBILITIES = ("private", "public_read", "public_open")
+PUBLIC_VISIBILITIES = {"public_read", "public_open"}
 ACTOR = re.compile(r"[a-f0-9]{32}")
 REQUEST_ID = re.compile(r"erq_[a-f0-9]+")
 RUN_APP = re.compile(r"https://[a-z0-9][a-z0-9.-]*\.run\.app")
@@ -102,12 +105,81 @@ def checked_url(value: object) -> str:
     return value
 
 
+def visibility_of(job: dict) -> str:
+    value = job.get("visibility")
+    return value if value in VISIBILITIES else "private"
+
+
+def clean_label(value: object, limit: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise HTTPException(422, "invalid_request")
+    text = " ".join(value.split())
+    if not text:
+        return None
+    if len(text) > limit:
+        raise HTTPException(422, "invalid_request")
+    return text
+
+
+def directory_entry(job: dict, bundle: dict | None = None) -> dict:
+    seed_url = job.get("seed_url") or job["url"]
+    publisher = urlsplit(seed_url).hostname or ""
+    existing = job.get("directory") or {}
+    title = job.get("title") or existing.get("title")
+    question = job.get("question") or existing.get("question")
+    open_requests = existing.get("open_request_count", 0)
+    claim_requests = existing.get("claim_request_count", 0)
+    stored_articles = existing.get("stored_articles", 0)
+
+    if bundle is not None:
+        artifacts = (bundle.get("run_result") or {}).get("artifacts") or []
+        stored_articles = len(artifacts)
+        seed_artifact = next(
+            (item for item in artifacts if item.get("source_url") == seed_url),
+            artifacts[0] if artifacts else None,
+        )
+        if not title and seed_artifact:
+            title = (seed_artifact.get("title") or "").strip() or None
+        reqs = (bundle.get("evidence_requests") or {}).get("requests") or []
+        open_reqs = [item for item in reqs if (item.get("gap") or {}).get("state") == "open"]
+        open_requests = len(open_reqs)
+        claim_open = [item for item in open_reqs if item.get("kind") == "claim_primary_evidence"]
+        claim_requests = len(claim_open)
+        if not question and claim_open:
+            refs = claim_open[0].get("references") or []
+            claim_ref = next((r for r in refs if r.get("role") == "claim_passage"), None)
+            quote = (claim_ref or {}).get("quote") or claim_open[0].get("title")
+            if isinstance(quote, str) and quote.strip():
+                question = quote.strip()[:240]
+
+    return {
+        "id": job["id"],
+        "visibility": visibility_of(job),
+        "title": title or publisher or seed_url,
+        "question": question,
+        "seed_url": seed_url,
+        "publisher": publisher,
+        "status": job["state"],
+        "latest_version": len(job["versions"]) or None,
+        "open_request_count": open_requests,
+        "claim_request_count": claim_requests,
+        "stored_articles": stored_articles,
+        "updated_at": job.get("finished_at") or job.get("started_at"),
+        "published_at": job.get("published_at"),
+    }
+
+
 def finished(job: dict, state: str, error: str | None = None) -> None:
     job.update(state=state, phase="finished", error=error, finished_at=time(), slot_held=False)
 
 
 def summary(job: dict, actor: str | None = None) -> dict:
     phase = job["phase"]
+    vis = visibility_of(job)
+    is_owner = actor is not None and actor == job["owner"]
+    is_member = is_owner or (actor is not None and actor in job["contributors"])
     return {
         "id": job["id"],
         "mode": job["mode"],
@@ -118,12 +190,16 @@ def summary(job: dict, actor: str | None = None) -> dict:
         "has_result": bool(job.get("result")),
         "error": job.get("error"),
         "slot_held": job["slot_held"],
-        "can_manage_access": actor == job["owner"],
+        "visibility": vis,
+        "can_manage_access": is_owner,
+        "can_manage_visibility": is_owner,
+        "can_contribute": actor is not None and (vis == "public_open" or is_member),
         "latest_version": len(job["versions"]) or None,
         "max_versions": MAX_VERSIONS,
         "max_contributors": MAX_PARTICIPANTS,
-        "can_cancel": actor in (job["owner"], job["actor"]),
-        "contributors": job["contributors"] if actor == job["owner"] else [],
+        "can_cancel": actor is not None and actor in (job["owner"], job["actor"]),
+        "contributors": job["contributors"] if is_owner else [],
+        "directory": job.get("directory") or directory_entry(job),
         "versions": [
             {k: v for k, v in version.items() if k != "object"} for version in job["versions"]
         ],
@@ -253,9 +329,185 @@ class LiveJobs:
             raise HTTPException(404, "unknown_job")
         return job
 
+    @staticmethod
+    def can_read(job: dict, actor: str | None) -> dict:
+        if visibility_of(job) in PUBLIC_VISIBILITIES:
+            return job
+        if actor is None or (actor != job["owner"] and actor not in job["contributors"]):
+            raise HTTPException(404, "unknown_job")
+        return job
+
+    @staticmethod
+    def can_contribute(job: dict, actor: str) -> dict:
+        vis = visibility_of(job)
+        if vis == "public_open":
+            return job
+        if actor == job["owner"] or actor in job["contributors"]:
+            return job
+        if vis == "public_read":
+            raise HTTPException(403, "contributions_closed")
+        raise HTTPException(404, "unknown_job")
+
+    async def _sync_public_index(self, job: dict) -> None:
+        vis = visibility_of(job)
+        should_list = vis in PUBLIC_VISIBILITIES and bool(job.get("versions"))
+        for attempt in range(8):
+            raw, gen = await self.metadata.read(PUBLIC_INDEX)
+            index = json.loads(raw) if raw else {"investigations": {}}
+            entries = index.setdefault("investigations", {})
+            if should_list:
+                entries[job["id"]] = job.get("directory") or directory_entry(job)
+            else:
+                entries.pop(job["id"], None)
+            new_raw = encode(index)
+            if new_raw == raw:
+                return
+            try:
+                await self.metadata.write(PUBLIC_INDEX, new_raw, generation=gen)
+                return
+            except FileExistsError:
+                await asyncio.sleep(uniform(0.01, 0.035) * (attempt + 1))
+        raise HTTPException(503, "state_busy")
+
+    async def _record_actor_event(
+        self,
+        actor: str,
+        *,
+        job_id: str,
+        role: str,
+        operation: str,
+        url: str,
+        request_id: str | None = None,
+        outcome: str = "running",
+        version: int | None = None,
+        timestamp: float | None = None,
+    ) -> None:
+        doc_name = f"actor-{actor}"
+        ts = timestamp if timestamp is not None else time()
+        for attempt in range(8):
+            raw, gen = await self.metadata.read(doc_name)
+            record = json.loads(raw) if raw else {"jobs": [], "contributions": []}
+            jobs = record.setdefault("jobs", [])
+            if job_id not in jobs:
+                jobs.append(job_id)
+            if role == "contributor" and request_id:
+                contribs = record.setdefault("contributions", [])
+                existing = next((c for c in contribs if c.get("operation") == operation), None)
+                entry = {
+                    "operation": operation,
+                    "job_id": job_id,
+                    "evidence_request_id": request_id,
+                    "submitted_url": url,
+                    "outcome": outcome,
+                    "version": version,
+                    "submitted_at": existing["submitted_at"] if existing else ts,
+                    "updated_at": ts,
+                }
+                if existing is not None:
+                    existing.update(entry)
+                else:
+                    contribs.append(entry)
+            new_raw = encode(record)
+            if new_raw == raw:
+                return
+            try:
+                await self.metadata.write(doc_name, new_raw, generation=gen)
+                return
+            except FileExistsError:
+                await asyncio.sleep(uniform(0.01, 0.035) * (attempt + 1))
+
+    async def public_investigations(self, *, open_only: bool = False) -> list[dict]:
+        raw, _ = await self.metadata.read(PUBLIC_INDEX)
+        if not raw:
+            return []
+        entries = list((json.loads(raw).get("investigations") or {}).values())
+        items = [
+            item
+            for item in entries
+            if item.get("visibility") in PUBLIC_VISIBILITIES
+            and (not open_only or (item.get("open_request_count") or 0) > 0)
+        ]
+        items.sort(key=lambda item: item.get("updated_at") or 0, reverse=True)
+        return items
+
+    async def actor_investigations(self, actor: str) -> list[dict]:
+        raw, _ = await self.metadata.read(f"actor-{actor}")
+        if not raw:
+            return []
+        job_ids = json.loads(raw).get("jobs") or []
+        results = []
+        for job_id in job_ids:
+            try:
+                job = await self.get(job_id)
+                self.can_read(job, actor)
+            except HTTPException:
+                continue
+            entry = dict(job.get("directory") or directory_entry(job))
+            entry["role"] = "owner" if job["owner"] == actor else "contributor"
+            entry["can_contribute"] = (
+                visibility_of(job) == "public_open"
+                or job["owner"] == actor
+                or actor in job["contributors"]
+            )
+            results.append(entry)
+        results.sort(key=lambda item: item.get("updated_at") or 0, reverse=True)
+        return results
+
+    async def actor_contributions(self, actor: str) -> list[dict]:
+        raw, _ = await self.metadata.read(f"actor-{actor}")
+        if not raw:
+            return []
+        contribs = list(json.loads(raw).get("contributions") or [])
+        items = []
+        for entry in contribs:
+            accessible = False
+            try:
+                job = await self.get(entry["job_id"])
+                self.can_read(job, actor)
+                accessible = True
+            except HTTPException:
+                accessible = False
+            items.append(
+                {**{k: v for k, v in entry.items() if k != "operation"}, "accessible": accessible}
+            )
+        items.sort(key=lambda item: item.get("submitted_at") or 0, reverse=True)
+        return items
+
+    async def set_visibility(
+        self,
+        job_id: str,
+        owner: str,
+        visibility: str,
+        *,
+        title: str | None = None,
+        question: str | None = None,
+    ) -> dict:
+        if visibility not in VISIBILITIES:
+            raise HTTPException(422, "invalid_visibility")
+
+        def update(control):
+            job = self.can_read(self.job(control, job_id), owner)
+            if job["owner"] != owner:
+                raise HTTPException(403, "owner_required")
+            if visibility in PUBLIC_VISIBILITIES and not job.get("versions"):
+                raise HTTPException(409, "job_not_ready")
+            job["visibility"] = visibility
+            if title is not None:
+                job["title"] = title
+            if question is not None:
+                job["question"] = question
+            if visibility in PUBLIC_VISIBILITIES and not job.get("published_at"):
+                job["published_at"] = time()
+            job["directory"] = directory_entry(job)
+            return job
+
+        updated = await self.change(job_id, update)
+        await self._sync_public_index(updated)
+        return summary(updated, owner)
+
     async def access(self, job_id: str, owner: str, participant: str, grant: bool) -> dict:
         def update(control):
-            job = self.allowed(self.job(control, job_id), owner)
+            job = self.can_read(self.job(control, job_id), owner)
             if job["owner"] != owner:
                 raise HTTPException(403, "owner_required")
             members = job["contributors"]
@@ -296,11 +548,24 @@ class LiveJobs:
             await self.refresh(await self.get(job_id))
 
     async def start(
-        self, actor: str, url: str, job_id=None, request_id=None, version_record_id=None
+        self,
+        actor: str,
+        url: str,
+        job_id=None,
+        request_id=None,
+        version_record_id=None,
+        *,
+        visibility: str = "private",
+        title: str | None = None,
+        question: str | None = None,
     ) -> dict:
-        existing = self.allowed(await self.get(job_id), actor) if job_id is not None else None
+        if visibility not in VISIBILITIES:
+            raise HTTPException(422, "invalid_visibility")
+        existing = (
+            self.can_contribute(await self.get(job_id), actor) if job_id is not None else None
+        )
         if existing and existing["slot_held"]:
-            existing = self.allowed(await self.refresh(existing), actor)
+            existing = self.can_contribute(await self.refresh(existing), actor)
         control = await self.control()
         if len(control["active"]) >= self.slots:
             await asyncio.gather(*(self.reap(active) for active in control["active"]))
@@ -340,13 +605,18 @@ class LiveJobs:
             if len(state["active"]) >= self.slots:
                 raise HTTPException(429, "capacity", headers={"Retry-After": "5"})
             if existing:
-                current = self.allowed(self.job(state, job_id), actor)
+                current = self.can_contribute(self.job(state, job_id), actor)
                 if len(current["versions"]) != version or current["slot_held"]:
                     raise HTTPException(409, "job_not_ready")
             else:
                 current = {
                     "id": job_id,
                     "owner": actor,
+                    "visibility": visibility,
+                    "seed_url": url,
+                    "title": title,
+                    "question": question,
+                    "published_at": None,
                     "contributors": [],
                     "versions": [],
                     "captures": [],
@@ -373,6 +643,16 @@ class LiveJobs:
             return current
 
         reserved = await self.change(job_id, reserve, capacity=True)
+        await self._record_actor_event(
+            actor,
+            job_id=job_id,
+            role="contributor" if existing else "owner",
+            operation=job_operation,
+            url=url,
+            request_id=request_id,
+            outcome="running",
+            timestamp=now,
+        )
         try:
             execution = await self.executions.start(
                 ["collect", job_id, job_operation, nonce, url, "single" if existing else "seed"]
@@ -389,7 +669,17 @@ class LiveJobs:
                     state["active"].remove(job_id)
                 return job
 
-            return summary(await self.change(job_id, rejected, capacity=True), actor)
+            failed_job = await self.change(job_id, rejected, capacity=True)
+            await self._record_actor_event(
+                actor,
+                job_id=job_id,
+                role="contributor" if existing else "owner",
+                operation=job_operation,
+                url=url,
+                request_id=request_id,
+                outcome=failed_job["state"],
+            )
+            return summary(failed_job, actor)
         except (aiohttp.ClientError, TimeoutError, ValueError, CloudError):
             # A timed-out start may still create a billable execution. Never replay it.
             return summary(reserved, actor)
@@ -438,6 +728,15 @@ class LiveJobs:
                         current["error"] = "seed_unavailable"
 
                 await self.change(job_id, mark_unavailable)
+                await self._record_actor_event(
+                    job["actor"],
+                    job_id=job_id,
+                    role="contributor",
+                    operation=operation,
+                    url=job["url"],
+                    request_id=job["request_id"],
+                    outcome="failed",
+                )
                 raise HTTPException(422, "seed_unavailable")
             addressed.append({"request_id": job["request_id"], "submitted_url": job["url"]})
             previous = json.loads(await self.bundle(job["versions"][-1]["object"]))
@@ -468,6 +767,7 @@ class LiveJobs:
             if current["operation"] != operation or current["state"] != "running":
                 raise HTTPException(409, "job_not_ready")
             if machine:
+                current.setdefault("seed_url", job["url"])
                 current["captures"].append(capture_name)
                 current["addressed"] = addressed
                 current["versions"].append(
@@ -477,22 +777,41 @@ class LiveJobs:
                         "machine_version_id": machine["machine_version_id"],
                         "evidence_request_id": job["request_id"],
                         "submitted_url": job["url"] if job["request_id"] else None,
+                        "contributed_by": job["actor"],
+                        "created_at": time(),
                         "object": bundle_name,
                     }
                 )
+                if visibility_of(current) in PUBLIC_VISIBILITIES and not current.get(
+                    "published_at"
+                ):
+                    current["published_at"] = time()
             current["result"] = bundle_name
             status = "complete" if run.status.value == "complete" else "partial"
             finished(
                 current, status if machine else "failed", None if machine else "seed_unavailable"
             )
+            current["directory"] = directory_entry(current, bundle if machine else None)
             # Publication finishes first. Release the slot only after Run reports task termination.
             current["slot_held"] = True
+            return current
 
-        await self.change(job_id, publish)
+        published_job = await self.change(job_id, publish)
+        await self._sync_public_index(published_job)
+        await self._record_actor_event(
+            published_job["actor"],
+            job_id=job_id,
+            role="contributor" if job["request_id"] else "owner",
+            operation=operation,
+            url=job["url"],
+            request_id=job["request_id"],
+            outcome="published" if machine else "failed",
+            version=len(runs) if machine else None,
+        )
 
     async def cancel(self, actor: str, job_id: str) -> dict:
         def mark(control):
-            job = self.allowed(self.job(control, job_id), actor)
+            job = self.can_read(self.job(control, job_id), actor)
             if actor not in (job["owner"], job["actor"]):
                 raise HTTPException(403, "cannot_cancel")
             if job["state"] in ACTIVE:
@@ -508,32 +827,72 @@ class LiveJobs:
 
 
 def gateway_routes(app: FastAPI, live, key: str, job_resource: str) -> None:
-    async def actor(request: Request) -> str:
+    async def caller_actor(request: Request, *, required: bool = True) -> str | None:
         # IAM admits the web and the collector. Only the web has this second credential.
+        if not compare_digest(request.headers.get("x-live-key", "").encode(), key.encode()):
+            raise HTTPException(403, "invalid_caller")
         principal = request.headers.get("x-live-actor", "")
-        if not compare_digest(
-            request.headers.get("x-live-key", "").encode(), key.encode()
-        ) or not ACTOR.fullmatch(principal):
+        if not principal:
+            if required:
+                raise HTTPException(403, "invalid_caller")
+            await live().admit()
+            return None
+        if not ACTOR.fullmatch(principal):
             raise HTTPException(403, "invalid_caller")
         await live().admit()
         return principal
 
-    async def status(request: Request, job_id: str) -> tuple[dict, str]:
-        who = await actor(request)
-        return live().allowed(await live().get(job_id), who), who
+    async def actor(request: Request) -> str:
+        who = await caller_actor(request, required=True)
+        assert who is not None
+        return who
+
+    async def status(request: Request, job_id: str) -> tuple[dict, str | None]:
+        who = await caller_actor(request, required=False)
+        return live().can_read(await live().get(job_id), who), who
 
     @app.get(f"{ROOT}/replays")
     async def replays(request: Request):
         await actor(request)
         return {"replays": []}
 
+    @app.get(f"{ROOT}/public/investigations")
+    async def public_investigations(request: Request, open_only: bool = False):
+        await caller_actor(request, required=False)
+        return {"investigations": await live().public_investigations(open_only=open_only)}
+
+    @app.get(f"{ROOT}/me/investigations")
+    async def my_investigations(request: Request):
+        who = await actor(request)
+        return {"investigations": await live().actor_investigations(who)}
+
+    @app.get(f"{ROOT}/me/contributions")
+    async def my_contributions(request: Request):
+        who = await actor(request)
+        return {"contributions": await live().actor_contributions(who)}
+
     @app.post(f"{ROOT}/jobs", status_code=202)
     async def start(request: Request):
         who = await actor(request)
         body = await read_json(request, 4096)
-        if body.keys() != {"mode", "url"} or body["mode"] != "live":
+        allowed_keys = {"mode", "url", "visibility", "title", "question"}
+        if (
+            not set(body.keys()).issubset(allowed_keys)
+            or "mode" not in body
+            or "url" not in body
+            or body["mode"] != "live"
+        ):
             raise HTTPException(422, "invalid_request")
-        return await live().start(who, checked_url(body["url"]))
+        visibility = body.get("visibility", "private")
+        if not isinstance(visibility, str) or visibility not in VISIBILITIES:
+            raise HTTPException(422, "invalid_visibility")
+        return await live().start(
+            who,
+            checked_url(body["url"]),
+            visibility=visibility,
+            title=clean_label(body.get("title"), 160),
+            question=clean_label(body.get("question"), 280),
+        )
 
     @app.get(f"{ROOT}/jobs/{{job_id}}")
     async def job(request: Request, job_id: str):
@@ -543,6 +902,26 @@ def gateway_routes(app: FastAPI, live, key: str, job_resource: str) -> None:
     @app.delete(f"{ROOT}/jobs/{{job_id}}", status_code=202)
     async def cancel(request: Request, job_id: str):
         return await live().cancel(await actor(request), job_id)
+
+    @app.post(f"{ROOT}/jobs/{{job_id}}/visibility")
+    async def visibility(request: Request, job_id: str):
+        who = await actor(request)
+        body = await read_json(request, 4096)
+        if (
+            not set(body.keys()).issubset({"visibility", "title", "question"})
+            or "visibility" not in body
+        ):
+            raise HTTPException(422, "invalid_request")
+        vis = body["visibility"]
+        if not isinstance(vis, str) or vis not in VISIBILITIES:
+            raise HTTPException(422, "invalid_visibility")
+        return await live().set_visibility(
+            job_id,
+            who,
+            vis,
+            title=clean_label(body.get("title"), 160),
+            question=clean_label(body.get("question"), 280),
+        )
 
     @app.post(f"{ROOT}/jobs/{{job_id}}/contribute", status_code=202)
     async def contribute(request: Request, job_id: str):

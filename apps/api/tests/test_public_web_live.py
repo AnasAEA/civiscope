@@ -261,3 +261,239 @@ def test_five_simultaneous_jobs_across_gateway_replacements(live_modules):
         assert not blobs.objects
 
     asyncio.run(verify())
+
+
+def test_public_directory_open_contributions_and_private_isolation(live_modules, monkeypatch):
+    from public_web_demo import analyze, reassemble
+
+    cloud, hosted = live_modules
+
+    class TestExecution:
+        args = None
+        outcome = "running"
+        count = 0
+
+        async def start(self, args):
+            self.args = args
+            self.outcome = "running"
+            self.count += 1
+            return f"{JOB}/executions/collect-{self.count}"
+
+        async def get(self, name):
+            return cloud.Execution(name, self.outcome)
+
+        async def cancel(self, name):
+            self.outcome = "cancelled"
+
+    async def publication(payload):
+        bundle = analyze(payload["capture"], []) if "capture" in payload else reassemble(payload)
+        return json.loads(hosted.encode(bundle))
+
+    store = cloud.MemoryStore()
+    execution = TestExecution()
+    state = hosted.LiveJobs(store, execution, publication, 10, int(time()) + 600, slots=2)
+    app = hosted.service()
+    hosted.gateway_routes(app, lambda: state, KEY, JOB)
+    anon = {"X-Live-Key": KEY}
+
+    def publish_capture(client, capture):
+        _, job_id, operation, reserved_nonce, _, _ = execution.args
+        res = client.post(
+            f"/internal/capture/{job_id}",
+            headers={
+                "X-Live-Operation": operation,
+                "X-Live-Nonce": reserved_nonce,
+                "X-Live-Execution": f"collect-{execution.count}",
+            },
+            json=capture,
+        )
+        assert res.status_code == 204, res.text
+        execution.outcome = "succeeded"
+
+    with TestClient(app) as client:
+        # Anonymous cannot hit authenticated endpoints or start jobs
+        assert client.get("/v1/demo/me/investigations", headers=anon).status_code == 403
+        assert client.get("/v1/demo/me/contributions", headers=anon).status_code == 403
+        assert client.post(API, headers=anon, json={"mode": "live", "url": SEED}).status_code == 403
+
+        # Owner starts a private investigation (default visibility = private)
+        created = client.post(API, headers=headers(OWNER), json={"mode": "live", "url": SEED})
+        assert created.status_code == 202
+        job_id = created.json()["id"]
+        assert created.json()["visibility"] == "private"
+        endpoint = f"{API}/{job_id}"
+
+        # Cannot publish before a version exists
+        assert (
+            client.post(
+                f"{endpoint}/visibility",
+                headers=headers(OWNER),
+                json={"visibility": "public_open"},
+            ).status_code
+            == 409
+        )
+
+        seed = _synthetic_capture(
+            monkeypatch,
+            SEED,
+            {
+                SEED: _html_page(
+                    "River nitrate",
+                    "<p>The laboratory measured 48 micrograms of nitrate in the river "
+                    "on July 2, 2026.</p>",
+                )
+            },
+            f"demo-{job_id}",
+        )
+        publish_capture(client, seed)
+        assert not client.get(endpoint, headers=headers(OWNER)).json()["slot_held"]
+
+        # Private job is invisible to anonymous/strangers and absent from the public directory
+        assert client.get("/v1/demo/public/investigations", headers=anon).json() == {
+            "investigations": []
+        }
+        for suffix in ("", "/result", "/versions", "/versions/1"):
+            assert client.get(endpoint + suffix, headers=anon).status_code == 404
+            assert client.get(endpoint + suffix, headers=headers(STRANGER)).status_code == 404
+        assert (
+            client.post(
+                f"{endpoint}/visibility",
+                headers=headers(STRANGER),
+                json={"visibility": "public_open"},
+            ).status_code
+            == 404
+        )
+
+        # Owner publishes as public_read: readable anonymously, contributions closed to strangers
+        pub_read = client.post(
+            f"{endpoint}/visibility",
+            headers=headers(OWNER),
+            json={"visibility": "public_read", "title": "River nitrate study"},
+        )
+        assert pub_read.status_code == 200
+        assert pub_read.json()["visibility"] == "public_read"
+
+        directory = client.get("/v1/demo/public/investigations", headers=anon).json()[
+            "investigations"
+        ]
+        assert len(directory) == 1
+        assert directory[0]["id"] == job_id
+        assert directory[0]["title"] == "River nitrate study"
+        assert directory[0]["open_request_count"] >= 1
+        assert "owner" not in directory[0] and "contributors" not in directory[0]
+
+        anon_job = client.get(endpoint, headers=anon)
+        assert anon_job.status_code == 200
+        assert anon_job.json()["contributors"] == []
+        assert not anon_job.json()["can_contribute"]
+        assert client.get(f"{endpoint}/result", headers=anon).status_code == 200
+        v1 = client.get(f"{endpoint}/versions/1", headers=anon).json()
+        claim = next(
+            r for r in v1["evidence_requests"]["requests"] if r["kind"] == "claim_primary_evidence"
+        )
+        contribution = {
+            "url": SOURCE,
+            "evidence_request_id": claim["request_id"],
+            "version_record_id": v1["version_record_id"],
+        }
+
+        # Non-owner cannot change visibility on a public job (403) or contribute on public_read
+        assert (
+            client.post(
+                f"{endpoint}/visibility",
+                headers=headers(STRANGER),
+                json={"visibility": "private"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"{endpoint}/contribute", headers=headers(STRANGER), json=contribution
+            ).status_code
+            == 403
+        )
+
+        # Owner opens to public_open: any registered citizen can contribute without an owner grant
+        pub_open = client.post(
+            f"{endpoint}/visibility",
+            headers=headers(OWNER),
+            json={"visibility": "public_open"},
+        )
+        assert pub_open.status_code == 200
+        assert client.get(endpoint, headers=headers(STRANGER)).json()["can_contribute"]
+
+        contrib_started = client.post(
+            f"{endpoint}/contribute", headers=headers(STRANGER), json=contribution
+        )
+        assert contrib_started.status_code == 202, contrib_started.text
+        source = _synthetic_capture(
+            monkeypatch,
+            SOURCE,
+            {
+                SOURCE: _html_page(
+                    "Laboratory nitrate results",
+                    "<p>The laboratory measured 29 micrograms of nitrate in the river "
+                    "on July 2, 2026.</p>",
+                )
+            },
+            f"demo-{job_id}",
+        )
+        publish_capture(client, source)
+        assert not client.get(endpoint, headers=headers(STRANGER)).json()["slot_held"]
+
+        # V2 published with attribution, immutable V1 preserved, directory updated
+        v2_status = client.get(endpoint, headers=anon).json()
+        assert v2_status["latest_version"] == 2
+        assert v2_status["versions"][1]["contributed_by"] == STRANGER
+        assert client.get(f"{endpoint}/versions/1", headers=anon).json() == v1
+
+        directory_v2 = client.get(
+            "/v1/demo/public/investigations?open_only=true", headers=anon
+        ).json()["investigations"]
+        assert directory_v2[0]["latest_version"] == 2
+        assert directory_v2[0]["stored_articles"] == 2
+
+        # Personal history for owner and contributor
+        owner_invs = client.get("/v1/demo/me/investigations", headers=headers(OWNER)).json()[
+            "investigations"
+        ]
+        assert len(owner_invs) == 1 and owner_invs[0]["role"] == "owner"
+
+        stranger_invs = client.get("/v1/demo/me/investigations", headers=headers(STRANGER)).json()[
+            "investigations"
+        ]
+        assert len(stranger_invs) == 1 and stranger_invs[0]["role"] == "contributor"
+
+        stranger_contribs = client.get(
+            "/v1/demo/me/contributions", headers=headers(STRANGER)
+        ).json()["contributions"]
+        assert len(stranger_contribs) == 1
+        assert stranger_contribs[0]["submitted_url"] == SOURCE
+        assert stranger_contribs[0]["outcome"] == "published"
+        assert stranger_contribs[0]["version"] == 2
+        assert stranger_contribs[0]["accessible"] is True
+
+        # Owner returns investigation to private: vanishes from directory, stranger loses access
+        assert (
+            client.post(
+                f"{endpoint}/visibility",
+                headers=headers(OWNER),
+                json={"visibility": "private"},
+            ).status_code
+            == 200
+        )
+        assert client.get("/v1/demo/public/investigations", headers=anon).json() == {
+            "investigations": []
+        }
+        assert client.get(endpoint, headers=anon).status_code == 404
+        assert client.get(endpoint, headers=headers(STRANGER)).status_code == 404
+        assert (
+            client.get("/v1/demo/me/investigations", headers=headers(STRANGER)).json()[
+                "investigations"
+            ]
+            == []
+        )
+        after_priv = client.get("/v1/demo/me/contributions", headers=headers(STRANGER)).json()[
+            "contributions"
+        ]
+        assert after_priv[0]["accessible"] is False
