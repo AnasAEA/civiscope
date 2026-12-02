@@ -3,7 +3,9 @@
 
 import type {
   ClaimComparisonSidecar,
+  ComparisonProfile,
   parseClaimComparisonSidecar as ParseClaimComparisonFn,
+  parseComparisonProfile as ParseComparisonProfileFn,
 } from "./claim-comparison";
 import type { EvidenceRequestsView, parseEvidenceRequests as ParseEvidenceRequestsFn } from "./evidence-requests";
 import type { parseArtifact as ParseArtifactFn, parseInvestigation as ParseInvestigationFn } from "./receipt-parse";
@@ -20,6 +22,7 @@ export type LiveBundleParsers = {
   parseInvestigation: typeof ParseInvestigationFn;
   parseEvidenceRequests: typeof ParseEvidenceRequestsFn;
   parseClaimComparisonSidecar?: typeof ParseClaimComparisonFn;
+  parseComparisonProfile?: typeof ParseComparisonProfileFn;
 };
 
 export const MAX_LIVE_BUNDLE_BYTES = 8_000_000;
@@ -112,6 +115,7 @@ export type ParsedLiveBundle = {
   } | null;
   evidenceRequests: EvidenceRequestsView | null;
   claimComparisons: ClaimComparisonSidecar | null;
+  comparisonProfile: ComparisonProfile | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -290,6 +294,11 @@ export function parseLiveAnalysisBundle(
         })
       : null;
 
+  const comparisonProfile =
+    raw.comparison_profile && parsers.parseComparisonProfile
+      ? parsers.parseComparisonProfile(raw.comparison_profile)
+      : null;
+
   return {
     format: 1,
     seedUrl: runResult.request.seed_url,
@@ -309,5 +318,6 @@ export function parseLiveAnalysisBundle(
     investigation,
     evidenceRequests,
     claimComparisons,
+    comparisonProfile,
   };
 }

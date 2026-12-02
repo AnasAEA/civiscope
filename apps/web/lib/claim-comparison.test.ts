@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  classifyComparisonOrigin,
+  classifyEvidenceFinding,
+  comparisonProfileSummary,
   indexComparisonsByRequestId,
+  isSemanticComparisonMethod,
+  isSemanticFallback,
   parseClaimComparisonSidecar,
+  parseComparisonProfile,
 } from "./claim-comparison.ts";
 
 const RECORD_ID = "c535f5ce-1088-588b-92cd-da047fc7781a";
@@ -115,4 +121,135 @@ test("parseClaimComparisonSidecar rejects tampered quotes, missing method, or mi
     null
   );
   assert.equal(parseClaimComparisonSidecar({ ...raw, method: null }), null);
+});
+
+test("parseComparisonProfile parses semantic, fallback, and rejects invalid profiles", () => {
+  const semantic = parseComparisonProfile({
+    requested: "semantic",
+    used: "semantic",
+    models: [
+      {
+        repository: "intfloat/multilingual-e5-small",
+        revision: "abcdef1234567890",
+        file: "model_int8.onnx",
+      },
+    ],
+  });
+  assert(semantic);
+  assert.equal(semantic.requested, "semantic");
+  assert.equal(semantic.used, "semantic");
+  assert.equal(semantic.fallback, null);
+  assert.equal(semantic.models.length, 1);
+  assert.equal(isSemanticFallback(semantic), false);
+
+  const fallback = parseComparisonProfile({
+    requested: "semantic",
+    used: "deterministic",
+    fallback: "FileNotFoundError: missing model directory",
+  });
+  assert(fallback);
+  assert.equal(isSemanticFallback(fallback), true);
+  assert.equal(fallback.fallback, "FileNotFoundError: missing model directory");
+
+  assert.equal(parseComparisonProfile({ requested: "unknown", used: "semantic" }), null);
+  assert.equal(parseComparisonProfile({ requested: "semantic", used: "semantic", models: "bad" }), null);
+});
+
+test("semantic profile classification distinguishes rule-derived, model-assisted, abstention, and fallback wording", () => {
+  const semanticMethod = { name: "civiscope-semantic-claim-comparison", version: "3-deadbeef1234" };
+  const detMethod = { name: "civiscope-bounded-claim-comparison", version: "2" };
+  assert.equal(isSemanticComparisonMethod(semanticMethod), true);
+  assert.equal(isSemanticComparisonMethod(detMethod), false);
+
+  const span = { artifact_version_id: "av_1", start: 0, end: 5, quote: "Hello" };
+  const ruleEv = {
+    relationship: "contradicts" as const,
+    reason: "quantifier_conflict",
+    detail: "Conflict.",
+    span,
+    uncertainty: null,
+    sourceIndependence: "unknown",
+  };
+  const modelEv = {
+    relationship: "supports" as const,
+    reason: "semantic_entailment",
+    detail: "The cited passage states this claim with the same figures, dates and names.",
+    span,
+    uncertainty: null,
+    sourceIndependence: "unknown",
+  };
+  const abstainEv = {
+    relationship: "insufficient" as const,
+    reason: "below_support_threshold",
+    detail: "The verifier did not find enough agreement to cite this passage.",
+    span,
+    uncertainty: null,
+    sourceIndependence: "unknown",
+  };
+  const repeatedEv = {
+    relationship: "repeated" as const,
+    reason: "repeated_passage",
+    detail: "Repeated.",
+    span,
+    uncertainty: null,
+    sourceIndependence: "shared_wording",
+  };
+
+  assert.equal(classifyEvidenceFinding(ruleEv), "rule_derived");
+  assert.equal(classifyEvidenceFinding(modelEv), "model_assisted");
+  assert.equal(classifyEvidenceFinding(abstainEv), "abstention");
+  assert.equal(classifyEvidenceFinding(repeatedEv), "repeated");
+
+  assert.equal(
+    classifyComparisonOrigin({
+      claimId: "c1",
+      claimText: "T",
+      requestId: null,
+      claimSpan: null,
+      status: "supports",
+      reason: "semantic_entailment",
+      evidence: [modelEv, abstainEv],
+    }),
+    "model_assisted"
+  );
+  assert.equal(
+    classifyComparisonOrigin({
+      claimId: "c2",
+      claimText: "T",
+      requestId: null,
+      claimSpan: null,
+      status: "contradicts",
+      reason: "matching_scope_with_difference",
+      evidence: [ruleEv, modelEv],
+    }),
+    "mixed_rule_and_model"
+  );
+  assert.equal(
+    classifyComparisonOrigin({
+      claimId: "c3",
+      claimText: "T",
+      requestId: null,
+      claimSpan: null,
+      status: "abstains",
+      reason: "below_support_threshold",
+      evidence: [abstainEv],
+    }),
+    "abstention"
+  );
+
+  const semSummary = comparisonProfileSummary(semanticMethod, {
+    requested: "semantic",
+    used: "semantic",
+    fallback: null,
+    models: [],
+  });
+  assert.match(semSummary, /never a factual probability/i);
+  assert.equal(semSummary.includes("Explicit rule-based"), false);
+
+  const fbSummary = comparisonProfileSummary(detMethod, {
+    requested: "semantic",
+    used: "deterministic",
+    fallback: "RuntimeError: boom",
+  });
+  assert.match(fbSummary, /fell back to deterministic rules/i);
 });

@@ -461,6 +461,14 @@
   .claim-comparison-claim { @apply m-0 text-[15px] text-fg; }
   .claim-comparison-list { @apply grid gap-2.5 pl-0 list-none sm:gap-3; }
   .claim-comparison-item { @apply grid gap-2 rounded-lg border bg-card p-2.5 sm:p-3; overflow-wrap: break-word; }
+  .claim-comparison-item--rule { @apply border-l-[3px] border-l-accent-strong; }
+  .claim-comparison-item--model { @apply border-dashed border-suggest/80 bg-muted/45; }
+  .claim-comparison-item--abstention { @apply border-line bg-muted/30; }
+  .claim-comparison-fallback { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-warn/40 bg-warn/5 p-3; }
+  .claim-comparison-profile-bar { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-dashed border-suggest/60 bg-muted/40 p-3; }
+  .claim-comparison-panel .cs-badge, .claim-comparison-profile-bar .cs-badge, .claim-comparison-fallback .cs-badge { @apply max-w-full whitespace-normal break-words; }
+  .comparison-models-disclosure summary { @apply cursor-pointer text-[13px] font-medium text-fg-2; }
+  .comparison-models-list { @apply mt-1.5 grid list-disc gap-1 pl-4 text-[12.5px] text-fg-2; }
   .other-requests-disclosure { @apply mt-4 rounded-xl border bg-muted/30 p-3.5 sm:p-4; }
   .other-requests-summary { @apply flex min-h-11 cursor-pointer items-center font-display text-[17px] font-medium text-fg-2; }
   .other-requests-disclosure[open] .other-requests-summary { @apply mb-3; }
