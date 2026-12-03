@@ -2,7 +2,7 @@ name: Native citizen web image
 
 on:
   push:
-    branches: [verification/citizen-web-9a0bdb6]
+    branches: [verification/citizen-web-acb9c3c]
 
 permissions:
   contents: read
@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SOURCE_COMMIT: 9a0bdb6c2316f8f48aa33f934760c1b92b143df6
-      SOURCE_TREE: f65e207be63d264707763ecdfdd6197c32ddbc69
+      SOURCE_COMMIT: acb9c3cccf29074840552f0e779868ffbf9a597d
+      SOURCE_TREE: f58004092d73ddda14b58368fc0cf41e32b4ccd9
       NODE_BASE: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
       HOSTED_PROFILE: synthetic
       PACKAGED_IMAGE: civiscope-citizen-web:verified

@@ -9,6 +9,7 @@ for file, end, launch in (
     ("investigation-reader-regressions-browser.mjs", "const results = []", "return startPackagedServer(37650);"),
     ("two-citizen-portal-discovery-browser.mjs", "async function attachSharedRoutes", "return startPackagedServer(35550, authEmulatorOrigin);"),
     ("citizen-csp-origin.mjs", "// 1. Hosted citizen mode", "return runImage(PORT, env);"),
+    ("findings-dossier-browser.mjs", "const results = []", "return startPackagedServer(38650);"),
 ):
     original = root / file
     source = original.read_text()
