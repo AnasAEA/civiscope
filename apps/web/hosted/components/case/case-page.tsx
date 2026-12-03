@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 import { caseHref, evidenceHref, versionHref } from "../../lib/catalog";
+import { getTranslator } from "../../lib/i18n-server";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import { CaseHeader, type CaseTab } from "./case-header";
 import { ConnectionList, Connections, PagesTable } from "./evidence-sections";
@@ -13,12 +14,13 @@ import { RequestCards, RequestList } from "./request-sections";
  * One published case. The overview tells the story in order (findings, the two dates, the timeline, the
  * connections, what is missing, the history); the other tabs hold the full tables behind it.
  */
-export function CasePage({ investigation, version, previous, tab }: {
+export async function CasePage({ investigation, version, previous, tab }: {
   investigation: Investigation;
   version: Publication;
   previous?: Publication;
   tab: CaseTab;
 }) {
+  const { t } = await getTranslator();
   const latest = version.number === investigation.versions[investigation.versions.length - 1].number;
   const base = latest ? caseHref(investigation.slug) : versionHref(investigation.slug, version.number);
   const sourceHref = (source: string) => evidenceHref(investigation.slug, version.number, source);
@@ -34,8 +36,8 @@ export function CasePage({ investigation, version, previous, tab }: {
       {!latest ? (
         <div className="frame mt-6">
           <p role="note" className="rounded-lg border border-warn/30 bg-amber-50 px-4 py-3 text-[15px] text-amber-900">
-            You are reading V{version.number}, an earlier version.{" "}
-            <Link href={caseHref(investigation.slug)} className="link font-medium">Open the latest version</Link>
+            {t("casePage.earlier", { version: version.number })}{" "}
+            <Link href={caseHref(investigation.slug)} className="link font-medium">{t("casePage.openLatest")}</Link>
           </p>
         </div>
       ) : null}
@@ -50,14 +52,14 @@ export function CasePage({ investigation, version, previous, tab }: {
             <StatedDates version={version} />
           </div>
           <div id="connections" className="scroll-mt-28">
-            <Connections version={version} evidenceHref={sourceHref} footer={seeAll("connections", "Read every connection and its passages")} />
+            <Connections version={version} evidenceHref={sourceHref} footer={seeAll("connections", t("casePage.seeAllConnections"))} />
           </div>
           <div className="empty:hidden">
             <RequestCards version={version} base={base} />
           </div>
           <div id="pages-summary" className="scroll-mt-28">
             <PagesTable investigation={investigation} version={version} evidenceHref={sourceHref} />
-            {seeAll("pages", "Where Civiscope looked, and what limits it")}
+            {seeAll("pages", t("casePage.seeAllPages"))}
           </div>
           <HistorySection investigation={investigation} version={version} previous={previous} />
         </div>

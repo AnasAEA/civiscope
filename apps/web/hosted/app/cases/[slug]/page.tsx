@@ -1,6 +1,7 @@
 import { CasePage } from "../../../components/case/case-page";
 import { parseTab } from "../../../components/case/case-header";
 import { Unavailable } from "../../../components/states";
+import { getTranslator } from "../../../lib/i18n-server";
 import { findCase } from "../../../lib/pages";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ type Props = {
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const found = await findCase(slug);
-  return { title: found?.investigation.title ?? "Publications unavailable" };
+  return { title: found?.investigation.title ?? (await getTranslator()).t("states.metaUnavailable") };
 }
 
 export default async function CaseRoute({ params, searchParams }: Props) {

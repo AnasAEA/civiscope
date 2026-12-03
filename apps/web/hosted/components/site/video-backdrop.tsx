@@ -3,6 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
 
 type Sources = { webp?: string; jpg: string };
@@ -37,7 +38,7 @@ function subscribeMotionOrSaveData(onChange: () => void) {
  * Otherwise a muted, looping, inline video plays over the poster with responsive mobile/desktop variants and a
  * visible 44x44px pause button (WCAG 2.2.2). Classes only, no inline style, so the strict style CSP holds.
  */
-export function VideoBackdrop({ video, webm, mobileVideo, poster, still, position = "object-[50%_35%]", label = "background video", controlsClassName, children }: {
+export function VideoBackdrop({ video, webm, mobileVideo, poster, still, position = "object-[50%_35%]", label, controlsClassName, children }: {
   video: string;
   webm?: string;
   mobileVideo?: string;
@@ -48,6 +49,8 @@ export function VideoBackdrop({ video, webm, mobileVideo, poster, still, positio
   controlsClassName?: string;
   children?: React.ReactNode;
 }) {
+  const { t } = useI18n();
+  const name = label ?? t("video.background");
   const ref = useRef<HTMLVideoElement>(null);
   const suppressVideo = useSyncExternalStore(subscribeMotionOrSaveData, preferStill, () => true);
   const [playing, setPlaying] = useState<boolean | null>(null);
@@ -94,7 +97,7 @@ export function VideoBackdrop({ video, webm, mobileVideo, poster, still, positio
         <button
           type="button"
           onClick={toggle}
-          aria-label={playing ? `Pause ${label}` : `Play ${label}`}
+          aria-label={t(playing ? "video.pause" : "video.play", { name })}
           className={cn(
             "absolute z-20 inline-flex size-11 items-center justify-center rounded-md border border-white/35 bg-black/55 text-white backdrop-blur-md transition-colors hover:border-white/70",
             controlsClassName ?? "bottom-5 left-[var(--gutter)]",

@@ -49,7 +49,8 @@ export function liveFeedItems(items: PublicLiveInvestigation[], legacyHref?: str
           : `${href}${href.includes("?") ? "&" : "?"}tab=evidence#evidence-requests`
         : undefined,
       participation: open ? "open" : "read-only",
-      title: item.title === item.id ? "Untitled investigation" : item.title,
+      // An empty title is shown as "Untitled investigation" in the reader's language.
+      title: item.title === item.id ? "" : item.title,
       context: item.question ?? undefined,
       publisher,
       searchText: [item.title, item.question, publisher, item.seedUrl].join(" "),

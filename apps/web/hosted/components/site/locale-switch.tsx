@@ -16,7 +16,7 @@ function persistLocale(next: Locale) {
 
 /**
  * EN | FR switch. The CSP forbids form posts, so the choice is written to a cookie from the page and the
- * server components are rendered again in place: the visitor keeps the same page, scroll and form state.
+ * server components are rendered again in place: the visitor keeps the same page, scroll position and form state.
  */
 export function LocaleSwitch({ className }: { className?: string }) {
   const i18n = useI18n();

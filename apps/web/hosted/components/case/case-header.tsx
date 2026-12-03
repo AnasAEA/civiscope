@@ -5,13 +5,14 @@ import { Badge } from "@/components/primitives/badge";
 import { Card } from "@/components/primitives/card";
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
-import { caseStats, hubOf, NumWord, plural } from "../../lib/case-view";
+import { caseStats, CountWord, hubOf } from "../../lib/case-view";
+import { getTranslator } from "../../lib/i18n-server";
 
 export const CASE_TABS = [
-  { value: "overview", label: "Overview" },
-  { value: "pages", label: "Pages" },
-  { value: "connections", label: "Connections" },
-  { value: "evidence", label: "Evidence needed" },
+  { value: "overview", label: "caseHeader.tab.overview" },
+  { value: "pages", label: "caseHeader.tab.pages" },
+  { value: "connections", label: "caseHeader.tab.connections" },
+  { value: "evidence", label: "caseHeader.tab.evidence" },
 ] as const;
 export type CaseTab = (typeof CASE_TABS)[number]["value"];
 
@@ -23,12 +24,14 @@ export function parseTab(value: string | string[] | undefined): CaseTab {
 type Stat = { label: string; value: number; note: string; Icon: LucideIcon; tint: string; tile: string };
 
 /** Case header: where you are, what kind of case it is, the four headline numbers, then the sections. */
-export function CaseHeader({ investigation, version, tab, base }: {
+export async function CaseHeader({ investigation, version, tab, base }: {
   investigation: Investigation;
   version: Publication;
   tab: CaseTab;
   base: string;
 }) {
+  const tr = await getTranslator();
+  const { t } = tr;
   const stats = caseStats(version);
   const hub = hubOf(version);
   const fictional = investigation.material === "fictional";
@@ -38,20 +41,24 @@ export function CaseHeader({ investigation, version, tab, base }: {
 
   const cards: Stat[] = [
     {
-      label: "Pages saved", value: stats.pages, Icon: FileText, tint: "from-teal-50", tile: "bg-teal-100 text-teal-700",
-      note: stats.unreachable ? `${NumWord(stats.unreachable)} more could not be saved` : "All pages in scope were saved",
+      label: t("caseHeader.stat.pages"), value: stats.pages, Icon: FileText, tint: "from-teal-50", tile: "bg-teal-100 text-teal-700",
+      note: stats.unreachable
+        ? tr.plural("case.findings.unreachable", stats.unreachable, { n: CountWord(tr, stats.unreachable) })
+        : t("caseHeader.stat.pagesAll"),
     },
     {
-      label: plural(stats.observed, "Observed connection"), value: stats.observed, Icon: Link2, tint: "from-emerald-50", tile: "bg-emerald-100 text-emerald-700",
-      note: stats.observed && observedAllHub ? `All lead back to ${hub.publisher}` : "Links and repeated passages",
+      label: tr.plural("caseHeader.stat.observed", stats.observed), value: stats.observed, Icon: Link2, tint: "from-emerald-50", tile: "bg-emerald-100 text-emerald-700",
+      note: stats.observed && observedAllHub ? t("caseHeader.stat.observedHub", { publisher: hub.publisher }) : t("caseHeader.stat.observedNote"),
     },
     {
-      label: plural(stats.suggestions, "Model suggestion"), value: stats.suggestions, Icon: ListOrdered, tint: "from-indigo-50", tile: "bg-indigo-100 text-indigo-700",
-      note: stats.rejected ? `${NumWord(stats.rejected)} more rejected by a reviewer` : "Ranked, never scored",
+      label: tr.plural("caseHeader.stat.suggestions", stats.suggestions), value: stats.suggestions, Icon: ListOrdered, tint: "from-indigo-50", tile: "bg-indigo-100 text-indigo-700",
+      note: stats.rejected
+        ? tr.plural("caseHeader.stat.rejected", stats.rejected, { n: CountWord(tr, stats.rejected) })
+        : t("caseHeader.stat.suggestionsNote"),
     },
     {
-      label: plural(stats.openRequests, "Open request"), value: stats.openRequests, Icon: CircleHelp, tint: "from-amber-50", tile: "bg-amber-100 text-amber-800",
-      note: stats.openRequests ? "Evidence anyone can help find" : "Nothing asked for yet",
+      label: tr.plural("caseHeader.stat.requests", stats.openRequests), value: stats.openRequests, Icon: CircleHelp, tint: "from-amber-50", tile: "bg-amber-100 text-amber-800",
+      note: stats.openRequests ? t("caseHeader.stat.requestsNote") : t("caseHeader.stat.requestsNone"),
     },
   ];
 
@@ -64,22 +71,22 @@ export function CaseHeader({ investigation, version, tab, base }: {
   return (
     <header className="border-b border-line">
       <div className="frame pt-8 md:pt-10">
-        <nav aria-label="Breadcrumb" className="text-sm text-fg-3">
+        <nav aria-label={t("caseHeader.breadcrumb")} className="text-sm text-fg-3">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">Investigations</Link></li>
+            <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{t("nav.investigations")}</Link></li>
             <li aria-hidden>/</li>
             <li><span aria-current="page" className="text-fg-2">{investigation.title}</span></li>
           </ol>
         </nav>
 
         <div className="mt-8 flex flex-wrap gap-2">
-          <Badge variant="secondary">{fictional ? "Demo case, fictional sites" : "Public sources"}</Badge>
-          {version.status === "partial" ? <Badge variant="outline" className="border-warn/40 text-warn">Partly collected</Badge> : null}
+          <Badge variant="secondary">{t(fictional ? "caseHeader.fictional" : "caseHeader.public")}</Badge>
+          {version.status === "partial" ? <Badge variant="outline" className="border-warn/40 text-warn">{t("cases.partlyCollected")}</Badge> : null}
         </div>
         <h1 className="mt-5 text-h1">{investigation.title}</h1>
         <p className="mt-5 max-w-[62ch] text-lead text-fg-2">{investigation.summary}</p>
         <p className="mt-3 max-w-[70ch] text-[15px] text-fg-3">
-          <span className="font-medium text-fg-2">The question it follows.</span> {investigation.question}
+          <span className="font-medium text-fg-2">{t("caseHeader.question")}</span> {investigation.question}
         </p>
 
         <dl className="mt-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -97,7 +104,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
           ))}
         </dl>
 
-        <nav aria-label="Case sections" className="-mb-px mt-10 flex flex-wrap gap-x-4 gap-y-1 sm:flex-nowrap sm:gap-6">
+        <nav aria-label={t("caseHeader.sections")} className="-mb-px mt-10 flex flex-wrap gap-x-4 gap-y-1 sm:flex-nowrap sm:gap-6">
           {CASE_TABS.map((item) => {
             const active = item.value === tab;
             return (
@@ -111,7 +118,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
                   active ? "border-accent-strong font-semibold text-fg" : "border-transparent text-fg-2 hover:text-fg",
                 )}
               >
-                {item.label}
+                {t(item.label)}
                 {counts[item.value] !== undefined ? (
                   <span className={cn("text-[13px] tabular-nums", active ? "font-medium text-fg-2" : "text-fg-3")}>
                     {counts[item.value]}

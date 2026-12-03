@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { BACKEND_LIMITATIONS } from "../hosted/lib/analysis-transparency.ts";
+import { BACKEND_TEXT_FR, backendText } from "./i18n/backend.ts";
 import { en } from "./i18n/en.ts";
 import { fr } from "./i18n/fr.ts";
 import { createTranslator, parseLocale } from "./i18n/translator.ts";
@@ -18,10 +20,10 @@ test("French keeps every placeholder of the English entry", () => {
   }
 });
 
-test("counted wording always has both forms", () => {
+test("counted wording always has its .other form", () => {
+  // `.other` alone is valid (a source kind is literally called "other"); a `.one` without `.other` is not.
   for (const key of Object.keys(en)) {
     if (key.endsWith(".one")) assert.ok(`${key.slice(0, -4)}.other` in en, `${key} has no .other form`);
-    if (key.endsWith(".other")) assert.ok(`${key.slice(0, -6)}.one` in en, `${key} has no .one form`);
   }
 });
 
@@ -63,4 +65,14 @@ test("French plural rules treat zero and one as singular", () => {
   assert.equal(count(french, 0), "0 source");
   assert.equal(count(french, 1), "1 source");
   assert.equal(count(french, 2), "2 sources");
+});
+
+test("known backend sentences are shown in French, and anything else is left as it came", () => {
+  const french = { locale: "fr" as const };
+  for (const text of Object.values(BACKEND_LIMITATIONS)) {
+    assert.ok(BACKEND_TEXT_FR[text], `no French rendering for backend limitation: ${text}`);
+    assert.notEqual(backendText(french, text), text);
+    assert.equal(backendText({ locale: "en" }, text), text);
+  }
+  assert.equal(backendText(french, "A reviewer's own note."), "A reviewer's own note.");
 });
