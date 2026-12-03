@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pilot_dns import PublicDnsLookup
 
-from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.collector import AcquisitionOptions, collect
 from civiscope_api.acquisition.cross_domain import (
     CrossDomainSource,
     PublisherOrigin,
@@ -88,6 +88,7 @@ async def acquire(
     investigation_id: str | None = None,
     single_page: bool = False,
     search_provider: str | None = None,
+    optimized: bool = False,
 ) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
@@ -100,10 +101,14 @@ async def acquire(
         or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in investigation_id)
     ):
         raise ValueError("investigation_id must be 1 to 64 ASCII letters, digits, '-' or '_'")
-    link_source = PublicLinkSource.for_seed(seed_url)
+    link_source = (
+        PublicLinkSource.for_seed_candidate(seed_url)
+        if optimized
+        else PublicLinkSource.for_seed(seed_url)
+    )
     if search_provider and not single_page:
         providers = build_search_providers(search_provider)
-        adapter = PublicSearchSource.for_seed_with_search(seed_url, providers)
+        adapter = PublicSearchSource.for_seed_with_search(seed_url, providers, optimized=optimized)
         discovery_budget = min(4, len(providers) * 2)
     elif index_profile:
         adapter = govuk_index_source(link_source)
@@ -126,27 +131,38 @@ async def acquire(
             max_response_bytes=1_000_000,
         ),
     )
-    dns = PublicDnsLookup(monotonic() + request.budget.max_elapsed_seconds)
-    run = await collect(
-        request,
-        sources={adapter.policy.policy_id: adapter},
-        boundary=public_boundary(lookup=dns),
-        fetch_limits=(
-            None
-            if index_profile
-            else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
-        ),
+    options = (
+        AcquisitionOptions(robots_pacing_seconds=0.0, cross_host_duplicate_metadata=True)
+        if optimized
+        else None
     )
+    async with PublicDnsLookup(
+        monotonic() + request.budget.max_elapsed_seconds,
+        reuse_session=optimized,
+        cache_hosts=optimized,
+    ) as dns:
+        run = await collect(
+            request,
+            sources={adapter.policy.policy_id: adapter},
+            boundary=public_boundary(lookup=dns),
+            fetch_limits=(
+                None
+                if index_profile
+                else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
+            ),
+            options=options,
+        )
+        dns_requests = dns.requests_made
     run = run.model_copy(
         update={
             "budget": run.budget.model_copy(
-                update={"http_requests": run.budget.http_requests + dns.requests_made}
+                update={"http_requests": run.budget.http_requests + dns_requests}
             ),
             "coverage_limitations": (
                 *run.coverage_limitations,
                 CoverageLimitation(
                     code=CoverageLimitationCode.BOUNDED_SCOPE,
-                    detail=f"HTTP total includes {dns.requests_made} DNS-over-HTTPS request(s).",
+                    detail=f"HTTP total includes {dns_requests} DNS-over-HTTPS request(s).",
                 ),
             ),
         }

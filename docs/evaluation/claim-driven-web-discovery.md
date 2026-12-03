@@ -1,45 +1,72 @@
-# Claim-driven public-web discovery prototype
+# Claim-driven public-web discovery evaluation (#170 + #172)
 
 Opt-in extension to Civiscope's public-web collector (`PublicSearchSource`, policy `public-link-demo`
-version `2-search`) that generates bounded search queries from extracted seed claims, prioritizes
-primary and independent sources without a fixed publisher allowlist, and keeps search provenance
-separate from acquired evidence.
+version `2-search`) that generates bounded search queries from extracted seed claims, reserves
+page-fetch capacity for search-discovered evidence, enforces per-investigation and global provider
+quotas, and gracefully falls back to hyperlink-only acquisition on errors or exhausted credits.
 
-## Web search API evaluation
+## Provider selection & account setup
 
-| Provider | Free tier / quota | Paid list price | Latency | Coverage & licensing | Fit for hackathon + GCP |
-| --- | --- | --- | --- | --- | --- |
-| **Brave Search API** | \$5/mo credit (~1,000 reqs), card required | ~\$5 / 1k reqs | ~200–500 ms | Independent web index; plan-specific storage terms | **Recommended for general web** (low latency, independent index, clean JSON GET) |
-| **Tavily Search API** | 1,000 credits/mo, **no card** | \$0.008/credit (\$8 / 1k Basic) | 1.5–2.4 s median (prior pilot) | Broad web index; result retention permitted; `include_raw_content=False` | **Recommended zero-card fallback** for hackathon testing |
-| **Exa AI** | \$10/mo + \$10 bonus, no card | \$4–\$7 / 1k reqs | ~300–800 ms | Neural/semantic web index | Viable secondary option |
-| **Serper.dev** | 2,500 one-time, no card | \$1 / 1k prepaid (6-mo expiry) | ~200–500 ms | Google SERP wrapper | Avoid for production (Google ToS/scraping risk) |
-| **Google Custom Search JSON API** | Closed to new customers | Shutting down 1 Jan 2027 | N/A | Discontinued | Disqualified |
-| **SearXNG (self-hosted)** | Free (AGPL-3.0) | VM/Cloud Run cost | Varies | Metasearch over upstream engines | Conflicts with €1.27 GCP headroom + upstream blocks |
-| **OpenAlex + Wikipedia (`keyless-open`)** | Free, keyless (100k/day OpenAlex) | €0.00 | 0.5–1.0 s | CC0 scholarly metadata + CC BY-SA encyclopedia | **Zero-cost live baseline**; narrow non-academic news coverage |
+- **First general-web provider: Tavily Basic (`--provider tavily`)**
+  - **Terms & quota:** Researcher free tier gives **1,000 credits/month with no credit card**
+    (\$0.008/credit PAYG if ever upgraded). Tavily's terms permit retaining search-derived outputs,
+    and Civiscope sets `include_raw_content=False` and `include_answer=False` so only candidate URLs
+    and ranking titles/snippets are returned; evidence spans come exclusively from fetched publisher
+    originals.
+  - **Account setup required:** create a free Tavily Researcher account, generate one API key, and
+    supply it locally via `TAVILY_API_KEY` (or a `0600` file pointed to by `TAVILY_API_KEY_FILE`).
+    On Google Cloud, store the key in the isolated live project's Secret Manager and mount it as a
+    read-only secret file (`TAVILY_API_KEY_FILE=/var/run/secrets/tavily-api-key`) **only** on the
+    `civiscope-live-collect` Cloud Run Job (never on the analyzer, gateway, or production citizen
+    VM/worker). Never commit keys or `.env` files.
+- **Alternative general-web provider: Brave Search API (`--provider brave`)**
+  - **Terms & quota:** independent web index, \$5/month recurring credit (~1,000 requests/month),
+    card required, ~\$5/1k thereafter. **Storage restriction:** Brave's standard Search API plans
+    restrict storing/retaining raw search API responses; Civiscope stores only fetched publisher
+    originals and endpoint provenance. Configured via `BRAVE_SEARCH_API_KEY` or
+    `BRAVE_SEARCH_API_KEY_FILE`.
+- **Zero-cost keyless baseline (`--provider keyless-open`):** OpenAlex (CC0) + Wikipedia (CC BY-SA).
 
-## Acquisition contract & isolation
+## Security, quotas & fallback guarantees
 
-- **Opt-in only:** default `public_web_demo.py collect <url>` keeps hyperlink-only `PublicLinkSource` (`public-link-demo` v2). Search activates only with `--search-provider <profile>`.
-- **Query generation (`generate_claim_queries`):** reads only the acquired public seed artifact and its `extract_claims()` output (quantities, units, years, entities, title anchors; max 2 queries, <= 100 chars, <= 8 tokens). Never receives citizen IDs, private notes, or credentials.
-- **SSRF, robots, and credential isolation:** search calls go through `_Run.search_fetch()` -> `Fetcher` -> `public_boundary()` (DoH + private/metadata IP refusal, TLS verification, zero redirects, `max_discovery_requests` budget). Provider API keys are sent only in headers to the exact fixed provider host and never appear in publisher requests, `DiscoveryEvent`, or errors.
-- **Provenance separation:** search hits appear in `discovery_trace` (`DiscoveryMethod.SEARCH_INDEX`, `parent_url` = fixed endpoint without query secrets). Only URLs that pass `is_public_external_url`, dynamic origin admission, `robots.txt`, and full HTTP fetch + HTML extraction become `ArtifactVersion`s.
-- **Offline analyzer:** unchanged (`--network none` + socket guard + Cloud Run deny-all VPC egress).
+- **Reserved search capacity:** `PublicSearchSource.reserved_search_pages` (default `2`, capped at
+  `max_page_fetches - 2`) reserves front fetch slots for top-priority `SEARCH_INDEX` candidates so
+  hyperlinks cannot starve search hits. When search returns zero hits or fails, hyperlinks use all
+  remaining slots.
+- **Quotas (`ProviderQuota`):** enforces `max_per_investigation` (default `2` per provider) and
+  global caps (`max_global_daily=50`, `max_global_total=200`, optional JSON ledger via
+  `CIVISCOPE_SEARCH_QUOTA_FILE`), debited before sending.
+- **Graceful fallback:** HTTP 401/402/429/5xx, timeouts, DNS/TLS errors, or exhausted quotas record
+  a `BOUNDED_SCOPE` degradation note and fall back to hyperlink-only acquisition without failing the
+  investigation.
+- **Credential & PII isolation:** API keys are wrapped in `SecretStr`, sent only in headers to the
+  exact fixed provider host, and never appear in publisher requests, `DiscoveryEvent`, logs, or
+  serialized captures. Queries are built strictly from `extract_claims()` on the public seed
+  artifact with emails, bearer/API tokens, and UUIDs scrubbed.
 
-## Measured live benchmark (`keyless-open`, 2 December 2026)
+## Measured 3-arm live benchmark (matched 5-page / 22 s budget, 2–3 Dec 2026)
 
-Command (from `apps/api`):
+Command (from `apps/api`; pass `--provider tavily` once `TAVILY_API_KEY` or `TAVILY_API_KEY_FILE`
+is configured):
 
 ```sh
 PYTHONPATH=evaluation uv run --locked --offline python evaluation/claim_discovery_benchmark.py --provider keyless-open
 ```
 
-| Seed | Arm | Collect (s) | HTTP (DoH) | Search reqs / hits | Artifacts (origins) | External origins |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| Met Office 2024 | Hyperlink-only | 5.198 | 8 (4) | 0 / 0 | 2 (1) | none |
-| Met Office 2024 | Search (`keyless-open`) | 13.219 | 26 (12) | 4 / 17 | 2 (1) | none (OA/wiki hits refused or budget-capped) |
-| NASA DART | Hyperlink-only | 5.027 | 5 (2) | 0 / 0 | 1 (1) | none |
-| NASA DART | Search (`keyless-open`) | 9.188 | 27 (14) | 4 / 15 | 2 (2) | `pmc.ncbi.nlm.nih.gov` (unlinked, off-year OA hit) |
-| WMO 2024 | Hyperlink-only | 9.477 | 20 (10) | 0 / 0 | 4 (3) | `climate.copernicus.eu`, `www.metoffice.gov.uk` |
-| WMO 2024 | Search (`keyless-open`) | 10.562 | 28 (14) | 4 / 13 | 4 (3) | `climate.copernicus.eu`, `www.metoffice.gov.uk` |
+| Seed | Arm | Collect (s) | HTTP (DoH) | Search reqs / hits | Acquired docs | New indep. search URLs | Relevant claim passages | Indep. corroboration sites | Comparisons (S/C/A) | Est. PAYG |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| Met Office 2024 | Baseline links | 5.100 | 8 (4) | 0 / 0 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.00 |
+| Met Office 2024 | Optimized links (#172) | 2.944 | 12 (6) | 0 / 0 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.00 |
+| Met Office 2024 | Optimized search (`keyless-open`) | 7.327 | 26 (12) | 4 / 18 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.00 |
+| NASA DART | Baseline links | 5.232 | 5 (2) | 0 / 0 | 1 | 0 | 0 | none | 0 / 0 / 3 | \$0.00 |
+| NASA DART | Optimized links (#172) | 2.887 | 5 (2) | 0 / 0 | 1 | 0 | 0 | none | 0 / 0 / 3 | \$0.00 |
+| NASA DART | Optimized search (`keyless-open`) | 6.562 | 27 (14) | 4 / 15 | 2 | 1 (`pmc.ncbi.nlm.nih.gov`, off-year OA hit) | 0 | none | 0 / 0 / 3 | \$0.00 |
+| WMO 2024 | Baseline links | 8.376 | 20 (10) | 0 / 0 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.00 |
+| WMO 2024 | Optimized links (#172) | 4.609 | 20 (10) | 0 / 0 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.00 |
+| WMO 2024 | Optimized search (`keyless-open`) | 5.765 | 28 (14) | 4 / 13 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.00 |
 
-**Takeaway:** The end-to-end claim-search plumbing, provenance, and dynamic admission work without regressing link-rich seeds (WMO) and at €0.00 cost. Achieving genuine recall gains on general news and agency claims requires supplying a `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` secret to the isolated collector job.
+## Hosted integration recommendation
+
+1. **Land G's `#172` optimizations first** (42–45% latency reduction with identical or better evidence yield at €0.00 cost).
+2. **Run the exact 3-arm benchmark with `--provider tavily`** as soon as a free Researcher key is provided in `TAVILY_API_KEY_FILE` (projected cost: \$0.00 within 1,000 free monthly credits; \$0.016/investigation at 2 Basic queries beyond free tier).
+3. **Gate hosted search behind an explicit opt-in flag** on `civiscope-live-collect` (`LIVE_SEARCH_PROVIDER=tavily`, `TAVILY_API_KEY_FILE` from isolated live-project Secret Manager, `ProviderQuota` hard cap <= 200 total calls for the hackathon window), keeping hyperlink-only as the automatic fallback.

@@ -438,7 +438,31 @@ class _Run:
             )
             return slot, priority, publisher == seed_publisher
 
-        return sorted(items, key=order)
+        ordered = sorted(items, key=order)
+        if (
+            self.public_search is not None
+            and depth == 1
+            and self.public_search.reserved_search_pages > 0
+        ):
+            # Reserve front page slots for top search-discovered candidates so hyperlinks cannot
+            # exhaust the page budget before unlinked search evidence is tried.
+            cap = min(
+                self.public_search.reserved_search_pages,
+                max(0, self.budget.max_page_fetches - 2),
+            )
+            if cap > 0:
+                search_front: list[_Pending] = []
+                rest: list[_Pending] = []
+                for item in ordered:
+                    if (
+                        len(search_front) < cap
+                        and item.candidate.method is DiscoveryMethod.SEARCH_INDEX
+                    ):
+                        search_front.append(item)
+                    else:
+                        rest.append(item)
+                return [*search_front, *rest]
+        return ordered
 
     def consider_links(
         self, result: AcquisitionResult, depth: int, *, parent_text: str = ""
@@ -935,6 +959,14 @@ class _Run:
                         f"{search_fetched} original page(s).",
                     )
                 )
+                if self.public_search.fallback_reasons:
+                    reasons = "; ".join(dict.fromkeys(self.public_search.fallback_reasons))
+                    items.append(
+                        limitation(
+                            codes.BOUNDED_SCOPE,
+                            f"Search degraded gracefully to hyperlink-only acquisition: {reasons}.",
+                        )
+                    )
         if stop_reason in (StopReason.PAGE_BUDGET_EXHAUSTED, StopReason.TIME_BUDGET_EXHAUSTED):
             items.append(
                 limitation(

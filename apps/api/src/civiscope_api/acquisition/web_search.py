@@ -12,17 +12,25 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Lock
 from typing import Protocol
 from urllib.parse import quote, urlencode, urlsplit
 
 from bm25s.stopwords import STOPWORDS_EN, STOPWORDS_FRENCH
+from pydantic import SecretStr
 
-from civiscope_api.acquisition.external import external_url_policy, is_public_external_url
+from civiscope_api.acquisition.external import (
+    EXTENDED_EXTERNAL_URL_LENGTH,
+    external_url_policy,
+    is_public_external_url,
+)
 from civiscope_api.acquisition.fetch import JSON_TYPES
 from civiscope_api.acquisition.public_links import MAX_DOCUMENTS, MAX_ORIGINS, PublicLinkSource
 from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, terms, url_words
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
-from civiscope_api.acquisition.urls import normalize_url, origin_of
+from civiscope_api.acquisition.urls import normalize_url, origin_of, site_key_of
 from civiscope_api.contracts import (
     ArtifactPassageStructure,
     ArtifactVersion,
@@ -37,6 +45,17 @@ MAX_CLAIM_QUERIES = 2
 MAX_QUERY_CHARS = 100
 MAX_QUERY_TOKENS = 8
 MAX_PROVIDER_RESULTS = 8
+DEFAULT_RESERVED_SEARCH_PAGES = 2
+DEFAULT_GLOBAL_DAILY_QUOTA = 50
+DEFAULT_GLOBAL_TOTAL_QUOTA = 200
+
+_SENSITIVE_PATTERN = re.compile(
+    r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+    r"|\b(?:tvly|BSA|sk|pk|ghp|AIza)[A-Za-z0-9_-]{8,}\b"
+    r"|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    r"|\b(?:token|api[_-]?key|secret|password)=\S+",
+    re.I,
+)
 
 _STOPWORDS = (
     frozenset(STOPWORDS_EN)
@@ -161,9 +180,10 @@ _DEPRIORITIZED_HOSTS = frozenset(
 
 
 def _clean_tokens(text: str) -> list[str]:
+    sanitized = _SENSITIVE_PATTERN.sub(" ", text)
     found: list[str] = []
     seen: set[str] = set()
-    for match in _TOKEN.finditer(text):
+    for match in _TOKEN.finditer(sanitized):
         raw = match.group(0).strip()
         if not raw:
             continue
@@ -174,6 +194,17 @@ def _clean_tokens(text: str) -> list[str]:
         seen.add(key)
         found.append(compact)
     return found
+
+
+def _seed_year(seed: ArtifactVersion) -> str | None:
+    if seed.declared_published_at is not None:
+        if seed.declared_published_at.parsed is not None:
+            return str(seed.declared_published_at.parsed.year)
+        match = re.search(r"\b(?:19|20)\d{2}\b", seed.declared_published_at.raw)
+        if match:
+            return match.group(0)
+    match = re.search(r"\b(?:19|20)\d{2}\b", seed.title or "")
+    return match.group(0) if match else None
 
 
 def _join_bounded(tokens: list[str], *, max_tokens: int = MAX_QUERY_TOKENS) -> str:
@@ -200,6 +231,7 @@ def generate_claim_queries(
     if max_queries <= 0:
         return ()
     title_tokens = _clean_tokens(seed.title or "")[:4]
+    year = _seed_year(seed)
     claims = extract_claims(seed, structure)
     queries: list[str] = []
     seen_sets: list[set[str]] = []
@@ -218,12 +250,15 @@ def generate_claim_queries(
         if len(queries) >= max_queries:
             break
         claim_tokens = _clean_tokens(claim.span.quote)
-        # Keep numbers/units/years from the claim ahead of generic words, anchored by title terms.
+        # Keep dates/years and quantities/units from the claim ahead of generic words.
         numeric = [t for t in claim_tokens if any(ch.isdigit() for ch in t)]
         named = [t for t in claim_tokens if t not in numeric]
+        year_anchor = (
+            [year] if year and not any(year in t for t in (*title_tokens, *numeric)) else []
+        )
         combined: list[str] = []
         seen: set[str] = set()
-        for token in (*title_tokens[:3], *numeric[:3], *named[:5]):
+        for token in (*title_tokens[:3], *numeric[:3], *year_anchor, *named[:5]):
             low = token.casefold()
             if low not in seen:
                 seen.add(low)
@@ -232,9 +267,12 @@ def generate_claim_queries(
 
     if len(queries) < max_queries:
         lead_tokens = _clean_tokens(seed.text[:400])
+        year_anchor = (
+            [year] if year and not any(year in t for t in (*title_tokens, *lead_tokens[:5])) else []
+        )
         combined = []
         seen = set()
-        for token in (*title_tokens, *lead_tokens):
+        for token in (*title_tokens, *year_anchor, *lead_tokens):
             low = token.casefold()
             if low not in seen:
                 seen.add(low)
@@ -278,11 +316,79 @@ def _endpoint_rule(endpoint: str) -> OriginRule:
     return OriginRule(scheme="https", host=parts.netloc, path_prefixes=(parts.path or "/",))
 
 
+@dataclass
+class ProviderQuota:
+    """Enforces per-investigation and global (daily + lifetime) search request caps."""
+
+    max_per_investigation: int = MAX_CLAIM_QUERIES
+    max_global_daily: int = DEFAULT_GLOBAL_DAILY_QUOTA
+    max_global_total: int = DEFAULT_GLOBAL_TOTAL_QUOTA
+    ledger_path: Path | None = None
+    _lock: Lock = field(default_factory=Lock, repr=False)
+    _total_used: int = 0
+    _daily_used: dict[str, int] = field(default_factory=dict)
+
+    def _load_ledger(self) -> tuple[int, dict[str, int]]:
+        if self.ledger_path is None or not self.ledger_path.is_file():
+            return self._total_used, dict(self._daily_used)
+        try:
+            data = json.loads(self.ledger_path.read_text(encoding="utf-8"))
+            return int(data.get("total", 0)), {
+                str(k): int(v) for k, v in (data.get("daily") or {}).items()
+            }
+        except (OSError, ValueError, TypeError):
+            return self._total_used, dict(self._daily_used)
+
+    def _save_ledger(self, total: int, daily: dict[str, int]) -> None:
+        self._total_used = total
+        self._daily_used = daily
+        if self.ledger_path is None:
+            return
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.ledger_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"total": total, "daily": daily}), encoding="utf-8")
+        tmp.replace(self.ledger_path)
+
+    def try_consume(self, investigation_used: int) -> str | None:
+        """Debit one provider request before sending. Returns a reason string if denied."""
+        if investigation_used >= self.max_per_investigation:
+            return "per-investigation search quota reached"
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        with self._lock:
+            total, daily = self._load_ledger()
+            if total >= self.max_global_total:
+                return "global lifetime search quota exhausted"
+            if daily.get(today, 0) >= self.max_global_daily:
+                return "global daily search quota exhausted"
+            daily[today] = daily.get(today, 0) + 1
+            self._save_ledger(total + 1, daily)
+            return None
+
+
+def _read_secret(env_vars: tuple[str, ...], file_env_var: str) -> SecretStr | None:
+    for name in env_vars:
+        raw = os.environ.get(name, "").strip()
+        if raw:
+            return SecretStr(raw)
+    file_path = os.environ.get(file_env_var, "").strip()
+    if file_path:
+        path = Path(file_path)
+        if path.is_file():
+            raw = path.read_text(encoding="utf-8").strip()
+            if raw:
+                return SecretStr(raw)
+    return None
+
+
 @dataclass(frozen=True)
 class BraveSearchProvider:
-    """Brave Search API (independent index; X-Subscription-Token pinned to api.search.brave.com)."""
+    """Brave Search API (independent index; X-Subscription-Token pinned to api.search.brave.com).
 
-    api_key: str
+    Note: Brave's standard Search API plans restrict long-term retention/storage of search
+    responses; Civiscope stores only fetched publisher originals and endpoint provenance.
+    """
+
+    api_key: SecretStr
     endpoint: str = "https://api.search.brave.com/res/v1/web/search"
     max_results: int = MAX_PROVIDER_RESULTS
     name: str = "brave"
@@ -295,7 +401,7 @@ class BraveSearchProvider:
         body = await context.search_fetch(
             url,
             accept=JSON_TYPES,
-            headers={"X-Subscription-Token": self.api_key},
+            headers={"X-Subscription-Token": self.api_key.get_secret_value()},
         )
         if body is None:
             return []
@@ -316,9 +422,9 @@ class BraveSearchProvider:
 
 @dataclass(frozen=True)
 class TavilySearchProvider:
-    """Tavily Search API (no-card 1,000 free credits/mo; raw content and generated answers off)."""
+    """Tavily Basic Search API (1,000 free credits/mo, no card; raw content and answers off)."""
 
-    api_key: str
+    api_key: SecretStr
     endpoint: str = "https://api.tavily.com/search"
     max_results: int = MAX_PROVIDER_RESULTS
     name: str = "tavily"
@@ -331,7 +437,7 @@ class TavilySearchProvider:
             self.endpoint,
             method="POST",
             accept=JSON_TYPES,
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers={"Authorization": f"Bearer {self.api_key.get_secret_value()}"},
             json_body={
                 "query": query,
                 "search_depth": "basic",
@@ -500,7 +606,7 @@ def _candidates_from_items(
 
 
 def build_search_providers(provider_name: str) -> tuple[SearchProvider, ...]:
-    """Instantiate an opt-in search provider profile from configuration/environment."""
+    """Instantiate an opt-in search provider profile from env vars or mounted secret files."""
     name = provider_name.strip().lower()
     if name == "keyless-open":
         return (OpenAlexSearchProvider(), WikipediaSearchProvider())
@@ -509,14 +615,16 @@ def build_search_providers(provider_name: str) -> tuple[SearchProvider, ...]:
     if name == "wikipedia":
         return (WikipediaSearchProvider(),)
     if name == "brave":
-        key = os.environ.get("BRAVE_SEARCH_API_KEY") or os.environ.get("BRAVE_API_KEY") or ""
-        if not key:
-            raise ValueError("BRAVE_SEARCH_API_KEY or BRAVE_API_KEY is required for brave search")
+        key = _read_secret(("BRAVE_SEARCH_API_KEY", "BRAVE_API_KEY"), "BRAVE_SEARCH_API_KEY_FILE")
+        if key is None:
+            raise ValueError(
+                "BRAVE_SEARCH_API_KEY, BRAVE_API_KEY, or BRAVE_SEARCH_API_KEY_FILE is required"
+            )
         return (BraveSearchProvider(api_key=key),)
     if name == "tavily":
-        key = os.environ.get("TAVILY_API_KEY") or ""
-        if not key:
-            raise ValueError("TAVILY_API_KEY is required for tavily search")
+        key = _read_secret(("TAVILY_API_KEY",), "TAVILY_API_KEY_FILE")
+        if key is None:
+            raise ValueError("TAVILY_API_KEY or TAVILY_API_KEY_FILE is required for tavily search")
         return (TavilySearchProvider(api_key=key),)
     raise ValueError(f"unsupported search provider profile: {provider_name}")
 
@@ -527,7 +635,10 @@ class PublicSearchSource(PublicLinkSource):
 
     providers: tuple[SearchProvider, ...] = ()
     max_queries: int = MAX_CLAIM_QUERIES
+    reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES
+    quota: ProviderQuota | None = None
     queries_executed: list[str] = field(default_factory=list)
+    fallback_reasons: list[str] = field(default_factory=list)
 
     @classmethod
     def for_seed_with_search(
@@ -536,8 +647,15 @@ class PublicSearchSource(PublicLinkSource):
         providers: tuple[SearchProvider, ...],
         *,
         max_queries: int = MAX_CLAIM_QUERIES,
+        reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES,
+        quota: ProviderQuota | None = None,
+        optimized: bool = False,
     ) -> PublicSearchSource:
-        if not is_public_external_url(seed_url):
+        allow_safe_query = optimized
+        max_url_length = EXTENDED_EXTERNAL_URL_LENGTH if optimized else 300
+        if not is_public_external_url(
+            seed_url, allow_safe_query=allow_safe_query, max_length=max_url_length
+        ):
             raise ValueError("the demo needs a canonical public HTTPS article URL")
         if not providers:
             raise ValueError("PublicSearchSource requires at least one search provider")
@@ -546,17 +664,33 @@ class PublicSearchSource(PublicLinkSource):
             policy_id="public-link-demo",
             version=SEARCH_POLICY_VERSION,
             max_requests_per_host=6,
+            allow_safe_query=allow_safe_query,
+            max_url_length=max_url_length,
         )
         provider_rules = tuple(provider.origin_rule() for provider in providers)
         policy: SourcePolicy = base_policy.model_copy(
             update={"allowed_origins": (*base_policy.allowed_origins, *provider_rules)}
         )
+        ledger = os.environ.get("CIVISCOPE_SEARCH_QUOTA_FILE", "").strip()
+        active_quota = quota or ProviderQuota(
+            max_per_investigation=max_queries * len(providers),
+            ledger_path=Path(ledger) if ledger else None,
+        )
         return cls(
             seed_url=seed_url,
             policy=policy,
+            allow_safe_query=allow_safe_query,
+            max_url_length=max_url_length,
+            context_window=120 if optimized else 0,
+            use_site_diversity=optimized,
+            max_per_site=2 if optimized else None,
+            max_seed_site_followups=1 if optimized else None,
             providers=providers,
             max_queries=max_queries,
+            reserved_search_pages=max(0, reserved_search_pages),
+            quota=active_quota,
             queries_executed=[],
+            fallback_reasons=[],
         )
 
     def permits_search_endpoint(self, url: str) -> bool:
@@ -569,6 +703,7 @@ class PublicSearchSource(PublicLinkSource):
         structure = tuple(getattr(context, "passage_structure", {}).values())
         queries = generate_claim_queries(context.seed, structure, max_queries=self.max_queries)
         discovered: dict[str, Candidate] = {}
+        investigation_calls = 0
         for query in queries:
             if context.discovery_requests_left <= 0:
                 break
@@ -576,7 +711,20 @@ class PublicSearchSource(PublicLinkSource):
             for provider in self.providers:
                 if context.discovery_requests_left <= 0:
                     break
-                found = await provider.search(context, query)
+                if self.quota is not None:
+                    denied = self.quota.try_consume(investigation_calls)
+                    if denied is not None:
+                        self.fallback_reasons.append(denied)
+                        context.note_unavailable(provider.endpoint, denied)
+                        return list(discovered.values())
+                investigation_calls += 1
+                try:
+                    found = await provider.search(context, query)
+                except Exception as error:  # provider failures degrade gracefully to hyperlinks
+                    reason = f"{provider.name} failed ({type(error).__name__})"
+                    self.fallback_reasons.append(reason)
+                    context.note_unavailable(provider.endpoint, reason)
+                    continue
                 for candidate in found:
                     discovered.setdefault(candidate.url, candidate)
         return list(discovered.values())
@@ -588,13 +736,16 @@ class PublicSearchSource(PublicLinkSource):
         admitted: set[str],
     ) -> list[tuple[str, OriginRule]]:
         seed_origin = origin_of(self.seed_url)
+        seed_site = site_key_of(self.seed_url)
         ranked = []
         for candidate in candidates:
             url = normalize_url(candidate.url)
             if (
                 url is None
                 or url in admitted
-                or not is_public_external_url(url)
+                or not is_public_external_url(
+                    url, allow_safe_query=self.allow_safe_query, max_length=self.max_url_length
+                )
                 or urlsplit(url).path in ("", "/")
             ):
                 continue
@@ -602,7 +753,12 @@ class PublicSearchSource(PublicLinkSource):
             if score < MIN_DISCOVERY_RELEVANCE:
                 continue
             tier = source_priority_tier(url, seed_origin=seed_origin)
-            ranked.append((tier, origin_of(url) == seed_origin, -score, url))
+            same_pub = (
+                site_key_of(url) == seed_site
+                if self.use_site_diversity
+                else origin_of(url) == seed_origin
+            )
+            ranked.append((tier, same_pub, -score, url))
 
         origins = {origin_of(url) for url in admitted}
         selected: set[str] = set()
