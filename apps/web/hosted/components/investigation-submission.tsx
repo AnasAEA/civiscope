@@ -53,12 +53,12 @@ function isCompletedJob(job: LiveJobSummary): boolean {
 // Sharing is the step that brings in contributors, so the advice depends on who can already see it.
 function nextStepCopy(visibility: LiveVisibility): string {
   if (visibility === "public_open") {
-    return "Next, read what each claim rests on, then share the investigation's link with your group so the people who know where the evidence is can answer its open requests.";
+    return "Next, read what each claim rests on, then share the investigation's link so the people who know where the evidence is can answer its open requests.";
   }
   if (visibility === "public_read") {
-    return "Next, read what each claim rests on, then share the investigation's link with your group. To let others answer its open requests, open it to contributions from the investigation page.";
+    return "Next, read what each claim rests on, then share the investigation's link. To let others answer its open requests, open it to contributions from the investigation page.";
   }
-  return "Next, read what each claim rests on. It is private for now: to share it with your group or let others answer its open requests, change who can see it from the investigation page.";
+  return "Next, read what each claim rests on. It is private for now: to share it or let others answer its open requests, change who can see it from the investigation page.";
 }
 
 export function InvestigationSubmission({
@@ -424,7 +424,7 @@ export function InvestigationSubmission({
                 Ready to check this public HTTPS address.
               </span>
             ) : (
-              "The article your group is discussing, as a public https:// page without tracking parameters (?…) or page anchors (#…)."
+              "The article you want to look into, as a public https:// page without tracking parameters (?…) or page anchors (#…)."
             )}
           </p>
         </div>
@@ -447,7 +447,7 @@ export function InvestigationSubmission({
             onChange={(e) => updateField("question", e.target.value)}
           />
           <p id="submission-question-hint" className="field-hint">
-            The question your group wants settled. It is shown at the top of the investigation and in the directory, so
+            The question you want settled. It is shown at the top of the investigation and in the directory, so
             contributors know what to look for. Civiscope does not answer it automatically: the analysis always starts
             from the article and the pages it links to.
           </p>

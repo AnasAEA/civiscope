@@ -10,8 +10,9 @@ import axe from "axe-core";
 import { chromium } from "playwright";
 
 /**
- * Homepage positioning: outcome-first hero, start-first actions where the form exists, the three stages
- * in order, a journey that says it is invented, and the same layout rules at 1440, 390 and 320 px.
+ * Homepage positioning: a hero for any reader, start-first actions where the form exists, the three stages
+ * in order, community organizers as one use case further down, a journey that says it is invented, and the
+ * same layout rules at 1440, 390 and 320 px.
  * Runs on the standalone reader build (`pnpm build:hosted`), first as the canonical single-origin site,
  * then as a reader-only build that has no /investigations/new.
  *
@@ -25,7 +26,8 @@ const fixtureDir = await mkdtemp(join(tmpdir(), "civiscope-homepage-"));
 const catalogPath = join(fixtureDir, "catalog.json");
 const showcasePath = join(fixtureDir, "showcase.json");
 
-const HEADLINE = "Before your group shares a story, see what it rests on.";
+const HEADLINE = "Go beyond the headline. Discover what the evidence says.";
+const LEAD = "Investigate news articles, uncover missing context, compare sources and explore what remains uncertain. Help others build a clearer picture by contributing evidence.";
 const STAGES = ["understand", "verify", "contribute"];
 
 const stamp = "2026-10-01T09:00:00Z";
@@ -184,7 +186,11 @@ try {
 
   await page.goto(server.origin + "/", { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { level: 1, name: HEADLINE, exact: true }).waitFor();
-  assert.equal(await page.title(), "Civiscope | See what a story rests on before your group shares it");
+  assert.equal(await page.title(), "Civiscope | Go beyond the headline. Discover what the evidence says.");
+  assert.equal((await page.locator('[data-section="hero-lead"]').innerText()).replace(/\s+/g, " ").trim(), LEAD);
+  // The hero speaks to any reader: it doesn't assume they run or belong to a group.
+  const hero = await page.locator('section[aria-labelledby="hero-title"]').innerText();
+  assert.doesNotMatch(hero, /\b(group|community|members|organi[sz]er)/i);
 
   // Starting is the main action, browsing the second one.
   assert.deepEqual(await heroActions(page), [
@@ -196,8 +202,9 @@ try {
     ["/investigations/new", "/cases"],
   );
   await page.getByText("Reading investigations needs no account. You sign in to start one or to add a source.").waitFor();
-  // The old method-first hero is gone.
+  // Neither earlier hero is left.
   assert.equal(await page.getByText("Trace a story across the pages that pick it up.").count(), 0);
+  assert.equal(await page.getByText("Before your group shares a story, see what it rests on.").count(), 0);
 
   // Understand, Verify, Contribute, in that order, each with what the reader gets out of it.
   const stages = page.locator('[data-section="home-stages"] ol > li');
@@ -208,8 +215,16 @@ try {
   await page.getByRole("heading", { level: 2, name: "Understand, verify, contribute" }).waitFor();
   assert.match(await page.locator('[data-section="home-limits"]').innerText(), /does not decide what is true/);
 
+  // Organizers are one use case further down: after the pillars, the demo material and the general use cases.
+  const order = await page.evaluate(() => ["home-stages", "home-use-cases", "home-journey"]
+    .map((name) => document.querySelector(`[data-section="${name}"]`)?.getBoundingClientRect().top ?? -1));
+  assert(order.every((top) => top >= 0) && order[0] < order[1] && order[1] < order[2], `Unexpected section order: ${order}`);
+  const tourTop = await page.locator("#tour-title").evaluate((node) => node.getBoundingClientRect().top);
+  assert(tourTop < order[1], "Use cases must come after the product tour");
+
   // The journey says it is invented before its first step, and follows the three stages.
   const journey = page.locator('[data-section="home-journey"]');
+  await journey.getByText("Use case: keeping a community informed", { exact: true }).waitFor();
   await journey.getByText("Illustrative example", { exact: true }).waitFor();
   const disclaimer = journey.locator('[data-section="journey-disclaimer"]');
   assert.match(await disclaimer.innerText(), /invented to show the steps\. This is not a real investigation/);
@@ -230,13 +245,16 @@ try {
   assert.doesNotMatch(positioning, /\d+\s*%|\d[\d,.]*\s+(users|citizens|groups|communities|investigations|members|partners)\b/i);
   assert.doesNotMatch(positioning, /partner(ed|ship)|trusted by|used by/i);
 
-  // Primary audience first, contributors second.
-  await page.getByRole("heading", { level: 2, name: "Who it is for" }).waitFor();
+  // Use cases for any reader, with community organizers as one of them.
+  await page.getByRole("heading", { level: 2, name: "How people use it" }).waitFor();
   assert.deepEqual(
     await page.locator("#who-title ~ dl dt").allInnerTexts(),
-    ["Neighbourhood groups.", "Student associations.", "Civic associations.", "Local discussion groups."],
+    ["Before you share a story.", "When you keep a community informed.", "When you know where the evidence is.", "When you report on or study a story."],
   );
-  await page.locator('[data-section="home-contributors"]').getByRole("link", { name: "Find investigations that need evidence" }).waitFor();
+  assert.equal(
+    await page.locator('[data-section="home-use-cases"]').getByRole("link", { name: "Find investigations that need evidence" }).getAttribute("href"),
+    "/cases",
+  );
 
   // The tour lists what the recording covers, stage by stage.
   const chapters = page.getByRole("list", { name: "In this recording" }).locator("li");

@@ -18,9 +18,9 @@ const READ_LINKS = [
 ];
 
 export const metadata: Metadata = {
-  title: { default: "Civiscope | See what a story rests on before your group shares it", template: "%s | Civiscope" },
+  title: { default: "Civiscope | Go beyond the headline. Discover what the evidence says.", template: "%s | Civiscope" },
   description:
-    "Start from a public article link: Civiscope saves the pages it relies on, compares its claims with them and lists the evidence still missing, so a community can check a story together before sharing it.",
+    "Investigate news articles, uncover missing context, compare sources and explore what remains uncertain. Help others build a clearer picture by contributing evidence.",
   robots: { index: false, follow: false },
   icons: { icon: "/civiscope-mark.svg" },
 };

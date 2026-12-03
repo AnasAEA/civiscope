@@ -91,20 +91,24 @@ export function StageChip({ stage, className = "" }: { stage: HomeStage; classNa
   );
 }
 
-/** A worked example of one investigation, told from the organizer's side and the contributor's side. */
+/**
+ * One use case worked through: a community organizer and a contributor. It sits below the general sections, since
+ * organizers are a first use case for the product, not the only people the homepage speaks to.
+ */
 export function HomeJourney() {
   return (
     <section aria-labelledby="journey-title" className="band-paper" data-section="home-journey">
       <div className="frame section-y">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-8">
           <div className="min-w-0 lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
-            <Badge variant="outline" className="gap-1.5 bg-card text-[13px]">
+            <p className="text-[14px] font-medium text-accent-deep" data-section="journey-use-case">Use case: keeping a community informed</p>
+            <Badge variant="outline" className="mt-3 gap-1.5 bg-card text-[13px]">
               <Info aria-hidden />
               Illustrative example
             </Badge>
             <h2 id="journey-title" className="mt-5 text-h2">One story, one neighbourhood group</h2>
             <p className="mt-5 text-lead text-fg-2">
-              How an investigation helps the person a group turns to, and why someone else in that group would add to it.
+              How an investigation helps someone who keeps a group informed, and why a neighbour would add to it.
             </p>
             <p className="mt-5 rounded-lg border bg-card px-4 py-3 text-[14.5px] leading-relaxed text-fg-2" data-section="journey-disclaimer">
               Nadia, Tomás, their group and the article are invented to show the steps. This is not a real investigation,

@@ -554,10 +554,10 @@ async function main() {
     await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible", timeout: 10_000 });
     const openHref = await page.getByRole("link", { name: /^Open investigation$/i }).getAttribute("href");
     assert.equal(openHref, "/investigations/job-sub-001");
-    // The job is public and open, so the next step is sharing it with the group, not changing visibility.
+    // The job is public and open, so the next step is sharing it, not changing visibility.
     assert.match(
       await page.locator('[data-section="submission-next-step"]').innerText(),
-      /share the investigation's link with your group so the people who know where the evidence is/
+      /share the investigation's link so the people who know where the evidence is/
     );
     await maybeShot(page, "04-submission-complete-1440.png");
     await runAxeAudit(page, "desktop-complete-1440");

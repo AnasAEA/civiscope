@@ -67,7 +67,7 @@ export const SUBMISSION_VISIBILITY_OPTIONS: readonly SubmissionVisibilityOption[
   {
     value: "public_open",
     label: "Public — open to contributions",
-    summary: "Listed publicly, and signed-in citizens can send primary sources for its open evidence requests. Choose this when you want your group's help.",
+    summary: "Listed publicly, and signed-in citizens can send primary sources for its open evidence requests. Choose this when you want others to help.",
   },
 ] as const;
 

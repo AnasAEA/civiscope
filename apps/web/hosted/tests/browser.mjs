@@ -19,7 +19,7 @@ const mounted = join(directory, "catalog.json");
 const casePath = `/cases/${entry.slug}`;
 let container;
 let browser;
-const headline = "Before your group shares a story, see what it rests on.";
+const headline = "Go beyond the headline. Discover what the evidence says.";
 
 function docker(...args) {
   return execFileSync("docker", args, { encoding: "utf8", timeout: 45_000 }).trim();
