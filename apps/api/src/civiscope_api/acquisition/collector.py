@@ -117,6 +117,7 @@ class AcquisitionOptions:
     html_method: MethodRef = EXTRACTION_METHOD
     pdf: bool = False
     pdf_limits: PdfLimits = PdfLimits()
+    robots_pacing_seconds: float | None = None
 
     def __post_init__(self) -> None:
         if self.html_method not in HTML_METHODS:
@@ -274,6 +275,9 @@ class _Run:
         if outcome.ok and outcome.body is not None:
             rules = robotparser.RobotFileParser()
             rules.parse(outcome.body.decode("utf-8", errors="replace").splitlines())
+            delay = rules.crawl_delay(ROBOTS_AGENT)
+            if isinstance(delay, (int, float)) and delay > 0:
+                self.fetcher.note_crawl_delay(host_of(origin), float(delay))
             return rules
         if outcome.status is FetchStatus.ACCESS_CHECK:
             # The site is checking clients before it shows anything, robots.txt included: its
@@ -1131,6 +1135,7 @@ async def collect(
         monotonic=monotonic,
         sleep=sleep,
         max_concurrency=request.budget.max_concurrency,
+        robots_pacing_seconds=(options.robots_pacing_seconds if options else None),
     )
     async with fetcher:
         run = _Run(
