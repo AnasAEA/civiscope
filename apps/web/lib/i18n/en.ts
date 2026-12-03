@@ -2057,6 +2057,12 @@ export const en = {
   "portal.eyebrow": "Citizen portal",
   "dossier.sources.region": "Saved sources",
   "dossier.method.region": "Methodology and limitations",
+
+  // Demo case
+  "demoCase.blueSludge.title": "The blue sludge story (fictional)",
+  "demoCase.blueSludge.summary":
+    "A training scenario showing a report, a citizen contribution and a reviewer correction.",
+  "demoCase.blueSludge.question": "How did a fictional story about blue sludge spread across publications?",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

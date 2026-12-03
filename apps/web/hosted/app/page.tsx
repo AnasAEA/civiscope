@@ -17,6 +17,7 @@ import type { Investigation, Publication } from "../lib/catalog-contract";
 import {
   caseStats, connectionGroups, datePair, formatStated, hostOf, pageNamer, rankedSuggestions, relationshipLabel,
 } from "../lib/case-view";
+import { caseText } from "../lib/case-text";
 import { getTranslator } from "../lib/i18n-server";
 import { unifiedLiveEnabled } from "../lib/unified-live-server";
 import { citizenPlatformEnabled } from "../lib/prototype-config";
@@ -238,8 +239,8 @@ export default async function Home() {
             <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
               <div className="reveal min-w-0 lg:col-span-5">
                 <Badge variant="secondary">{materialLabel(demo, tr)}</Badge>
-                <h2 id="demo-title" className="mt-5 text-h2">{demo.title}</h2>
-                <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{demo.summary}</p>
+                <h2 id="demo-title" className="mt-5 text-h2">{caseText(tr, demo).title}</h2>
+                <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{caseText(tr, demo).summary}</p>
                 <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">{t("home.demo.noVerdict")}</p>
                 <Button asChild size="lg" className="mt-8 min-h-11"><Link href={caseHref(demo.slug)}>{t("home.openDemo")} <ArrowRight aria-hidden /></Link></Button>
               </div>

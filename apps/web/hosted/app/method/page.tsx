@@ -13,6 +13,7 @@ import { Photo, PhotoLayer } from "../../components/site/media";
 import { caseHref, getCatalog } from "../../lib/catalog";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import { caseStats, countWord, CountWord, datePair, formatStated, hubOf, pageNamer } from "../../lib/case-view";
+import { caseText } from "../../lib/case-text";
 import { getTranslator } from "../../lib/i18n-server";
 import { citizenPlatformEnabled } from "../../lib/prototype-config";
 
@@ -64,7 +65,7 @@ function demoNotes(investigation: Investigation, version: Publication, tr: Trans
         n: CountWord(tr, requests.length),
         list: requests.map((r) => evidenceRequestLabel(tr, r.kind).toLocaleLowerCase(tr.locale)).join(tr.locale === "fr" ? "\u202F; " : "; "),
       })}${stats.rejected ? ` ${tr.plural("method.demo.rejected", stats.rejected, { n: CountWord(tr, stats.rejected) })}` : ""}`
-      : tr.t("method.demo.noRequest", { title: investigation.title }),
+      : tr.t("method.demo.noRequest", { title: caseText(tr, investigation).title }),
   };
 }
 
@@ -125,7 +126,7 @@ export default async function MethodPage() {
           <p className="rise eyebrow text-white/80">{t("nav.method")}</p>
           <h1 className="rise rise-1 mt-4 max-w-[14ch] text-display text-white">{t("method.hero.title")}</h1>
           <p className="rise rise-2 mt-8 max-w-[56ch] text-[clamp(1.125rem,1.6vw,1.375rem)] leading-[1.5] text-white/85">
-            {demo ? t("method.hero.leadDemo", { title: demo.title }) : t("method.hero.lead")}
+            {demo ? t("method.hero.leadDemo", { title: caseText(tr, demo).title }) : t("method.hero.lead")}
           </p>
         </div>
       </section>
@@ -193,7 +194,7 @@ export default async function MethodPage() {
                   {step.demo ? (
                     <Alert role="note" className="mt-8 border-accent-strong/30 bg-band/50 px-5 py-4">
                       <BookOpenText aria-hidden />
-                      <AlertTitle className="text-accent-deep">{demo ? t("method.inCase", { title: demo.title }) : t("method.inDemo")}</AlertTitle>
+                      <AlertTitle className="text-accent-deep">{demo ? t("method.inCase", { title: caseText(tr, demo).title }) : t("method.inDemo")}</AlertTitle>
                       <AlertDescription className="text-[16px] leading-relaxed text-fg">{step.demo}</AlertDescription>
                     </Alert>
                   ) : null}

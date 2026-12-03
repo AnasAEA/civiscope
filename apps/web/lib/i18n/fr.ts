@@ -2147,4 +2147,11 @@ export const fr: Messages = frenchSpacing({
   "portal.eyebrow": "Espace citoyen",
   "dossier.sources.region": "Sources enregistrées",
   "dossier.method.region": "Méthode et limites",
+
+  // Demo case
+  "demoCase.blueSludge.title": "L’histoire de la boue bleue (fictive)",
+  "demoCase.blueSludge.summary":
+    "Un scénario d’entraînement qui montre un signalement, une contribution citoyenne et la correction d’un relecteur.",
+  "demoCase.blueSludge.question":
+    "Comment une histoire fictive de boue bleue s’est-elle propagée d’une publication à l’autre ?",
 });

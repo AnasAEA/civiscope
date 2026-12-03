@@ -7,6 +7,7 @@ import type { Translator } from "@/lib/i18n/translator";
 import { cn } from "@/lib/utils";
 import { caseHref } from "../../lib/catalog";
 import type { Investigation } from "../../lib/catalog-contract";
+import { caseText } from "../../lib/case-text";
 import { caseStats, hostOf } from "../../lib/case-view";
 import { getTranslator } from "../../lib/i18n-server";
 
@@ -38,6 +39,7 @@ export async function CaseGrid({ items, className, heading: Heading = "h2" }: {
         const current = investigation.versions[investigation.versions.length - 1];
         const stats = caseStats(current);
         const isDemo = investigation.material === "fictional";
+        const text = caseText(tr, investigation);
         return (
           <li key={investigation.slug} className="flex">
             <Card className="group relative w-full min-w-0 gap-5 transition-shadow focus-within:ring-2 focus-within:ring-ring hover:shadow-md">
@@ -59,11 +61,11 @@ export async function CaseGrid({ items, className, heading: Heading = "h2" }: {
                 <CardTitle className="mt-3 text-[22px] leading-tight tracking-[-0.015em]">
                   <Heading className="font-[inherit] text-[inherit] leading-[inherit] tracking-[inherit]">
                     <Link href={caseHref(investigation.slug)} className="outline-none after:absolute after:inset-0 after:rounded-xl">
-                      {investigation.title}
+                      {text.title}
                     </Link>
                   </Heading>
                 </CardTitle>
-                <CardDescription className="text-[15.5px] leading-relaxed">{investigation.summary}</CardDescription>
+                <CardDescription className="text-[15.5px] leading-relaxed">{text.summary}</CardDescription>
               </CardHeader>
               <CardFooter className="mt-auto justify-between border-t px-6 text-[14px] text-muted-foreground [.border-t]:pt-4">
                 <span className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">

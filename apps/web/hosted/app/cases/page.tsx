@@ -9,7 +9,9 @@ import { UnifiedLiveDirectory } from "../../components/unified-live-directory";
 import { caseHref, getCatalog } from "../../lib/catalog";
 import type { Investigation } from "../../lib/catalog-contract";
 import { caseStats, hubOf } from "../../lib/case-view";
+import { caseText } from "../../lib/case-text";
 import { getTranslator } from "../../lib/i18n-server";
+import type { Translator } from "@/lib/i18n/translator";
 import { fetchUnifiedPublicInvestigations, unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { workspaceConfig } from "../../lib/workspace-config";
 
@@ -32,7 +34,8 @@ async function legacyPublicFeed(origin: string, href: string) {
   }
 }
 
-function catalogFeedItem(item: Investigation, invitations: boolean): FeedItem {
+function catalogFeedItem(item: Investigation, invitations: boolean, tr: Translator): FeedItem {
+  const text = caseText(tr, item);
   const current = item.versions[item.versions.length - 1];
   const stats = caseStats(current);
   const href = caseHref(item.slug);
@@ -44,10 +47,11 @@ function catalogFeedItem(item: Investigation, invitations: boolean): FeedItem {
     href,
     evidenceHref: acceptsInvitations ? `${href}?tab=evidence#public-evidence-requests` : undefined,
     participation: demo ? "demo" : acceptsInvitations ? "invitation" : "read-only",
-    title: item.title,
-    context: item.summary,
+    title: text.title,
+    context: text.summary,
     publisher: hubOf(current)?.publisher,
-    searchText: [item.title, item.summary, item.question, ...current.sources.map((source) => source.publisher)].join(" "),
+    // Both languages stay searchable, whichever the reader chose.
+    searchText: [item.title, item.summary, item.question, text.title, text.summary, text.question, ...current.sources.map((source) => source.publisher)].join(" "),
     publishedAt: item.versions[0].published_at,
     updatedAt: current.published_at,
     status: current.status,
@@ -63,6 +67,7 @@ async function DirectoryFeed({ unified, origin, legacyHref, startHref }: {
   legacyHref?: string;
   startHref?: string;
 }) {
+  const tr = await getTranslator();
   const [catalog, live] = await Promise.all([
     getCatalog(),
     unified
@@ -75,7 +80,7 @@ async function DirectoryFeed({ unified, origin, legacyHref, startHref }: {
   const invitations = !unified && Boolean(workspaceConfig()?.publicRequests);
   return (
     <UnifiedLiveDirectory
-      catalogItems={catalog?.investigations.map((item) => catalogFeedItem(item, invitations)) ?? null}
+      catalogItems={catalog?.investigations.map((item) => catalogFeedItem(item, invitations, tr)) ?? null}
       initialLiveItems={live}
       liveMode={unified ? "unified" : legacyHref ? "legacy" : "off"}
       startHref={startHref}

@@ -7,6 +7,7 @@ import { Card } from "@/components/primitives/card";
 import { Unavailable } from "../../../../../../../components/states";
 import { versionHref } from "../../../../../../../lib/catalog";
 import { excerptAnchor, formatStated, hostOf } from "../../../../../../../lib/case-view";
+import { caseText } from "../../../../../../../lib/case-text";
 import { getTranslator } from "../../../../../../../lib/i18n-server";
 import { hasLegacyDroughtLicence } from "../../../../../../../lib/legacy-drought-licence";
 import { findCase } from "../../../../../../../lib/pages";
@@ -50,7 +51,7 @@ export default async function EvidencePage({ params }: {
             <ol className="flex flex-wrap items-center gap-2">
               <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{t("nav.investigations")}</Link></li>
               <li aria-hidden>/</li>
-              <li><Link href={back} className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{investigation.title}, V{found.version.number}</Link></li>
+              <li><Link href={back} className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{caseText(tr, investigation).title}, V{found.version.number}</Link></li>
               <li aria-hidden>/</li>
               <li><span aria-current="page" className="text-fg-2">{artifact.publisher}</span></li>
             </ol>

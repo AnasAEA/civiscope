@@ -1,6 +1,7 @@
 import { CasePage } from "../../../../../components/case/case-page";
 import { parseTab } from "../../../../../components/case/case-header";
 import { Unavailable } from "../../../../../components/states";
+import { caseText } from "../../../../../lib/case-text";
 import { getTranslator } from "../../../../../lib/i18n-server";
 import { findCase } from "../../../../../lib/pages";
 
@@ -14,7 +15,8 @@ type Props = {
 export async function generateMetadata({ params }: Props) {
   const { slug, version } = await params;
   const found = await findCase(slug, version);
-  return { title: found ? `${found.investigation.title}, V${found.version.number}` : (await getTranslator()).t("states.metaUnavailable") };
+  const tr = await getTranslator();
+  return { title: found ? `${caseText(tr, found.investigation).title}, V${found.version.number}` : tr.t("states.metaUnavailable") };
 }
 
 export default async function CaseVersionRoute({ params, searchParams }: Props) {

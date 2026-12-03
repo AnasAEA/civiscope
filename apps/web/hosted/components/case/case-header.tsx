@@ -5,6 +5,7 @@ import { Badge } from "@/components/primitives/badge";
 import { Card } from "@/components/primitives/card";
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
+import { caseText } from "../../lib/case-text";
 import { caseStats, CountWord, hubOf } from "../../lib/case-view";
 import { getTranslator } from "../../lib/i18n-server";
 
@@ -32,6 +33,7 @@ export async function CaseHeader({ investigation, version, tab, base }: {
 }) {
   const tr = await getTranslator();
   const { t } = tr;
+  const text = caseText(tr, investigation);
   const stats = caseStats(version);
   const hub = hubOf(version);
   const fictional = investigation.material === "fictional";
@@ -75,7 +77,7 @@ export async function CaseHeader({ investigation, version, tab, base }: {
           <ol className="flex flex-wrap items-center gap-2">
             <li><Link href="/cases" className="inline-flex min-h-11 items-center transition-colors hover:text-fg md:min-h-0">{t("nav.investigations")}</Link></li>
             <li aria-hidden>/</li>
-            <li><span aria-current="page" className="text-fg-2">{investigation.title}</span></li>
+            <li><span aria-current="page" className="text-fg-2">{text.title}</span></li>
           </ol>
         </nav>
 
@@ -83,10 +85,10 @@ export async function CaseHeader({ investigation, version, tab, base }: {
           <Badge variant="secondary">{t(fictional ? "caseHeader.fictional" : "caseHeader.public")}</Badge>
           {version.status === "partial" ? <Badge variant="outline" className="border-warn/40 text-warn">{t("cases.partlyCollected")}</Badge> : null}
         </div>
-        <h1 className="mt-5 text-h1">{investigation.title}</h1>
-        <p className="mt-5 max-w-[62ch] text-lead text-fg-2">{investigation.summary}</p>
+        <h1 className="mt-5 text-h1">{text.title}</h1>
+        <p className="mt-5 max-w-[62ch] text-lead text-fg-2">{text.summary}</p>
         <p className="mt-3 max-w-[70ch] text-[15px] text-fg-3">
-          <span className="font-medium text-fg-2">{t("caseHeader.question")}</span> {investigation.question}
+          <span className="font-medium text-fg-2">{t("caseHeader.question")}</span> {text.question}
         </p>
 
         <dl className="mt-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
