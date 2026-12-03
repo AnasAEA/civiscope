@@ -334,9 +334,15 @@ else:
     )
     return {
         "machine": platform.machine(),
+        "python": platform.python_version(),
         "uid": os.getuid(),
         "gid": os.getgid(),
         "interfaces": ["lo"],
+        "cgroup_limits": {
+            name: path.read_text().strip()
+            for name in ("cpu.max", "memory.max")
+            if (path := Path("/sys/fs/cgroup") / name).is_file()
+        },
         "analyzer_socket_guard": True,
         "analysis_timeout_seconds": 45,
     }

@@ -77,9 +77,28 @@ jobs:
       - name: Exercise all three entrypoints and the deterministic HTTP analyzer
         run: |
           set -euo pipefail
-          cpus="$(nproc)"
+          runner_cpus="$(nproc)"
+          read -r docker_cpus docker_memory docker_version < <(
+            docker info --format '{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}'
+          )
+          available_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+          cpus="$runner_cpus"
+          if (( cpus > docker_cpus )); then cpus="$docker_cpus"; fi
           if (( cpus > 4 )); then cpus=4; fi
-          docker run --rm --network none --cpus "$cpus" --memory 8g \
+          memory_mib=$((docker_memory * 3 / 4 / 1048576))
+          if (( memory_mib > available_kib / 1024 )); then memory_mib=$((available_kib / 1024)); fi
+          if (( memory_mib > 8192 )); then memory_mib=8192; fi
+          jq -n --arg kernel "$(uname -sr)" --arg arch "$(uname -m)" \
+            --argjson runner_cpus "$runner_cpus" --argjson docker_cpus "$docker_cpus" \
+            --argjson docker_memory "$docker_memory" --argjson available_kib "$available_kib" \
+            --arg docker_version "$docker_version" --argjson cpus "$cpus" \
+            --argjson memory_mib "$memory_mib" \
+            '{runner:{kernel:$kernel, architecture:$arch, logical_cpus:$runner_cpus,
+              available_memory_kib:$available_kib}, docker:{version:$docker_version,
+              logical_cpus:$docker_cpus, memory_bytes:$docker_memory},
+              replay_limits:{cpus:$cpus, memory_mib:$memory_mib, network:"none"}}' \
+            | tee evidence/execution-environment.json
+          docker run --rm --network none --cpus "$cpus" --memory "${memory_mib}m" \
             --mount "type=bind,src=$PWD/verification/api-181,dst=/checks,readonly" \
             --mount "type=bind,src=$PWD/replay-inputs/bundles/search,dst=/published,readonly" \
             --entrypoint python "$OCI_NAME:release" /checks/replay.py \
