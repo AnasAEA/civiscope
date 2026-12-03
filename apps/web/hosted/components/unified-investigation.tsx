@@ -2,13 +2,9 @@
 
 import type { User } from "firebase/auth";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ComparisonProfileNotice } from "@/components/claim-comparison-panel";
-import { EvidenceNeeded } from "@/components/evidence-needed";
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
-import { InvestigationDossier } from "@/components/investigation-dossier";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   parseClaimComparisonSidecar,
@@ -26,7 +22,6 @@ import {
   type ParsedLiveBundle,
 } from "@/lib/live-bundle";
 import {
-  formatEpochSeconds,
   visibilityMeta,
   type LiveVisibility,
 } from "@/lib/live-participation";
@@ -39,8 +34,26 @@ import {
 } from "../lib/citizen-auth";
 import type { CitizenClientConfig } from "../lib/citizen-config";
 import {
+  classifySubmissionError,
+  clearSubmissionAttempt,
+  clearSubmissionDraft,
+  DEFAULT_SUBMISSION_DRAFT,
+  findSubmittedJob,
+  isAmbiguousStartFailure,
+  loadSubmissionAttempt,
+  loadSubmissionDraft,
+  saveSubmissionAttempt,
+  saveSubmissionDraft,
+  unconfirmedSubmissionFeedback,
+  type SubmissionAttempt,
+  type SubmissionDraft,
+  type SubmissionErrorFeedback,
+} from "../lib/investigation-submission";
+import {
   fetchLiveJob,
+  fetchMyInvestigations,
   fetchLiveJobResult,
+  isAbortError,
   LiveApiError,
   startLiveInvestigation,
   submitLiveContribution,
@@ -48,6 +61,9 @@ import {
   type LiveJobSummary,
 } from "../lib/live-api-client";
 import { GoogleMark } from "./google-mark";
+import { DossierWorkspace, type InvestigationTabId } from "./investigation/dossier-workspace";
+import { VersionTimeline } from "./investigation/version-timeline";
+import { InvestigationSubmission } from "./investigation-submission";
 
 const PARSERS = {
   parseArtifact,
@@ -97,32 +113,45 @@ export function UnifiedInvestigation({
   jobId,
   initialVersion = null,
   initialContributeId = null,
+  initialTab = "overview",
   citizenConfig,
 }: {
   mode: "start" | "detail";
   jobId?: string;
   initialVersion?: number | null;
   initialContributeId?: string | null;
+  initialTab?: InvestigationTabId;
   citizenConfig: CitizenClientConfig | null;
 }) {
-  const router = useRouter();
   const [authReady, setAuthReady] = useState(!citizenConfig);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
 
-  // Start form state
-  const [seedUrl, setSeedUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [question, setQuestion] = useState("");
-  const [visibility, setVisibility] = useState<LiveVisibility>("private");
+  // Start form state (delegated to InvestigationSubmission)
+  const [submissionDraft, setSubmissionDraft] = useState<SubmissionDraft>(DEFAULT_SUBMISSION_DRAFT);
+  const [submissionStorageReady, setSubmissionStorageReady] = useState(false);
   const [startBusy, setStartBusy] = useState(false);
-  const [startError, setStartError] = useState("");
+  const [startError, setStartError] = useState<SubmissionErrorFeedback | null>(null);
+  const [submittedJob, setSubmittedJob] = useState<LiveJobSummary | null>(null);
+  const startLockRef = useRef(false);
+  // The last creation POST from this tab, mirrored in sessionStorage (see investigation-submission).
+  const attemptRef = useRef<SubmissionAttempt | null>(null);
+  const [restoringAttempt, setRestoringAttempt] = useState(false);
+  const [lastFinished, setLastFinished] = useState<{ id: string; ready: boolean } | null>(null);
 
   // Detail state
   const [job, setJob] = useState<LiveJobSummary | null>(null);
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
+  // activeVersion is the version the dossier shows. It only changes when that version's own
+  // response arrives, so the timeline, header, citations and graph always describe one bundle.
   const [activeVersion, setActiveVersion] = useState<number | null>(initialVersion);
+  const [loadingVersion, setLoadingVersion] = useState<number | null>(null);
+  const activeVersionRef = useRef<number | null>(initialVersion);
+  const bundleRequestRef = useRef<{ generation: number; controller: AbortController | null }>({
+    generation: 0,
+    controller: null,
+  });
   const [loading, setLoading] = useState(mode === "detail");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFoundError, setNotFoundError] = useState(false);
@@ -144,6 +173,19 @@ export function UnifiedInvestigation({
     versionId: string;
     span: SpanRange | null;
   } | null>(null);
+  const readerRef = useRef<HTMLElement | null>(null);
+
+  // The reader renders below the whole dossier. Bring the highlighted passage into view when a
+  // passage is opened, and move focus there for keyboard and screen reader users.
+  useEffect(() => {
+    if (!readerSelection) return;
+    const node = readerRef.current;
+    if (!node) return;
+    const mark = node.querySelector("mark");
+    if (mark) mark.scrollIntoView({ block: "center" });
+    else node.scrollIntoView({ block: "start" });
+    node.focus({ preventScroll: true });
+  }, [readerSelection]);
 
   useEffect(() => {
     if (!citizenConfig) return;
@@ -165,6 +207,66 @@ export function UnifiedInvestigation({
       return null;
     }
   }, [citizenConfig, user]);
+
+  /**
+   * Loads one version's bundle. A newer call aborts the older request and bumps the generation,
+   * so an answer that arrives late (V2 -> V1 -> V2 with a slow V1) is dropped instead of
+   * replacing the dossier. The record ID must also match the version that was asked for.
+   */
+  const loadBundle = useCallback(
+    async (
+      summary: LiveJobSummary,
+      requestedVersion: number | null,
+      token: string | null
+    ): Promise<ParsedLiveBundle | null> => {
+      if (!jobId) return null;
+      bundleRequestRef.current.controller?.abort();
+      const controller = new AbortController();
+      const generation = bundleRequestRef.current.generation + 1;
+      bundleRequestRef.current = { generation, controller };
+      const isCurrent = () => bundleRequestRef.current.generation === generation;
+      const resolvedVersion = requestedVersion ?? summary.latest_version ?? null;
+      setLoadingVersion(resolvedVersion);
+      try {
+        const raw = await fetchLiveJobResult(jobId, requestedVersion, token, controller.signal);
+        if (!isCurrent()) return null;
+        const parsed = parseLiveAnalysisBundle(raw, PARSERS);
+        const expectedRecord = summary.versions?.find((item) => item.version === resolvedVersion)?.version_record_id;
+        if (parsed && expectedRecord && parsed.versionRecordId && parsed.versionRecordId !== expectedRecord) {
+          setLoadError(`The server answered with a different version than Version ${resolvedVersion}. Reload the page.`);
+          return null;
+        }
+        activeVersionRef.current = resolvedVersion;
+        setActiveVersion(resolvedVersion);
+        setBundle(parsed);
+        setReaderSelection(null);
+        setLoadError(null);
+        if (typeof window !== "undefined" && resolvedVersion) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.get("v") !== String(resolvedVersion)) {
+            url.searchParams.set("v", String(resolvedVersion));
+            window.history.replaceState(window.history.state, "", url.toString());
+          }
+        }
+        return parsed;
+      } catch (err) {
+        if (!isCurrent() || isAbortError(err)) return null;
+        setLoadError(err instanceof Error ? err.message : "Could not load that version.");
+        return null;
+      } finally {
+        if (isCurrent()) {
+          setLoadingVersion(null);
+          bundleRequestRef.current.controller = null;
+        }
+      }
+    },
+    [jobId]
+  );
+
+  useEffect(() => {
+    const requests = bundleRequestRef.current;
+    return () => requests.controller?.abort();
+  }, []);
 
   async function handleInlineGoogleSignIn() {
     if (!citizenConfig) return;
@@ -189,11 +291,9 @@ export function UnifiedInvestigation({
         setJob(summary);
         setLoadError(null);
         setNotFoundError(false);
-        const resolvedVersion = initialVersion ?? summary.latest_version ?? null;
-        setActiveVersion(resolvedVersion);
         if (summary.has_result || (summary.latest_version ?? 0) > 0) {
-          const raw = await fetchLiveJobResult(jobId, initialVersion, token);
-          if (!cancelled) setBundle(parseLiveAnalysisBundle(raw, PARSERS));
+          // A re-run after sign-in keeps the version the reader is already looking at.
+          await loadBundle(summary, activeVersionRef.current ?? initialVersion, token);
         } else {
           setBundle(null);
         }
@@ -212,7 +312,7 @@ export function UnifiedInvestigation({
     return () => {
       cancelled = true;
     };
-  }, [authReady, getToken, initialVersion, jobId, mode, user]);
+  }, [authReady, getToken, initialVersion, jobId, loadBundle, mode, user]);
 
   // Poll while running or cancelling
   useEffect(() => {
@@ -224,10 +324,8 @@ export function UnifiedInvestigation({
         setJob(next);
         if (!isActiveJob(next) && (next.has_result || (next.latest_version ?? 0) > 0)) {
           const nextVer = next.latest_version ?? null;
-          setActiveVersion(nextVer);
-          const raw = await fetchLiveJobResult(jobId, null, token);
-          setBundle(parseLiveAnalysisBundle(raw, PARSERS));
-          if (next.mode === "contribute" && next.state === "complete") {
+          const loaded = await loadBundle(next, nextVer, token);
+          if (loaded && next.mode === "contribute" && next.state === "complete") {
             setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
             setSelectedRequestId(null);
             setContribUrl("");
@@ -238,37 +336,323 @@ export function UnifiedInvestigation({
       }
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [getToken, job, jobId, mode]);
+  }, [getToken, job, jobId, loadBundle, mode]);
 
-  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setStartError("");
-    const check = validateLiveSeedUrl(seedUrl);
-    if (!check.ok) {
-      setStartError(check.error);
+  // Restore saved submission draft in start mode after hydration
+  useEffect(() => {
+    if (mode !== "start") return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const restored = loadSubmissionDraft();
+      if (restored) {
+        setSubmissionDraft(restored);
+      }
+      const attempt = loadSubmissionAttempt();
+      if (attempt) {
+        attemptRef.current = attempt;
+        setRestoringAttempt(true);
+      }
+      setSubmissionStorageReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  // Poll submitted job in start mode while active so phases reflect real backend progress
+  useEffect(() => {
+    if (mode !== "start" || !submittedJob || !isActiveJob(submittedJob)) return;
+    let cancelled = false;
+    const pollJobId = submittedJob.id;
+    const timer = window.setInterval(async () => {
+      try {
+        const token = await getToken();
+        const next = await fetchLiveJob(pollJobId, token);
+        if (cancelled) return;
+        setSubmittedJob(next);
+        if (!isActiveJob(next) && (next.state === "complete" || next.state === "partial")) {
+          clearSubmissionDraft();
+        }
+      } catch {
+        // Keep polling gracefully on transient errors
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [getToken, mode, submittedJob]);
+
+  function rememberAttempt(attempt: SubmissionAttempt | null) {
+    attemptRef.current = attempt;
+    if (attempt) saveSubmissionAttempt(attempt);
+    else clearSubmissionAttempt();
+  }
+
+  /**
+   * Settles an attempt whose 202 this page never saw (or whose page was reloaded): find its job
+   * in the owner's index, then show that job. Never sends a creation POST.
+   */
+  const settleAttempt = useCallback(
+    async (attempt: SubmissionAttempt, knownToken?: string | null) => {
+      const token = knownToken ?? (await getToken());
+      if (!token) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+      let jobId = attempt.state === "accepted" ? attempt.jobId : null;
+      if (!jobId) {
+        let mine;
+        try {
+          mine = await fetchMyInvestigations(token);
+        } catch {
+          setStartError(unconfirmedSubmissionFeedback("lookup_failed"));
+          return;
+        }
+        const found = findSubmittedJob(attempt, mine);
+        if (!found) {
+          setStartError(unconfirmedSubmissionFeedback("not_listed"));
+          return;
+        }
+        jobId = found.id;
+        rememberAttempt({ ...attempt, state: "accepted", jobId });
+      }
+      setStartError(null);
+      try {
+        const current = await fetchLiveJob(jobId, token);
+        if (isActiveJob(current)) {
+          setSubmittedJob(current);
+          return;
+        }
+        // Finished while the page was away: nothing left to protect, offer the result instead.
+        rememberAttempt(null);
+        const ready = current.state === "complete" || current.state === "partial";
+        if (ready) {
+          clearSubmissionDraft();
+          setSubmissionDraft(DEFAULT_SUBMISSION_DRAFT);
+        }
+        setLastFinished({ id: jobId, ready });
+      } catch (err) {
+        if (err instanceof LiveApiError && err.status === 404) {
+          rememberAttempt(null);
+          return;
+        }
+        // The job exists; keep following it and let the poll catch up.
+        setSubmittedJob({
+          id: jobId,
+          mode: "live",
+          state: "running",
+          phase: "queued",
+          progress: 0,
+          elapsed_seconds: 0,
+          has_result: false,
+          error: null,
+          slot_held: true,
+          visibility: attempt.request.visibility,
+        });
+      }
+    },
+    [getToken]
+  );
+
+  // Restore a stored attempt once the session is known (reload of the same tab).
+  useEffect(() => {
+    if (mode !== "start" || !authReady || !restoringAttempt) return;
+    const attempt = attemptRef.current;
+    if (!attempt) {
+      setRestoringAttempt(false);
       return;
     }
-    const token = await getToken();
-    if (!token) {
-      setStartError("Sign in with Google before starting an investigation.");
+    // Signed out: keep the record and ask for the same account (see InvestigationSubmission).
+    if (!user) return;
+    if (user.uid !== attempt.uid) {
+      rememberAttempt(null);
+      setRestoringAttempt(false);
       return;
     }
-    setStartBusy(true);
+    let cancelled = false;
+    void settleAttempt(attempt).finally(() => {
+      if (!cancelled) setRestoringAttempt(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, mode, restoringAttempt, settleAttempt, user]);
+
+  async function snapshotOwnedJobIds(token: string): Promise<string[] | null> {
     try {
-      const created = await startLiveInvestigation(
-        {
-          url: check.url,
-          visibility,
-          title: title.trim() || undefined,
-          question: question.trim() || undefined,
-        },
-        token
+      const mine = await fetchMyInvestigations(token, AbortSignal.timeout(4000));
+      return mine.filter((item) => item.role === "owner").map((item) => item.id);
+    } catch {
+      return null;
+    }
+  }
+
+  function handleDraftChange(next: SubmissionDraft) {
+    setSubmissionDraft(next);
+    saveSubmissionDraft(next);
+    if (startError) setStartError(null);
+  }
+
+  async function handleStartSubmission(cleanUrl: string, options: { force?: boolean } = {}) {
+    if (startLockRef.current) return;
+    setStartError(null);
+    setAuthError("");
+
+    const check = validateLiveSeedUrl(cleanUrl);
+    if (!check.ok) {
+      setStartError(
+        classifySubmissionError({
+          status: 422,
+          code: "invalid_public_url",
+          message: check.error,
+        })
       );
-      router.push(`/investigations/${created.id}`);
+      return;
+    }
+
+    startLockRef.current = true;
+    try {
+      let activeUser = user;
+      if (!activeUser) {
+        if (!citizenConfig) {
+          setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+          return;
+        }
+        setAuthBusy(true);
+        try {
+          activeUser = await signInCitizenWithGoogle(citizenConfig, true);
+          setUser(activeUser);
+        } catch (err) {
+          setAuthError(mapFirebaseAuthError(err));
+          return;
+        } finally {
+          setAuthBusy(false);
+        }
+      }
+
+      if (!citizenConfig || !activeUser) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+
+      setStartBusy(true);
+      let token: string | null = null;
+      try {
+        token = await citizenIdToken(citizenConfig, activeUser);
+      } catch {
+        token = null;
+      }
+      if (!token) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+
+      const earlier = attemptRef.current;
+      if (earlier && earlier.uid !== activeUser.uid) {
+        rememberAttempt(null);
+      } else if (earlier && earlier.request.url === check.url && !options.force) {
+        // Same page, same account, same URL as an attempt this tab already sent: settle that
+        // attempt instead of posting it again. "Submit again" is the only way past this.
+        await settleAttempt(earlier, token);
+        return;
+      }
+
+      const request = {
+        url: check.url,
+        visibility: submissionDraft.visibility,
+        title: submissionDraft.title.trim() || null,
+        question: submissionDraft.question.trim() || null,
+      };
+      const attempt: SubmissionAttempt = {
+        state: "pending",
+        uid: activeUser.uid,
+        request,
+        startedAt: Date.now(),
+        knownJobIds: await snapshotOwnedJobIds(token),
+      };
+      // Written BEFORE the POST: a reload from here on finds the attempt, whatever happens next.
+      rememberAttempt(attempt);
+      let created: LiveJobSummary;
+      try {
+        created = await startLiveInvestigation(
+          {
+            url: request.url,
+            visibility: request.visibility,
+            title: request.title ?? undefined,
+            question: request.question ?? undefined,
+          },
+          token
+        );
+      } catch (err) {
+        const status = err instanceof LiveApiError ? err.status : null;
+        const code = err instanceof LiveApiError ? err.code : null;
+        if (isAmbiguousStartFailure({ status, code })) {
+          await settleAttempt(attempt, token);
+          return;
+        }
+        rememberAttempt(null);
+        throw err;
+      }
+      rememberAttempt({ ...attempt, state: "accepted", jobId: created.id });
+      setLastFinished(null);
+      setSubmittedJob(created);
+      if (!isActiveJob(created) && (created.state === "complete" || created.state === "partial")) {
+        clearSubmissionDraft();
+      }
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : "Could not start the investigation.");
+      if (err instanceof LiveApiError) {
+        setStartError(
+          classifySubmissionError({
+            status: err.status,
+            code: err.code,
+            message: err.message,
+            retryAfter: err.retryAfter,
+          })
+        );
+      } else {
+        setStartError(
+          classifySubmissionError({
+            message: err instanceof Error ? err.message : "Could not start the investigation.",
+          })
+        );
+      }
     } finally {
       setStartBusy(false);
+      startLockRef.current = false;
+    }
+  }
+
+  function handleEditAndRetry() {
+    setSubmittedJob(null);
+    setStartError(null);
+    rememberAttempt(null);
+    saveSubmissionDraft(submissionDraft);
+  }
+
+  // Also used from a running job's panel: the job keeps running, and the form comes back empty so
+  // the same URL is never sent twice by accident.
+  function handleStartAnother() {
+    setSubmittedJob(null);
+    setStartError(null);
+    setAuthError("");
+    setLastFinished(null);
+    rememberAttempt(null);
+    setSubmissionDraft(DEFAULT_SUBMISSION_DRAFT);
+    clearSubmissionDraft();
+  }
+
+  async function handleCheckAgain() {
+    const attempt = attemptRef.current;
+    if (!attempt || startLockRef.current) return;
+    startLockRef.current = true;
+    setStartBusy(true);
+    try {
+      await settleAttempt(attempt);
+    } finally {
+      setStartBusy(false);
+      startLockRef.current = false;
     }
   }
 
@@ -328,9 +712,7 @@ export function UnifiedInvestigation({
       setJob(updated);
       if (!isActiveJob(updated)) {
         const nextVer = updated.latest_version ?? null;
-        setActiveVersion(nextVer);
-        const raw = await fetchLiveJobResult(jobId, null, token);
-        setBundle(parseLiveAnalysisBundle(raw, PARSERS));
+        await loadBundle(updated, nextVer, token);
         setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
         setSelectedRequestId(null);
         setContribUrl("");
@@ -343,16 +725,18 @@ export function UnifiedInvestigation({
   }
 
   async function handleVersionSwitch(versionNumber: number) {
-    if (!jobId) return;
-    setActiveVersion(versionNumber);
-    setReaderSelection(null);
+    if (!jobId || !job) return;
+    if (versionNumber === activeVersionRef.current && loadingVersion === null) return;
+    const summary = job;
+    // Supersede the older request now, not after the token round trip, and remember which click
+    // this is: if another click lands while we wait for the token, this one never starts.
+    bundleRequestRef.current.controller?.abort();
+    const generation = bundleRequestRef.current.generation + 1;
+    bundleRequestRef.current = { generation, controller: null };
+    setLoadingVersion(versionNumber);
     const token = await getToken();
-    try {
-      const raw = await fetchLiveJobResult(jobId, versionNumber, token);
-      setBundle(parseLiveAnalysisBundle(raw, PARSERS));
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Could not load that version.");
-    }
+    if (bundleRequestRef.current.generation !== generation) return;
+    await loadBundle(summary, versionNumber, token);
   }
 
   function handleSelectSource(source: EvidenceSourceView) {
@@ -374,148 +758,36 @@ export function UnifiedInvestigation({
   }
 
   if (mode === "start") {
-    return (
-      <div className="mx-auto max-w-3xl space-y-8">
-        <div>
-          <p className="hosted-kicker">Open citizen investigation</p>
-          <h1 className="text-h1 mt-2">Start a public-web investigation</h1>
-          <p className="mt-4 text-lead text-fg-2">
-            Submit a public HTTPS news or report URL. Civiscope saves dated copies of the article and linked pages,
-            maps observed links and shared passages, and surfaces open evidence requests.
-          </p>
+    if (!authReady || !submissionStorageReady) {
+      return (
+        <div className="mx-auto max-w-2xl space-y-3">
+          <h1 className="text-h1">Investigate a public web page</h1>
+          <p className="text-lead text-fg-2" role="status">Preparing the investigation form…</p>
         </div>
+      );
+    }
 
-        {!authReady ? (
-          <div className="hosted-panel">Checking your session…</div>
-        ) : !user ? (
-          <section className="hosted-panel citizen-card space-y-4" data-section="unified-start-auth">
-            <h2 className="text-[20px] font-semibold text-fg">Sign in to start an investigation</h2>
-            <p className="text-[15px] leading-relaxed text-fg-2">
-              Use your Google account once across Civiscope. New investigations default to Private and only appear in
-              the public directory if you explicitly publish them.
-            </p>
-            {authError ? (
-              <p role="alert" className="form-alert">
-                {authError}
-              </p>
-            ) : null}
-            <div className="workspace-toolbar">
-              {citizenConfig ? (
-                <button
-                  type="button"
-                  className="button-primary inline-flex items-center gap-2"
-                  disabled={authBusy}
-                  onClick={() => void handleInlineGoogleSignIn()}
-                >
-                  <GoogleMark />
-                  {authBusy ? "Signing in…" : "Sign in with Google"}
-                </button>
-              ) : null}
-              <Link href="/login" className="button-secondary">
-                Sign-in options
-              </Link>
-              <Link href="/cases" className="button-secondary">
-                Explore public investigations
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <form onSubmit={(e) => void handleStartSubmit(e)} className="hosted-panel citizen-card space-y-6">
-            <div className="space-y-2">
-              <label htmlFor="unified-seed-url" className="block text-[14px] font-semibold text-fg">
-                Public article URL (HTTPS)
-              </label>
-              <input
-                id="unified-seed-url"
-                type="url"
-                required
-                placeholder="https://example.org/news/article-path"
-                value={seedUrl}
-                onChange={(e) => setSeedUrl(e.target.value)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2.5 text-[15px] text-fg"
-              />
-              <p className="text-[13px] text-fg-3">
-                Use a canonical public HTTPS article URL without tracking query parameters.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="unified-title" className="block text-[14px] font-semibold text-fg">
-                  Investigation title (optional)
-                </label>
-                <input
-                  id="unified-title"
-                  type="text"
-                  maxLength={160}
-                  placeholder="Short descriptive title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14px] text-fg"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="unified-question" className="block text-[14px] font-semibold text-fg">
-                  Verification question (optional)
-                </label>
-                <input
-                  id="unified-question"
-                  type="text"
-                  maxLength={280}
-                  placeholder="What claim or source needs primary evidence?"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14px] text-fg"
-                />
-              </div>
-            </div>
-
-            <fieldset className="space-y-3">
-              <legend className="text-[14px] font-semibold text-fg">Visibility</legend>
-              <div className="grid gap-3">
-                {VISIBILITY_OPTIONS.map((opt) => (
-                  <label
-                    key={opt.value}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors ${
-                      visibility === opt.value
-                        ? "border-accent-strong bg-band/40"
-                        : "border-line bg-surface hover:border-line-2"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="visibility"
-                      value={opt.value}
-                      checked={visibility === opt.value}
-                      onChange={() => setVisibility(opt.value)}
-                      className="mt-1"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-[14.5px] font-semibold text-fg">{opt.label}</span>
-                      <span className="mt-0.5 block text-[13.5px] text-fg-2">{opt.description}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            {startError ? (
-              <p role="alert" className="form-alert">
-                {startError}
-              </p>
-            ) : null}
-
-            <div className="workspace-toolbar">
-              <button type="submit" className="button-primary" disabled={startBusy}>
-                {startBusy ? "Starting investigation…" : "Start investigation"}
-              </button>
-              <Link href="/dashboard" className="button-secondary">
-                Back to Citizen Portal
-              </Link>
-            </div>
-          </form>
-        )}
-      </div>
+    const signedInLabel = user ? user.displayName || user.email || "Google account" : null;
+    return (
+      <InvestigationSubmission
+        draft={submissionDraft}
+        onDraftChange={handleDraftChange}
+        signedInLabel={signedInLabel}
+        googleSignInAvailable={Boolean(citizenConfig)}
+        authBusy={authBusy}
+        authError={authError || null}
+        onSignIn={handleInlineGoogleSignIn}
+        submitting={startBusy}
+        submitError={startError}
+        onSubmit={(cleanUrl) => handleStartSubmission(cleanUrl)}
+        onSubmitAgain={(cleanUrl) => handleStartSubmission(cleanUrl, { force: true })}
+        onCheckAgain={handleCheckAgain}
+        restoring={restoringAttempt ? (user ? "checking" : "sign_in") : null}
+        lastFinished={lastFinished}
+        activeJob={submittedJob}
+        onEditAndRetry={handleEditAndRetry}
+        onStartAnother={handleStartAnother}
+      />
     );
   }
 
@@ -586,7 +858,7 @@ export function UnifiedInvestigation({
         <span className="truncate text-fg">{job?.directory?.title ?? jobId}</span>
       </nav>
 
-      <header className="space-y-4 border-b border-line pb-6">
+      <header className="space-y-4 border-b border-line pb-6" data-section="investigation-header">
         <div className="flex flex-wrap items-center gap-2">
           {vis ? <StatusBadge label={vis.label} tone={vis.tone} /> : null}
           {provenanceBadge ? (
@@ -602,27 +874,12 @@ export function UnifiedInvestigation({
           <p className="max-w-[65ch] text-lead text-fg-2">{job.directory.question}</p>
         ) : null}
 
-        {versions.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 pt-2" aria-label="Investigation versions">
-            {versions.map((v) => (
-              <button
-                key={v.version}
-                type="button"
-                onClick={() => void handleVersionSwitch(v.version)}
-                aria-pressed={activeVersion === v.version}
-                className={`rounded-md border px-3 py-1.5 text-[13.5px] font-medium transition-colors ${
-                  activeVersion === v.version
-                    ? "border-accent-strong bg-band text-accent-deep"
-                    : "border-line bg-surface text-fg-2 hover:border-line-2 hover:text-fg"
-                }`}
-              >
-                V{v.version}
-                {v.contributed_by ? ` · ${v.contributed_by}` : ""}
-                {v.created_at ? ` · ${formatEpochSeconds(v.created_at)}` : ""}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <VersionTimeline
+          versions={versions}
+          activeVersion={activeVersion}
+          loadingVersion={loadingVersion}
+          onSelectVersion={(ver) => void handleVersionSwitch(ver)}
+        />
       </header>
 
       {job && isActiveJob(job) ? (
@@ -685,124 +942,102 @@ export function UnifiedInvestigation({
       ) : null}
 
       {bundle ? (
-        <>
-          <section id="evidence-requests" className="space-y-4">
-            {bundle.evidenceRequests ? (
-              <EvidenceNeeded
-                sequence={activeVersion ?? job?.latest_version ?? 1}
-                hasPreviousVersion={(activeVersion ?? 1) > 1}
-                state={bundle.evidenceRequests}
-                claimComparisons={bundle.claimComparisons}
-                comparisonProfile={bundle.comparisonProfile}
-                sourceHref={(src) => `#reader-${src.versionId}`}
-                onSelectSource={handleSelectSource}
-                onContribute={
-                  job?.visibility === "public_open" || job?.can_contribute
-                    ? handleContributeClick
-                    : undefined
-                }
-              />
-            ) : null}
-
-            {selectedRequestId ? (
-              <section
-                className="hosted-panel citizen-card space-y-4 border-accent-strong"
-                data-section="contextual-contribution"
-              >
-                <div className="citizen-card-head">
-                  <div>
-                    <p className="hosted-kicker">Contribute primary evidence</p>
-                    <h3 className="text-[18px] font-semibold text-fg">
-                      Submit a source for request <code>{selectedRequestId}</code>
-                    </h3>
+        <div id="evidence-requests" className="space-y-8">
+          <DossierWorkspace
+            bundle={bundle}
+            canContribute={Boolean(job?.visibility === "public_open" || job?.can_contribute)}
+            defaultTab={initialContributeId ? "evidence" : initialTab}
+            onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
+            onSelectSource={handleSelectSource}
+            onContributeRequest={handleContributeClick}
+            contributionPanel={
+              selectedRequestId ? (
+                <section
+                  className="hosted-panel citizen-card space-y-4 border-accent-strong"
+                  data-section="contextual-contribution"
+                >
+                  <div className="citizen-card-head">
+                    <div>
+                      <p className="hosted-kicker">Contribute primary evidence</p>
+                      <h3 className="text-[18px] font-semibold text-fg">
+                        Submit a source for request <code>{selectedRequestId}</code>
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      onClick={() => setSelectedRequestId(null)}
+                    >
+                      Close
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    onClick={() => setSelectedRequestId(null)}
-                  >
-                    Close
-                  </button>
-                </div>
 
-                {!user ? (
-                  <div className="space-y-3" data-section="contribute-auth-prompt">
-                    <p className="text-[14.5px] text-fg-2">
-                      Sign in once with Google to submit a primary source for this evidence request. Your selected
-                      request stays open after sign-in.
-                    </p>
-                    {authError ? (
-                      <p role="alert" className="form-alert">
-                        {authError}
+                  {!user ? (
+                    <div className="space-y-3" data-section="contribute-auth-prompt">
+                      <p className="text-[14.5px] text-fg-2">
+                        Sign in once with Google to submit a primary source for this evidence request. Your selected
+                        request stays open after sign-in.
                       </p>
-                    ) : null}
-                    <div className="workspace-toolbar">
-                      {citizenConfig ? (
-                        <button
-                          type="button"
-                          className="button-primary inline-flex items-center gap-2"
-                          disabled={authBusy}
-                          onClick={() => void handleInlineGoogleSignIn()}
-                        >
-                          <GoogleMark />
-                          {authBusy ? "Signing in…" : "Sign in with Google to contribute"}
-                        </button>
+                      {authError ? (
+                        <p role="alert" className="form-alert">
+                          {authError}
+                        </p>
                       ) : null}
+                      <div className="workspace-toolbar">
+                        {citizenConfig ? (
+                          <button
+                            type="button"
+                            className="button-primary inline-flex items-center gap-2"
+                            disabled={authBusy}
+                            onClick={() => void handleInlineGoogleSignIn()}
+                          >
+                            <GoogleMark />
+                            {authBusy ? "Signing in…" : "Sign in with Google to contribute"}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <form onSubmit={(e) => void handleContributionSubmit(e)} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label htmlFor="contrib-url" className="block text-[14px] font-semibold text-fg">
-                        Primary source URL (HTTPS)
-                      </label>
-                      <input
-                        id="contrib-url"
-                        type="url"
-                        required
-                        placeholder="https://official-source.example/document"
-                        value={contribUrl}
-                        onChange={(e) => setContribUrl(e.target.value)}
-                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14.5px] text-fg"
-                      />
-                    </div>
-                    {contribError ? (
-                      <p role="alert" className="form-alert">
-                        {contribError}
-                      </p>
-                    ) : null}
-                    <div className="workspace-toolbar">
-                      <button type="submit" className="button-primary" disabled={contribBusy}>
-                        {contribBusy ? "Submitting source…" : "Submit source"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </section>
-            ) : null}
-          </section>
-
-          {bundle.comparisonProfile ? (
-            <ComparisonProfileNotice profile={bundle.comparisonProfile} />
-          ) : null}
-
-          {bundle.investigation ? (
-            <InvestigationDossier
-              readerBaseHref={`/investigations/${jobId}`}
-              version={bundle.investigation.version}
-              dropped={bundle.investigation.dropped}
-              machineVersion={null}
-              artifactTexts={bundle.artifactTexts}
-              historyAvailable={versions.length > 1}
-              provenance={provenance ?? undefined}
-            />
-          ) : null}
+                  ) : (
+                    <form onSubmit={(e) => void handleContributionSubmit(e)} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="contrib-url" className="block text-[14px] font-semibold text-fg">
+                          Primary source URL (HTTPS)
+                        </label>
+                        <input
+                          id="contrib-url"
+                          type="url"
+                          required
+                          placeholder="https://official-source.example/document"
+                          value={contribUrl}
+                          onChange={(e) => setContribUrl(e.target.value)}
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14.5px] text-fg"
+                        />
+                      </div>
+                      {contribError ? (
+                        <p role="alert" className="form-alert">
+                          {contribError}
+                        </p>
+                      ) : null}
+                      <div className="workspace-toolbar">
+                        <button type="submit" className="button-primary" disabled={contribBusy}>
+                          {contribBusy ? "Submitting source…" : "Submit source"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </section>
+              ) : null
+            }
+          />
 
           {readerArtifact ? (
             <section
+              ref={readerRef}
               id={`reader-${readerArtifact.version_id}`}
-              className="hosted-panel citizen-card space-y-4"
+              tabIndex={-1}
+              className="hosted-panel citizen-card scroll-mt-24 space-y-4"
               aria-label="Saved page passage reader"
+              data-section="saved-passage-reader"
             >
               <div className="citizen-card-head">
                 <h2 className="text-[18px] font-semibold text-fg">Saved page copy</h2>
@@ -823,7 +1058,7 @@ export function UnifiedInvestigation({
               />
             </section>
           ) : null}
-        </>
+        </div>
       ) : null}
     </div>
   );

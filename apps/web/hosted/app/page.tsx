@@ -392,6 +392,11 @@ export default async function Home() {
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
                 <Link href="/cases">Explore investigations</Link>
               </Button>
+              {unifiedLive ? (
+                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
+                  <Link href="/investigations/new">Start investigation</Link>
+                </Button>
+              ) : null}
               {citizen ? (
                 <Button asChild size="lg" variant="outline" className="min-h-11 border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
                   <Link href="/dashboard">Open Citizen Portal</Link>

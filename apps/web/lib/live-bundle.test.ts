@@ -54,7 +54,10 @@ test("parseLiveAnalysisBundle parses format-1 bundles and filters mismatched rev
           requested_url: LIVE_SEED_PRESETS[0].url,
           final_url: LIVE_SEED_PRESETS[0].url,
           fetch_status: "fetched",
+          discovery_method: "seed",
           discovery_parent_url: null,
+          artifact_version_id: "av_wmo",
+          outgoing_links: [{ url: "https://doi.org/10.1007/s00376-025-4541-3" }, {}, "bad link"],
         },
         {
           requested_url: "https://doi.org/10.1007/s00376-025-4541-3",
@@ -105,7 +108,13 @@ test("parseLiveAnalysisBundle parses format-1 bundles and filters mismatched rev
   const parsed = parseLiveAnalysisBundle(raw, PARSERS);
   assert(parsed);
   assert.equal(parsed.publishers.length, 2);
+  assert.equal(parsed.acquisitions[0]?.discoveryMethod, "seed");
+  assert.equal(parsed.acquisitions[0]?.artifactVersionId, "av_wmo");
+  assert.deepEqual(parsed.acquisitions[0]?.outgoingLinkUrls, [raw.run_result.acquisitions[1].requested_url]);
   assert.equal(parsed.acquisitions[1]?.fetchStatus, "blocked_by_robots");
+  assert.equal(parsed.acquisitions[1]?.discoveryMethod, null);
+  assert.equal(parsed.acquisitions[1]?.discoveryParentUrl, LIVE_SEED_PRESETS[0].url);
+  assert.deepEqual(parsed.acquisitions[1]?.outgoingLinkUrls, []);
   assert.equal(parsed.reviewSpans.length, 1);
   assert.equal(parsed.reviewSpans[0]?.span.quote, quote);
   assert.equal(parsed.sourceOverlap.length, 1);
