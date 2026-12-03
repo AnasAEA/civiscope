@@ -23,3 +23,5 @@ TWO_CITIZEN_SHOTS_DIR="$evidence/screenshots/citizen" \
 PACKAGED_SHOTS="$evidence/screenshots/bundles" \
   node hosted/tests/bundle-browser.mjs 2>&1 | tee "$evidence/bundle-browser.log"
 node hosted/tests/packaged-citizen-csp-origin.mjs 2>&1 | tee "$evidence/citizen-csp-origin.log"
+FINDINGS_SHOTS_DIR="$evidence/screenshots/findings" \
+  node hosted/tests/packaged-findings-dossier-browser.mjs 2>&1 | tee "$evidence/findings-dossier-browser.log"
