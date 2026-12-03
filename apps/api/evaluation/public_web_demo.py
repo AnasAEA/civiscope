@@ -24,7 +24,9 @@ from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.acquisition.web_search import (
+    MAX_CLAIM_QUERIES,
     SEARCH_POLICY_VERSION,
+    LocalProviderQuota,
     PublicSearchSource,
     build_search_providers,
 )
@@ -88,6 +90,7 @@ async def acquire(
     investigation_id: str | None = None,
     single_page: bool = False,
     search_provider: str | None = None,
+    search_allowance: int | None = None,
     optimized: bool = False,
 ) -> dict:
     seed_url = normalize_url(raw_url)
@@ -95,6 +98,8 @@ async def acquire(
         raise ValueError("enter a canonical HTTPS URL without a query string or fragment")
     if index_profile and search_provider:
         raise ValueError("choose either --index-profile or --search-provider, not both")
+    if search_allowance is not None and search_allowance < 0:
+        raise ValueError("search_allowance must be non-negative")
     if investigation_id is not None and (
         not investigation_id
         or len(investigation_id) > 64
@@ -106,10 +111,35 @@ async def acquire(
         if optimized
         else PublicLinkSource.for_seed(seed_url)
     )
-    if search_provider and not single_page:
+    if search_provider and not single_page and (search_allowance is None or search_allowance > 0):
         providers = build_search_providers(search_provider)
-        adapter = PublicSearchSource.for_seed_with_search(seed_url, providers, optimized=optimized)
-        discovery_budget = min(4, len(providers) * 2)
+        allowance = (
+            min(MAX_CLAIM_QUERIES, search_allowance)
+            if search_allowance is not None
+            else MAX_CLAIM_QUERIES
+        )
+        # Hard-cap the collector process to the exact allowance granted by the gateway.
+        job_quota = (
+            LocalProviderQuota(
+                max_per_investigation=allowance,
+                max_global_daily=allowance,
+                max_global_total=allowance,
+            )
+            if search_allowance is not None
+            else None
+        )
+        adapter = PublicSearchSource.for_seed_with_search(
+            seed_url,
+            providers,
+            max_queries=allowance,
+            quota=job_quota,
+            optimized=optimized,
+        )
+        discovery_budget = (
+            min(allowance, len(providers) * allowance)
+            if search_allowance is not None
+            else min(4, len(providers) * 2)
+        )
     elif index_profile:
         adapter = govuk_index_source(link_source)
         discovery_budget = 0 if single_page else 1

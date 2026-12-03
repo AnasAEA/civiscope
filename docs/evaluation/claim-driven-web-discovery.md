@@ -45,10 +45,17 @@ quotas, and gracefully falls back to hyperlink-only acquisition on errors or exh
   - **Fail-closed search behavior:** any Firestore outage (`CloudError`, timeout), malformed quota
     state, or exhausted contention retries denies search (0 provider requests sent), records a
     `BOUNDED_SCOPE` degradation note, and degrades cleanly to hyperlink-only acquisition.
-  - **IAM separation for hosted integration:** `civiscope-live-collect` currently carries no
-    Firestore IAM; only the gateway holds Firestore read/write access. The gateway should call
-    `HostedSearchQuota.reserve(n)` upfront before enabling search on a dispatched collector execution,
-    keeping `civiscope-live-collect` free of GCP data IAM.
+  - **Production gateway-to-collector wiring & IAM separation:** `civiscope-live-collect` carries
+    no Firestore IAM; only the gateway holds Firestore read/write access. In
+    `apps/api/evaluation/public_web_live.py`, `LiveJobs.start()` calls
+    `HostedSearchQuota.reserve(allowance)` upfront (only when `LIVE_SEARCH_PROVIDER` is configured
+    and `mode == "seed"`) and passes the exact granted `[provider, allowance]` in the Cloud Run Job
+    execution args. On the collector side, `collect_task()` enforces `_effective_search_grant()`
+    (disabling search on `mode == "single"`, `CLOUD_RUN_TASK_ATTEMPT > 0`, or
+    `CLOUD_RUN_TASK_INDEX > 0`) and `acquire(..., search_allowance=...)` hard-caps the collector
+    process to the exact gateway-reserved allowance via `max_queries`, `LocalProviderQuota`, and
+    `AcquisitionBudget.max_discovery_requests`. A rejected or timed-out execution start never
+    refunds or replays the Firestore debit.
 - **Graceful fallback:** HTTP 401/402/429/5xx, timeouts, DNS/TLS errors, or exhausted/unavailable
   quotas record a `BOUNDED_SCOPE` degradation note and fall back to hyperlink-only acquisition
   without failing the investigation.
@@ -72,8 +79,40 @@ quotas, and gracefully falls back to hyperlink-only acquisition on errors or exh
 
 ## Measured 3-arm live benchmark (matched 5-page / 22 s budget, 2–3 Dec 2026)
 
-Command (from `apps/api`; pass `--provider tavily` once `TAVILY_API_KEY` or `TAVILY_API_KEY_FILE`
-is configured):
+### Authenticated Tavily Basic (`--provider tavily`, `TAVILY_API_KEY_FILE`)
+
+Command (from `apps/api`):
+
+```sh
+TAVILY_API_KEY_FILE=~/.config/civiscope/tavily.key PYTHONPATH=evaluation \
+  uv run --locked --offline python evaluation/claim_discovery_benchmark.py --provider tavily
+```
+
+| Seed | Arm | Collect (s) | HTTP (DoH) | Search reqs / hits | Acquired docs | New indep. search URLs | Relevant claim passages | Indep. corroboration sites | Comparisons (S/C/A) | Est. PAYG |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| Met Office 2024 | Baseline links | 5.203 | 8 (4) | 0 / 0 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.00 |
+| Met Office 2024 | Optimized links (#172) | 2.811 | 12 (6) | 0 / 0 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.00 |
+| Met Office 2024 | Optimized search (`tavily`) | 6.556 | 24 (12) | 2 / 10 | 2 | 0 | 3 | none | 0 / 0 / 3 | \$0.016 |
+| NASA DART | Baseline links | 5.047 | 5 (2) | 0 / 0 | 1 | 0 | 0 | none | 0 / 0 / 3 | \$0.00 |
+| NASA DART | Optimized links (#172) | 2.727 | 5 (2) | 0 / 0 | 1 | 0 | 0 | none | 0 / 0 / 3 | \$0.00 |
+| NASA DART | Optimized search (`tavily`) | 6.718 | 24 (12) | 2 / 12 | 3 | 2 (`jhuapl.edu`, `sciencedaily.com`) | **6** (+6) | **`jhuapl.edu`, `sciencedaily.com`** | 0 / 0 / 3 | \$0.016 |
+| WMO 2024 | Baseline links | 9.432 | 20 (10) | 0 / 0 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.00 |
+| WMO 2024 | Optimized links (#172) | 3.481 | 20 (10) | 0 / 0 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.00 |
+| WMO 2024 | Optimized search (`tavily`) | 7.083 | 24 (12) | 2 / 10 | 4 | 0 | 9 | `copernicus.eu`, `metoffice.gov.uk` | 0 / 0 / 3 | \$0.016 |
+
+- **Evidence gain on zero-hyperlink seed (NASA DART):** Tavily Basic discovered 12 candidates and
+  acquired 2 new independent originals (`www.jhuapl.edu/news/news-releases/221011-dart-mission-impact-changed-asteroids-motion-in-space`
+  and `sciencedaily.com/releases/2022/10/221011234329.htm`), increasing relevant claim passages from
+  `0 -> 6` and independent corroboration sites from `0 -> 2` (`jhuapl.edu`, `sciencedaily.com`) in
+  `6.718 s`.
+- **Credit reconciliation:** `6` Basic search requests executed (`2` per seed × `3` seeds; expected
+  `6` credits out of `1,000` free Researcher monthly credits, `\$0.00` actual spend, theoretical
+  PAYG equivalent `\$0.048` total / `\$0.016` per investigation). Tavily's `/usage` endpoint
+  reported `current_plan="Researcher"`, `plan_limit=1000`, `paygo_usage=0`, and `plan_usage=0` both
+  before and 3 minutes after the run (showing delayed provider metering rollup — which is why
+  Civiscope enforces its own authoritative Firestore `HostedSearchQuota` before dispatch).
+
+### Keyless baseline (`--provider keyless-open`)
 
 ```sh
 PYTHONPATH=evaluation uv run --locked --offline python evaluation/claim_discovery_benchmark.py --provider keyless-open
@@ -94,7 +133,10 @@ PYTHONPATH=evaluation uv run --locked --offline python evaluation/claim_discover
 ## Hosted integration recommendation
 
 1. **Land G's `#172` optimizations first** (42–45% latency reduction with identical or better evidence yield at €0.00 cost).
-2. **Run the exact 3-arm benchmark with `--provider tavily`** as soon as a free Researcher key is provided in `TAVILY_API_KEY_FILE` (projected cost: \$0.00 within 1,000 free monthly credits; \$0.016/investigation at 2 Basic queries beyond free tier).
+2. **Authenticated Tavily Basic validation completed:** added 2 independent sources and 6 relevant
+   claim passages on the zero-hyperlink NASA DART seed (`jhuapl.edu`, `sciencedaily.com`) in 6.7 s
+   at `\$0.00` actual spend within the 1,000 free Researcher monthly credits (`\$0.016`/investigation
+   theoretical PAYG equivalent at 2 Basic queries).
 3. **Gate hosted search behind an explicit opt-in flag** (`LIVE_SEARCH_PROVIDER=tavily`,
    `TAVILY_API_KEY_FILE` from isolated live-project Secret Manager mounted only on
    `civiscope-live-collect`) with gateway-side `HostedSearchQuota.reserve()` backed by Firestore

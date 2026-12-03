@@ -239,3 +239,184 @@ def test_collector_fails_closed_on_hosted_quota_outage_and_keeps_hyperlinks(
     assert run.budget.discovery_requests == 0
     assert {a.source_url for a in run.artifacts} == {SEED, LINKED}
     assert any("degraded gracefully" in lim.detail for lim in run.coverage_limitations)
+
+
+def test_gateway_concurrent_dispatch_never_exceeds_global_search_quota(cloud_module, monkeypatch):
+    """Concurrent gateway starts across replicas cannot exceed global Firestore search quota."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_live
+
+    store = cloud_module.MemoryStore()
+    dispatched: list[list[str]] = []
+
+    class RecordingExecutions:
+        def __init__(self) -> None:
+            self.counter = 0
+
+        async def start(self, args: list[str]) -> str:
+            self.counter += 1
+            dispatched.append(list(args))
+            return (
+                f"projects/example/locations/europe-west9/jobs/collect/executions/ex-{self.counter}"
+            )
+
+        async def get(self, name: str):
+            return cloud_module.Execution(name, "running")
+
+        async def cancel(self, name: str) -> None:
+            return None
+
+    executions = RecordingExecutions()
+
+    async def noop_analyze(_payload):
+        return {}
+
+    async def start_from_replica(actor: str) -> dict:
+        quota = cloud_module.HostedSearchQuota(
+            store,
+            max_per_investigation=2,
+            max_global_daily=4,
+            max_global_total=4,
+            max_retries=20,
+            retry_backoff=0.0,
+            today_fn=lambda: "2026-12-03",
+        )
+        gateway = public_web_live.LiveJobs(
+            store,
+            executions,
+            noop_analyze,
+            limit=500,
+            stop_at=int(1e12),
+            metadata=store,
+            slots=5,
+            search_provider="tavily",
+            search_quota=quota,
+            search_allowance=2,
+        )
+        return await gateway.start(actor, SEED)
+
+    actors = [f"{i}" * 32 for i in range(1, 5)]
+
+    async def run():
+        return await asyncio.gather(*(start_from_replica(actor) for actor in actors))
+
+    summaries = asyncio.run(run())
+    assert len(summaries) == 4
+    assert len(dispatched) == 4
+
+    with_search = [args for args in dispatched if len(args) == 8]
+    hyperlink_only = [args for args in dispatched if len(args) == 6]
+    assert len(with_search) == 2
+    assert len(hyperlink_only) == 2
+    assert all(args[6:] == ["tavily", "2"] for args in with_search)
+
+    raw, _ = asyncio.run(store.read(cloud_module.SEARCH_QUOTA_DOC))
+    assert raw is not None
+    assert json.loads(raw.decode("utf-8")) == {"daily": {"2026-12-03": 4}, "total": 4}
+
+
+def test_gateway_repeated_dispatch_after_rejection_and_missing_quota_fails_closed(
+    cloud_module, monkeypatch
+):
+    """A rejected start never refunds/replays quota; missing quota fails closed to links."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_live
+
+    store = cloud_module.MemoryStore()
+    dispatched: list[list[str]] = []
+    reject_next = True
+
+    class FlakyExecutions:
+        async def start(self, args: list[str]) -> str:
+            nonlocal reject_next
+            dispatched.append(list(args))
+            if reject_next:
+                reject_next = False
+                raise cloud_module.RunRejected("run refused the request (403)")
+            return "projects/example/locations/europe-west9/jobs/collect/executions/ex-2"
+
+        async def get(self, name: str):
+            return cloud_module.Execution(name, "running")
+
+        async def cancel(self, name: str) -> None:
+            return None
+
+    async def noop_analyze(_payload):
+        return {}
+
+    quota = cloud_module.HostedSearchQuota(
+        store,
+        max_per_investigation=2,
+        max_global_daily=2,
+        max_global_total=2,
+        retry_backoff=0.0,
+        today_fn=lambda: "2026-12-03",
+    )
+    gateway = public_web_live.LiveJobs(
+        store,
+        FlakyExecutions(),
+        noop_analyze,
+        limit=500,
+        stop_at=int(1e12),
+        metadata=store,
+        slots=5,
+        search_provider="tavily",
+        search_quota=quota,
+        search_allowance=2,
+    )
+
+    first = asyncio.run(gateway.start("a" * 32, SEED))
+    assert first["state"] == "failed"
+    assert dispatched[0][6:] == ["tavily", "2"]
+
+    # Repeated dispatch sees exhausted global cap (2/2) and degrades to hyperlink-only.
+    second = asyncio.run(gateway.start("b" * 32, SEED))
+    assert second["state"] == "running"
+    assert len(dispatched[1]) == 6
+
+    # Missing quota object also fails closed even if search_provider is configured.
+    no_quota_dispatched: list[list[str]] = []
+
+    class CaptureExecutions:
+        async def start(self, args: list[str]) -> str:
+            no_quota_dispatched.append(list(args))
+            return "projects/example/locations/europe-west9/jobs/collect/executions/ex-3"
+
+        async def get(self, name: str):
+            return cloud_module.Execution(name, "running")
+
+        async def cancel(self, name: str) -> None:
+            return None
+
+    no_quota_gateway = public_web_live.LiveJobs(
+        cloud_module.MemoryStore(),
+        CaptureExecutions(),
+        noop_analyze,
+        limit=500,
+        stop_at=int(1e12),
+        slots=5,
+        search_provider="tavily",
+        search_quota=None,
+        search_allowance=2,
+    )
+    asyncio.run(no_quota_gateway.start("c" * 32, SEED))
+    assert len(no_quota_dispatched[0]) == 6
+
+
+def test_collector_retry_and_duplicate_task_guards_disable_search(monkeypatch):
+    """Retried or fanned-out Cloud Run tasks cannot double-spend a reserved search allowance."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_live
+
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "0")
+    monkeypatch.setenv("CLOUD_RUN_TASK_INDEX", "0")
+    assert public_web_live._effective_search_grant("seed", "tavily", "2") == ("tavily", 2)
+    assert public_web_live._effective_search_grant("single", "tavily", "2") == (None, 0)
+    assert public_web_live._effective_search_grant("seed", "tavily", "0") == (None, 0)
+
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "1")
+    assert public_web_live._effective_search_grant("seed", "tavily", "2") == (None, 0)
+
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "0")
+    monkeypatch.setenv("CLOUD_RUN_TASK_INDEX", "1")
+    assert public_web_live._effective_search_grant("seed", "tavily", "2") == (None, 0)
