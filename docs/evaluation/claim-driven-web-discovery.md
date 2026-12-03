@@ -5,11 +5,11 @@ Hosted search integration reconciled directly onto the serving gateway lineage (
 public indexing, citizen identity, visibility controls, owner publication actions, contributions,
 immutable V1/V2 history, `#169` reindex repair, and stage-165 callback/token-audience handling).
 
-- **Collector optimization dependency (`#173` pinned at `1c03fb15749cbf9522bf50e2a0612699e94136f6`):**
-  incorporates G's corrected `#173` collector pin resolving all four of H's concurrency/pacing
-  findings (Crawl-delay floor preserved on slowdowns, same-host `Retry-After` loop revalidation,
-  DNS teardown task draining, separated `_inflight` vs. `_completed` DNS cache). Activated strictly
-  by explicit opt-in (`LIVE_COLLECTOR_OPTIMIZED=1`, default off); M3/M4/M5 remain excluded.
+- **Collector optimization dependency (`#173` pinned at `ade152d523c7d70ea77ec716861a2104b4802585`):**
+  preserves the publisher Crawl-delay floor, rechecks `Retry-After` before dispatch, and applies
+  DNS cache TTL only to completed lookups. Each lookup drains its A and AAAA tasks before returning
+  an error or cancellation, and context exit drains any orphaned lookups before closing the session.
+  Enable with `LIVE_COLLECTOR_OPTIMIZED=1` (default off). M3/M4/M5 remain excluded.
 - **Included:** Tavily Basic (`PublicSearchSource`, policy `public-link-demo` version `2-search`),
   reserved front search slots, bilingual/legal query generation (preventing Unicode accent clipping
   and byline noise), Firestore distributed quota accounting (`HostedSearchQuota`, hard ceiling

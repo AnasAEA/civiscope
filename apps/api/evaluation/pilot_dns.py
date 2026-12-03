@@ -138,7 +138,17 @@ class PublicDnsLookup:
                     if item.get("type") == record_type
                 ]
 
-        ipv4, ipv6 = await asyncio.gather(records(1), records(28))
+        tasks = [asyncio.create_task(records(record_type)) for record_type in (1, 28)]
+        try:
+            ipv4, ipv6 = await asyncio.gather(*tasks)
+        except BaseException:
+            # A failed record can leave its sibling running. Caller cancellation may
+            # already have reached that sibling, so let its cleanup finish.
+            for task in tasks:
+                if not task.done() and not task.cancelling():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
         return ipv4 + ipv6
 
     async def lookup(self, host: str, timeout: float) -> list[str]:
