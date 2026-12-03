@@ -1,0 +1,11 @@
+{
+  "note": "Deterministic normalized bundle hashes from the source-level matrix (c3fa231, d0f10bc, 8ffe28d agree). Normalized = without analysis_seconds, comparison_profile, machine_version.created_at, machine_version.run_id and run_result.request.run_id.",
+  "deterministic": {
+    "v1-legacy": "c0d102a0f290205c39cab449fd84912c7060d8014c89e57dc8bd69e3fb41c0dd",
+    "v1-search": "a2267853fe8d3203b47e44d1efc21369105c9ab8204e6bd51450cde8ea81f792",
+    "v1-search-503": "f3cf6e6f80fbb631b5bd63f0668ce599100b401328e5ea7b1adca9721895c10c",
+    "v2-503-mixed": "e0994c0257e7046d84f740b92353bbfee85fbf891301f01f184a7f7be290dcac",
+    "v2-legacy": "6a90c34d97763e3f84b3dc05e27dbf329ce75b01003709894f3872cd61f3e5cd",
+    "v2-search-mixed": "9b4a70f6a8c7ffc62acbe54b0ed59e27b5a564b41022fe4ac59feeb4d4e9dba0"
+  }
+}

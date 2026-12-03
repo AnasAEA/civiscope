@@ -1,0 +1,154 @@
+name: Native analyzer replay for #183
+
+on:
+  push:
+    branches: [verification/native-d0f10bc]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_RUN: '47074675731'
+  ARTIFACT_ID: '15703686556'
+  EXPECTED_HEAD: d0f10bc65e4a7c9ad5cf2e3496772946599935e4
+  EXPECTED_TREE: de6b848bcade2a1c2b86141f219555c44580ac78
+  MANIFEST: sha256:57f5574031be3214299ddde826f222b415a3f71c17b602c74f22b40feb485e2b
+  ZIP_SHA256: ec37c8b58b5e144dcfc5c86e40dad78c59a4acd7bc74763beab75b61d582c1aa
+  IMAGE: civiscope-183:verified
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the canonical archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(git rev-parse "$EXPECTED_HEAD^{tree}")" = "$EXPECTED_TREE"
+          git merge-base --is-ancestor "$EXPECTED_HEAD" HEAD
+          git diff --exit-code "$EXPECTED_HEAD" HEAD -- . \
+            ':(exclude).github/workflows/native-183-verification.yml' \
+            ':(exclude)verification/native-183'
+          evidence="$RUNNER_TEMP/evidence"
+          mkdir -p "$evidence" "$RUNNER_TEMP/semantic-oci"
+          {
+            uname -a
+            cat /etc/os-release
+            lscpu
+            docker version
+          } > "$evidence/runner.txt"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            --jq '{id,head_sha,conclusion,path}' > "$evidence/build-run.json"
+          jq -e --arg head "$EXPECTED_HEAD" '.head_sha == $head and .conclusion == "success"' \
+            "$evidence/build-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" \
+            --jq '{id,digest,expired,workflow_run,size_in_bytes}' > "$evidence/artifact.json"
+          jq -e --arg digest "sha256:$ZIP_SHA256" --argjson run "$BUILD_RUN" \
+            '.digest == $digest and .workflow_run.id == $run and .expired == false' "$evidence/artifact.json"
+          cd "$RUNNER_TEMP/semantic-oci"
+          curl --location --fail --silent --show-error --retry 2 --max-time 180 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o semantic.zip
+          printf '%s  semantic.zip\n' "$ZIP_SHA256" | sha256sum --check | tee "$evidence/archive-checksums.txt"
+          unzip -q semantic.zip
+          sha256sum --check SHA256SUMS | tee -a "$evidence/archive-checksums.txt"
+          archive=civiscope-semantic-analyzer.tar
+          python3 "$GITHUB_WORKSPACE/verification/native-183/verify_archive.py" \
+            "$archive" release.json "$MANIFEST" "$evidence/archive-integrity.json" "$GITHUB_WORKSPACE"
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+          test "$(skopeo inspect --format '{{.Digest}}' "oci-archive:$archive")" = "$MANIFEST"
+          skopeo copy "oci-archive:$archive" "docker-daemon:$IMAGE"
+          test "$(docker inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/amd64
+          test "$(docker inspect --format '{{.Id}}' "$IMAGE")" = "$(jq -er .config_digest "$evidence/archive-integrity.json")"
+      - name: Verify the offline runtime and all model files
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          checks="$GITHUB_WORKSPACE/apps/api/evaluation/semantic_pipeline"
+          docker run --rm --network none --cpus 4 --memory 8g \
+            --mount "type=bind,src=$checks,dst=/check,readonly" --entrypoint python "$IMAGE" \
+            /check/verify_bundle.py /srv/models --expect /check/model-bundle.json \
+            --write /tmp/verified-model-bundle.json > "$evidence/model-integrity.json"
+          cmp "$checks/model-bundle.json" "$RUNNER_TEMP/semantic-oci/model-provenance/model-bundle.json"
+          docker run --rm --network none --cpus 4 --memory 8g --entrypoint python "$IMAGE" -c '
+          import importlib.util
+          import json
+          import os
+          import platform
+          import socket
+          import sys
+
+          sys.path.insert(0, "/srv")
+          from public_web_demo import _disable_network_sockets
+          from public_web_live import ANALYSIS_TIMEOUT, analyzer_from_env
+          from civiscope_api.claim_comparison.semantic import DEFAULT_DEADLINE_SECONDS
+
+          assert platform.machine() == "x86_64"
+          assert os.getuid() == os.getgid() == 65532
+          assert {name for _, name in socket.if_nameindex()} == {"lo"}
+          assert ANALYSIS_TIMEOUT == 45 and DEFAULT_DEADLINE_SECONDS == 33 and analyzer_from_env()
+          assert all(importlib.util.find_spec(name) is None for name in ("torch", "transformers"))
+          _disable_network_sockets()
+          try:
+              socket.socket()
+          except RuntimeError as error:
+              assert str(error) == "network access is disabled during offline analysis"
+          else:
+              raise AssertionError("offline socket guard did not reject a socket")
+          print(json.dumps({"machine": platform.machine(), "uid": os.getuid(), "gid": os.getgid(),
+                            "interfaces": ["lo"], "socket_guard": True, "torch_and_transformers_absent": True,
+                            "analysis_timeout_seconds": ANALYSIS_TIMEOUT,
+                            "semantic_deadline_seconds": DEFAULT_DEADLINE_SECONDS}))
+          ' > "$evidence/offline-runtime.json"
+      - name: Open the frozen inputs
+        env:
+          REPLAY_KEY: ${{ secrets.CIVISCOPE_REPLAY_D0F10BC }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/replay-inputs"
+          cd "$RUNNER_TEMP/replay-inputs"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:REPLAY_KEY \
+            -in "$GITHUB_WORKSPACE/verification/native-183/replay-inputs.tar.gz.enc" -out inputs.tar.gz
+          unset REPLAY_KEY
+          sha256sum --check "$GITHUB_WORKSPACE/verification/native-183/inputs.sha256"
+          tar -xzf inputs.tar.gz
+      - name: Run the uninstrumented frozen and search suites
+        id: ordinary
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          status=0
+          for suite in frozen f1 capitals search; do
+            python3 verification/native-183/replay.py --image "$IMAGE" \
+              --release "$RUNNER_TEMP/semantic-oci/release.json" --inputs "$RUNNER_TEMP/replay-inputs" \
+              --suite "$suite" --bundles "$evidence/bundles/$suite" \
+              --output "$evidence/$suite.json" || status=1
+          done
+          exit "$status"
+      - name: Replay the CPI diagnostics using the same inputs
+        if: always() && steps.ordinary.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          mkdir -p "$evidence/traces"
+          python3 verification/native-183/replay.py --image "$IMAGE" \
+            --release "$RUNNER_TEMP/semantic-oci/release.json" --inputs "$RUNNER_TEMP/replay-inputs" \
+            --suite trace --bundles "$evidence/bundles/frozen" --output "$evidence/traces/summary.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-replay-d0f10bc
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 7
+          if-no-files-found: error
