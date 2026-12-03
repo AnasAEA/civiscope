@@ -5,10 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { ComparisonProfileNotice } from "@/components/claim-comparison-panel";
-import { EvidenceNeeded } from "@/components/evidence-needed";
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
-import { InvestigationDossier } from "@/components/investigation-dossier";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   parseClaimComparisonSidecar,
@@ -26,7 +23,6 @@ import {
   type ParsedLiveBundle,
 } from "@/lib/live-bundle";
 import {
-  formatEpochSeconds,
   visibilityMeta,
   type LiveVisibility,
 } from "@/lib/live-participation";
@@ -48,6 +44,8 @@ import {
   type LiveJobSummary,
 } from "../lib/live-api-client";
 import { GoogleMark } from "./google-mark";
+import { DossierWorkspace } from "./investigation/dossier-workspace";
+import { VersionTimeline } from "./investigation/version-timeline";
 
 const PARSERS = {
   parseArtifact,
@@ -602,27 +600,11 @@ export function UnifiedInvestigation({
           <p className="max-w-[65ch] text-lead text-fg-2">{job.directory.question}</p>
         ) : null}
 
-        {versions.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 pt-2" aria-label="Investigation versions">
-            {versions.map((v) => (
-              <button
-                key={v.version}
-                type="button"
-                onClick={() => void handleVersionSwitch(v.version)}
-                aria-pressed={activeVersion === v.version}
-                className={`rounded-md border px-3 py-1.5 text-[13.5px] font-medium transition-colors ${
-                  activeVersion === v.version
-                    ? "border-accent-strong bg-band text-accent-deep"
-                    : "border-line bg-surface text-fg-2 hover:border-line-2 hover:text-fg"
-                }`}
-              >
-                V{v.version}
-                {v.contributed_by ? ` · ${v.contributed_by}` : ""}
-                {v.created_at ? ` · ${formatEpochSeconds(v.created_at)}` : ""}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <VersionTimeline
+          versions={versions}
+          activeVersion={activeVersion}
+          onSelectVersion={(ver) => void handleVersionSwitch(ver)}
+        />
       </header>
 
       {job && isActiveJob(job) ? (
@@ -685,124 +667,100 @@ export function UnifiedInvestigation({
       ) : null}
 
       {bundle ? (
-        <>
-          <section id="evidence-requests" className="space-y-4">
-            {bundle.evidenceRequests ? (
-              <EvidenceNeeded
-                sequence={activeVersion ?? job?.latest_version ?? 1}
-                hasPreviousVersion={(activeVersion ?? 1) > 1}
-                state={bundle.evidenceRequests}
-                claimComparisons={bundle.claimComparisons}
-                comparisonProfile={bundle.comparisonProfile}
-                sourceHref={(src) => `#reader-${src.versionId}`}
-                onSelectSource={handleSelectSource}
-                onContribute={
-                  job?.visibility === "public_open" || job?.can_contribute
-                    ? handleContributeClick
-                    : undefined
-                }
-              />
-            ) : null}
-
-            {selectedRequestId ? (
-              <section
-                className="hosted-panel citizen-card space-y-4 border-accent-strong"
-                data-section="contextual-contribution"
-              >
-                <div className="citizen-card-head">
-                  <div>
-                    <p className="hosted-kicker">Contribute primary evidence</p>
-                    <h3 className="text-[18px] font-semibold text-fg">
-                      Submit a source for request <code>{selectedRequestId}</code>
-                    </h3>
+        <div id="evidence-requests" className="space-y-8">
+          <DossierWorkspace
+            bundle={bundle}
+            canContribute={Boolean(job?.visibility === "public_open" || job?.can_contribute)}
+            defaultTab={initialContributeId ? "evidence" : "overview"}
+            onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
+            onSelectSource={handleSelectSource}
+            onContributeRequest={handleContributeClick}
+            contributionPanel={
+              selectedRequestId ? (
+                <section
+                  className="hosted-panel citizen-card space-y-4 border-accent-strong"
+                  data-section="contextual-contribution"
+                >
+                  <div className="citizen-card-head">
+                    <div>
+                      <p className="hosted-kicker">Contribute primary evidence</p>
+                      <h3 className="text-[18px] font-semibold text-fg">
+                        Submit a source for request <code>{selectedRequestId}</code>
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      onClick={() => setSelectedRequestId(null)}
+                    >
+                      Close
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    onClick={() => setSelectedRequestId(null)}
-                  >
-                    Close
-                  </button>
-                </div>
 
-                {!user ? (
-                  <div className="space-y-3" data-section="contribute-auth-prompt">
-                    <p className="text-[14.5px] text-fg-2">
-                      Sign in once with Google to submit a primary source for this evidence request. Your selected
-                      request stays open after sign-in.
-                    </p>
-                    {authError ? (
-                      <p role="alert" className="form-alert">
-                        {authError}
+                  {!user ? (
+                    <div className="space-y-3" data-section="contribute-auth-prompt">
+                      <p className="text-[14.5px] text-fg-2">
+                        Sign in once with Google to submit a primary source for this evidence request. Your selected
+                        request stays open after sign-in.
                       </p>
-                    ) : null}
-                    <div className="workspace-toolbar">
-                      {citizenConfig ? (
-                        <button
-                          type="button"
-                          className="button-primary inline-flex items-center gap-2"
-                          disabled={authBusy}
-                          onClick={() => void handleInlineGoogleSignIn()}
-                        >
-                          <GoogleMark />
-                          {authBusy ? "Signing in…" : "Sign in with Google to contribute"}
-                        </button>
+                      {authError ? (
+                        <p role="alert" className="form-alert">
+                          {authError}
+                        </p>
                       ) : null}
+                      <div className="workspace-toolbar">
+                        {citizenConfig ? (
+                          <button
+                            type="button"
+                            className="button-primary inline-flex items-center gap-2"
+                            disabled={authBusy}
+                            onClick={() => void handleInlineGoogleSignIn()}
+                          >
+                            <GoogleMark />
+                            {authBusy ? "Signing in…" : "Sign in with Google to contribute"}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <form onSubmit={(e) => void handleContributionSubmit(e)} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label htmlFor="contrib-url" className="block text-[14px] font-semibold text-fg">
-                        Primary source URL (HTTPS)
-                      </label>
-                      <input
-                        id="contrib-url"
-                        type="url"
-                        required
-                        placeholder="https://official-source.example/document"
-                        value={contribUrl}
-                        onChange={(e) => setContribUrl(e.target.value)}
-                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14.5px] text-fg"
-                      />
-                    </div>
-                    {contribError ? (
-                      <p role="alert" className="form-alert">
-                        {contribError}
-                      </p>
-                    ) : null}
-                    <div className="workspace-toolbar">
-                      <button type="submit" className="button-primary" disabled={contribBusy}>
-                        {contribBusy ? "Submitting source…" : "Submit source"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </section>
-            ) : null}
-          </section>
-
-          {bundle.comparisonProfile ? (
-            <ComparisonProfileNotice profile={bundle.comparisonProfile} />
-          ) : null}
-
-          {bundle.investigation ? (
-            <InvestigationDossier
-              readerBaseHref={`/investigations/${jobId}`}
-              version={bundle.investigation.version}
-              dropped={bundle.investigation.dropped}
-              machineVersion={null}
-              artifactTexts={bundle.artifactTexts}
-              historyAvailable={versions.length > 1}
-              provenance={provenance ?? undefined}
-            />
-          ) : null}
+                  ) : (
+                    <form onSubmit={(e) => void handleContributionSubmit(e)} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="contrib-url" className="block text-[14px] font-semibold text-fg">
+                          Primary source URL (HTTPS)
+                        </label>
+                        <input
+                          id="contrib-url"
+                          type="url"
+                          required
+                          placeholder="https://official-source.example/document"
+                          value={contribUrl}
+                          onChange={(e) => setContribUrl(e.target.value)}
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14.5px] text-fg"
+                        />
+                      </div>
+                      {contribError ? (
+                        <p role="alert" className="form-alert">
+                          {contribError}
+                        </p>
+                      ) : null}
+                      <div className="workspace-toolbar">
+                        <button type="submit" className="button-primary" disabled={contribBusy}>
+                          {contribBusy ? "Submitting source…" : "Submit source"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </section>
+              ) : null
+            }
+          />
 
           {readerArtifact ? (
             <section
               id={`reader-${readerArtifact.version_id}`}
               className="hosted-panel citizen-card space-y-4"
               aria-label="Saved page passage reader"
+              data-section="saved-passage-reader"
             >
               <div className="citizen-card-head">
                 <h2 className="text-[18px] font-semibold text-fg">Saved page copy</h2>
@@ -823,7 +781,7 @@ export function UnifiedInvestigation({
               />
             </section>
           ) : null}
-        </>
+        </div>
       ) : null}
     </div>
   );
