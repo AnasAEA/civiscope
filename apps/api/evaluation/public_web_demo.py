@@ -52,6 +52,7 @@ from civiscope_api.gaps.rules import AddressedContribution
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
+SEARCH_POLICY_VERSION = "2-search"
 # When the command started, so the semantic deadline covers reading the input and publishing too.
 _COMMAND_STARTED: float | None = None
 
@@ -148,7 +149,10 @@ def validate_capture(payload: dict) -> InvestigationRunResult:
         raise ValueError("the demo accepts only public-link-demo acquisitions")
     # Older versions record seed-only scope wording and leave resolver HTTP out of the total.
     link_source = PublicLinkSource.for_seed(run.request.seed_url)
-    current = [link_source.policy.ref]
+    current = [
+        link_source.policy.ref,
+        link_source.policy.ref.model_copy(update={"version": SEARCH_POLICY_VERSION}),
+    ]
     with suppress(ValueError):  # GOV.UK seeds have no index arm
         current.append(govuk_index_source(link_source).policy.ref)
     if run.request.source_policy not in current or run.connector is not ConnectorKind.PUBLIC:
