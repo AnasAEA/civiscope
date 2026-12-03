@@ -11,6 +11,7 @@ import type {
   PublicLiveInvestigation,
 } from "@/lib/live-participation";
 import { PortalContributionCard } from "./portal-contribution-card";
+import { useI18n } from "@/lib/i18n/react";
 import { describeMyInvestigationsBadge } from "./portal-helpers";
 import { PortalInvestigationCard } from "./portal-investigation-card";
 
@@ -69,7 +70,9 @@ export function PortalOverview({
   });
   const featuredOpportunities = sortedOpportunities.slice(0, 3);
 
-  const myBadge = describeMyInvestigationsBadge(myLiveInvestigations);
+  const tr = useI18n();
+  const { t } = tr;
+  const myBadge = describeMyInvestigationsBadge(myLiveInvestigations, tr);
   const publicUnavailable = unifiedLiveEnabled && livePublicStatus === "error";
   const mineUnavailable = unifiedLiveEnabled && liveMineStatus === "error";
 
@@ -78,14 +81,14 @@ export function PortalOverview({
       <div className="portal-intent-grid" data-section="portal-summary-cards">
         <div className="portal-intent-card portal-intent-card--discover">
           <div className="portal-intent-top">
-            <span className="portal-intent-kicker">1. Discover &amp; help</span>
+            <span className="portal-intent-kicker">{t("portal.portaloverview.2")}</span>
             <StatusBadge
               label={
                 publicUnavailable
-                  ? "Unavailable"
+                  ? t("portal.portaloverview.3")
                   : livePublicStatus === "loading"
-                    ? "Loading"
-                    : `${needsEvidenceCount} open`
+                    ? t("portal.portaloverview.4")
+                    : t("portal.overviewCount.open", { count: needsEvidenceCount })
               }
               tone={publicUnavailable ? "warn" : needsEvidenceCount > 0 ? "ok" : "neutral"}
             />
@@ -95,30 +98,30 @@ export function PortalOverview({
           </p>
           <p className="hosted-subnote">
             {publicUnavailable
-              ? "Live public directory could not be reached right now."
-              : "Open investigations looking for primary public sources."}
+              ? t("portal.portaloverview.5")
+              : t("portal.portaloverview.6")}
           </p>
           <button
             type="button"
             className="link mt-auto w-fit text-left text-[14px] font-medium"
             onClick={onExploreOpenRequests}
           >
-            Explore open requests
+            {t("portal.portaloverview.7")}
           </button>
         </div>
 
         <div className="portal-intent-card">
           <div className="portal-intent-top">
-            <span className="portal-intent-kicker">2. My investigations</span>
+            <span className="portal-intent-kicker">{t("portal.portaloverview.8")}</span>
             <StatusBadge
               label={
                 mineUnavailable
-                  ? "Unavailable"
+                  ? t("portal.portaloverview.3")
                   : liveMineStatus === "loading"
-                    ? "Loading"
+                    ? t("portal.portaloverview.4")
                     : unifiedLiveEnabled
                       ? myBadge.label
-                      : `${myInvestigationsCount} started`
+                      : t("portal.overviewCount.started", { count: myInvestigationsCount })
               }
               tone={mineUnavailable ? "warn" : myBadge.inProgress > 0 ? "info" : "neutral"}
             />
@@ -134,30 +137,30 @@ export function PortalOverview({
           </p>
           <p className="hosted-subnote">
             {mineUnavailable
-              ? "Personal investigation history is temporarily unavailable."
+              ? t("portal.portaloverview.9")
               : unifiedLiveEnabled
-                ? "Track your drafts, published versions, and visibility settings."
-                : "Investigations you started or follow."}
+                ? t("portal.portaloverview.10")
+                : t("portal.portaloverview.11")}
           </p>
           <button
             type="button"
             className="link mt-auto w-fit text-left text-[14px] font-medium"
             onClick={onViewMyInvestigations}
           >
-            {unifiedLiveEnabled ? "View my investigations" : "View followed cases"}
+            {unifiedLiveEnabled ? t("portal.portaloverview.12") : t("portal.portaloverview.13")}
           </button>
         </div>
 
         <div className="portal-intent-card">
           <div className="portal-intent-top">
-            <span className="portal-intent-kicker">3. My contributions</span>
+            <span className="portal-intent-kicker">{t("portal.portaloverview.14")}</span>
             <StatusBadge
               label={
                 mineUnavailable
-                  ? "Unavailable"
+                  ? t("portal.portaloverview.3")
                   : liveMineStatus === "loading"
-                    ? "Loading"
-                    : `${unifiedLiveEnabled ? myLiveContributions.length : activityCount} recorded`
+                    ? t("portal.portaloverview.4")
+                    : t("portal.overviewCount.recorded", { count: unifiedLiveEnabled ? myLiveContributions.length : activityCount })
               }
               tone={mineUnavailable ? "warn" : "neutral"}
             />
@@ -173,15 +176,15 @@ export function PortalOverview({
           </p>
           <p className="hosted-subnote">
             {mineUnavailable
-              ? "Contribution outcomes could not be loaded right now."
-              : "Check whether submitted sources were archived or need another link."}
+              ? t("portal.portaloverview.15")
+              : t("portal.portaloverview.16")}
           </p>
           <button
             type="button"
             className="link mt-auto w-fit text-left text-[14px] font-medium"
             onClick={unifiedLiveEnabled ? onOpenRequests : onOpenActivity}
           >
-            {unifiedLiveEnabled ? "Browse evidence requests" : "Open activity & receipts"}
+            {unifiedLiveEnabled ? t("portal.portaloverview.17") : t("portal.portaloverview.18")}
           </button>
         </div>
       </div>
@@ -192,28 +195,28 @@ export function PortalOverview({
           <section className="portal-section-block" data-section="portal-discover-opportunities" aria-labelledby="overview-heading">
             <div className="portal-section-head">
               <div>
-                <h2 id="overview-heading">Opportunities to help verify claims</h2>
+                <h2 id="overview-heading">{t("portal.portaloverview.19")}</h2>
                 <p className="hosted-subnote">
-                  Public investigations with open evidence requests where any signed-in citizen can submit primary sources.
+                  {t("portal.portaloverview.20")}
                 </p>
               </div>
               <button type="button" className="button-secondary" onClick={onOpenRequests}>
-                All evidence requests
+                {t("portal.portaloverview.21")}
               </button>
             </div>
 
             {livePublicStatus === "loading" ? (
               <div className="portal-loading-row" role="status">
                 <span className="spinner" aria-hidden="true" />
-                <span>Loading open public investigations...</span>
+                <span>{t("portal.portaloverview.22")}</span>
               </div>
             ) : livePublicStatus === "error" ? (
               <div className="portal-error-box" role="alert">
                 <p>
-                  <strong>Open investigations are temporarily unavailable:</strong> {livePublicError}
+                  <strong>{t("portal.portaloverview.23")}</strong> {livePublicError}
                 </p>
                 <button type="button" className="button-secondary" onClick={onRetryLive}>
-                  Retry
+                  {t("error.retry")}
                 </button>
               </div>
             ) : featuredOpportunities.length > 0 ? (
@@ -227,8 +230,8 @@ export function PortalOverview({
             ) : (
               <StatePanel
                 kind="empty"
-                title="No open evidence requests right now"
-                description="All listed public investigations have no open evidence gaps at the moment. You can browse published dossiers or start a new investigation."
+                title={t("portal.portaloverview.24")}
+                description={t("portal.portaloverview.25")}
               />
             )}
           </section>
@@ -238,28 +241,28 @@ export function PortalOverview({
             <section className="portal-section-block" data-section="portal-my-investigations" aria-labelledby="my-inv-heading">
               <div className="portal-section-head">
                 <div>
-                  <h2 id="my-inv-heading">My investigations</h2>
+                  <h2 id="my-inv-heading">{t("portal.portaloverview.26")}</h2>
                   <p className="hosted-subnote">
-                    Private drafts stay visible only to you until you publish them.
+                    {t("portal.portaloverview.27")}
                   </p>
                 </div>
                 <Link href="/investigations/new" className="button-secondary">
-                  Start investigation
+                  {t("portal.portaloverview.28")}
                 </Link>
               </div>
 
               {liveMineStatus === "loading" ? (
                 <div className="portal-loading-row" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  <span>Loading your investigations...</span>
+                  <span>{t("portal.portaloverview.29")}</span>
                 </div>
               ) : liveMineStatus === "error" ? (
                 <div className="portal-error-box" role="alert">
                   <p>
-                    <strong>Your investigations could not be loaded:</strong> {liveMineError}
+                    <strong>{t("portal.portaloverview.30")}</strong> {liveMineError}
                   </p>
                   <button type="button" className="button-secondary" onClick={onRetryLive}>
-                    Retry
+                    {t("error.retry")}
                   </button>
                 </div>
               ) : myLiveInvestigations.length > 0 ? (
@@ -278,11 +281,11 @@ export function PortalOverview({
                 <div className="space-y-3">
                   <StatePanel
                     kind="empty"
-                    title="You have not started an investigation yet"
-                    description="Start from a public report URL to extract claims, identify evidence gaps, and decide whether to keep it private or open it to citizen contributions."
+                    title={t("portal.portaloverview.31")}
+                    description={t("portal.portaloverview.32")}
                   />
                   <Link href="/investigations/new" className="button-primary w-fit">
-                    Start your first investigation
+                    {t("portal.portaloverview.33")}
                   </Link>
                 </div>
               )}
@@ -291,9 +294,9 @@ export function PortalOverview({
             <section className="portal-section-block" data-section="portal-my-contributions" aria-labelledby="my-contrib-heading">
               <div className="portal-section-head">
                 <div>
-                  <h2 id="my-contrib-heading">My contributions &amp; outcomes</h2>
+                  <h2 id="my-contrib-heading">{t("portal.portaloverview.34")}</h2>
                   <p className="hosted-subnote">
-                    Track whether your submitted sources were archived into a new version or need a different link.
+                    {t("portal.portaloverview.35")}
                   </p>
                 </div>
                 {backendAvailable ? (
@@ -306,15 +309,15 @@ export function PortalOverview({
               {liveMineStatus === "loading" ? (
                 <div className="portal-loading-row" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  <span>Loading your contributions...</span>
+                  <span>{t("portal.portaloverview.36")}</span>
                 </div>
               ) : liveMineStatus === "error" ? (
                 <div className="portal-error-box" role="alert">
                   <p>
-                    <strong>Your contributions could not be loaded:</strong> {liveMineError}
+                    <strong>{t("portal.portaloverview.37")}</strong> {liveMineError}
                   </p>
                   <button type="button" className="button-secondary" onClick={onRetryLive}>
-                    Retry
+                    {t("error.retry")}
                   </button>
                 </div>
               ) : myLiveContributions.length > 0 ? (
@@ -332,11 +335,11 @@ export function PortalOverview({
                 <div className="space-y-3">
                   <StatePanel
                     kind="empty"
-                    title="No evidence contributions yet"
-                    description="When you submit a primary public source to an open investigation, its archival outcome and resulting version appear here."
+                    title={t("portal.portaloverview.38")}
+                    description={t("portal.portaloverview.39")}
                   />
                   <button type="button" className="button-secondary" onClick={onOpenRequests}>
-                    Find an open evidence request
+                    {t("portal.portaloverview.40")}
                   </button>
                 </div>
               )}
@@ -347,20 +350,20 @@ export function PortalOverview({
         <section className="portal-section-block" aria-labelledby="overview-heading">
           <div className="portal-section-head">
             <div>
-              <h2 id="overview-heading">Your participation overview</h2>
+              <h2 id="overview-heading">{t("portal.portaloverview.41")}</h2>
               <p className="hosted-subnote">
-                Explore active investigations, review citizen corrections, or submit primary sources for open evidence gaps.
+                {t("portal.portaloverview.42")}
               </p>
             </div>
             <button type="button" className="button-primary" onClick={onExploreOpenRequests}>
-              Explore investigations
+              {t("portal.portaloverview.43")}
             </button>
           </div>
           {!backendAvailable ? (
             <StatePanel
               kind="empty"
-              title="Citizen service unavailable"
-              description="You are signed in. As soon as the citizen service answers, your investigations, followed cases, and activity appear here."
+              title={t("portal.portaloverview.44")}
+              description={t("portal.portaloverview.45")}
             />
           ) : null}
         </section>

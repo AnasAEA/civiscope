@@ -1924,4 +1924,143 @@ export const fr: Messages = frenchSpacing({
   "portal.r.typeAfter": "pour confirmer",
   "portal.r.resets": "Remise à zéro le {date}",
   "portal.r.hidden": "{kind} masqué",
+
+  // Portal helpers
+  "portalHelp.published": "Publiée dans la V{version}",
+  "portalHelp.publishedPlain": "Publiée",
+  "portalHelp.publishedBody":
+    "Votre source a été archivée et intégrée à la version V{version}. Les affirmations restent ouvertes à la relecture humaine.",
+  "portalHelp.publishedBodyPlain":
+    "Votre source a été archivée et reliée à cette enquête. Les affirmations restent ouvertes à la relecture humaine.",
+  "portalHelp.inspect": "Examiner la V{version}",
+  "portalHelp.inspectPlain": "Examiner l’enquête",
+  "portalHelp.failed": "Archivage impossible",
+  "portalHelp.failedBody":
+    "Civiscope n’a pas pu récupérer ni archiver cette adresse. Vérifiez que le lien mène à une page publique accessible, puis proposez une source primaire directe si la demande est toujours ouverte.",
+  "portalHelp.reviewOpen": "Voir les demandes ouvertes",
+  "portalHelp.runningBody":
+    "Civiscope récupère et archive la source proposée. Actualisez dans un instant pour voir la version qui en résulte.",
+  "portalHelp.recorded": "Enregistrée",
+  "portalHelp.recordedBody": "Cette contribution a été consignée dans l’historique de l’enquête.",
+  "portalHelp.version": "Version V{version}",
+  "portalHelp.initialVersion": "Version initiale",
+  "portalHelp.sources.one": "{count} source archivée",
+  "portalHelp.sources.other": "{count} sources archivées",
+  "portalHelp.gapsOpen.one": "{count} manque de source ouvert",
+  "portalHelp.gapsOpen.other": "{count} manques de source ouverts",
+  "portalHelp.noGaps": "aucun manque de source ouvert",
+  "portalHelp.private": "Brouillon privé ({version}, {pages}, {gaps}). Visible par vous seul jusqu’à sa publication.",
+  "portalHelp.openWithGaps":
+    "{version} avec {pages}. Ouverte à tout citoyen connecté pour apporter des sources primaires.",
+  "portalHelp.openNoGaps":
+    "{version} avec {pages}. Publique et ouverte aux contributions, sans manque de source ouvert pour l’instant.",
+  "portalHelp.readOnly": "{version} avec {pages}. Publiée en lecture seule pour consultation publique.",
+  "portalHelp.inProgressCount": "{count} en cours",
+  "portalHelp.noneInProgress": "Aucune en cours",
+  "portalHelp.noneYet": "Aucune pour l’instant",
+  "portalHelp.claimDetail": " ({count} liées directement à des affirmations précises)",
+  "portalHelp.missing.one":
+    "{count} demande de source ouverte{claims} attend encore une source primaire indépendante.",
+  "portalHelp.missing.other":
+    "{count} demandes de source ouvertes{claims} attendent encore une source primaire indépendante.",
+  "portalHelp.whyPublisher":
+    "Les affirmations non vérifiées de {publisher} restent ouvertes jusqu’à ce que des documents publics archivés les corroborent ou les contestent.",
+  "portalHelp.why":
+    "Les affirmations non vérifiées restent ouvertes jusqu’à ce que des documents publics archivés les corroborent ou les contestent.",
+  "portalHelp.how":
+    "Ouvrez les demandes de source de ce dossier et proposez l’adresse publique directe d’un document officiel, d’un jeu de données ou d’un rapport primaire. Civiscope enregistre une copie datée et publie une nouvelle version en conservant les versions antérieures.",
+  "portalHelp.visibility.private.label": "Brouillon privé",
+  "portalHelp.visibility.private.hint": "Visible uniquement par vous et les collaborateurs invités.",
+  "portalHelp.visibility.public_read.label": "Publique (lecture seule)",
+  "portalHelp.visibility.public_read.hint":
+    "Listée publiquement, lisible par tous ; vous seul pouvez ajouter des sources.",
+  "portalHelp.visibility.public_open.label": "Publique (ouverte aux contributions)",
+  "portalHelp.visibility.public_open.hint":
+    "Listée publiquement ; tout citoyen connecté peut proposer des sources primaires.",
+
+  // Portal cards and panels
+  "portal.portaloverview.2": "1. Découvrir et aider",
+  "portal.portaloverview.3": "Indisponible",
+  "portal.portaloverview.4": "Chargement",
+  "portal.portaloverview.5": "L’annuaire public en direct est injoignable pour le moment.",
+  "portal.portaloverview.6": "Enquêtes ouvertes qui cherchent des sources publiques primaires.",
+  "portal.portaloverview.7": "Explorer les demandes ouvertes",
+  "portal.portaloverview.8": "2. Mes enquêtes",
+  "portal.portaloverview.9": "L’historique de vos enquêtes est temporairement indisponible.",
+  "portal.portaloverview.10": "Suivez vos brouillons, vos versions publiées et vos réglages de visibilité.",
+  "portal.portaloverview.11": "Les enquêtes que vous avez lancées ou que vous suivez.",
+  "portal.portaloverview.12": "Voir mes enquêtes",
+  "portal.portaloverview.13": "Voir les dossiers suivis",
+  "portal.portaloverview.14": "3. Mes contributions",
+  "portal.portaloverview.15": "Les résultats de vos contributions n’ont pas pu être chargés pour le moment.",
+  "portal.portaloverview.16":
+    "Vérifiez si les sources proposées ont été archivées ou si un autre lien est nécessaire.",
+  "portal.portaloverview.17": "Parcourir les demandes de source",
+  "portal.portaloverview.18": "Ouvrir l’activité et les accusés",
+  "portal.portaloverview.19": "Des occasions d’aider à vérifier des affirmations",
+  "portal.portaloverview.20":
+    "Enquêtes publiques avec des demandes de source ouvertes, où tout citoyen connecté peut proposer des sources primaires.",
+  "portal.portaloverview.21": "Toutes les demandes de source",
+  "portal.portaloverview.22": "Chargement des enquêtes publiques ouvertes…",
+  "portal.portaloverview.23": "Les enquêtes ouvertes sont temporairement indisponibles :",
+  "portal.portaloverview.24": "Aucune demande de source ouverte pour l’instant",
+  "portal.portaloverview.25":
+    "Aucune enquête publique listée n’a de manque de source ouvert pour le moment. Vous pouvez parcourir les dossiers publiés ou lancer une nouvelle enquête.",
+  "portal.portaloverview.26": "Mes enquêtes",
+  "portal.portaloverview.27": "Les brouillons privés restent visibles par vous seul jusqu’à leur publication.",
+  "portal.portaloverview.28": "Lancer une enquête",
+  "portal.portaloverview.29": "Chargement de vos enquêtes…",
+  "portal.portaloverview.30": "Vos enquêtes n’ont pas pu être chargées :",
+  "portal.portaloverview.31": "Vous n’avez pas encore lancé d’enquête",
+  "portal.portaloverview.32":
+    "Partez de l’adresse d’un rapport public pour extraire les affirmations, repérer les manques de sources et choisir de la garder privée ou de l’ouvrir aux contributions citoyennes.",
+  "portal.portaloverview.33": "Lancer votre première enquête",
+  "portal.portaloverview.34": "Mes contributions et leurs résultats",
+  "portal.portaloverview.35":
+    "Voyez si vos sources proposées ont été archivées dans une nouvelle version ou s’il faut un autre lien.",
+  "portal.portaloverview.36": "Chargement de vos contributions…",
+  "portal.portaloverview.37": "Vos contributions n’ont pas pu être chargées :",
+  "portal.portaloverview.38": "Aucune contribution pour l’instant",
+  "portal.portaloverview.39":
+    "Quand vous proposez une source publique primaire à une enquête ouverte, son résultat d’archivage et la version qui en résulte apparaissent ici.",
+  "portal.portaloverview.40": "Trouver une demande de source ouverte",
+  "portal.portaloverview.41": "Votre participation en un coup d’œil",
+  "portal.portaloverview.42":
+    "Explorez les enquêtes actives, relisez les corrections citoyennes ou proposez des sources primaires pour les manques ouverts.",
+  "portal.portaloverview.43": "Explorer les enquêtes",
+  "portal.portaloverview.44": "Service citoyen indisponible",
+  "portal.portaloverview.45":
+    "Vous êtes connecté. Dès que le service citoyen répond, vos enquêtes, les dossiers suivis et votre activité apparaissent ici.",
+  "portal.portalinvestigationcard.2": "Impossible de modifier la visibilité pour le moment.",
+  "portal.portalinvestigationcard.3": "Propriétaire",
+  "portal.portalinvestigationcard.4": "Contributeur",
+  "portal.portalinvestigationcard.5": "Ce qui manque",
+  "portal.portalinvestigationcard.6": "Pourquoi c’est important",
+  "portal.portalinvestigationcard.7": "Comment aider",
+  "portal.portalinvestigationcard.8": "Mise à jour…",
+  "portal.portalinvestigationcard.9": "Modifier la visibilité",
+  "portal.portalinvestigationcard.10": "Apporter une source",
+  "portal.portalinvestigationcard.11": "Examiner l’enquête",
+  "portal.portalcontributioncard.1": "Source proposée :",
+  "portal.portalcontributioncard.2": "Proposition de source générale",
+  "portal.portalcontributioncard.3": "L’enquête est actuellement privée ou indisponible",
+  "portal.citizenlivehistorypanel.2": "Impossible de charger l’historique des enquêtes en direct.",
+  "portal.citizenlivehistorypanel.3": "Enquêtes ouvertes sur le web public",
+  "portal.citizenlivehistorypanel.4": "Mes enquêtes et contributions en direct",
+  "portal.citizenlivehistorypanel.5": "Lancer une enquête",
+  "portal.citizenlivehistorypanel.6": "Chargement de vos enquêtes et contributions en direct…",
+  "portal.citizenlivehistorypanel.7":
+    "Vous n’avez encore lancé aucune enquête en direct ni contribué à l’une d’elles.",
+  "portal.citizenlivehistorypanel.8": "Propriétaire",
+  "portal.citizenlivehistorypanel.9": "Contributeur",
+  "portal.citizenlivehistorypanel.10": "Ouvrir l’enquête",
+  "portal.citizenlivehistorypanel.11": "des enquêtes qui manquent de sources",
+  "portal.citizenlivehistorypanel.12": "Voir dans l’enquête",
+  "portal.overviewCount.open": "{count} ouvertes",
+  "portal.overviewCount.started": "{count} lancées",
+  "portal.overviewCount.recorded": "{count} enregistrées",
+  "portal.contribution.request": "Demande",
+  "portal.history.mine": "Mes enquêtes ({count})",
+  "portal.history.contributions": "Mes contributions ({count})",
+  "portal.history.none": "Aucune source primaire proposée pour l’instant. Explorez",
 });
