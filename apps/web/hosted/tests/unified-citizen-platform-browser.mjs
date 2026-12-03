@@ -547,7 +547,7 @@ async function main() {
     await page.goto(`${origin}/cases`, { waitUntil: "domcontentloaded" });
     await page.getByText("City council 2026 transit funding claim").waitFor({ timeout: 10000 });
     assert.equal(await page.locator('a[href*="civiscope-live-web"]').count(), 0, "/cases must not link to external civiscope-live-web");
-    const inspectHref = await page.getByRole("link", { name: "Inspect investigation" }).first().getAttribute("href");
+    const inspectHref = await page.getByRole("link", { name: "Read investigation" }).first().getAttribute("href");
     assert.ok(inspectHref?.startsWith(`/investigations/${JOB_PUBLIC_OPEN}`), `Expected internal /investigations/ link, got ${inspectHref}`);
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-cases-1440.png") });
     console.log("PASS 2: Central /cases directory renders live investigations with internal links");
