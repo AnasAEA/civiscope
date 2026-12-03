@@ -11,8 +11,7 @@ import { StatusBadge } from "@/hosted/components/status-badge";
 import { DashboardShell, Meter } from "@/hosted/components/dashboard/dashboard-shell";
 import { formatUtc } from "@/lib/investigation";
 import {
-  formatEpochSeconds,
-  visibilityMeta,
+  type LiveVisibility,
   type MyLiveContribution,
   type MyLiveInvestigation,
   type PublicLiveInvestigation,
@@ -63,11 +62,14 @@ import {
   fetchMyContributions,
   fetchMyInvestigations,
   fetchPublicInvestigations,
+  updateLiveVisibility,
 } from "../../lib/live-api-client";
 import { collectionLabel } from "../../lib/workspace-client";
 import { CitizenDossierView } from "./citizen-dossier-view";
-import { CitizenLiveHistoryPanel } from "./citizen-live-history-panel";
 import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
+import { PortalContributionCard } from "./portal-contribution-card";
+import { PortalInvestigationCard, type PortalLiveInvestigationItem } from "./portal-investigation-card";
+import { PortalOverview, type LoadStatus } from "./portal-overview";
 
 type DashboardSection =
   | "overview"
@@ -125,7 +127,10 @@ export function CitizenDashboard({
   const [livePublicInvestigations, setLivePublicInvestigations] = useState<PublicLiveInvestigation[]>([]);
   const [myLiveInvestigations, setMyLiveInvestigations] = useState<MyLiveInvestigation[]>([]);
   const [myLiveContributions, setMyLiveContributions] = useState<MyLiveContribution[]>([]);
-  const [liveDirectoryError, setLiveDirectoryError] = useState("");
+  const [livePublicStatus, setLivePublicStatus] = useState<LoadStatus>("idle");
+  const [liveMineStatus, setLiveMineStatus] = useState<LoadStatus>("idle");
+  const [livePublicError, setLivePublicError] = useState("");
+  const [liveMineError, setLiveMineError] = useState("");
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
@@ -312,23 +317,64 @@ export function CitizenDashboard({
 
   const loadLiveDirectory = useCallback(async () => {
     if (!unifiedLiveEnabled || !user) return;
+    setLivePublicStatus((prev) => (prev === "ready" ? "ready" : "loading"));
+    setLiveMineStatus((prev) => (prev === "ready" ? "ready" : "loading"));
+    let token = "";
     try {
-      const token = await citizenIdToken(config, user);
-      const [pubList, mineList, contribList] = await Promise.all([
-        fetchPublicInvestigations(),
-        fetchMyInvestigations(token),
-        fetchMyContributions(token),
-      ]);
-      setLivePublicInvestigations(pubList.filter((item) => item.visibility !== "private"));
-      setMyLiveInvestigations(mineList);
-      setMyLiveContributions(contribList);
-      setLiveDirectoryError("");
+      token = await citizenIdToken(config, user);
     } catch (err) {
-      setLiveDirectoryError(
-        err instanceof Error ? err.message : "Could not load live public investigations.",
+      const msg = err instanceof Error ? err.message : "Could not authenticate with the live investigation service.";
+      setLivePublicStatus("error");
+      setLiveMineStatus("error");
+      setLivePublicError(msg);
+      setLiveMineError(msg);
+      return;
+    }
+
+    const [pubRes, mineRes, contribRes] = await Promise.allSettled([
+      fetchPublicInvestigations(),
+      fetchMyInvestigations(token),
+      fetchMyContributions(token),
+    ]);
+
+    if (pubRes.status === "fulfilled") {
+      setLivePublicInvestigations(pubRes.value.filter((item) => item.visibility !== "private"));
+      setLivePublicStatus("ready");
+      setLivePublicError("");
+    } else {
+      setLivePublicStatus("error");
+      setLivePublicError(
+        pubRes.reason instanceof Error
+          ? pubRes.reason.message
+          : "Could not load live public investigations.",
+      );
+    }
+
+    if (mineRes.status === "fulfilled" && contribRes.status === "fulfilled") {
+      setMyLiveInvestigations(mineRes.value);
+      setMyLiveContributions(contribRes.value);
+      setLiveMineStatus("ready");
+      setLiveMineError("");
+    } else {
+      if (mineRes.status === "fulfilled") setMyLiveInvestigations(mineRes.value);
+      if (contribRes.status === "fulfilled") setMyLiveContributions(contribRes.value);
+      const reason = mineRes.status === "rejected" ? mineRes.reason : contribRes.status === "rejected" ? contribRes.reason : null;
+      setLiveMineStatus("error");
+      setLiveMineError(
+        reason instanceof Error ? reason.message : "Could not load your live investigations and contributions.",
       );
     }
   }, [config, unifiedLiveEnabled, user]);
+
+  const handleUpdateLiveVisibility = useCallback(
+    async (jobId: string, nextVisibility: LiveVisibility) => {
+      if (!user) throw new Error("Sign in to update investigation visibility.");
+      const token = await citizenIdToken(config, user);
+      await updateLiveVisibility(jobId, nextVisibility, token);
+      await loadLiveDirectory();
+    },
+    [config, loadLiveDirectory, user],
+  );
 
   useEffect(() => {
     if (!unifiedLiveEnabled || !user) return;
@@ -962,14 +1008,24 @@ export function CitizenDashboard({
         (inv) => inv.visibility === "public_open" && inv.openRequestCount > 0,
       )
     : [];
-  const displayedLiveInvestigations: Array<PublicLiveInvestigation & { role?: "owner" | "contributor" }> =
+  const myRoleByJobId = new Map(myLiveInvestigations.map((item) => [item.id, item.role]));
+  const titleByJobId = new Map<string, string>();
+  for (const item of livePublicInvestigations) titleByJobId.set(item.id, item.title);
+  for (const item of myLiveInvestigations) titleByJobId.set(item.id, item.title);
+
+  const displayedLiveInvestigations: PortalLiveInvestigationItem[] =
     !unifiedLiveEnabled || onlyFollowing
       ? []
       : onlyMine
         ? myLiveInvestigations.filter((inv) => !onlyOpenRequests || inv.openRequestCount > 0)
-        : livePublicInvestigations.filter(
-            (inv) => inv.visibility !== "private" && (!onlyOpenRequests || inv.openRequestCount > 0),
-          );
+        : livePublicInvestigations
+            .filter(
+              (inv) => inv.visibility !== "private" && (!onlyOpenRequests || inv.openRequestCount > 0),
+            )
+            .map((inv) => {
+              const role = myRoleByJobId.get(inv.id);
+              return role ? { ...inv, role } : inv;
+            });
 
   const needsEvidenceCount =
     liveOpenInvestigations.length +
@@ -984,54 +1040,77 @@ export function CitizenDashboard({
       ? nonSyntheticInvestigations.filter((inv) => inv.created_by.handle === me.handle)
       : nonSyntheticInvestigations;
 
-  const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
-    { id: "overview", label: "Overview" },
-    { id: "explore", label: "Explore investigations", count: exploreTotalCount || catalogInvestigations.length },
-    { id: "reviews", label: "Reviews & corrections" },
-    { id: "requests", label: "Contribute & requests", count: needsEvidenceCount || catalogRequests.length },
-    { id: "activity", label: "Activity & follows", count: activity.length },
-    { id: "settings", label: "Account & sessions" },
+  const NAV_ITEMS: { id: DashboardSection; label: string; count?: number; group: string }[] = [
+    { id: "overview", label: "Overview", group: "Participate" },
+    {
+      id: "explore",
+      label: "Explore investigations",
+      count: exploreTotalCount || catalogInvestigations.length,
+      group: "Participate",
+    },
+    {
+      id: "requests",
+      label: "Contribute & requests",
+      count: needsEvidenceCount || catalogRequests.length,
+      group: "Participate",
+    },
+    { id: "reviews", label: "Reviews & corrections", group: "History & account" },
+    {
+      id: "activity",
+      label: "Activity & follows",
+      count: (unifiedLiveEnabled ? myLiveContributions.length : 0) + activity.length,
+      group: "History & account",
+    },
+    { id: "settings", label: "Account & sessions", group: "History & account" },
   ];
+
+  const activeLiveExploreStatus = onlyMine ? liveMineStatus : livePublicStatus;
+  const activeLiveExploreError = onlyMine ? liveMineError : livePublicError;
 
   return (
     <DashboardShell
-      eyebrow="Citizen dashboard"
+      eyebrow="Citizen portal"
       tablistLabel="Citizen dashboard sections"
       sections={NAV_ITEMS}
       active={section}
+      primaryAction={unifiedLiveEnabled ? { href: "/investigations/new", label: "Start investigation" } : undefined}
       onSelect={(id) => {
         setSection(id as DashboardSection);
         if (id === "activity" || id === "explore") void loadLists();
-        if (id === "explore" || id === "requests" || id === "overview") void loadLiveDirectory();
+        if (id === "explore" || id === "requests" || id === "overview" || id === "activity") {
+          void loadLiveDirectory();
+        }
       }}
     >
-      <header className="citizen-hero">
+      <header className="citizen-hero portal-welcome">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Citizen dashboard</p>
+          <p className="hosted-kicker">Citizen portal</p>
           <h1>{me ? `@${me.handle}` : user.email ?? "Signed-in citizen"}</h1>
+          <p className="portal-welcome-lead">
+            Discover public investigations that need primary sources, follow your own dossiers, and check contribution outcomes.
+          </p>
           <p className="citizen-hero-meta">
-            {user.emailVerified ? <span>Email verified</span> : <StatusBadge label="Email not verified" tone="warn" />}
+            {!user.emailVerified ? <StatusBadge label="Email not verified" tone="warn" /> : null}
             {me ? (
               <>
-                {me.status === "suspended" ? <StatusBadge label="Suspended" tone="danger" /> : <span>Trust: {me.trust}</span>}
-                <span>Locale: {resolveCitizenLocale(me.locale)}</span>
+                {me.status === "suspended" ? <StatusBadge label="Suspended" tone="danger" /> : null}
                 {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
               </>
             ) : (
-              <StatusBadge label="Service unavailable" tone="warn" />
+              <StatusBadge label="Citizen service unavailable" tone="warn" />
             )}
             {config.mode === "emulator" ? <span>Local sign-in emulator</span> : null}
           </p>
         </div>
         <div className="citizen-hero-actions">
+          {unifiedLiveEnabled ? (
+            <Link href="/investigations/new" className="button-primary">
+              Start investigation
+            </Link>
+          ) : null}
           {me?.account_type === "administrator" ? (
             <Link href="/admin" className="button-secondary">
               Administrator console
-            </Link>
-          ) : null}
-          {unifiedLiveEnabled ? (
-            <Link href="/investigations/new" className="button-secondary">
-              Start investigation
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
@@ -1067,143 +1146,64 @@ export function CitizenDashboard({
 
         <div className="platform-content">
           {section === "overview" ? (
-            <section className="citizen-stack" aria-labelledby="overview-heading">
-              <div className="citizen-card-head">
-                <h2 id="overview-heading">Your account and daily allowance</h2>
-                <StatusBadge label={backendAvailable ? "Connected" : "Sign-in only"} tone={backendAvailable ? "ok" : "warn"} />
-              </div>
-
-              {me ? (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-section="portal-summary-cards">
-                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">Needs evidence</p>
-                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">{needsEvidenceCount}</p>
-                      <button
-                        type="button"
-                        className="link mt-1 w-fit text-left text-[14px] font-medium"
-                        onClick={() => {
-                          setOnlyOpenRequests(true);
-                          setOnlyFollowing(false);
-                          setOnlyMine(false);
-                          setSection("explore");
-                        }}
-                      >
-                        Explore open requests
-                      </button>
-                    </div>
-                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">
-                        {unifiedLiveEnabled ? "My investigations" : "My & followed cases"}
-                      </p>
-                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
-                        {unifiedLiveEnabled ? myInvestigationsCount : myInvestigationsCount + follows.length}
-                      </p>
-                      <button
-                        type="button"
-                        className="link mt-1 w-fit text-left text-[14px] font-medium"
-                        onClick={() => {
-                          setOnlyOpenRequests(false);
-                          setOnlyFollowing(!unifiedLiveEnabled);
-                          setOnlyMine(unifiedLiveEnabled);
-                          setSection("explore");
-                        }}
-                      >
-                        {unifiedLiveEnabled ? "View my investigations" : "View followed cases"}
-                      </button>
-                    </div>
-                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">
-                        {unifiedLiveEnabled ? "My contributions" : "Contributions today"}
-                      </p>
-                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
-                        {unifiedLiveEnabled ? myLiveContributions.length : me.limits.contributions.used}
-                      </p>
-                      <button
-                        type="button"
-                        className="link mt-1 w-fit text-left text-[14px] font-medium"
-                        onClick={() => setSection("requests")}
-                      >
-                        Contribute evidence
-                      </button>
-                    </div>
-                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
-                      <p className="text-[13px] font-medium text-muted-foreground">Recent activity</p>
-                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">{activity.length}</p>
-                      <button
-                        type="button"
-                        className="link mt-1 w-fit text-left text-[14px] font-medium"
-                        onClick={() => {
-                          setSection("activity");
-                          void loadLists();
-                        }}
-                      >
-                        Open activity &amp; receipts
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-x-10 gap-y-6 rounded-xl border bg-card p-5 shadow-sm sm:grid-cols-2 md:p-6">
-                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
-                      const bucket = me.limits[key];
-                      const tints = ["teal", "indigo", "violet", "amber", "rose"] as const;
-                      return (
-                        <Meter
-                          key={key}
-                          label={LIMIT_LABELS[key]}
-                          used={bucket.used}
-                          limit={bucket.limit}
-                          tint={tints[index % tints.length]}
-                          note={bucket.resets_at ? `Resets ${formatUtc(bucket.resets_at)}` : "Nothing used in the last 24 hours"}
-                        />
-                      );
-                    })}
-                  </div>
-
-                  <CitizenLiveHistoryPanel
-                    config={config}
-                    user={user}
-                    enabled={unifiedLiveEnabled}
-                  />
-
-                  <section className="hosted-panel citizen-card">
-                    <h3>Ways to take part</h3>
-                    {(() => {
-                      const controls = Object.entries(me.controls) as [string, boolean][];
-                      const paused = controls.filter(([, enabled]) => !enabled).map(([key]) => key);
-                      return paused.length === 0 ? (
-                        <p className="hosted-subnote">All open: {controls.map(([key]) => key).join(", ")}.</p>
-                      ) : (
-                        <p className="hosted-subnote">
-                          <StatusBadge label="Paused by operators" tone="warn" /> {paused.join(", ")}. Everything else is open.
-                        </p>
-                      );
-                    })()}
-                  </section>
-                </>
-              ) : (
-                <>
-                  <CitizenLiveHistoryPanel
-                    config={config}
-                    user={user}
-                    enabled={unifiedLiveEnabled}
-                  />
-                  <StatePanel
-                    kind="empty"
-                    title="Waiting for the citizen service"
-                    description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
-                  />
-                </>
-              )}
-            </section>
+            <PortalOverview
+              unifiedLiveEnabled={unifiedLiveEnabled}
+              backendAvailable={backendAvailable}
+              livePublicStatus={livePublicStatus}
+              liveMineStatus={liveMineStatus}
+              livePublicError={livePublicError}
+              liveMineError={liveMineError}
+              liveOpenInvestigations={liveOpenInvestigations}
+              myLiveInvestigations={myLiveInvestigations}
+              myLiveContributions={myLiveContributions}
+              titleByJobId={titleByJobId}
+              needsEvidenceCount={needsEvidenceCount}
+              myInvestigationsCount={myInvestigationsCount}
+              followsCount={follows.length}
+              activityCount={activity.length}
+              onRetryLive={() => void loadLiveDirectory()}
+              onChangeVisibility={handleUpdateLiveVisibility}
+              onExploreOpenRequests={() => {
+                setOnlyOpenRequests(true);
+                setOnlyFollowing(false);
+                setOnlyMine(false);
+                setSection("explore");
+                void loadLiveDirectory();
+              }}
+              onViewMyInvestigations={() => {
+                setOnlyOpenRequests(false);
+                setOnlyFollowing(!unifiedLiveEnabled);
+                setOnlyMine(unifiedLiveEnabled);
+                setSection("explore");
+                void loadLiveDirectory();
+              }}
+              onOpenRequests={() => {
+                setSection("requests");
+                void loadLiveDirectory();
+              }}
+              onOpenActivity={() => {
+                setSection("activity");
+                void loadLists();
+                void loadLiveDirectory();
+              }}
+            />
           ) : null}
 
           {section === "explore" ? (
             <section className="citizen-stack" aria-labelledby="explore-heading">
-              <div className="citizen-card-head">
-                <h2 id="explore-heading">Explore investigations</h2>
-                <div className="citizen-filter-bar">
-                  <label className="auth-checkbox-row">
+              <div className="portal-section-head">
+                <div>
+                  <h2 id="explore-heading">Explore investigations</h2>
+                  <p className="hosted-subnote">
+                    {onlyMine
+                      ? "Showing investigations you own or contributed to, including private drafts."
+                      : onlyOpenRequests
+                        ? "Showing public investigations with open evidence requests."
+                        : "Discover public investigations across Civiscope, or filter to open evidence gaps and your own dossiers."}
+                  </p>
+                </div>
+                <div className="portal-filter-chips" role="group" aria-label="Filter investigations">
+                  <label className={`portal-filter-chip ${onlyOpenRequests ? "portal-filter-chip--active" : ""}`}>
                     <input
                       type="checkbox"
                       checked={onlyOpenRequests}
@@ -1212,7 +1212,7 @@ export function CitizenDashboard({
                     />
                     <span>Needs evidence</span>
                   </label>
-                  <label className="auth-checkbox-row">
+                  <label className={`portal-filter-chip ${onlyFollowing ? "portal-filter-chip--active" : ""}`}>
                     <input
                       type="checkbox"
                       checked={onlyFollowing}
@@ -1221,7 +1221,7 @@ export function CitizenDashboard({
                     />
                     <span>Following only</span>
                   </label>
-                  <label className="auth-checkbox-row">
+                  <label className={`portal-filter-chip ${onlyMine ? "portal-filter-chip--active" : ""}`}>
                     <input
                       type="checkbox"
                       checked={onlyMine}
@@ -1233,57 +1233,35 @@ export function CitizenDashboard({
                 </div>
               </div>
               {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
-              {liveDirectoryError ? <p role="alert" className="form-alert">{liveDirectoryError}</p> : null}
+              {unifiedLiveEnabled && activeLiveExploreStatus === "error" ? (
+                <div className="portal-error-box" role="alert">
+                  <p>
+                    <strong>Live investigations are temporarily unavailable:</strong> {activeLiveExploreError}
+                  </p>
+                  <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
+                    Retry
+                  </button>
+                </div>
+              ) : null}
+
+              {unifiedLiveEnabled && activeLiveExploreStatus === "loading" && displayedLiveInvestigations.length === 0 ? (
+                <div className="portal-loading-row" role="status">
+                  <span className="spinner" aria-hidden="true" />
+                  <span>Loading live investigations...</span>
+                </div>
+              ) : null}
 
               {displayedLiveInvestigations.length > 0 ? (
                 <ul className="published-list" data-section="portal-live-explore">
-                  {displayedLiveInvestigations.map((item) => {
-                    const vis = visibilityMeta(item.visibility);
-                    const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
-                    const contributeHref = `${detailHref}#evidence-requests`;
-                    return (
-                      <li key={item.id} className="hosted-panel citizen-card">
-                        <div className="citizen-card-head">
-                          <div className="citizen-hero-badges">
-                            <StatusBadge label={`Live · ${vis.shortLabel}`} tone={vis.tone} />
-                            {item.role ? (
-                              <StatusBadge
-                                label={item.role === "owner" ? "Owner" : "Contributor"}
-                                tone="info"
-                              />
-                            ) : null}
-                            {item.openRequestCount > 0 ? (
-                              <StatusBadge
-                                label={`${item.openRequestCount} open ${item.openRequestCount === 1 ? "request" : "requests"}`}
-                                tone="warn"
-                              />
-                            ) : null}
-                          </div>
-                          {item.updatedAt ? (
-                            <span className="text-[13px] text-fg-3">{formatEpochSeconds(item.updatedAt)}</span>
-                          ) : null}
-                        </div>
-                        <h3>{item.title}</h3>
-                        {item.question ? <p className="hosted-subnote">{item.question}</p> : null}
-                        <p className="hosted-subnote">
-                          <code>{item.publisher}</code>
-                          {" · "}
-                          {item.storedArticles} {item.storedArticles === 1 ? "page" : "pages"}
-                          {item.latestVersion ? ` · V${item.latestVersion}` : ""}
-                        </p>
-                        <div className="workspace-toolbar">
-                          {item.visibility === "public_open" && item.openRequestCount > 0 ? (
-                            <Link href={contributeHref} className="button-primary">
-                              Contribute evidence
-                            </Link>
-                          ) : null}
-                          <Link href={detailHref} className="button-secondary">
-                            Inspect investigation
-                          </Link>
-                        </div>
-                      </li>
-                    );
-                  })}
+                  {displayedLiveInvestigations.map((item) => (
+                    <li key={item.id}>
+                      <PortalInvestigationCard
+                        item={item}
+                        variant={onlyOpenRequests && item.visibility === "public_open" ? "opportunity" : "default"}
+                        onChangeVisibility={item.role === "owner" ? handleUpdateLiveVisibility : undefined}
+                      />
+                    </li>
+                  ))}
                 </ul>
               ) : null}
 
@@ -1346,12 +1324,12 @@ export function CitizenDashboard({
                       </li>
                     ))}
                   </ul>
-                ) : displayedLiveInvestigations.length === 0 ? (
+                ) : displayedLiveInvestigations.length === 0 && activeLiveExploreStatus !== "loading" && activeLiveExploreStatus !== "error" ? (
                   <div className="space-y-4">
                     <StatePanel
                       kind="empty"
                       title="No investigations match these filters"
-                      description="Start a new public-web investigation or adjust the filters."
+                      description="Adjust the filters above or start a new public-web investigation."
                     />
                     {unifiedLiveEnabled ? (
                       <div className="workspace-toolbar">
@@ -1362,13 +1340,13 @@ export function CitizenDashboard({
                     ) : null}
                   </div>
                 ) : null
-              ) : displayedLiveInvestigations.length === 0 ? (
+              ) : displayedLiveInvestigations.length === 0 && activeLiveExploreStatus !== "loading" && activeLiveExploreStatus !== "error" ? (
                 unifiedLiveEnabled ? (
                   <div className="space-y-4">
                     <StatePanel
                       kind="empty"
                       title="No investigations match these filters"
-                      description="Start a new public-web investigation or adjust the filters."
+                      description="Adjust the filters above or start a new public-web investigation."
                     />
                     <div className="workspace-toolbar">
                       <Link href="/investigations/new" className="button-primary">
@@ -1856,66 +1834,86 @@ export function CitizenDashboard({
           {section === "requests" ? (
             <section className="citizen-stack" aria-labelledby="requests-heading">
               {unifiedLiveEnabled ? (
-                <div className="hosted-panel citizen-card space-y-4" data-section="portal-live-requests">
-                  <div className="citizen-card-head">
-                    <h2 id="requests-heading">Open public-web evidence requests</h2>
+                <div className="portal-section-block" data-section="portal-live-requests">
+                  <div className="portal-section-head">
+                    <div>
+                      <h2 id="requests-heading">Open evidence requests</h2>
+                      <p className="hosted-subnote">
+                        These public investigations are open to citizen contributions. Pick an investigation to inspect its exact claim passages and submit a primary public source.
+                      </p>
+                    </div>
                     <StatusBadge
                       label={
-                        liveOpenInvestigations.length > 0
-                          ? `${liveOpenInvestigations.length} open`
-                          : "No open live requests"
+                        livePublicStatus === "error"
+                          ? "Unavailable"
+                          : livePublicStatus === "loading"
+                            ? "Loading"
+                            : liveOpenInvestigations.length > 0
+                              ? `${liveOpenInvestigations.length} open`
+                              : "No open requests"
                       }
-                      tone={liveOpenInvestigations.length > 0 ? "ok" : "neutral"}
+                      tone={
+                        livePublicStatus === "error"
+                          ? "warn"
+                          : liveOpenInvestigations.length > 0
+                            ? "ok"
+                            : "neutral"
+                      }
                     />
                   </div>
-                  <p className="hosted-subnote">
-                    Select an open public-web investigation below to review its exact claim passages and submit a
-                    primary source directly on the investigation dossier.
-                  </p>
-                  {liveOpenInvestigations.length > 0 ? (
+
+                  <ol className="portal-how-steps" aria-label="How evidence contributions work">
+                    <li>
+                      <strong>1. Check what is missing</strong>
+                      <span>Each open investigation flags specific unverified claims and missing primary records.</span>
+                    </li>
+                    <li>
+                      <strong>2. Submit a direct public source</strong>
+                      <span>Link to an official report, dataset, or public record directly from the investigation page.</span>
+                    </li>
+                    <li>
+                      <strong>3. Track the archived version</strong>
+                      <span>Civiscope saves a dated copy and publishes a new version while preserving earlier versions for review.</span>
+                    </li>
+                  </ol>
+
+                  {livePublicStatus === "loading" ? (
+                    <div className="portal-loading-row" role="status">
+                      <span className="spinner" aria-hidden="true" />
+                      <span>Loading open evidence requests...</span>
+                    </div>
+                  ) : livePublicStatus === "error" ? (
+                    <div className="portal-error-box" role="alert">
+                      <p>
+                        <strong>Open evidence requests are temporarily unavailable:</strong> {livePublicError}
+                      </p>
+                      <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
+                        Retry
+                      </button>
+                    </div>
+                  ) : liveOpenInvestigations.length > 0 ? (
                     <ul className="published-list">
-                      {liveOpenInvestigations.map((item) => {
-                        const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
-                        return (
-                          <li key={item.id} className="hosted-panel citizen-card">
-                            <div className="citizen-card-head">
-                              <div className="citizen-hero-badges">
-                                <StatusBadge label="Live · Open to contributions" tone="ok" />
-                                <StatusBadge
-                                  label={`${item.openRequestCount} open ${item.openRequestCount === 1 ? "request" : "requests"}`}
-                                  tone="warn"
-                                />
-                              </div>
-                              {item.updatedAt ? (
-                                <span className="text-[13px] text-fg-3">{formatEpochSeconds(item.updatedAt)}</span>
-                              ) : null}
-                            </div>
-                            <h3>{item.title}</h3>
-                            {item.question ? <p className="hosted-subnote">{item.question}</p> : null}
-                            <p className="hosted-subnote">
-                              <code>{item.publisher}</code>
-                              {item.latestVersion ? ` · V${item.latestVersion}` : ""}
-                            </p>
-                            <div className="workspace-toolbar">
-                              <Link href={`${detailHref}#evidence-requests`} className="button-primary">
-                                Contribute evidence
-                              </Link>
-                              <Link href={detailHref} className="button-secondary">
-                                Inspect investigation
-                              </Link>
-                            </div>
-                          </li>
-                        );
-                      })}
+                      {liveOpenInvestigations.map((item) => (
+                        <li key={item.id}>
+                          <PortalInvestigationCard item={item} variant="opportunity" />
+                        </li>
+                      ))}
                     </ul>
                   ) : (
-                    <div className="workspace-toolbar">
-                      <Link href="/investigations/new" className="button-primary">
-                        Start investigation
-                      </Link>
-                      <Link href="/cases" className="button-secondary">
-                        Explore investigations
-                      </Link>
+                    <div className="space-y-4">
+                      <StatePanel
+                        kind="empty"
+                        title="No open public evidence requests right now"
+                        description="There are currently no public investigations waiting for citizen sources. You can start a new investigation or browse published dossiers."
+                      />
+                      <div className="workspace-toolbar">
+                        <Link href="/investigations/new" className="button-primary">
+                          Start investigation
+                        </Link>
+                        <Link href="/cases" className="button-secondary">
+                          Published cases
+                        </Link>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2052,7 +2050,52 @@ export function CitizenDashboard({
           ) : null}
 
           {section === "activity" ? (
-            <section className="citizen-grid-2" aria-labelledby="activity-heading">
+            <div className="citizen-stack">
+              {unifiedLiveEnabled ? (
+                <section className="portal-section-block" aria-labelledby="activity-live-contrib-heading">
+                  <div className="portal-section-head">
+                    <div>
+                      <h2 id="activity-live-contrib-heading">My live contributions &amp; outcomes</h2>
+                      <p className="hosted-subnote">
+                        Primary sources you submitted to live investigations, with archival status and resulting versions.
+                      </p>
+                    </div>
+                    <button type="button" className="button-secondary" onClick={() => setSection("requests")}>
+                      Browse evidence requests
+                    </button>
+                  </div>
+                  {liveMineStatus === "loading" ? (
+                    <div className="portal-loading-row" role="status">
+                      <span className="spinner" aria-hidden="true" />
+                      <span>Loading your contributions...</span>
+                    </div>
+                  ) : liveMineStatus === "error" ? (
+                    <div className="portal-error-box" role="alert">
+                      <p>
+                        <strong>Your contributions could not be loaded:</strong> {liveMineError}
+                      </p>
+                      <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
+                        Retry
+                      </button>
+                    </div>
+                  ) : myLiveContributions.length > 0 ? (
+                    <ul className="published-list">
+                      {myLiveContributions.map((item, idx) => (
+                        <li key={`${item.jobId}-${item.submittedAt ?? idx}-${idx}`}>
+                          <PortalContributionCard
+                            item={item}
+                            investigationTitle={titleByJobId.get(item.jobId)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="hosted-subnote">You have not submitted any live evidence contributions yet.</p>
+                  )}
+                </section>
+              ) : null}
+
+              <section className="citizen-grid-2" aria-labelledby="activity-heading">
               <div className="hosted-panel citizen-card">
                 <h2 id="activity-heading">Your activity</h2>
                 {disputeNotice && section === "activity" ? (
@@ -2233,10 +2276,61 @@ export function CitizenDashboard({
                 refreshToken={receiptRefreshToken}
               />
             </section>
+            </div>
           ) : null}
 
           {section === "settings" ? (
-            <div className="citizen-grid-2">
+            <div className="citizen-stack">
+              {me ? (
+                <section className="hosted-panel citizen-card" aria-labelledby="allowance-heading">
+                  <div className="citizen-card-head">
+                    <h2 id="allowance-heading">Daily participation allowance &amp; platform status</h2>
+                    <StatusBadge label="Connected" tone="ok" />
+                  </div>
+                  <p className="hosted-subnote">
+                    Rolling 24-hour limits protect archival infrastructure and keep public review sustainable.
+                  </p>
+                  <div className="grid gap-x-10 gap-y-6 pt-2 sm:grid-cols-2">
+                    {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
+                      const bucket = me.limits[key];
+                      const tints = ["teal", "indigo", "violet", "amber", "rose"] as const;
+                      return (
+                        <Meter
+                          key={key}
+                          label={LIMIT_LABELS[key]}
+                          used={bucket.used}
+                          limit={bucket.limit}
+                          tint={tints[index % tints.length]}
+                          note={
+                            bucket.resets_at
+                              ? `Resets ${formatUtc(bucket.resets_at)}`
+                              : "Nothing used in the last 24 hours"
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="border-t border-line pt-4">
+                    <h3 className="text-[15px] font-semibold text-fg">Platform features</h3>
+                    {(() => {
+                      const controls = Object.entries(me.controls) as [string, boolean][];
+                      const paused = controls.filter(([, enabled]) => !enabled).map(([key]) => key);
+                      return paused.length === 0 ? (
+                        <p className="hosted-subnote mt-1">
+                          All participation actions are open: {controls.map(([key]) => key.replace("_", " ")).join(", ")}.
+                        </p>
+                      ) : (
+                        <p className="hosted-subnote mt-1">
+                          <StatusBadge label="Paused by operators" tone="warn" />{" "}
+                          {paused.map((key) => key.replace("_", " ")).join(", ")}. Everything else is open.
+                        </p>
+                      );
+                    })()}
+                  </div>
+                </section>
+              ) : null}
+
+              <div className="citizen-grid-2">
               <section className="hosted-panel citizen-card" aria-labelledby="account-info-heading">
                 <div className="citizen-card-head">
                   <h2 id="account-info-heading">Account details</h2>
@@ -2254,6 +2348,10 @@ export function CitizenDashboard({
                   <div>
                     <dt>Citizen handle</dt>
                     <dd>{me ? `@${me.handle}` : "Pending backend"}</dd>
+                  </div>
+                  <div>
+                    <dt>Trust tier</dt>
+                    <dd>{me ? me.trust : "Pending backend"}</dd>
                   </div>
                   <div>
                     <dt>Preferred language</dt>
@@ -2363,6 +2461,7 @@ export function CitizenDashboard({
                   </form>
                 ) : null}
               </section>
+              </div>
             </div>
           ) : null}
         </div>
