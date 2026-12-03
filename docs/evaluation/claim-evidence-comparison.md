@@ -52,7 +52,11 @@ Controlled claims have a demo `claim_id` and `null` for `request_id` and `span`.
 
 Offsets count Unicode code points with an exclusive end. Use the existing artifact reader against
 that publication to open a citation. For entries marked `repeated` with `shared_wording`, display
-the repeated quote as a provenance observation. Other entries carry `source_independence: unknown`.
+the repeated quote as a provenance observation. The semantic profile
+(`docs/evaluation/semantic-claim-comparison.md`) adds two values: `same_story` for a passage from a
+copy of the reported article or a near copy on its own site, and `reported_claim` for a passage
+that reports the claim, or one of the reported page's speakers, saying it. Neither counts as
+support. Other entries carry `source_independence: unknown`.
 The comparison has no vote count or truth score. The request keeps its existing open gap and its
 normal contribution workflow.
 

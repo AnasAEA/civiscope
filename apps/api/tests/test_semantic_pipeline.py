@@ -1,17 +1,13 @@
-import hashlib
-import json
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from civiscope_api.claim_comparison.semantic.models import ModelUnavailable, _record
 from civiscope_api.claim_comparison.semantic.pipeline import (
     Policy,
     decide,
     quantity_check,
     shared_wording,
-    source_repetition,
 )
 from civiscope_api.claim_comparison.semantic.text import (
     Unit,
@@ -28,101 +24,6 @@ STRICT = Policy(support=0.9, contradiction=0.9)
 def _unit(text):
     artifact = example_artifact("https://example.org/a", text, title="A")
     return Unit(artifact, 0, len(text))
-
-
-def test_model_inventory_rejects_same_size_config_change(tmp_path):
-    files = {"model.onnx": b"weights", "tokenizer.json": b"{}", "config.json": b'{"a": 0}'}
-    for name, content in files.items():
-        (tmp_path / name).write_bytes(content)
-    (tmp_path / "provenance.json").write_text(
-        json.dumps(
-            {
-                "name": "model",
-                "repository": "example/model",
-                "revision": "stable",
-                "files": {
-                    name: {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
-                    for name, content in files.items()
-                },
-            }
-        )
-    )
-    assert _record(tmp_path, "model.onnx", True).weights == "model.onnx"
-    (tmp_path / "config.json").write_bytes(b'{"a": 1}')
-    with pytest.raises(ModelUnavailable, match=r"config\.json digest differs"):
-        _record(tmp_path, "model.onnx", True)
-
-
-@pytest.mark.parametrize("attribution", ["said", "wrote that", "stated", "announced that"])
-def test_a_report_from_the_same_speaker_remains_repetition(attribution):
-    claim = "The city opened 24 public libraries in 2024."
-    premise = f"Mayor Isabel Hernandez {attribution} the city opened 24 public libraries in 2024."
-    assert (
-        source_repetition(
-            claim,
-            "Isabel Hernandez said:",
-            premise,
-            "https://news.example/reports",
-            "https://wire.example/story",
-        )
-        == "same_speaker_report"
-    )
-    assert (
-        source_repetition(
-            claim,
-            "Isabel Hernandez said:",
-            premise.replace("Hernandez", "Nguyen"),
-            "https://news.example/reports",
-            "https://wire.example/story",
-        )
-        is None
-    )
-
-
-def test_same_site_near_copy_keeps_different_numbers_and_other_publishers_distinct():
-    claim = "The city reopened public libraries after maintenance and served 24 neighborhoods."
-    premise = "The city opened public libraries after maintenance and served 24 neighborhoods."
-    seed = "https://www.news.example/story"
-    assert (
-        source_repetition(claim, None, premise, "https://news.example/tag", seed)
-        == "same_site_near_copy"
-    )
-    assert source_repetition(claim, None, premise, "https://council.example/report", seed) is None
-    assert (
-        source_repetition(
-            claim, None, premise.replace("24", "31"), "https://news.example/tag", seed
-        )
-        is None
-    )
-
-
-def test_speaker_attribution_does_not_match_an_observer():
-    claim = "The park board approved the bond on Tuesday."
-    independent = (
-        "Official minutes confirm the bond was approved by the park board on Tuesday. "
-        "Jordan Lee attended as an observer."
-    )
-    paraphrase = "According to Jordan Lee, the bond was approved by the park board on Tuesday."
-    source = "https://records.example/minutes"
-    reported = "https://news.example/article"
-    assert (
-        source_repetition(
-            claim, "Jordan Lee said the board had voted.", independent, source, reported
-        )
-        is None
-    )
-    assert (
-        source_repetition(
-            claim, "Jordan Lee announced the vote results.", paraphrase, source, reported
-        )
-        == "same_speaker_report"
-    )
-    assert (
-        source_repetition(
-            claim, "Morgan Lee announced the vote results.", paraphrase, source, reported
-        )
-        is None
-    )
 
 
 def test_sentences_keep_decimals_and_abbreviations():

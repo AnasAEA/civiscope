@@ -1,0 +1,178 @@
+{
+ "verifier": "verifier-deberta-base-fever",
+ "hosted_deadline_seconds": 45.0,
+ "semantic_deadline_seconds": null,
+ "runtime": {
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpus_visible": 4
+ },
+ "runs": [
+  {
+   "capture": "yusuf-ibtimes.json",
+   "command": "analyze",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 3.679,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 112.7,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 0,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 205120
+  },
+  {
+   "capture": "yusuf-ibtimes.json",
+   "command": "analyze",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 21.596,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1699.5,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 0,
+     "windows": 191,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 18.41
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 5,
+   "bundle_bytes": 229578
+  },
+  {
+   "capture": "emissions-gbaf.json",
+   "command": "analyze",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.712,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 111.5,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 210707
+  },
+  {
+   "capture": "emissions-gbaf.json",
+   "command": "analyze",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 17.342,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1646.8,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+     "artifacts": 3,
+     "contributed_artifacts": 0,
+     "windows": 133,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "windows_unread": 0,
+    "runtime": {
+     "machine": "x86_64",
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    },
+    "seconds": 14.25
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "artifacts": 4,
+   "bundle_bytes": 231560
+  }
+ ],
+ "summary": {
+  "analyze/deterministic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "deterministic"
+   ],
+   "seconds_p50": 3.1955,
+   "seconds_max": 3.679,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 112.7,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 0,
+   "fallbacks": []
+  },
+  "analyze/semantic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "semantic"
+   ],
+   "seconds_p50": 19.469,
+   "seconds_max": 21.596,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 1699.5,
+   "time_budget_exhausted": 0,
+   "windows_dropped_max": 0,
+   "fallbacks": []
+  }
+ }
+}

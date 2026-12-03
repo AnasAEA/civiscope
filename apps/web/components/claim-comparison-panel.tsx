@@ -79,7 +79,10 @@ function evidenceBadgeMeta(
   }
   if (findingOrigin === "repeated") {
     return {
-      primary: { label: "Repeated wording", tone: "observed" },
+      primary: {
+        label: item.sourceIndependence === "same_story" ? "Repeated story" : "Repeated wording",
+        tone: "observed",
+      },
       originBadge: null,
       itemClassName: "claim-comparison-item",
     };
@@ -211,15 +214,21 @@ export function ClaimComparisonPanel({
                   {originBadge ? (
                     <StatusBadge label={originBadge.label} tone={originBadge.tone} />
                   ) : null}
-                  <StatusBadge label={formatCode(item.reason)} tone="neutral" />
-                  <StatusBadge
-                    label={
-                      item.sourceIndependence === "shared_wording"
-                        ? "Shared wording (not independent)"
-                        : `Independence: ${formatCode(item.sourceIndependence)}`
-                    }
-                    tone={item.sourceIndependence === "shared_wording" ? "warn" : "neutral"}
-                  />
+                  {item.sourceIndependence === "same_story" && item.reason === "repeated_story" ? null : (
+                    <>
+                      <StatusBadge label={formatCode(item.reason)} tone="neutral" />
+                      <StatusBadge
+                        label={
+                          item.sourceIndependence === "reported_claim"
+                            ? "Report of the claim"
+                            : item.sourceIndependence === "shared_wording"
+                              ? "Shared wording (not independent)"
+                              : `Independence: ${formatCode(item.sourceIndependence)}`
+                        }
+                        tone={["reported_claim", "shared_wording"].includes(item.sourceIndependence) ? "warn" : "neutral"}
+                      />
+                    </>
+                  )}
                 </div>
                 <p className="text-[14px] text-fg">{item.detail}</p>
                 {item.uncertainty ? (

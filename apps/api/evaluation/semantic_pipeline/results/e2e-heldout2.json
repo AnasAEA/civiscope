@@ -1,0 +1,2802 @@
+{
+ "method_version": "4-e1a4c9a51afe",
+ "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+ "models": [
+  {
+   "name": "encoder-e5-small",
+   "repository": "intfloat/multilingual-e5-small",
+   "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "reranker-minilm-l6",
+   "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "verifier-deberta-base-fever",
+   "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+   "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+   "weights": "model.onnx"
+  }
+ ],
+ "precision": {
+  "verifier": "fp32",
+  "retrieval": "int8"
+ },
+ "threads": 4,
+ "policy": {
+  "support": 0.98,
+  "contradiction": 1.01
+ },
+ "load_seconds": 5.266,
+ "investigations": [
+  {
+   "name": "crime-sinclair",
+   "domain": "crime statistics (US)",
+   "gold_source": "a4-public-investigations-2",
+   "artifacts_published": 5,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 1,
+     "claims_unlabeled": 2,
+     "decisive_gold": 12,
+     "decisive_gold_extracted": 2,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 0,
+     "non_contradiction_labeled": 1,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       811,
+       1004
+      ],
+      "request_id": "erq_9e6ffcf5c2e7c7540d2c391f9f2f4172",
+      "text": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-year decline since the FBI began estimati",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2829,
+       3069
+      ],
+      "request_id": "erq_a64ef055f49b60017919d28d408ec383",
+      "text": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved in the same direction: Drug offenses inc",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       1005,
+       1095
+      ],
+      "request_id": "erq_b783b0423df4056e37359c417ad9ea73",
+      "text": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 7,
+     "claims_unlabeled": 3,
+     "decisive_gold": 12,
+     "decisive_gold_extracted": 5,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 7,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       811,
+       1004
+      ],
+      "request_id": "erq_9e6ffcf5c2e7c7540d2c391f9f2f4172",
+      "text": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-year decline since the FBI began estimati",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2829,
+       3069
+      ],
+      "request_id": "erq_a64ef055f49b60017919d28d408ec383",
+      "text": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved in the same direction: Drug offenses inc",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       1005,
+       1095
+      ],
+      "request_id": "erq_b783b0423df4056e37359c417ad9ea73",
+      "text": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       215,
+       438
+      ],
+      "request_id": null,
+      "text": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press conference in the James S. Brady Press Brie",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       1696,
+       1816
+      ],
+      "request_id": null,
+      "text": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2609,
+       2685
+      ],
+      "request_id": null,
+      "text": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2734,
+       2828
+      ],
+      "request_id": null,
+      "text": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2117,
+       2257
+      ],
+      "request_id": null,
+      "text": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2258,
+       2353
+      ],
+      "request_id": null,
+      "text": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_3222c31bfebc886b27f649e94d6d29d8",
+       2529,
+       2608
+      ],
+      "request_id": null,
+      "text": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": null,
+      "dense": null,
+      "fused": null,
+      "reranked": null
+     },
+     {
+      "label": "supports",
+      "bm25": null,
+      "dense": null,
+      "fused": null,
+      "reranked": null
+     },
+     {
+      "label": "supports",
+      "bm25": 3,
+      "dense": 3,
+      "fused": 3,
+      "reranked": 3
+     },
+     {
+      "label": "supports",
+      "bm25": null,
+      "dense": null,
+      "fused": null,
+      "reranked": null
+     }
+    ],
+    "seconds": [
+     18.223,
+     17.548,
+     17.508
+    ],
+    "pool": {
+     "artifacts": 4,
+     "contributed_artifacts": 1,
+     "windows": 480,
+     "windows_dropped": 196,
+     "artifacts_cut": [
+      "av_c40d47bc2db00ab51301bb294bdeec3c",
+      "av_dce610d189576a09762721b1a40268bf",
+      "av_d3b6808c269fc4de2f45c21d5ff821da"
+     ]
+    },
+    "page_speakers": [
+     "Centreville.Police",
+     "Gelb",
+     "Justice"
+    ],
+    "claim_speakers": {
+     "erq_9e6ffcf5c2e7c7540d2c391f9f2f4172": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "erq_a64ef055f49b60017919d28d408ec383": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "erq_b783b0423df4056e37359c417ad9ea73": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_efb5b442a04351455152bc8e2410aede": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_f3d3ac4c9f1bb988be94e778504e0610": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_c26c42ac1a1ddf940893f24526fc01dd": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_c60ea0b2efc27d84c0ef6cb56e5b6814": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_4e9ee6200f4b21e033a11ee03b64d817": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_9dbea798f8dd0213a3da8b4bf311469f": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ],
+     "clm_5d76de4ef4652041872156dcac71aa89": [
+      "Centreville.Police",
+      "Gelb",
+      "Justice"
+     ]
+    },
+    "story_copies": [
+     "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement"
+    ],
+    "not_independent": [
+     {
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-year decline since the FBI began estimating national crime trends in 1936."
+     },
+     {
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025."
+     },
+     {
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved in the same direction: Drug offenses increased 7% in the cities studied, while s"
+     },
+     {
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline."
+     },
+     {
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people. That rate is tied with 1955 and 1956 for the lowest murder rate in the FBI's national series."
+     },
+     {
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025. Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%."
+     },
+     {
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press conference in the James S. Brady Press Briefing Room of the White House August 11, "
+     },
+     {
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "FactCheck.org and other crime researchers have documented that violent crime and homicide had already been falling before Trump's second term."
+     },
+     {
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025."
+     },
+     {
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-year decline since the FBI began estimating national crime trends in 1936."
+     },
+     {
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%."
+     },
+     {
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "Property crime also fell by an estimated 12.4%. Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%."
+     },
+     {
+      "claim": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%."
+     },
+     {
+      "claim": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, befo",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline. In 2025, homicides in the cities providing data to CCJ fell"
+     },
+     {
+      "claim": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline. In 2025, homicides in the cities providing data to CCJ fell"
+     },
+     {
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025. Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%."
+     },
+     {
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://komonews.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+      "quote": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline."
+     }
+    ],
+    "readings": [
+     {
+      "entailment": 0.0217,
+      "neutral": 0.9743,
+      "contradiction": 0.004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "premise": "Change 2024-2025: Homicides fell in 31 of the 35 cities from 2024 to 2025. Denver, CO, Washington, DC, and Omaha, NE, saw the largest decreases, with drops of 41%, 40%, and 40%, respectively."
+     },
+     {
+      "entailment": 0.0028,
+      "neutral": 0.9941,
+      "contradiction": 0.0031,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "premise": "Lethality (the share of serious violent crime that is fatal) declined 8% in a sample of 18 cities from 2024 to 2025. From 2019 to 2025, lethality fell 5%."
+     },
+     {
+      "entailment": 0.0566,
+      "neutral": 0.9196,
+      "contradiction": 0.0238,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "premise": "Looking at changes in violent offenses, the rate of reported homicides was 21% lower in 2025 than in 2024 in the 35 study cities providing data for that crime, representing 922 fewer homicides."
+     },
+     {
+      "entailment": 0.0257,
+      "neutral": 0.9624,
+      "contradiction": 0.0119,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WASHINGTON (TNND) \u2014 The numbers are striking: Violent crime in the United States fell by 9.3% in 2025, the largest one-y",
+      "premise": "If the FBI\u2019s full report aligns closely with the 21% decline in this report, it would mark the largest single-year percentage drop in the homicide rate on record and bring the 2025 rate to about 4.0 p"
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9959,
+      "contradiction": 0.0029,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "premise": "This study updates and supplements previous U.S. crime trends reports by the Council on Criminal Justice (CCJ) with data through December 2025. It examines yearly and monthly rates of 13 violent, prop"
+     },
+     {
+      "entailment": 0.62,
+      "neutral": 0.369,
+      "contradiction": 0.011,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "premise": "Reported levels of 11 of the 13 offenses covered in this report were lower in 2025 than in 2024; nine of the offenses declined by 10% or more. Drug crimes were the only offense category that increased"
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.997,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "premise": "The 40 cities are not necessarily representative of all jurisdictions in the United States. Not all cities published data for each offense (see the Appendix for which cities reported which offenses), "
+     },
+     {
+      "entailment": 0.0027,
+      "neutral": 0.9966,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities. But not every category moved ",
+      "premise": "Regarding acquisitive crime, one analysis of crime trends from 1960 to 2006 found that declines in these offenses were significantly associated with declines in homicide.14 As acquisitive crime falls,"
+     },
+     {
+      "entailment": 0.0243,
+      "neutral": 0.9453,
+      "contradiction": 0.0305,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "premise": "Going back to 1900, the homicide rate has not fallen below 4.5 per 100,000, except for the FBI-reported low of 4.4 in 2014. If the FBI\u2019s full report aligns closely with the 21% decline in this report,"
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.9891,
+      "contradiction": 0.0089,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "premise": "Change from peak: Over the past eight years, the highest average homicide rate was in 2021\u201418.6 per 100,000."
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9961,
+      "contradiction": 0.0032,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "premise": "When nationwide data for jurisdictions of all sizes is reported by the FBI later this year, there is a strong possibility that homicides in 2025 will drop to about 4.0 per 100,000 residents."
+     },
+     {
+      "entailment": 0.0025,
+      "neutral": 0.9905,
+      "contradiction": 0.007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+      "premise": "By 2019, that rate had dropped 67%, to 221 per 100,000 people\u2014nearly identical to the rate in 1963."
+     },
+     {
+      "entailment": 0.0136,
+      "neutral": 0.0498,
+      "contradiction": 0.9366,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "premise": "See the latest crime trends reports here."
+     },
+     {
+      "entailment": 0.0138,
+      "neutral": 0.8936,
+      "contradiction": 0.0926,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "premise": "Updating the earlier analyses, this study reveals a decline in nearly all categories of reported crimes across a sample of U.S. cities through the full calendar year 2025."
+     },
+     {
+      "entailment": 0.0129,
+      "neutral": 0.1887,
+      "contradiction": 0.7984,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "premise": "This study updates and supplements previous U.S. crime trends reports by the Council on Criminal Justice (CCJ) with data through December 2025."
+     },
+     {
+      "entailment": 0.0638,
+      "neutral": 0.2138,
+      "contradiction": 0.7224,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "WASHINGTON, DC - AUGUST 11: U.S. President Donald Trump shows crime statistics as he delivers remarks during a press con",
+      "premise": "Figure 11. Robbery Rates in 34 Cities, 2018\u20132025"
+     },
+     {
+      "entailment": 0.0094,
+      "neutral": 0.9875,
+      "contradiction": 0.003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "premise": "When nationwide data for jurisdictions of all sizes is reported by the FBI later this year, there is a strong possibility that homicides in 2025 will drop to about 4.0 per 100,000 residents. That woul"
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9977,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "premise": "Looking at changes in violent offenses, the rate of reported homicides was 21% lower in 2025 than in 2024 in the 35 study cities providing data for that crime, representing 922 fewer homicides. There "
+     },
+     {
+      "entailment": 0.0138,
+      "neutral": 0.9847,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "premise": "If the FBI\u2019s full report aligns closely with the 21% decline in this report, it would mark the largest single-year percentage drop in the homicide rate on record and bring the 2025 rate to about 4.0 p"
+     },
+     {
+      "entailment": 0.0025,
+      "neutral": 0.9854,
+      "contradiction": 0.0121,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+      "premise": "Before the FBI began crime reporting in 1930, the only available homicide data was made available through analyses of death certificates. Going back to 1900, the homicide rate has not fallen below 4.5"
+     },
+     {
+      "entailment": 0.0347,
+      "neutral": 0.8834,
+      "contradiction": 0.0819,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "premise": "There were 9% fewer reported aggravated assaults, 22% fewer gun assaults, and 2% fewer domestic violence incidents last year than in 2024. Robbery fell by 23% while carjackings (a type of robbery) dec"
+     },
+     {
+      "entailment": 0.0674,
+      "neutral": 0.5455,
+      "contradiction": 0.3871,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "premise": "Aggravated assault (-6%), gun assault (-13%), sexual assault (-4%), domestic violence (-19%), robbery (-36%), and carjacking (-29%) also were lower in 2025 than in 2019."
+     },
+     {
+      "entailment": 0.0045,
+      "neutral": 0.9532,
+      "contradiction": 0.0423,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "premise": "The 2025 rate (12.8) was 44% below that peak. The decline in lethality shows that homicides declined at a greater rate than aggravated assaults and robberies."
+     },
+     {
+      "entailment": 0.0025,
+      "neutral": 0.9924,
+      "contradiction": 0.0051,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+      "premise": "Across the sample of 18 cities with complete homicide, aggravated assault, and robbery data, the average reported homicide rate in 2025 was 20% lower than in 2024."
+     },
+     {
+      "entailment": 0.5478,
+      "neutral": 0.4277,
+      "contradiction": 0.0245,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "premise": "There were 27% fewer motor vehicle thefts last year than in 2024 in the study cities. Reports of residential burglaries (-17%), nonresidential burglaries (-18%), larcenies (-11%), and shoplifting (-10"
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.0284,
+      "contradiction": 0.9712,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "premise": "The increase in motor vehicle theft over recent years reversed a decades-long decline."
+     },
+     {
+      "entailment": 0.0027,
+      "neutral": 0.0105,
+      "contradiction": 0.9868,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "premise": "There were fewer residential burglaries (-45%), larcenies (-20%), and reported shoplifting incidents (-4%) in 2025 than in 2019, but more nonresidential burglaries (+1%) and motor vehicle thefts (+9%)"
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.0014,
+      "contradiction": 0.9984,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+      "premise": "By 2023, however, the motor vehicle theft rate had climbed to 321, the highest rate since 2007, when it stood at 365. In addition to its direct impacts on victims, motor vehicle theft merits concern b"
+     },
+     {
+      "entailment": 0.0104,
+      "neutral": 0.9793,
+      "contradiction": 0.0103,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, befo",
+      "premise": "Change 2024-2025: Homicides fell in 31 of the 35 cities from 2024 to 2025. Denver, CO, Washington, DC, and Omaha, NE, saw the largest decreases, with drops of 41%, 40%, and 40%, respectively."
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.997,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, befo",
+      "premise": "In the study cities, homicide declined by 21% from 2024 to 2025 and 17% from 2023 to 2024."
+     },
+     {
+      "entailment": 0.0666,
+      "neutral": 0.8993,
+      "contradiction": 0.0341,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, befo",
+      "premise": "Though homicide levels remained elevated in 2023 compared with 2019, cities of all three sizes were experiencing declines by 2025. By 2024, the homicide rate in the highest-homicide cities was 17% low"
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.998,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, befo",
+      "premise": "Nearly all cities in the study sample experienced a homicide decline from 2024 to 2025, and the majority saw numbers fall below 2019 levels. However, the size and timing of the declines differed acros"
+     },
+     {
+      "entailment": 0.0478,
+      "neutral": 0.9395,
+      "contradiction": 0.0127,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "premise": "Looking at changes in violent offenses, the rate of reported homicides was 21% lower in 2025 than in 2024 in the 35 study cities providing data for that crime, representing 922 fewer homicides. There "
+     },
+     {
+      "entailment": 0.0102,
+      "neutral": 0.982,
+      "contradiction": 0.0078,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "premise": "Change 2024-2025: Homicides fell in 31 of the 35 cities from 2024 to 2025. Denver, CO, Washington, DC, and Omaha, NE, saw the largest decreases, with drops of 41%, 40%, and 40%, respectively."
+     },
+     {
+      "entailment": 0.7398,
+      "neutral": 0.209,
+      "contradiction": 0.0512,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "premise": "After an historic 31% increase in homicides in 2020, the largest single-year jump since 1900 (examining public health and FBI data), we are now experiencing an historic decline. In the study cities, h"
+     },
+     {
+      "entailment": 0.7703,
+      "neutral": 0.1411,
+      "contradiction": 0.0885,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+      "premise": "There were 25% fewer homicides in the study cities in 2025 than in 2019. Aggravated assault (-6%), gun assault (-13%), sexual assault (-4%), domestic violence (-19%), robbery (-36%), and carjacking (-"
+     },
+     {
+      "entailment": 0.0925,
+      "neutral": 0.8713,
+      "contradiction": 0.0362,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "premise": "If the FBI\u2019s full report aligns closely with the 21% decline in this report, it would mark the largest single-year percentage drop in the homicide rate on record and bring the 2025 rate to about 4.0 p"
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9987,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "premise": "Homicide is the unlawful killing of one person by another and is classified as murder or non-negligent manslaughter. Figure 3 displays the average yearly and six-month homicide rates in the 35 cities "
+     },
+     {
+      "entailment": 0.0018,
+      "neutral": 0.9975,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "premise": "Comparing the most recent six-month trends, the homicide rate during the first half of 2025 was 18% lower, on average, than during the same period in 2024, and 24% lower during the second half of the "
+     },
+     {
+      "entailment": 0.0052,
+      "neutral": 0.985,
+      "contradiction": 0.0097,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+      "premise": "When nationwide data for jurisdictions of all sizes is reported by the FBI later this year, there is a strong possibility that homicides in 2025 will drop to about 4.0 per 100,000 residents."
+     }
+    ]
+   }
+  },
+  {
+   "name": "emissions-gbaf",
+   "domain": "greenhouse gas emissions (UK)",
+   "gold_source": "a4-public-investigations-2",
+   "artifacts_published": 6,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 1,
+     "claims_unlabeled": 2,
+     "decisive_gold": 10,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 0,
+     "non_contradiction_labeled": 1,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       139,
+       168
+      ],
+      "request_id": "erq_86946f04c0b139e139683acf08b48b9b",
+      "text": "\u00b7 Last updated: April 2, 2026",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       426,
+       591
+      ],
+      "request_id": "erq_c2271c15ccace67f79afb5eda18c2f87",
+      "text": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed on Thursday, as emissions from industry ",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       104,
+       127
+      ],
+      "request_id": "erq_f8a37afdddab587ecd56ebdc2e789a65",
+      "text": "Posted on April 2, 2026",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 5,
+     "claims_unlabeled": 5,
+     "decisive_gold": 10,
+     "decisive_gold_extracted": 3,
+     "decisions": 1,
+     "correct_grounded": 1,
+     "correct_label_only": 1,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 2,
+     "non_contradiction_labeled": 5,
+     "decisions_on_ambiguous_or_unlabeled": [
+      {
+       "text": "Britain's greenhouse gas emissions fell 2% in 2025",
+       "gold": null,
+       "status": "supports",
+       "reason": "matching_scope_and_assertion"
+      }
+     ]
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       139,
+       168
+      ],
+      "request_id": "erq_86946f04c0b139e139683acf08b48b9b",
+      "text": "\u00b7 Last updated: April 2, 2026",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       426,
+       591
+      ],
+      "request_id": "erq_c2271c15ccace67f79afb5eda18c2f87",
+      "text": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed on Thursday, as emissions from industry ",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       104,
+       127
+      ],
+      "request_id": "erq_f8a37afdddab587ecd56ebdc2e789a65",
+      "text": "Posted on April 2, 2026",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       2167,
+       2328
+      ],
+      "request_id": null,
+      "text": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO\u2082e, improving on the 371 MtCO\u2082e reported in 2024\u2019s provisional figures (carbonbrief.org)",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       830,
+       1025
+      ],
+      "request_id": null,
+      "text": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 million tons from 2024, the Department for",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       2329,
+       2548
+      ],
+      "request_id": null,
+      "text": "Carbon Brief\u2019s independent analysis suggests an even larger 2.4% decline to 364 MtCO\u2082e\u2014the lowest since 1872\u2014highlighting steep cuts in coal and gas use, aided ",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       1333,
+       1488
+      ],
+      "request_id": null,
+      "text": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the last plant closed in September 2024.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       8,
+       58
+      ],
+      "request_id": null,
+      "text": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "gold": null,
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       1745,
+       1835
+      ],
+      "request_id": null,
+      "text": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "gold": "supports",
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": true
+     },
+     {
+      "claim": [
+       "av_d8ad91d13a0dc56b2435957de7a93006",
+       1861,
+       1976
+      ],
+      "request_id": null,
+      "text": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_independent_source",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": null,
+      "dense": null,
+      "fused": 19,
+      "reranked": 4
+     },
+     {
+      "label": "supports",
+      "bm25": 2,
+      "dense": 2,
+      "fused": 2,
+      "reranked": 2
+     },
+     {
+      "label": "supports",
+      "bm25": 15,
+      "dense": 6,
+      "fused": 9,
+      "reranked": 2
+     }
+    ],
+    "seconds": [
+     16.33,
+     16.398,
+     16.369
+    ],
+    "pool": {
+     "artifacts": 5,
+     "contributed_artifacts": 2,
+     "windows": 480,
+     "windows_dropped": 127,
+     "artifacts_cut": [
+      "av_7623cf28de0446db8c3c8a6f7cbd998a",
+      "av_bd6956769a3a65130bf1d166a895dd7c",
+      "av_b561d43318d2bae046adf27b96933871"
+     ]
+    },
+    "page_speakers": [
+     "Altria",
+     "Berkeley",
+     "Brands",
+     "Costa",
+     "Fratzscher",
+     "Merz",
+     "Squared",
+     "Zara"
+    ],
+    "claim_speakers": {
+     "erq_86946f04c0b139e139683acf08b48b9b": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "erq_c2271c15ccace67f79afb5eda18c2f87": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "erq_f8a37afdddab587ecd56ebdc2e789a65": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_a8619e1a46560c5790dbe45a222053a1": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_4b31bf5270e13dff199449c9de7e06d8": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Energy Security and Net Zero",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_e36c4daebe29931752eb1d15ea692742": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_6c8f80b6d1219950b74c638808cba7e8": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_3a2ea905ace98b81055123dd2c7164c1": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_411fbe348a4c9b54fd017e9e06cd1bfa": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ],
+     "clm_1e8533e6154125d37a84df3f0edc0717": [
+      "Altria",
+      "Berkeley",
+      "Brands",
+      "Costa",
+      "Fratzscher",
+      "Merz",
+      "Squared",
+      "Zara"
+     ]
+    },
+    "story_copies": [
+     "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year"
+    ],
+    "not_independent": [
+     {
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain\u2019s greenhouse gas emissions fell by 2% last year, \u200bprovisional government data showed on Thursday, as \u200cemissions from industry fell."
+     },
+     {
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain's greenhouse gas emissions fell 2% last year"
+     },
+     {
+      "claim": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 mi",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Total greenhouse gas emissions were estimated \u2060at 367 million metric tons of carbon dioxide equivalent \u200bin 2025, down 7 million tons from 2024, the \u200bDepartment for Energy Security and Net Zero said."
+     },
+     {
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Last year also \u200csaw \u2060the first year there was no coal-fired power generation in Britain in more than 140 years after the last plant closed in September 2024."
+     },
+     {
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain's greenhouse gas emissions fell 2% last year"
+     },
+     {
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain\u2019s greenhouse gas emissions fell by 2% last year, \u200bprovisional government data showed on Thursday, as \u200cemissions from industry fell."
+     },
+     {
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain's greenhouse gas emissions fell 2% last year"
+     },
+     {
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "The data means Britain\u2019s greenhouse gas emissions \u200bhave \u2060fallen around 54% from 1990 levels."
+     },
+     {
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain\u2019s greenhouse gas emissions fell by 2% last year, \u200bprovisional government data showed on Thursday, as \u200cemissions from industry fell."
+     },
+     {
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "As part of efforts to meet the net zero goal, Britain set an \u2060interim \u200btarget to cut greenhouse gases \u200bby 81% by 2035."
+     },
+     {
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "reason": "repeated_story",
+      "source_independence": "same_story",
+      "url": "https://arynews.tv/britains-greenhouse-gas-emissions-fell-2-last-year",
+      "quote": "Britain has a target to reach net zero emissions by 2050, which will require a huge increase \u200bin renewable electricity and a switch to cleaner \u200belectric vehicles."
+     }
+    ],
+    "readings": [
+     {
+      "entailment": 0.0003,
+      "neutral": 0.0019,
+      "contradiction": 0.9979,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "\u00b7 Last updated: April 2, 2026",
+      "premise": "\u00b7 Last updated: October 10, 2025"
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9952,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "\u00b7 Last updated: April 2, 2026",
+      "premise": "The UK National Inventory Document (NID) for 1990-2024 will be submitted to the United Nations Framework Convention on Climate Change (UNFCCC) by 15 April 2026. The report will contain national territ"
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.031,
+      "contradiction": 0.968,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "\u00b7 Last updated: April 2, 2026",
+      "premise": "Provisional UK greenhouse gas emissions estimates for 2026 will be published in March 2027."
+     },
+     {
+      "entailment": 0.0128,
+      "neutral": 0.6357,
+      "contradiction": 0.3514,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "\u00b7 Last updated: April 2, 2026",
+      "premise": "In both cases estimates of emissions in 2024 will be published in June 2026."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.998,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9991,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "premise": "2025 UK greenhouse gas emissions: provisional figures - statistical release"
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9634,
+      "contradiction": 0.0342,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "premise": "Provisional estimates indicate that, between 2024 and 2025, emissions from agriculture, waste and LULUCF sectors fell by 1% (1 MtCO2e)."
+     },
+     {
+      "entailment": 0.0031,
+      "neutral": 0.9947,
+      "contradiction": 0.0022,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed ",
+      "premise": "Over the same period, gas and petroleum use emissions have decreased by 9% and 32% respectively, but have increased as a share of UK emissions since emissions from other sources have fallen more quick"
+     },
+     {
+      "entailment": 0.0084,
+      "neutral": 0.9485,
+      "contradiction": 0.043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Posted on April 2, 2026",
+      "premise": "The UK National Inventory Document (NID) for 1990-2024 will be submitted to the United Nations Framework Convention on Climate Change (UNFCCC) by 15 April 2026. The report will contain national territ"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.0045,
+      "contradiction": 0.995,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Posted on April 2, 2026",
+      "premise": "Provisional UK greenhouse gas emissions estimates for 2026 will be published in March 2027."
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.0014,
+      "contradiction": 0.9983,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Posted on April 2, 2026",
+      "premise": "On Thursday 25 June 2026 DESNZ will publish estimates of greenhouse gas emissions for UK local authorities and regions for 2024."
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.0015,
+      "contradiction": 0.9983,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Posted on April 2, 2026",
+      "premise": "On Thursday 25 June 2026 DESNZ will also publish estimates of 1990-2024 UK territorial emissions by Standard Industrial Classification (SIC)."
+     },
+     {
+      "entailment": 0.0175,
+      "neutral": 0.9798,
+      "contradiction": 0.0027,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO\u2082e, improving on the 371 MtCO\u2082e reported in 2024",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.0047,
+      "neutral": 0.9919,
+      "contradiction": 0.0034,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO\u2082e, improving on the 371 MtCO\u2082e reported in 2024",
+      "premise": "However, the largest percentage change in emissions in 2025 was from the use of coal, down 47% (2 MtCO2e) when compared to 2024. The reduction in coal use emissions is largely due to the end of use in"
+     },
+     {
+      "entailment": 0.0231,
+      "neutral": 0.9198,
+      "contradiction": 0.057,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO\u2082e, improving on the 371 MtCO\u2082e reported in 2024",
+      "premise": "Petroleum use emissions were up 2% (2 MtCO2e) in 2025 when compared to 2024, largely as a result of increased petrol and diesel use in passenger cars. Other solid fuel use emissions were down 13% (1 M"
+     },
+     {
+      "entailment": 0.011,
+      "neutral": 0.884,
+      "contradiction": 0.105,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO\u2082e, improving on the 371 MtCO\u2082e reported in 2024",
+      "premise": "The largest absolute change in emissions in 2025 was from the use of gas, down 4% (5 MtCO2e) when compared to 2024, largely as a result of decreased gas use for industry that outweighed an increase in"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.999,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 mi",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9991,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 mi",
+      "premise": "This publication provides provisional annual and quarterly estimates of UK territorial greenhouse gas emissions for 2025, including estimates of carbon dioxide and total emissions by source sector."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9983,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 mi",
+      "premise": "Therefore, actual emissions in 2025 are estimated to be 4% (14 MtCO2e) lower than emissions modelled where temperatures had been in line with the long-term average."
+     },
+     {
+      "entailment": 0.003,
+      "neutral": 0.9947,
+      "contradiction": 0.0022,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 mi",
+      "premise": "It is estimated to have been responsible for 10% of emissions in 2025, with carbon dioxide accounting for 98% of emissions for this sector. There was a 1% fall in emissions from the electricity supply"
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.9974,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Carbon Brief\u2019s independent analysis suggests an even larger 2.4% decline to 364 MtCO\u2082e\u2014the lowest since 1872\u2014highlightin",
+      "premise": "Emissions from the electricity supply sector fell by 1% (0.3 MtCO2e) as a result of coal emissions in the electricity supply sector falling to 0 in 2025, due to the closure of the UK\u2019s last coal power"
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9984,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Carbon Brief\u2019s independent analysis suggests an even larger 2.4% decline to 364 MtCO\u2082e\u2014the lowest since 1872\u2014highlightin",
+      "premise": "Therefore, actual emissions in 2025 are estimated to be 4% (14 MtCO2e) lower than emissions modelled where temperatures had been in line with the long-term average."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9975,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Carbon Brief\u2019s independent analysis suggests an even larger 2.4% decline to 364 MtCO\u2082e\u2014the lowest since 1872\u2014highlightin",
+      "premise": "Emissions from the buildings and product uses sector decreased by 2% (1 MtCO2e), due to decreased heating use across residential, commercial and public sector buildings."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9986,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Carbon Brief\u2019s independent analysis suggests an even larger 2.4% decline to 364 MtCO\u2082e\u2014the lowest since 1872\u2014highlightin",
+      "premise": "However, the largest percentage change in emissions in 2025 was from the use of coal, down 47% (2 MtCO2e) when compared to 2024. The reduction in coal use emissions is largely due to the end of use in"
+     },
+     {
+      "entailment": 0.0332,
+      "neutral": 0.9127,
+      "contradiction": 0.054,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "premise": "This was largely due coal emissions in the electricity supply sector falling to 0 in 2025, due to the closure of the UK\u2019s last coal powered station in September 2024. There was a slight increase in to"
+     },
+     {
+      "entailment": 0.0061,
+      "neutral": 0.9797,
+      "contradiction": 0.0142,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "premise": "Emissions from the electricity supply sector fell by 1% (0.3 MtCO2e) as a result of coal emissions in the electricity supply sector falling to 0 in 2025, due to the closure of the UK\u2019s last coal power"
+     },
+     {
+      "entailment": 0.0049,
+      "neutral": 0.9748,
+      "contradiction": 0.0203,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "premise": "In 2025, coal did not account for any fuel used for electricity generation, compared to accounting for 65% in 1990."
+     },
+     {
+      "entailment": 0.0051,
+      "neutral": 0.9718,
+      "contradiction": 0.0231,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the l",
+      "premise": "The largest factor behind this long-term decrease was the change in the mix of fuels being used for electricity generation, with a shift away first from coal to gas in the 1990s, and more recently to "
+     },
+     {
+      "entailment": 0.9896,
+      "neutral": 0.0084,
+      "contradiction": 0.0019,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.0981,
+      "neutral": 0.8114,
+      "contradiction": 0.0905,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "premise": "In 2025, 31% of net greenhouse gas emissions in the UK were from domestic transport. 22% of emissions were from the buildings and product uses sector, 13% were from agriculture, 11% from industry, 10%"
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9967,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "premise": "Figure 4: Greenhouse gas emissions by TES sector, UK, 2025 (%), Table 1a"
+     },
+     {
+      "entailment": 0.0195,
+      "neutral": 0.1509,
+      "contradiction": 0.8296,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Britain's greenhouse gas emissions fell 2% in 2025",
+      "premise": "Emissions from the electricity supply sector fell by 1% (0.3 MtCO2e) as a result of coal emissions in the electricity supply sector falling to 0 in 2025, due to the closure of the UK\u2019s last coal power"
+     },
+     {
+      "entailment": 0.9895,
+      "neutral": 0.0085,
+      "contradiction": 0.002,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.7475,
+      "neutral": 0.0465,
+      "contradiction": 0.2061,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "premise": "Since 1990, emissions from coal use have decreased by 99%. Over the same period, gas and petroleum use emissions have decreased by 9% and 32% respectively, but have increased as a share of UK emission"
+     },
+     {
+      "entailment": 0.9234,
+      "neutral": 0.0751,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "premise": "Between 1990 and 2025, emissions decreased by 54%. The largest factor behind this long-term decrease was the change in the mix of fuels being used for electricity generation, with a shift away first f"
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9994,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+      "premise": "Figure 8: Greenhouse gas emissions from domestic transport, UK, 1990-2025 (MtCO2e), Table 1a"
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9982,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "premise": "The provisional estimates are not used for any formal reporting of performance against UK emissions reduction targets, as this requires final estimates based on the UK Greenhouse Gas Inventory. Howeve"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9984,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "premise": "In 2025, 31% of net greenhouse gas emissions in the UK were from domestic transport."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9972,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "premise": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (42"
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9946,
+      "contradiction": 0.0036,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+      "premise": "These statistics give policy makers and other users an initial steer as to the trend in emissions between 2024 and 2025, helping to form an initial assessment of the extent to which the UK is on track"
+     }
+    ]
+   }
+  },
+  {
+   "name": "nhs-lbc",
+   "domain": "hospital waiting times (England)",
+   "gold_source": "a4-public-investigations-2",
+   "artifacts_published": 4,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       903,
+       988
+      ],
+      "request_id": "erq_45a6305955b7e512752abe8d50daf1dc",
+      "text": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       748,
+       902
+      ],
+      "request_id": "erq_d47d69f8772662ed7f79967442207ffc",
+      "text": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patients, according to new NHS figures.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       115,
+       236
+      ],
+      "request_id": "erq_eadf2b0ee7112a6fb7ecabea736a576f",
+      "text": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 5,
+     "claims_unlabeled": 5,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 4,
+     "non_contradiction_labeled": 5,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       903,
+       988
+      ],
+      "request_id": "erq_45a6305955b7e512752abe8d50daf1dc",
+      "text": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       748,
+       902
+      ],
+      "request_id": "erq_d47d69f8772662ed7f79967442207ffc",
+      "text": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patients, according to new NHS figures.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       115,
+       236
+      ],
+      "request_id": "erq_eadf2b0ee7112a6fb7ecabea736a576f",
+      "text": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       1521,
+       1662
+      ],
+      "request_id": null,
+      "text": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the current Parliament in 2029.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       3781,
+       3996
+      ],
+      "request_id": null,
+      "text": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being admitted \u2013 so-called \u201ccorridor care\u201d \u2013 ",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       4148,
+       4314
+      ],
+      "request_id": null,
+      "text": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and 761 in other hospital areas, NHS figures",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       1720,
+       1891
+      ],
+      "request_id": null,
+      "text": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, July and August \u2013 more than in any previ",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       4315,
+       4435
+      ],
+      "request_id": null,
+      "text": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       1367,
+       1520
+      ],
+      "request_id": null,
+      "text": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 111,379 people at the end of July.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_c4dab49e67faf27614ea029fd97f3a6b",
+       3653,
+       3780
+      ],
+      "request_id": null,
+      "text": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in August.",
+      "gold": "ambiguous",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 4,
+      "fused": 3,
+      "reranked": 1
+     }
+    ],
+    "seconds": [
+     13.681,
+     13.699,
+     13.684
+    ],
+    "pool": {
+     "artifacts": 3,
+     "contributed_artifacts": 2,
+     "windows": 160,
+     "windows_dropped": 0,
+     "artifacts_cut": []
+    },
+    "page_speakers": [
+     "Cooper",
+     "Fund",
+     "Gardner",
+     "Woolnough"
+    ],
+    "claim_speakers": {
+     "erq_45a6305955b7e512752abe8d50daf1dc": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "erq_d47d69f8772662ed7f79967442207ffc": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "erq_eadf2b0ee7112a6fb7ecabea736a576f": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_e5514cece1070adcad64d7fdeefaf1d0": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_b1cb126b39c0769ef9b44deaa8a826d0": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_3e059f405e44d68478d390b727bdc40e": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_917abd47efef58151bcec1b7d591b2b7": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "NHS",
+      "NHS England",
+      "Woolnough"
+     ],
+     "clm_2e500b2d49c36381be4ee54b264e9860": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_4f5ce7ce00ff61feb5f04e11c5483ced": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ],
+     "clm_9782c9879e545ceb3e8e716a5c4ee0ee": [
+      "Cooper",
+      "Fund",
+      "Gardner",
+      "Woolnough"
+     ]
+    },
+    "story_copies": [],
+    "not_independent": [],
+    "readings": [
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9978,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "premise": "The waiting list increased to 7.38 million cases, consisting of approximately 6.24 million individual patients waiting for treatment"
+     },
+     {
+      "entailment": 0.0097,
+      "neutral": 0.9495,
+      "contradiction": 0.0409,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "premise": "Approximately 116,000 of these patients have been waiting over a year for treatment \u2013 an increase from around 113,000 the previous month (September 2026)."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9971,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "premise": "Around 2.52 million of these patients have been waiting over 18 weeks;"
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9947,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+      "premise": "Initially data was only published for cases where patients started treatment during the month and the treatment involved admission to hospital (completed admitted pathways)."
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9967,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patie",
+      "premise": "The waiting list increased to 7.38 million cases, consisting of approximately 6.24 million individual patients waiting for treatment"
+     },
+     {
+      "entailment": 0.0068,
+      "neutral": 0.9441,
+      "contradiction": 0.0491,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patie",
+      "premise": "Approximately 116,000 of these patients have been waiting over a year for treatment \u2013 an increase from around 113,000 the previous month (September 2026)."
+     },
+     {
+      "entailment": 0.0055,
+      "neutral": 0.9073,
+      "contradiction": 0.0872,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patie",
+      "premise": "Incomplete RTT pathway data (cases where patients are still waiting to start treatment at the end of the reporting period) has also been published since August 2007."
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9931,
+      "contradiction": 0.005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patie",
+      "premise": "More patients than ever are waiting for treatment"
+     },
+     {
+      "entailment": 0.0128,
+      "neutral": 0.9816,
+      "contradiction": 0.0056,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients",
+      "premise": "Approximately 116,000 of these patients have been waiting over a year for treatment \u2013 an increase from around 113,000 the previous month (September 2026)."
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.929,
+      "contradiction": 0.0695,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients",
+      "premise": "The waiting list increased to 7.38 million cases, consisting of approximately 6.24 million individual patients waiting for treatment"
+     },
+     {
+      "entailment": 0.0048,
+      "neutral": 0.9915,
+      "contradiction": 0.0038,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients",
+      "premise": "The number of patients waiting over 12 hours for an emergency admission in October 2026 was about 80 times higher than in October 2019 \u2013 pre-pandemic."
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9934,
+      "contradiction": 0.0042,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients",
+      "premise": "The total number of patients waiting over 12 hours for an emergency admission increased from approximately 51,000 in September 2026 to 58,000 in October 2026."
+     },
+     {
+      "entailment": 0.009,
+      "neutral": 0.9794,
+      "contradiction": 0.0116,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the curren",
+      "premise": "The Government has prioritised reducing elective care waiting lists and pledged to restore the 92% constitutional standard by March 2029. The planning guidance also established a target to reduce the "
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.704,
+      "contradiction": 0.294,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the curren",
+      "premise": "NHS England\u2019s 2025/26 priorities and operational planning guidance, outlined an interim target of 65% of patients meeting the 18-week standard for elective treatment by March 2026 and 70% by March 202"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9924,
+      "contradiction": 0.0067,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the curren",
+      "premise": "The percentage of patients receiving their first cancer treatment within two months (62-days) of an urgent referral increased slightly from 71.9% in August 2026 to 70.7% in September 2026.This is stil"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9602,
+      "contradiction": 0.0389,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the curren",
+      "premise": "The percentage of people receiving their first cancer treatment within one month from a decision to treat decreased from 92.1% in August 2026 to 91.5% in September 2026."
+     },
+     {
+      "entailment": 0.0117,
+      "neutral": 0.9757,
+      "contradiction": 0.0126,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being",
+      "premise": "73.5% of people attending A&E were admitted, transferred or discharged within 4 hours in October 2026, a decrease from the previous month (74.4%)."
+     },
+     {
+      "entailment": 0.0043,
+      "neutral": 0.9835,
+      "contradiction": 0.0123,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being",
+      "premise": "The percentage of patients told they have cancer within four weeks (28-days) of an urgent referral has decreased to 78.2% in September 2026, down from 78.6% in August 2026. This does not meet the new "
+     },
+     {
+      "entailment": 0.004,
+      "neutral": 0.9893,
+      "contradiction": 0.0067,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being",
+      "premise": "Prior to the pandemic, the situation in A&E was increasingly difficult with demand soaring and the percentage of people being seen within the four-hour target reaching an all-time low over the 2019/20"
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.9762,
+      "contradiction": 0.0169,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being",
+      "premise": "The percentage of patients receiving their first cancer treatment within two months (62-days) of an urgent referral increased slightly from 71.9% in August 2026 to 70.7% in September 2026.This is stil"
+     },
+     {
+      "entailment": 0.0121,
+      "neutral": 0.7323,
+      "contradiction": 0.2556,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and ",
+      "premise": "2,718 instances of corridor care in emergency departments per day, ccompared to 2,549 in September 2026"
+     },
+     {
+      "entailment": 0.0212,
+      "neutral": 0.8119,
+      "contradiction": 0.167,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and ",
+      "premise": "103 instances of corridor care in hospitals (i.e. outside of emergency departments) per day, up from 760 in August 2026."
+     },
+     {
+      "entailment": 0.0039,
+      "neutral": 0.9918,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and ",
+      "premise": "As a result of that work, the UK Government and NHS England have committed to eradicating corridor care."
+     },
+     {
+      "entailment": 0.0059,
+      "neutral": 0.9827,
+      "contradiction": 0.0114,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and ",
+      "premise": "Additionally, following significant delays, NHS England has now begun to publish data on corridor care, starting with data covering May 2026."
+     },
+     {
+      "entailment": 0.0093,
+      "neutral": 0.9866,
+      "contradiction": 0.0041,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, ",
+      "premise": "NHS England\u2019s 2025/26 priorities and operational planning guidance, outlined an interim target of 65% of patients meeting the 18-week standard for elective treatment by March 2026 and 70% by March 202"
+     },
+     {
+      "entailment": 0.0083,
+      "neutral": 0.9905,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, ",
+      "premise": "NHS England aimed to reach 75% performance against the 62-day target by March 2026."
+     },
+     {
+      "entailment": 0.1398,
+      "neutral": 0.8487,
+      "contradiction": 0.0116,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, ",
+      "premise": "The waiting list increased to 7.38 million cases, consisting of approximately 6.24 million individual patients waiting for treatment"
+     },
+     {
+      "entailment": 0.0081,
+      "neutral": 0.9826,
+      "contradiction": 0.0092,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, ",
+      "premise": "The current NHS operational target is to improve this to 78%. In the past 12 months (from November 2025 to October 2026), approximately 1.58 million people have waited more than 4 hours in A&E."
+     },
+     {
+      "entailment": 0.0063,
+      "neutral": 0.9481,
+      "contradiction": 0.0456,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+      "premise": "2,718 instances of corridor care in emergency departments per day, ccompared to 2,549 in September 2026"
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.0433,
+      "contradiction": 0.9499,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+      "premise": "103 instances of corridor care in hospitals (i.e. outside of emergency departments) per day, up from 760 in August 2026."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9972,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+      "premise": "Additionally, following significant delays, NHS England has now begun to publish data on corridor care, starting with data covering May 2026."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9893,
+      "contradiction": 0.0085,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+      "premise": "As a result of that work, the UK Government and NHS England have committed to eradicating corridor care. As part of this, NHS England has published a new single definition of corridor care, confirming"
+     },
+     {
+      "entailment": 0.0033,
+      "neutral": 0.994,
+      "contradiction": 0.0027,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 1",
+      "premise": "Approximately 116,000 of these patients have been waiting over a year for treatment \u2013 an increase from around 113,000 the previous month (September 2026)."
+     },
+     {
+      "entailment": 0.0164,
+      "neutral": 0.9803,
+      "contradiction": 0.0033,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 1",
+      "premise": "The median waiting time for patients waiting to start treatment was 12.2 weeks \u2013 a significant increase from the pre-COVID median wait of 8 weeks in September 2019."
+     },
+     {
+      "entailment": 0.0112,
+      "neutral": 0.9878,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 1",
+      "premise": "The waiting list increased to 7.38 million cases, consisting of approximately 6.24 million individual patients waiting for treatment"
+     },
+     {
+      "entailment": 0.0038,
+      "neutral": 0.9955,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 1",
+      "premise": "More patients than ever are waiting for treatment"
+     },
+     {
+      "entailment": 0.004,
+      "neutral": 0.9943,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in ",
+      "premise": "73.5% of people attending A&E were admitted, transferred or discharged within 4 hours in October 2026, a decrease from the previous month (74.4%). The current NHS operational target is to improve this"
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.9961,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in ",
+      "premise": "Prior to the pandemic, the situation in A&E was increasingly difficult with demand soaring and the percentage of people being seen within the four-hour target reaching an all-time low over the 2019/20"
+     },
+     {
+      "entailment": 0.0046,
+      "neutral": 0.9606,
+      "contradiction": 0.0348,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in ",
+      "premise": "The percentage of patients receiving their first cancer treatment within two months (62-days) of an urgent referral increased slightly from 71.9% in August 2026 to 70.7% in September 2026.This is stil"
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.9966,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in ",
+      "premise": "In the past 12 months (from November 2025 to October 2026), approximately 1.58 million people have waited more than 4 hours in A&E."
+     }
+    ]
+   }
+  }
+ ],
+ "sweep": [
+  {
+   "support": 0.6,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.6,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.7,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.8,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.9,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.95,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.98,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 1.01,
+   "coverage": 0.0588,
+   "selective_accuracy_label_only": 1.0,
+   "decisions": 1,
+   "false_supports": 0,
+   "false_contradictions": 0
+  }
+ ],
+ "latency": {
+  "first_call_seconds": 18.223,
+  "warm_p50": 16.383,
+  "warm_p95": 17.508,
+  "peak_rss_mib": 1968.2
+ },
+ "baseline_totals": {
+  "claims_output": 9,
+  "claims_labeled": 5,
+  "claims_unlabeled": 4,
+  "decisive_gold": 23,
+  "decisive_gold_extracted": 3,
+  "decisions": 0,
+  "correct_grounded": 0,
+  "correct_label_only": 0,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 3,
+  "non_contradiction_labeled": 5
+ },
+ "semantic_totals": {
+  "claims_output": 30,
+  "claims_labeled": 17,
+  "claims_unlabeled": 13,
+  "decisive_gold": 23,
+  "decisive_gold_extracted": 9,
+  "decisions": 1,
+  "correct_grounded": 1,
+  "correct_label_only": 1,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 9,
+  "non_contradiction_labeled": 17
+ }
+}
