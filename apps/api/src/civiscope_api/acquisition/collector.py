@@ -49,6 +49,7 @@ from civiscope_api.acquisition.rank import (
 )
 from civiscope_api.acquisition.sources import Candidate, SourceAdapter
 from civiscope_api.acquisition.urls import host_of, normalize_url, origin_of
+from civiscope_api.acquisition.web_search import PublicSearchSource
 from civiscope_api.contracts import (
     PASSAGE_STRUCTURE_META_VERSION,
     STORED_EXTRACTIONS,
@@ -117,6 +118,8 @@ class AcquisitionOptions:
     html_method: MethodRef = EXTRACTION_METHOD
     pdf: bool = False
     pdf_limits: PdfLimits = PdfLimits()
+    robots_pacing_seconds: float | None = None
+    cross_host_duplicate_metadata: bool = False
 
     def __post_init__(self) -> None:
         if self.html_method not in HTML_METHODS:
@@ -149,6 +152,7 @@ class _Run:
         self.budget = request.budget
         self.policy = adapter.policy
         self.cross_domain = adapter if isinstance(adapter, CrossDomainSource) else None
+        self.public_search = adapter if isinstance(adapter, PublicSearchSource) else None
         self.public_links = adapter if isinstance(adapter, PublicLinkSource) else None
         self.web_source = self.cross_domain or self.public_links
         self.admitted_public_urls = {self.public_links.seed_url} if self.public_links else set()
@@ -241,8 +245,50 @@ class _Run:
             return None
         return outcome.body
 
+    async def search_fetch(
+        self,
+        url: str,
+        *,
+        accept: frozenset[str],
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
+    ) -> bytes | None:
+        """Bounded search-provider call through the same NetworkBoundary, TLS, and budget."""
+        normal = normalize_url(url)
+        clean_endpoint = (normal or url).partition("?")[0]
+        if (
+            normal is None
+            or self.public_search is None
+            or not self.policy.permits(normal)
+            or not self.public_search.permits_search_endpoint(normal)
+        ):
+            self.note_unavailable(clean_endpoint, "outside configured search provider endpoints")
+            return None
+        if self.discovery_requests_left <= 0:
+            self.note_unavailable(clean_endpoint, "discovery request budget exhausted")
+            return None
+        if self.time_left() <= 0:
+            self.note_unavailable(clean_endpoint, "time budget exhausted")
+            return None
+        self.discovery_requests += 1
+        outcome = await self.fetcher.get(
+            normal,
+            accept=accept,
+            deadline=self.deadline,
+            redirect_allowed=lambda _: False,
+            method=method,
+            extra_headers=headers,
+            json_body=json_body,
+        )
+        self._account(outcome)
+        if not outcome.ok:
+            self.note_unavailable(clean_endpoint, outcome.message or outcome.status.value)
+            return None
+        return outcome.body
+
     def note_unavailable(self, url: str, reason: str) -> None:
-        if self.cross_domain:
+        if self.cross_domain or self.public_search:
             url = url.partition("?")[0]
         self.unavailable.append(f"{url}: {reason}"[:300])
 
@@ -381,19 +427,54 @@ class _Run:
         seed_publisher = self.web_source.publisher_for(self.seed.source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
-        def order(pending: _Pending) -> tuple[int, bool]:
+        def order(pending: _Pending) -> tuple[int, int, bool]:
             publisher = self.web_source.publisher_for(pending.candidate.url)
             slot = publisher_counts[publisher]
             publisher_counts[publisher] += 1
-            return slot, publisher == seed_publisher
+            priority = (
+                self.public_search.candidate_priority(pending.candidate.url)
+                if self.public_search is not None
+                else 0
+            )
+            return slot, priority, publisher == seed_publisher
 
-        return sorted(items, key=order)
+        ordered = sorted(items, key=order)
+        if (
+            self.public_search is not None
+            and depth == 1
+            and self.public_search.reserved_search_pages > 0
+        ):
+            # Reserve front page slots for top search-discovered candidates so hyperlinks cannot
+            # exhaust the page budget before unlinked search evidence is tried.
+            cap = min(
+                self.public_search.reserved_search_pages,
+                max(0, self.budget.max_page_fetches - 2),
+            )
+            if cap > 0:
+                search_front: list[_Pending] = []
+                rest: list[_Pending] = []
+                for item in ordered:
+                    if (
+                        len(search_front) < cap
+                        and item.candidate.method is DiscoveryMethod.SEARCH_INDEX
+                    ):
+                        search_front.append(item)
+                    else:
+                        rest.append(item)
+                return [*search_front, *rest]
+        return ordered
 
-    def consider_links(self, result: AcquisitionResult, depth: int) -> AcquisitionResult:
+    def consider_links(
+        self, result: AcquisitionResult, depth: int, *, parent_text: str = ""
+    ) -> AcquisitionResult:
         parent = result.final_url or result.requested_url
         if self.public_links and depth <= self.request.max_depth:
             additions = self.public_links.admit_links(
-                result.outgoing_links, parent, self.vocabulary, self.admitted_public_urls
+                result.outgoing_links,
+                parent,
+                self.vocabulary,
+                self.admitted_public_urls,
+                parent_text=parent_text,
             )
             if additions:
                 self.admitted_public_urls.update(url for url, _ in additions)
@@ -436,6 +517,20 @@ class _Run:
         except Exception as error:  # discovery input is untrusted too
             self.note_unavailable("source adapter", f"discovery failed: {type(error).__name__}")
             return
+        if self.public_search is not None and discovered:
+            additions = self.public_search.admit_search_candidates(
+                discovered, self.vocabulary, self.admitted_public_urls
+            )
+            if additions:
+                self.admitted_public_urls.update(url for url, _ in additions)
+                self.fetcher.policy = self.fetcher.policy.model_copy(
+                    update={
+                        "allowed_origins": (
+                            *self.fetcher.policy.allowed_origins,
+                            *(rule for _, rule in additions),
+                        )
+                    }
+                )
         for candidate in discovered:
             self.consider(candidate, 1, refresh_pending=refresh_pending)
 
@@ -460,12 +555,15 @@ class _Run:
                 outcomes = await asyncio.gather(
                     *(self.fetch_document(pending.candidate, depth) for pending in batch)
                 )
-                for result, _document in outcomes:
+                for result, document in outcomes:
                     self.acquisitions.append(result)
                     if result.final_url:
                         self.close_alias(result.final_url)
                     if result.artifact_version_id is not None:
-                        self.acquisitions[-1] = self.consider_links(result, depth + 1)
+                        text = document.text if document is not None else ""
+                        self.acquisitions[-1] = self.consider_links(
+                            result, depth + 1, parent_text=text
+                        )
             return StopReason.FRONTIER_EXHAUSTED
         finally:
             self.page_attempt_limit = self.budget.max_page_fetches
@@ -754,12 +852,18 @@ class _Run:
         notes = list(declared.notes)
         for other in self.artifacts.values():
             if (
-                other.artifact_id != artifact.artifact_id
-                and other.text_digest == artifact.text_digest
-                and host_of(other.source_url) == host_of(artifact.source_url)
+                other.artifact_id == artifact.artifact_id
+                or other.text_digest != artifact.text_digest
             ):
+                continue
+            same_host = host_of(other.source_url) == host_of(artifact.source_url)
+            if same_host:
                 duplicate_of = other.version_id
                 notes.append(f"same text as {other.source_url} on the same host"[:300])
+                break
+            if self.options.cross_host_duplicate_metadata:
+                duplicate_of = other.version_id
+                notes.append(f"same text as {other.source_url} on another host"[:300])
                 break
         evidence = tuple(
             LanguageEvidence(value=value, source=source)
@@ -835,6 +939,34 @@ class _Run:
                     for origin, count in sorted(admitted.items())
                 ),
             ]
+            if self.public_search is not None:
+                providers = ", ".join(p.name for p in self.public_search.providers)
+                search_hits = sum(
+                    1 for ev in self.trace if ev.method is DiscoveryMethod.SEARCH_INDEX
+                )
+                search_fetched = sum(
+                    1
+                    for acq in self.acquisitions
+                    if acq.discovery_method is DiscoveryMethod.SEARCH_INDEX
+                    and acq.fetch_status is FetchStatus.FETCHED
+                )
+                items.append(
+                    limitation(
+                        codes.BOUNDED_SCOPE,
+                        f"Claim-driven search ({providers}) ran "
+                        f"{len(self.public_search.queries_executed)} query(ies), "
+                        f"traced {search_hits} candidate hit(s), and fetched "
+                        f"{search_fetched} original page(s).",
+                    )
+                )
+                if self.public_search.fallback_reasons:
+                    reasons = "; ".join(dict.fromkeys(self.public_search.fallback_reasons))
+                    items.append(
+                        limitation(
+                            codes.BOUNDED_SCOPE,
+                            f"Search degraded gracefully to hyperlink-only acquisition: {reasons}.",
+                        )
+                    )
         if stop_reason in (StopReason.PAGE_BUDGET_EXHAUSTED, StopReason.TIME_BUDGET_EXHAUSTED):
             items.append(
                 limitation(
@@ -1131,6 +1263,7 @@ async def collect(
         monotonic=monotonic,
         sleep=sleep,
         max_concurrency=request.budget.max_concurrency,
+        robots_pacing_seconds=(options.robots_pacing_seconds if options else None),
     )
     async with fetcher:
         run = _Run(
@@ -1180,7 +1313,9 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
 
     if request.max_depth >= 1:
         if not run.cross_domain:
-            run.acquisitions[-1] = run.consider_links(seed_result, 1)
+            run.acquisitions[-1] = run.consider_links(
+                seed_result, 1, parent_text=seed_document.text
+            )
         await run.discover_candidates(run.adapter.discover(run))
         if run.cross_domain:
             run.acquisitions[-1] = run.consider_links(seed_result, 1)

@@ -54,6 +54,26 @@ def normalize_url(url: str, *, base: str | None = None) -> str | None:
     return result
 
 
+_MULTI_PART_SUFFIXES = frozenset(
+    {
+        "co.uk",
+        "gov.uk",
+        "org.uk",
+        "ac.uk",
+        "gouv.fr",
+        "asso.fr",
+        "com.au",
+        "gov.au",
+        "org.au",
+        "gc.ca",
+        "co.jp",
+        "or.jp",
+        "go.jp",
+        "europa.eu",
+    }
+)
+
+
 def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower()
 
@@ -61,3 +81,17 @@ def host_of(url: str) -> str:
 def origin_of(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}"
+
+
+def site_key_of(url: str) -> str:
+    """Return a coarse registrable publisher site key for diversity and mirror checks."""
+    host = host_of(url).rstrip(".")
+    if not host or ":" in host:
+        return host
+    labels = host.split(".")
+    if len(labels) <= 2:
+        return host
+    tail = ".".join(labels[-2:])
+    if tail in _MULTI_PART_SUFFIXES and len(labels) >= 3:
+        return ".".join(labels[-3:])
+    return tail

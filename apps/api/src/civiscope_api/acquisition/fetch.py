@@ -174,6 +174,7 @@ class Fetcher:
     monotonic: Callable[[], float] = time.monotonic
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     max_concurrency: int = 3
+    robots_pacing_seconds: float | None = None
 
     def __post_init__(self) -> None:
         self._session: aiohttp.ClientSession | None = None
@@ -241,6 +242,9 @@ class Fetcher:
         hop_allowed: Callable[[str], Awaitable[bool]] | None = None,
         gated: bool = True,
         redirect_allowed: Callable[[str], bool] | None = None,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome:
         """Fetch ``url`` or explain why not. Never raises for a failure of the remote side.
 
@@ -258,11 +262,29 @@ class Fetcher:
             async with asyncio.timeout(time_left):
                 if not gated:
                     return await self._get(
-                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                        url,
+                        accept,
+                        dispatch,
+                        chain,
+                        internal_path,
+                        hop_allowed,
+                        redirect_allowed,
+                        method=method,
+                        extra_headers=extra_headers,
+                        json_body=json_body,
                     )
                 async with self._gate:
                     return await self._get(
-                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                        url,
+                        accept,
+                        dispatch,
+                        chain,
+                        internal_path,
+                        hop_allowed,
+                        redirect_allowed,
+                        method=method,
+                        extra_headers=extra_headers,
+                        json_body=json_body,
                     )
         except TimeoutError:
             return FetchOutcome(
@@ -283,6 +305,10 @@ class Fetcher:
         internal_path: str | None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None,
         redirect_allowed: Callable[[str], bool] | None,
+        *,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome:
         current = url
         deadline = dispatch.deadline
@@ -324,13 +350,20 @@ class Fetcher:
                     "not requested: this host answered an earlier request in this run with an "
                     "access check",
                 )
-            turn = await self._wait_turn(host, deadline)
+            turn = await self._wait_turn(host, deadline, is_robots=internal_path == "/robots.txt")
             if turn == "quota":
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
             if turn == "deadline":
                 return stop(FetchStatus.TIMEOUT, "time budget exhausted before the request")
             dispatch.attempted += 1
-            outcome = await self._request(current, accept, dispatch)
+            outcome = await self._request(
+                current,
+                accept,
+                dispatch,
+                method=method,
+                extra_headers=extra_headers,
+                json_body=json_body,
+            )
             if not isinstance(outcome, str):
                 if outcome.status is FetchStatus.ACCESS_CHECK:
                     self._checked_hosts.add(host)
@@ -366,7 +399,9 @@ class Fetcher:
             for rule in self.policy.allowed_origins
         )
 
-    async def _wait_turn(self, host: str, deadline: float | None) -> str:
+    async def _wait_turn(
+        self, host: str, deadline: float | None, *, is_robots: bool = False
+    ) -> str:
         """Space out requests to one host and count them: "ok", "quota" or "deadline".
 
         The quota is checked and taken under the host lock, so concurrent requests cannot both
@@ -388,11 +423,23 @@ class Fetcher:
             if self._host_requests[host] >= self.policy.max_requests_per_host:
                 return "quota"
             self._host_requests[host] += 1
-            self._host_last[host] = self.monotonic()
+            now_after = self.monotonic()
+            if is_robots and self.robots_pacing_seconds is not None:
+                gap = max(0.0, self.interval_for(host) - self.robots_pacing_seconds)
+                self._host_last[host] = now_after - gap
+            else:
+                self._host_last[host] = now_after
             return "ok"
 
     async def _request(
-        self, url: str, accept: frozenset[str], dispatch: HttpDispatch
+        self,
+        url: str,
+        accept: frozenset[str],
+        dispatch: HttpDispatch,
+        *,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome | str:
         assert self._session is not None, "use Fetcher as an async context manager"
         total = self.limits.request_timeout
@@ -410,13 +457,18 @@ class Fetcher:
         def failed(status: FetchStatus, message: str, **extra: object) -> FetchOutcome:
             return FetchOutcome(status=status, requested_url=url, message=message, **extra)  # type: ignore[arg-type]
 
+        headers = {"Accept": ", ".join(sorted(accept)) + ", */*;q=0.1"}
+        if extra_headers:
+            headers.update(extra_headers)
         try:
-            async with self._session.get(
+            async with self._session.request(
+                method,
                 url,
                 allow_redirects=False,
                 timeout=timeout,
                 trace_request_ctx=dispatch,
-                headers={"Accept": ", ".join(sorted(accept)) + ", */*;q=0.1"},
+                headers=headers,
+                json=json_body,
             ) as response:
                 status = response.status
                 if status in _REDIRECTS:
