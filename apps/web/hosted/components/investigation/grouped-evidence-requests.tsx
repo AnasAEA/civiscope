@@ -54,7 +54,7 @@ function RequestCard({
             <StatusBadge label="Candidate evidence received" tone="info" />
           ) : null}
           {isLikelyLegalReferenceFigure ? (
-            <StatusBadge label="Statutory / article reference" tone="neutral" />
+            <StatusBadge label="Regulatory / statutory reference" tone="neutral" />
           ) : null}
         </div>
         <span className="text-[12px] text-fg-3">
@@ -91,8 +91,9 @@ function RequestCard({
 
       {isLikelyLegalReferenceFigure ? (
         <p className="rounded-lg border border-line bg-muted/50 px-3 py-2 text-[13px] text-fg-2">
-          Automated extractor flagged a statutory or article number in this passage. Verify whether an independent
-          primary document is needed before submitting a source.
+          This passage cites a statutory or competition regulation article. The most useful primary record is usually
+          the published regulation text, official decision or award reasons, or formal federation submission — not a
+          numerical table.
         </p>
       ) : null}
 

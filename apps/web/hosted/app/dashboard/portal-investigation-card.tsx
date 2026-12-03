@@ -31,7 +31,7 @@ export function PortalInvestigationCard({
 }) {
   const vis = visibilityMeta(item.visibility);
   const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
-  const contributeHref = `${detailHref}#evidence-requests`;
+  const contributeHref = `${detailHref}${detailHref.includes("?") ? "&" : "?"}tab=evidence#evidence-requests`;
   const canContributePublicly = item.visibility === "public_open" && item.openRequestCount > 0;
   const isOwner = item.role === "owner";
 

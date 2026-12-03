@@ -189,7 +189,7 @@ test("buildInvestigationOverviewStats surfaces single-publisher concentration an
   assert.equal(stats.failedAcquisitionCount, 1);
 });
 
-test("groupAndPrioritizeEvidenceRequests flags legal-article numbers and prioritizes real claims ahead of repetitive statutory refs", () => {
+test("groupAndPrioritizeEvidenceRequests flags legal-article references as a record cue without penalizing relevance", () => {
   const bundle = makeCan2025Bundle();
   const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
   assert.equal(grouped.available, true);
@@ -202,6 +202,7 @@ test("groupAndPrioritizeEvidenceRequests flags legal-article numbers and priorit
   assert.equal(group.featured[0].request.id, "erq_00000000000000000000000000000001");
   assert.equal(isLikelyLegalReferenceFigure(group.featured[0].request), false);
   assert.equal(isLikelyLegalReferenceFigure(group.additional[0].request), true);
+  assert.equal(group.featured[0].priorityScore, group.additional[0].priorityScore);
 });
 
 test("buildEvidenceGraphModel distinguishes observed hyperlinks, shared wording, model suggestions, and open gaps", () => {

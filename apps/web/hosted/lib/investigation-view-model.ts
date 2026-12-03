@@ -271,10 +271,10 @@ export function groupAndPrioritizeEvidenceRequests(
     if (legalRef) totalLegalRefFlagged += 1;
 
     const primarySource = request.sources[0] ?? null;
-    // Higher score surfaces open, non-legal-ref, quote-backed requests first.
+    // Prioritize open, unaddressed, quote-backed requests without penalizing statutory references
+    // (per #178 CAN audit, regulatory article citations can be central to the investigation).
     let priorityScore = 0;
     if (request.gap !== "resolved") priorityScore += 100;
-    if (!legalRef) priorityScore += 30;
     if (!request.candidate || request.candidate.sources.length === 0) priorityScore += 15;
     if (primarySource?.quote) priorityScore += 10;
     if (request.action) priorityScore += 5;

@@ -52,6 +52,7 @@ import {
   resendCitizenVerification,
   signOutCitizen,
   subscribeCitizenSession,
+  syncUnifiedLiveSession,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import type {
@@ -322,6 +323,7 @@ export function CitizenDashboard({
     let token = "";
     try {
       token = await citizenIdToken(config, user);
+      void syncUnifiedLiveSession(token);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not authenticate with the live investigation service.";
       setLivePublicStatus("error");

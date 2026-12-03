@@ -594,9 +594,11 @@ async function main() {
     await page.waitForURL(`${origin}/investigations/new`);
     assert.equal(await page.getByLabel("Collection", { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-section="unified-start-auth"]').count(), 0, "Signed-in user must not see sign-in prompt on /investigations/new");
-    await page.fill("#unified-seed-url", "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o");
-    await page.fill("#unified-title", "Public article investigation");
+    await page.fill("#submission-seed-url", "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o");
+    await page.getByText("Add a custom title (optional)").click();
+    await page.fill("#submission-title", "Public article investigation");
     await page.getByRole("button", { name: "Start investigation" }).click();
+    await page.getByRole("link", { name: /Open investigation/i }).first().click();
     await page.waitForURL(`${origin}/investigations/${JOB_PRIVATE_NEW}`, { timeout: 10000 });
     await page.locator('[data-section="owner-visibility"]').getByRole("button", { name: /Public — open to contributions/i }).click();
     await page.getByText(/Visibility updated to Public — open to contributions/i).waitFor({ timeout: 10000 });
@@ -604,10 +606,12 @@ async function main() {
 
     // 7. Unified Citizen Portal (/dashboard) directly renders personal live investigations & contributions
     await page.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
-    const historySection = page.locator('[data-section="citizen-live-history"]');
-    await historySection.waitFor({ timeout: 10000 });
-    await historySection.getByText("Public article investigation").waitFor({ timeout: 10000 });
-    await historySection.getByText("https://treasury.example.gov/decrees/2026-14").waitFor({ timeout: 10000 });
+    const myInvSection = page.locator('[data-section="portal-my-investigations"]');
+    await myInvSection.waitFor({ timeout: 10000 });
+    await myInvSection.getByText("Public article investigation").waitFor({ timeout: 10000 });
+    const myContribSection = page.locator('[data-section="portal-my-contributions"]');
+    await myContribSection.waitFor({ timeout: 10000 });
+    await myContribSection.getByText(/treasury\.example\.gov\/decrees\/2026-14/).waitFor({ timeout: 10000 });
     assert.equal(await page.locator('a[href*="civiscope-live-web"]').count(), 0, "Dashboard must not link to a second portal");
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-dashboard-1440.png") });
     console.log("PASS 7: Unified Citizen Portal directly displays personal live investigations & contributions");

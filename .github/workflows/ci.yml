@@ -110,7 +110,7 @@ jobs:
   frontend:
     name: Frontend lint, types and build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
@@ -139,6 +139,12 @@ jobs:
       - run: node hosted/tests/public-directory-browser.mjs
         env:
           CIVISCOPE_DIRECTORY_SCREENSHOTS: ${{ runner.temp }}/public-directory
+      - run: node hosted/tests/investigation-redesign-browser.mjs
+      - run: node hosted/tests/investigation-submission-browser.mjs
+      - run: node hosted/tests/citizen-portal-redesign-browser.mjs
+      - run: node hosted/tests/unified-citizen-platform-browser.mjs
+      - run: node hosted/tests/two-citizen-portal-discovery-browser.mjs
+      - run: node tests/semantic-comparison-browser.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-directory-screenshots

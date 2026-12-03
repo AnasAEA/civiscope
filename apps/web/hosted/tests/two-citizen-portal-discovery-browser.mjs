@@ -569,17 +569,21 @@ async function main() {
 
     // Citizen A creates a public-open investigation from /investigations/new
     await pageA.goto(`${origin}/investigations/new`, { waitUntil: "domcontentloaded" });
-    await pageA.fill("#unified-seed-url", BBC_URL);
-    await pageA.fill("#unified-title", "BBC Alpine transit budget report");
+    await pageA.fill("#submission-seed-url", BBC_URL);
+    await pageA.getByText("Add a custom title (optional)").click();
+    await pageA.fill("#submission-title", "BBC Alpine transit budget report");
     await pageA.locator('input[name="visibility"][value="public_open"]').check();
     await pageA.getByRole("button", { name: "Start investigation" }).click();
+    await pageA.getByRole("link", { name: /Open investigation/i }).first().click();
     await pageA.waitForURL(`${origin}/investigations/${JOB_PUBLIC_ID}`, { timeout: 10000 });
 
     // Citizen A also creates a private investigation
     await pageA.goto(`${origin}/investigations/new`, { waitUntil: "domcontentloaded" });
-    await pageA.fill("#unified-seed-url", "https://www.bbc.com/news/articles/private-draft-001");
-    await pageA.fill("#unified-title", "Private draft dossier");
+    await pageA.fill("#submission-seed-url", "https://www.bbc.com/news/articles/private-draft-001");
+    await pageA.getByText("Add a custom title (optional)").click();
+    await pageA.fill("#submission-title", "Private draft dossier");
     await pageA.getByRole("button", { name: "Start investigation" }).click();
+    await pageA.getByRole("link", { name: /Open investigation/i }).first().click();
     await pageA.waitForURL(`${origin}/investigations/${JOB_PRIVATE_ID}`, { timeout: 10000 });
     console.log("PASS A: Citizen A created a public_open BBC investigation and a private investigation");
 

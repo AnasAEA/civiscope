@@ -10,7 +10,7 @@ import {
   Layers,
   ShieldAlert,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { EvidenceSourceView } from "@/lib/evidence-requests";
@@ -62,6 +62,13 @@ export function DossierWorkspace({
   onContributeRequest: (requestId: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<InvestigationTabId>(defaultTab);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash === "#evidence-requests") {
+      void Promise.resolve().then(() => setActiveTab("evidence"));
+    }
+  }, []);
 
   const stats = buildInvestigationOverviewStats(bundle);
   const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);

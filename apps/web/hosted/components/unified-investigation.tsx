@@ -52,7 +52,7 @@ import {
   type LiveJobSummary,
 } from "../lib/live-api-client";
 import { GoogleMark } from "./google-mark";
-import { DossierWorkspace } from "./investigation/dossier-workspace";
+import { DossierWorkspace, type InvestigationTabId } from "./investigation/dossier-workspace";
 import { VersionTimeline } from "./investigation/version-timeline";
 import { InvestigationSubmission } from "./investigation-submission";
 
@@ -104,12 +104,14 @@ export function UnifiedInvestigation({
   jobId,
   initialVersion = null,
   initialContributeId = null,
+  initialTab = "overview",
   citizenConfig,
 }: {
   mode: "start" | "detail";
   jobId?: string;
   initialVersion?: number | null;
   initialContributeId?: string | null;
+  initialTab?: InvestigationTabId;
   citizenConfig: CitizenClientConfig | null;
 }) {
   const [authReady, setAuthReady] = useState(!citizenConfig);
@@ -672,7 +674,7 @@ export function UnifiedInvestigation({
           <DossierWorkspace
             bundle={bundle}
             canContribute={Boolean(job?.visibility === "public_open" || job?.can_contribute)}
-            defaultTab={initialContributeId ? "evidence" : "overview"}
+            defaultTab={initialContributeId ? "evidence" : initialTab}
             onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
             onSelectSource={handleSelectSource}
             onContributeRequest={handleContributeClick}

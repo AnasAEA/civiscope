@@ -44,7 +44,9 @@ export function liveFeedItems(items: PublicLiveInvestigation[], legacyHref?: str
     return {
       href,
       evidenceHref: open && version && item.openRequestCount > 0 && !busy
-        ? `${href}${legacyHref ? "#evidence-needed" : "#evidence-requests"}`
+        ? legacyHref
+          ? `${href}#evidence-needed`
+          : `${href}${href.includes("?") ? "&" : "?"}tab=evidence#evidence-requests`
         : undefined,
       participation: open ? "open" : "read-only",
       title: item.title === item.id ? "Untitled investigation" : item.title,

@@ -237,7 +237,7 @@ try {
   assert.equal(await readOnlyTransit.getByText("Read-only").count(), 1);
   assert.equal(await readOnlyTransit.getByRole("link", { name: "Contribute evidence" }).count(), 0);
   assert.equal(await openTransit.getByRole("link", { name: "Read investigation" }).getAttribute("href"), `/investigations/${id(1)}?v=2`);
-  assert.equal(await openTransit.getByRole("link", { name: "Contribute evidence" }).getAttribute("href"), `/investigations/${id(1)}?v=2#evidence-requests`);
+  assert.equal(await openTransit.getByRole("link", { name: "Contribute evidence" }).getAttribute("href"), `/investigations/${id(1)}?v=2&tab=evidence#evidence-requests`);
   assert.equal(await readOnlyTransit.getByRole("link", { name: "Read investigation" }).getAttribute("href"), `/investigations/${id(2)}?v=1`);
   const finished = cards.filter({ hasText: "Sea wall tender" });
   assert.equal(await finished.getByRole("link", { name: "Contribute evidence" }).count(), 0);
