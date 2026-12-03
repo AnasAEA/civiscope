@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pilot_dns import PublicDnsLookup
 
-from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.collector import AcquisitionOptions, collect
 from civiscope_api.acquisition.cross_domain import (
     CrossDomainSource,
     PublisherOrigin,
@@ -82,6 +82,7 @@ async def acquire(
     *,
     investigation_id: str | None = None,
     single_page: bool = False,
+    optimized: bool = False,
 ) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
@@ -109,17 +110,24 @@ async def acquire(
             max_response_bytes=1_000_000,
         ),
     )
-    dns = PublicDnsLookup(monotonic() + request.budget.max_elapsed_seconds)
-    run = await collect(
-        request,
-        sources={adapter.policy.policy_id: adapter},
-        boundary=public_boundary(lookup=dns),
-        fetch_limits=(
-            None
-            if index_profile
-            else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
-        ),
+    dns = PublicDnsLookup(
+        monotonic() + request.budget.max_elapsed_seconds,
+        reuse_session=optimized,
+        cache_hosts=optimized,
     )
+    options = AcquisitionOptions(robots_pacing_seconds=0.25) if optimized else None
+    async with dns:
+        run = await collect(
+            request,
+            sources={adapter.policy.policy_id: adapter},
+            boundary=public_boundary(lookup=dns),
+            fetch_limits=(
+                None
+                if index_profile
+                else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
+            ),
+            options=options,
+        )
     run = run.model_copy(
         update={
             "budget": run.budget.model_copy(
