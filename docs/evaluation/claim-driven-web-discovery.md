@@ -33,16 +33,42 @@ quotas, and gracefully falls back to hyperlink-only acquisition on errors or exh
   `max_page_fetches - 2`) reserves front fetch slots for top-priority `SEARCH_INDEX` candidates so
   hyperlinks cannot starve search hits. When search returns zero hits or fails, hyperlinks use all
   remaining slots.
-- **Quotas (`ProviderQuota`):** enforces `max_per_investigation` (default `2` per provider) and
-  global caps (`max_global_daily=50`, `max_global_total=200`, optional JSON ledger via
-  `CIVISCOPE_SEARCH_QUOTA_FILE`), debited before sending.
-- **Graceful fallback:** HTTP 401/402/429/5xx, timeouts, DNS/TLS errors, or exhausted quotas record
-  a `BOUNDED_SCOPE` degradation note and fall back to hyperlink-only acquisition without failing the
-  investigation.
-- **Credential & PII isolation:** API keys are wrapped in `SecretStr`, sent only in headers to the
-  exact fixed provider host, and never appear in publisher requests, `DiscoveryEvent`, logs, or
-  serialized captures. Queries are built strictly from `extract_claims()` on the public seed
-  artifact with emails, bearer/API tokens, and UUIDs scrubbed.
+- **Separated local vs. hosted distributed quotas (`SearchQuota` protocol):**
+  - **Local benchmarks & tests (`LocalProviderQuota`):** process-local `Lock` + optional JSON ledger
+    (`CIVISCOPE_SEARCH_QUOTA_FILE`). Explicitly scoped to local single-process runs only; not safe
+    across independent Cloud Run executions.
+  - **Hosted Cloud Run (`HostedSearchQuota` in `apps/api/evaluation/public_web_cloud.py`):** reuses
+    the existing `FirestoreStore` REST API (`live/search-quota.json`) with `currentDocument.updateTime`
+    / `exists=false` atomic preconditions and bounded optimistic-concurrency retries on `FileExistsError`.
+    Guarantees atomic debiting, restart persistence, and concurrency safety across independent Cloud
+    Run executions.
+  - **Fail-closed search behavior:** any Firestore outage (`CloudError`, timeout), malformed quota
+    state, or exhausted contention retries denies search (0 provider requests sent), records a
+    `BOUNDED_SCOPE` degradation note, and degrades cleanly to hyperlink-only acquisition.
+  - **IAM separation for hosted integration:** `civiscope-live-collect` currently carries no
+    Firestore IAM; only the gateway holds Firestore read/write access. The gateway should call
+    `HostedSearchQuota.reserve(n)` upfront before enabling search on a dispatched collector execution,
+    keeping `civiscope-live-collect` free of GCP data IAM.
+- **Graceful fallback:** HTTP 401/402/429/5xx, timeouts, DNS/TLS errors, or exhausted/unavailable
+  quotas record a `BOUNDED_SCOPE` degradation note and fall back to hyperlink-only acquisition
+  without failing the investigation.
+- **Provider terms, query privacy, credential isolation & provenance retention:**
+  - **Provider terms:** Tavily Basic (`search_depth="basic"`, `include_raw_content=False`,
+    `include_answer=False`) is the primary general-web candidate (free Researcher tier: 1,000
+    credits/month, no credit card, \$0.008/credit PAYG if ever upgraded). Brave Search API remains
+    a fallback adapter, noting that standard Brave Search API plans restrict retaining/storing raw
+    search responses.
+  - **Query privacy:** queries are constructed exclusively from `extract_claims()` on the public
+    seed article (<= 100 chars, <= 8 tokens) with emails, bearer/API tokens, and UUIDs scrubbed
+    before leaving the process. No citizen account data, private uploads, or internal URLs are sent.
+  - **Credential isolation:** API keys are wrapped in `SecretStr`, loaded from env or a `0600`
+    file (`TAVILY_API_KEY_FILE`), sent only in headers to the exact fixed provider host with zero
+    redirects, and excluded from `repr`/`str`, publisher fetches, `DiscoveryEvent`, logs, and
+    serialized captures.
+  - **Exact provenance retention:** search-result snippets and titles are used transiently in memory
+    for relevance ranking and discarded. Persisted investigation artifacts contain only full fetched
+    publisher originals, their `ArtifactVersion` hashes/passages, and `DiscoveryEvent` records
+    (`method="search_index"`, `parent_url=<provider endpoint>`, `detail="query: <bounded query>"`).
 
 ## Measured 3-arm live benchmark (matched 5-page / 22 s budget, 2–3 Dec 2026)
 
@@ -69,4 +95,8 @@ PYTHONPATH=evaluation uv run --locked --offline python evaluation/claim_discover
 
 1. **Land G's `#172` optimizations first** (42–45% latency reduction with identical or better evidence yield at €0.00 cost).
 2. **Run the exact 3-arm benchmark with `--provider tavily`** as soon as a free Researcher key is provided in `TAVILY_API_KEY_FILE` (projected cost: \$0.00 within 1,000 free monthly credits; \$0.016/investigation at 2 Basic queries beyond free tier).
-3. **Gate hosted search behind an explicit opt-in flag** on `civiscope-live-collect` (`LIVE_SEARCH_PROVIDER=tavily`, `TAVILY_API_KEY_FILE` from isolated live-project Secret Manager, `ProviderQuota` hard cap <= 200 total calls for the hackathon window), keeping hyperlink-only as the automatic fallback.
+3. **Gate hosted search behind an explicit opt-in flag** (`LIVE_SEARCH_PROVIDER=tavily`,
+   `TAVILY_API_KEY_FILE` from isolated live-project Secret Manager mounted only on
+   `civiscope-live-collect`) with gateway-side `HostedSearchQuota.reserve()` backed by Firestore
+   (`live/search-quota.json`, hard cap <= 200 total calls for the hackathon window, fail-closed on
+   quota errors), keeping hyperlink-only as the automatic fallback.

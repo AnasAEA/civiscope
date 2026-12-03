@@ -316,9 +316,19 @@ def _endpoint_rule(endpoint: str) -> OriginRule:
     return OriginRule(scheme="https", host=parts.netloc, path_prefixes=(parts.path or "/",))
 
 
+class SearchQuota(Protocol):
+    """Async quota interface for debiting search provider requests before dispatch."""
+
+    async def try_consume(self, investigation_used: int) -> str | None: ...
+
+
 @dataclass
-class ProviderQuota:
-    """Enforces per-investigation and global (daily + lifetime) search request caps."""
+class LocalProviderQuota:
+    """Process-local / file-backed quota for local benchmarks and tests only.
+
+    Not safe for global enforcement across independent Cloud Run job executions; hosted
+    deployments must use HostedSearchQuota backed by Firestore preconditions.
+    """
 
     max_per_investigation: int = MAX_CLAIM_QUERIES
     max_global_daily: int = DEFAULT_GLOBAL_DAILY_QUOTA
@@ -349,7 +359,7 @@ class ProviderQuota:
         tmp.write_text(json.dumps({"total": total, "daily": daily}), encoding="utf-8")
         tmp.replace(self.ledger_path)
 
-    def try_consume(self, investigation_used: int) -> str | None:
+    async def try_consume(self, investigation_used: int) -> str | None:
         """Debit one provider request before sending. Returns a reason string if denied."""
         if investigation_used >= self.max_per_investigation:
             return "per-investigation search quota reached"
@@ -363,6 +373,10 @@ class ProviderQuota:
             daily[today] = daily.get(today, 0) + 1
             self._save_ledger(total + 1, daily)
             return None
+
+
+# Backward-compatible local alias.
+ProviderQuota = LocalProviderQuota
 
 
 def _read_secret(env_vars: tuple[str, ...], file_env_var: str) -> SecretStr | None:
@@ -636,7 +650,7 @@ class PublicSearchSource(PublicLinkSource):
     providers: tuple[SearchProvider, ...] = ()
     max_queries: int = MAX_CLAIM_QUERIES
     reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES
-    quota: ProviderQuota | None = None
+    quota: SearchQuota | None = None
     queries_executed: list[str] = field(default_factory=list)
     fallback_reasons: list[str] = field(default_factory=list)
 
@@ -648,7 +662,7 @@ class PublicSearchSource(PublicLinkSource):
         *,
         max_queries: int = MAX_CLAIM_QUERIES,
         reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES,
-        quota: ProviderQuota | None = None,
+        quota: SearchQuota | None = None,
         optimized: bool = False,
     ) -> PublicSearchSource:
         allow_safe_query = optimized
@@ -712,7 +726,10 @@ class PublicSearchSource(PublicLinkSource):
                 if context.discovery_requests_left <= 0:
                     break
                 if self.quota is not None:
-                    denied = self.quota.try_consume(investigation_calls)
+                    try:
+                        denied = await self.quota.try_consume(investigation_calls)
+                    except Exception as error:  # fail closed if quota accounting is unavailable
+                        denied = f"search quota unavailable ({type(error).__name__})"
                     if denied is not None:
                         self.fallback_reasons.append(denied)
                         context.note_unavailable(provider.endpoint, denied)
