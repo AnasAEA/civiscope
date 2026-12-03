@@ -27,7 +27,14 @@ lock_sha=$(sha256sum "$work/apps/web/pnpm-lock.yaml" | cut -d' ' -f1)
 recipe_sha=$(sha256sum "$work/$dockerfile" | cut -d' ' -f1)
 package_manager=$(jq -er .packageManager "$work/apps/web/package.json")
 
-docker buildx imagetools inspect --raw "$NODE_BASE" > "$evidence/base-manifest.json"
+docker buildx imagetools inspect --raw "$NODE_BASE" > "$evidence/base-index.json"
+printf '%s  %s\n' "${NODE_BASE##*:}" "$evidence/base-index.json" | sha256sum --check
+base_manifest=$(jq -er '
+  [.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")] |
+  select(length == 1) | .[0].digest
+' "$evidence/base-index.json")
+docker buildx imagetools inspect --raw "${NODE_BASE%@*}@$base_manifest" > "$evidence/base-manifest.json"
+printf '%s  %s\n' "${base_manifest#sha256:}" "$evidence/base-manifest.json" | sha256sum --check
 docker buildx create --name citizen-native --driver docker-container --use
 docker buildx build --platform linux/amd64 --provenance=false --sbom=false --progress=plain \
   --label "org.opencontainers.image.revision=$SOURCE_COMMIT" \
@@ -45,12 +52,14 @@ archive_sha=$(sha256sum "$archive" | cut -d' ' -f1)
 archive_size=$(stat -c %s "$archive")
 jq -n --arg commit "$SOURCE_COMMIT" --arg tree "$SOURCE_TREE" --arg workflow_commit "$GITHUB_SHA" \
   --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg node "$NODE_BASE" \
+  --arg node_manifest "$base_manifest" \
   --arg profile "$HOSTED_PROFILE" --arg dockerfile "$dockerfile" --arg source_sha "$source_sha" \
   --arg recipe_sha "$recipe_sha" --arg lock_sha "$lock_sha" --arg pm "$package_manager" \
   --arg app_tree "$app_tree" --arg manifest "$manifest" --arg config "$config" \
   --arg archive_sha "$archive_sha" --argjson bytes "$archive_size" \
   '{source_commit:$commit, source_tree:$tree, app_tree:$app_tree, context_archive_sha256:$source_sha,
-    workflow_commit:$workflow_commit, run:$run, attempt:$attempt, platform:"linux/amd64", bases:{node:$node},
+    workflow_commit:$workflow_commit, run:$run, attempt:$attempt, platform:"linux/amd64",
+    bases:{node:$node, node_linux_amd64_manifest:$node_manifest},
     dependencies:{package_manager:$pm, lockfile_sha256:$lock_sha},
     images:{"civiscope-citizen-web":{manifest_digest:$manifest, config_digest:$config,
       archive:"civiscope-citizen-web.tar", archive_sha256:$archive_sha, archive_bytes:$bytes,
