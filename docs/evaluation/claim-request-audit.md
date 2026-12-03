@@ -61,9 +61,10 @@ For example, the EU Publications Office uses separate identifiers for legislatio
 
 ## CAN 2025 replay
 
-We read the published V1 bundle without writes. Its 29 requests cover 19 untried links, five inaccessible links, one publication-date conflict,
-one independent-corroboration request, and three claims. All 24 document links target the same host and all three claim cards repeat
-“Find the source of this figure”. The request IDs and offsets identify the original passages below.
+We read the published V1 bundle without writes. Its 30 requests cover 20 untried links, five
+inaccessible links, one publication-date conflict, one independent-corroboration request and three
+claims. All 25 document links target the same host, and the bundle flags that the document list was
+truncated. All three claim cards repeat “Find the source of this figure”. The request IDs and offsets identify the original passages below.
 [Public dossier V1](https://civiscope.cloud.run/investigations/272fc7f8650b4b3d9fb19d5dcbae6d0f?v=1)
 
 | Published claim span | What it is asking us to check | Record that fits |
@@ -139,7 +140,9 @@ new topics, search success, citizen task completion, or performance from one lan
   to its stored citation. Group repeated collection requests by host and state, retaining each URL,
   request ID and action within the group. Grouping by title alone merges different documents. The
   preview returns contribution IDs only for already published requests in the selected version.
-  [Reader handoff](https://github.com/AnasAEA/civiscope/pull/154#issuecomment-7364195748)
+  The statutory-reference cue in the reader draft can guide wording. A blanket priority penalty
+  for those references would push two central claims down in this case.
+  [Reader handoff](https://github.com/AnasAEA/civiscope/pull/175#issuecomment-7364306692)
 - The exact #170 generator at `dcf382a` emits `FOOTBALL COUPE AFRIQUE 2025 1 0 2026 cons` and
   `FOOTBALL COUPE AFRIQUE 82 84 2026 FRMF estim` on this capture. The split score and clipped words
   use space that could identify the record. Test queries that keep the issuer, record kind, and
@@ -178,6 +181,7 @@ uv run --locked --offline pytest -q tests/gaps/test_claim_request_audit.py
 bundle=$(mktemp /tmp/civiscope-can-v1.XXXXXX)
 curl -fsS 'https://civiscope.cloud.run/api/investigations/v1/demo/jobs/272fc7f8650b4b3d9fb19d5dcbae6d0f/versions/1' -o "$bundle"
 shasum -a 256 "$bundle"
+jq '.evidence_requests.requests | group_by(.kind) | map({kind: .[0].kind, count: length})' "$bundle"
 jq '.evidence_requests.requests[] | select(.kind == "claim_primary_evidence")' "$bundle"
 uv run --locked --offline python -m evaluation.claim_request_audit --bundle "$bundle"
 uv run --locked --offline python -m evaluation.claim_request_audit --bundle "$bundle" \
@@ -186,7 +190,8 @@ uv run --locked --offline python -m evaluation.claim_request_audit --bundle "$bu
 
 The audited bundle has SHA-256 `32b4ed61e949ef412b23345d122a62902193c4c687a9dbafd576f1b5dcda7f63`,
 version record `6a985e9b-aa24-5f19-9631-0cdb20d0189a`, and machine version
-`mv_49b6c3668e8344032ce69e6ca37c53d8`. The raw capture stays outside the repo. The offline preview
+`mv_49b6c3668e8344032ce69e6ca37c53d8`. The rules-v4 replay from `main` reproduced all 30 request objects exactly. The raw capture stays
+outside the repo. The offline preview
 requires one matching publication and uses its stored citations. The machine and version record IDs
 come from the input. The test reassembles V2 from V1 and checks the parent, stable IDs, exact
 French offsets and the original V1 request bytes. A new preview claim carries a `preview_claim_id`
