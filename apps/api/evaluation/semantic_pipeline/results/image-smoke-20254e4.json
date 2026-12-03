@@ -1,0 +1,132 @@
+{
+ "verifier": "verifier-deberta-base-fever",
+ "hosted_deadline_seconds": 45.0,
+ "runs": [
+  {
+   "capture": "yusuf-ibtimes.json",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 3.188,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 113.1,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 0,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "bundle_bytes": 205117
+  },
+  {
+   "capture": "yusuf-ibtimes.json",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 19.19,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1687.4,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ]
+   },
+   "comparisons": 10,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "bundle_bytes": 229371
+  },
+  {
+   "capture": "cpi-abc.json",
+   "profile": "deterministic",
+   "attempt": 0,
+   "seconds": 2.893,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 110.1,
+   "exit": 0,
+   "comparison_profile": {
+    "used": "deterministic"
+   },
+   "comparisons": 3,
+   "decisions": 0,
+   "time_budget_exhausted": 0,
+   "bundle_bytes": 219916
+  },
+  {
+   "capture": "cpi-abc.json",
+   "profile": "semantic",
+   "attempt": 0,
+   "seconds": 16.364,
+   "within_hosted_deadline": true,
+   "peak_rss_mib": 1624.6,
+   "exit": 0,
+   "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+     {
+      "repository": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "file": "model.int8.onnx"
+     },
+     {
+      "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+      "file": "model.onnx"
+     }
+    ]
+   },
+   "comparisons": 10,
+   "decisions": 1,
+   "time_budget_exhausted": 0,
+   "bundle_bytes": 238726
+  }
+ ],
+ "summary": {
+  "deterministic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "deterministic"
+   ],
+   "seconds_p50": 3.0404999999999998,
+   "seconds_max": 3.188,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 113.1,
+   "time_budget_exhausted": 0
+  },
+  "semantic": {
+   "runs": 2,
+   "rejected_inputs": [],
+   "used": [
+    "semantic"
+   ],
+   "seconds_p50": 17.777,
+   "seconds_max": 19.19,
+   "within_hosted_deadline": 2,
+   "peak_rss_mib_max": 1687.4,
+   "time_budget_exhausted": 0
+  }
+ }
+}

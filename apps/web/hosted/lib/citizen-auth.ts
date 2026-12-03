@@ -215,7 +215,28 @@ export async function signInCitizenWithGoogle(
   return credential.user;
 }
 
+export async function syncUnifiedLiveSession(idToken: string): Promise<void> {
+  if (typeof window === "undefined") return;
+  await fetch("/api/investigations/session", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ id_token: idToken }),
+  }).catch(() => {});
+}
+
 export async function signOutCitizen(config: CitizenClientConfig): Promise<void> {
+  if (typeof window !== "undefined") {
+    await fetch("/api/investigations/session", {
+      method: "DELETE",
+      credentials: "same-origin",
+      cache: "no-store",
+    }).catch(() => {});
+  }
   await signOut(citizenAuth(config));
 }
 

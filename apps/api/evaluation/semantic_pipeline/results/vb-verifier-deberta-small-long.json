@@ -1,0 +1,267 @@
+{
+ "verifier": "verifier-deberta-small-long@9a77395d4d",
+ "repository": "tasksource/deberta-small-long-nli",
+ "precision": "fp32",
+ "target_precision": 0.9,
+ "climate_fever": {
+  "repository": "tdiggelm/climate_fever",
+  "revision": "e596b4fc4e14eabe6ab3df727da95763a7b7c450",
+  "claims_kept": "1 in 4"
+ },
+ "thresholds": {
+  "support": 1.01,
+  "contradiction": 1.01
+ },
+ "calibration": {
+  "pairs": 1135,
+  "raw_argmax_accuracy": 0.6009,
+  "decisions": 0,
+  "coverage": 0.0,
+  "selective_accuracy": null,
+  "false_supports": 0,
+  "false_support_rate": 0.0,
+  "false_contradictions": 0,
+  "false_contradiction_rate": 0.0,
+  "ms_per_pair": 53.59
+ },
+ "calibration_curve": [
+  {
+   "label": "supports",
+   "threshold": 0.5,
+   "gated_decisions": 28,
+   "gated_precision": 0.6429,
+   "margin_only_decisions": 48,
+   "margin_only_precision": 0.6042
+  },
+  {
+   "label": "supports",
+   "threshold": 0.6,
+   "gated_decisions": 28,
+   "gated_precision": 0.6429,
+   "margin_only_decisions": 45,
+   "margin_only_precision": 0.6222
+  },
+  {
+   "label": "supports",
+   "threshold": 0.7,
+   "gated_decisions": 20,
+   "gated_precision": 0.75,
+   "margin_only_decisions": 31,
+   "margin_only_precision": 0.7742
+  },
+  {
+   "label": "supports",
+   "threshold": 0.8,
+   "gated_decisions": 17,
+   "gated_precision": 0.7059,
+   "margin_only_decisions": 23,
+   "margin_only_precision": 0.6957
+  },
+  {
+   "label": "supports",
+   "threshold": 0.85,
+   "gated_decisions": 12,
+   "gated_precision": 0.75,
+   "margin_only_decisions": 15,
+   "margin_only_precision": 0.8
+  },
+  {
+   "label": "supports",
+   "threshold": 0.9,
+   "gated_decisions": 9,
+   "gated_precision": 0.7778,
+   "margin_only_decisions": 10,
+   "margin_only_precision": 0.8
+  },
+  {
+   "label": "supports",
+   "threshold": 0.93,
+   "gated_decisions": 7,
+   "gated_precision": 0.7143,
+   "margin_only_decisions": 7,
+   "margin_only_precision": 0.7143
+  },
+  {
+   "label": "supports",
+   "threshold": 0.95,
+   "gated_decisions": 5,
+   "gated_precision": 0.8,
+   "margin_only_decisions": 5,
+   "margin_only_precision": 0.8
+  },
+  {
+   "label": "supports",
+   "threshold": 0.97,
+   "gated_decisions": 3,
+   "gated_precision": 0.6667,
+   "margin_only_decisions": 3,
+   "margin_only_precision": 0.6667
+  },
+  {
+   "label": "supports",
+   "threshold": 0.98,
+   "gated_decisions": 3,
+   "gated_precision": 0.6667,
+   "margin_only_decisions": 3,
+   "margin_only_precision": 0.6667
+  },
+  {
+   "label": "supports",
+   "threshold": 0.99,
+   "gated_decisions": 0,
+   "gated_precision": null,
+   "margin_only_decisions": 0,
+   "margin_only_precision": null
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.5,
+   "gated_decisions": 33,
+   "gated_precision": 0.4848,
+   "margin_only_decisions": 99,
+   "margin_only_precision": 0.3737
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.6,
+   "gated_decisions": 33,
+   "gated_precision": 0.4848,
+   "margin_only_decisions": 98,
+   "margin_only_precision": 0.3776
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.7,
+   "gated_decisions": 26,
+   "gated_precision": 0.5,
+   "margin_only_decisions": 70,
+   "margin_only_precision": 0.4429
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.8,
+   "gated_decisions": 19,
+   "gated_precision": 0.4737,
+   "margin_only_decisions": 43,
+   "margin_only_precision": 0.5349
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.85,
+   "gated_decisions": 15,
+   "gated_precision": 0.5333,
+   "margin_only_decisions": 30,
+   "margin_only_precision": 0.5
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.9,
+   "gated_decisions": 10,
+   "gated_precision": 0.6,
+   "margin_only_decisions": 19,
+   "margin_only_precision": 0.5789
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.93,
+   "gated_decisions": 8,
+   "gated_precision": 0.5,
+   "margin_only_decisions": 13,
+   "margin_only_precision": 0.6154
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.95,
+   "gated_decisions": 7,
+   "gated_precision": 0.4286,
+   "margin_only_decisions": 10,
+   "margin_only_precision": 0.6
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.97,
+   "gated_decisions": 3,
+   "gated_precision": 0.6667,
+   "margin_only_decisions": 4,
+   "margin_only_precision": 0.75
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.98,
+   "gated_decisions": 2,
+   "gated_precision": 0.5,
+   "margin_only_decisions": 3,
+   "margin_only_precision": 0.6667
+  },
+  {
+   "label": "contradicts",
+   "threshold": 0.99,
+   "gated_decisions": 0,
+   "gated_precision": null,
+   "margin_only_decisions": 0,
+   "margin_only_precision": null
+  }
+ ],
+ "evaluation": {
+  "climate_fever": {
+   "pairs": 970,
+   "raw_argmax_accuracy": 0.634,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 47.97
+  },
+  "scifact_dev": {
+   "pairs": 90,
+   "raw_argmax_accuracy": 0.4778,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 121.06
+  },
+  "equate_NewsNLI": {
+   "pairs": 968,
+   "raw_argmax_accuracy": 0.7118,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 33.04
+  },
+  "equate_RTE_Quant": {
+   "pairs": 166,
+   "raw_argmax_accuracy": 0.5663,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 41.35
+  },
+  "equate_RedditNLI": {
+   "pairs": 250,
+   "raw_argmax_accuracy": 0.656,
+   "decisions": 0,
+   "coverage": 0.0,
+   "selective_accuracy": null,
+   "false_supports": 0,
+   "false_support_rate": 0.0,
+   "false_contradictions": 0,
+   "false_contradiction_rate": 0.0,
+   "ms_per_pair": 28.72
+  }
+ }
+}

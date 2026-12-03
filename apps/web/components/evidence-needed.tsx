@@ -4,6 +4,7 @@ import {
   indexComparisonsByRequestId,
   type ClaimComparisonEntry,
   type ClaimComparisonSidecar,
+  type ComparisonProfile,
 } from "@/lib/claim-comparison";
 import {
   EVIDENCE_CHANGE_LABELS,
@@ -116,6 +117,7 @@ function ClaimRequestBody({
   recordId,
   comparison,
   comparisonMethod,
+  comparisonProfile,
   sourceHref,
   onSelectSource,
   contributionHref,
@@ -125,6 +127,7 @@ function ClaimRequestBody({
   recordId: string;
   comparison?: ClaimComparisonEntry;
   comparisonMethod?: { name: string; version: string };
+  comparisonProfile?: ComparisonProfile | null;
   sourceHref: SourceHref;
   onSelectSource?: (source: EvidenceSourceView) => void;
   contributionHref?: (requestId: string) => string;
@@ -279,6 +282,7 @@ function ClaimRequestBody({
         <ClaimComparisonPanel
           comparison={comparison}
           method={comparisonMethod}
+          profile={comparisonProfile}
           spanHref={(span) => sourceHref(spanToSource(span))}
           onSelectSpan={onSelectSource ? (span) => onSelectSource(spanToSource(span)) : undefined}
         />
@@ -394,6 +398,7 @@ export function EvidenceNeeded({
   hasPreviousVersion,
   state,
   claimComparisons,
+  comparisonProfile,
   sourceHref,
   onSelectSource,
   contributionHref,
@@ -403,6 +408,7 @@ export function EvidenceNeeded({
   hasPreviousVersion: boolean;
   state: EvidenceRequestsView;
   claimComparisons?: ClaimComparisonSidecar | null;
+  comparisonProfile?: ComparisonProfile | null;
   sourceHref: SourceHref;
   onSelectSource?: (source: EvidenceSourceView) => void;
   contributionHref?: (requestId: string) => string;
@@ -490,6 +496,7 @@ export function EvidenceNeeded({
                         recordId={state.recordId}
                         comparison={comparisonsByRequest.get(request.id)}
                         comparisonMethod={claimComparisons?.method}
+                        comparisonProfile={comparisonProfile}
                         sourceHref={sourceHref}
                         onSelectSource={onSelectSource}
                         contributionHref={contributionHref}

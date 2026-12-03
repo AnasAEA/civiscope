@@ -518,6 +518,10 @@ def compare_statements(claim: Statement, source: Statement) -> Difference | None
     )
 
 
+# Also read by the semantic profile: this outcome means the passage was not addressed at all.
+NO_BINDING_STATEMENT = "No explicit statement binds the same subject, predicate and qualifiers."
+
+
 def compare_passage(claim: Statement, quote: str) -> Difference:
     if re.search(r"\b(?:false|misleading|unverified) (?:claims?|rumou?rs?)\b", normalized(quote)):
         return Difference(
@@ -538,8 +542,4 @@ def compare_passage(claim: Statement, quote: str) -> Difference:
         return next(iter(decisive.values()))
     if results:
         return results[0]
-    return Difference(
-        "insufficient",
-        "scope_mismatch",
-        "No explicit statement binds the same subject, predicate and qualifiers.",
-    )
+    return Difference("insufficient", "scope_mismatch", NO_BINDING_STATEMENT)

@@ -1,7 +1,8 @@
 import { httpsOrigin, syntheticSecurity } from "./synthetic-security";
 
 export function workspaceConfig() {
-  if (process.env.HOSTED_WORKSPACE_ENABLED !== "true") return null;
+  if (process.env.LIVE_CANONICAL_ORIGIN === "https://civiscope.cloud.run" ||
+      process.env.HOSTED_WORKSPACE_ENABLED !== "true") return null;
   const api = httpsOrigin(process.env.HOSTED_PRIVATE_API_ORIGIN);
   const origin = httpsOrigin(process.env.HOSTED_WEB_ORIGIN);
   const audience = process.env.HOSTED_WORKLOAD_AUDIENCE;

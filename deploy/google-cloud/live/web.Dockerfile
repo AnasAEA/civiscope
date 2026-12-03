@@ -8,7 +8,7 @@ COPY apps/web/components ./components
 COPY apps/web/hooks ./hooks
 COPY apps/web/lib ./lib
 COPY apps/web/public ./public
-COPY apps/web/next.config.ts apps/web/tsconfig.json ./
+COPY apps/web/next.config.ts apps/web/tsconfig.json apps/web/proxy.ts ./
 COPY deploy/google-cloud/live/home.tsx /tmp/live-home.tsx
 RUN find app -mindepth 1 -maxdepth 1 \
     ! -name live ! -name live-demo ! -name api ! -name layout.tsx \

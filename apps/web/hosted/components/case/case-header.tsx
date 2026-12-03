@@ -97,7 +97,7 @@ export function CaseHeader({ investigation, version, tab, base }: {
           ))}
         </dl>
 
-        <nav aria-label="Case sections" className="-mb-px mt-10 flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Case sections" className="-mb-px mt-10 flex flex-wrap gap-x-4 gap-y-1 sm:flex-nowrap sm:gap-6">
           {CASE_TABS.map((item) => {
             const active = item.value === tab;
             return (

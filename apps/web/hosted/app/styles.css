@@ -129,7 +129,7 @@
   @media (min-width: 1024px) { :root { --gutter: 32px; } }
 
   *, ::before, ::after { border-color: var(--color-border); }
-  html { background: var(--color-bg); color-scheme: light; scroll-padding-top: calc(var(--header-h) + 24px); }
+  html { background: var(--color-bg); color-scheme: light; scroll-padding-top: calc(var(--header-h) + 24px); overflow-x: clip; }
   body {
     background: var(--color-bg);
     color: var(--color-fg);
@@ -461,6 +461,14 @@
   .claim-comparison-claim { @apply m-0 text-[15px] text-fg; }
   .claim-comparison-list { @apply grid gap-2.5 pl-0 list-none sm:gap-3; }
   .claim-comparison-item { @apply grid gap-2 rounded-lg border bg-card p-2.5 sm:p-3; overflow-wrap: break-word; }
+  .claim-comparison-item--rule { @apply border-l-[3px] border-l-accent-strong; }
+  .claim-comparison-item--model { @apply border-dashed border-suggest/80 bg-muted/45; }
+  .claim-comparison-item--abstention { @apply border-line bg-muted/30; }
+  .claim-comparison-fallback { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-warn/40 bg-warn/5 p-3; }
+  .claim-comparison-profile-bar { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-dashed border-suggest/60 bg-muted/40 p-3; }
+  .claim-comparison-panel .cs-badge, .claim-comparison-profile-bar .cs-badge, .claim-comparison-fallback .cs-badge { @apply max-w-full whitespace-normal break-words; }
+  .comparison-models-disclosure summary { @apply cursor-pointer text-[13px] font-medium text-fg-2; }
+  .comparison-models-list { @apply mt-1.5 grid list-disc gap-1 pl-4 text-[12.5px] text-fg-2; }
   .other-requests-disclosure { @apply mt-4 rounded-xl border bg-muted/30 p-3.5 sm:p-4; }
   .other-requests-summary { @apply flex min-h-11 cursor-pointer items-center font-display text-[17px] font-medium text-fg-2; }
   .other-requests-disclosure[open] .other-requests-summary { @apply mb-3; }
@@ -493,6 +501,9 @@
   .dossier-section h3, .demo-section h3 { @apply text-[17px] font-semibold text-fg; }
   .dossier-trust-badges { @apply flex flex-wrap items-center gap-2; }
   .meta-badge { @apply inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-medium text-slate-700 ring-1 ring-inset ring-slate-300/70; }
+  .meta-badge-live { @apply bg-emerald-50 text-emerald-900 ring-emerald-400/50; }
+  .meta-badge-cached { @apply bg-sky-50 text-sky-900 ring-sky-400/50; }
+  .meta-badge-replay { @apply bg-amber-50 text-amber-900 ring-amber-400/50; }
   .meta-badge-fixture { @apply bg-amber-50 text-amber-900 ring-amber-400/50; }
   .dossier-card-list, .dossier-chronology-list { @apply grid grid-cols-[minmax(0,1fr)] gap-4 pl-0 list-none; }
   .dossier-card, .reader-header-card { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-xs sm:p-5; overflow-wrap: anywhere; }
@@ -508,4 +519,148 @@
   .dash-content .citizen-hero h1 { @apply text-[28px] font-semibold leading-tight tracking-[-0.02em]; }
   .dash-content .hosted-kicker { @apply hidden; }
   .dash-content .hosted-banner-note { @apply mt-0; }
+
+  /* Redesigned Citizen Portal components */
+  .portal-welcome {
+    @apply rounded-2xl border border-line bg-linear-to-br from-band/65 via-card to-card p-5 shadow-xs sm:p-6;
+  }
+  .portal-welcome-lead {
+    @apply max-w-[60ch] text-[15px] leading-relaxed text-fg-2;
+  }
+
+  .portal-intent-grid {
+    @apply grid grid-cols-1 gap-4 md:grid-cols-3;
+  }
+  .portal-intent-card {
+    @apply flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-5 shadow-xs transition-colors hover:border-line-2;
+  }
+  .portal-intent-card--discover {
+    @apply border-accent-strong/30 bg-linear-to-b from-band/55 to-card;
+  }
+  .portal-intent-top {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+  .portal-intent-kicker {
+    @apply text-[13px] font-semibold tracking-tight text-fg-2;
+  }
+  .portal-intent-stat {
+    @apply font-display text-[32px] font-semibold leading-none tracking-[-0.025em] tabular-nums text-fg;
+  }
+
+  .portal-section-block {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-6;
+  }
+  .portal-section-head {
+    @apply flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4;
+  }
+  .portal-section-head h2 {
+    @apply font-display text-[21px] font-medium leading-tight tracking-[-0.015em] text-fg;
+  }
+  .portal-two-col {
+    @apply grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)];
+  }
+
+  .portal-card {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:border-line-2 sm:p-5;
+    overflow-wrap: anywhere;
+  }
+  .portal-card--opportunity {
+    @apply border-accent-strong/30 bg-linear-to-b from-band/35 via-card to-card;
+  }
+  .portal-card--private {
+    @apply border-dashed border-line-2 bg-bg-1/55;
+  }
+  .portal-card-top {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+  .portal-card-time {
+    @apply text-[12.5px] tabular-nums text-fg-3;
+  }
+  .portal-card-body {
+    @apply grid min-w-0 gap-1.5;
+  }
+  .portal-card-title {
+    @apply font-display text-[18px] font-medium leading-snug tracking-[-0.01em] text-fg;
+  }
+  .portal-card-question {
+    @apply text-[15px] leading-relaxed text-fg-2;
+  }
+  .portal-card-meta {
+    @apply text-[13.5px] text-fg-3;
+  }
+  .portal-card-actions {
+    @apply flex flex-wrap items-center gap-2.5 pt-1;
+  }
+  .portal-card-footer {
+    @apply flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3;
+  }
+
+  .portal-opportunity-brief {
+    @apply m-0 grid gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3.5 text-[14px] leading-relaxed sm:grid-cols-3 sm:gap-4 sm:p-4;
+  }
+  .portal-opportunity-brief dt {
+    @apply text-[12px] font-semibold uppercase tracking-wide text-amber-900;
+  }
+  .portal-opportunity-brief dd {
+    @apply m-0 mt-1 text-[13.5px] text-amber-950;
+  }
+
+  .portal-owner-controls {
+    @apply grid gap-2 rounded-xl border border-line bg-bg-1/80 p-3.5;
+  }
+  .portal-owner-label {
+    @apply text-[13px] font-semibold text-fg;
+  }
+  .portal-owner-row {
+    @apply flex flex-wrap items-center gap-2.5;
+  }
+  .portal-owner-select {
+    @apply w-full min-w-[15rem] flex-[1_1_15rem];
+  }
+  .portal-status-ok {
+    @apply rounded-md border border-emerald-600/25 bg-emerald-50 px-3 py-2 text-[13.5px] font-medium text-emerald-900;
+  }
+
+  .portal-contribution-url {
+    @apply flex min-w-0 flex-wrap items-baseline gap-1.5 text-[14px] text-fg-2;
+  }
+  .portal-meta-label {
+    @apply shrink-0 text-[13px] font-medium text-fg-3;
+  }
+  .portal-meta-muted {
+    @apply text-[13px] text-fg-3;
+  }
+  .portal-url-chip {
+    @apply inline-block max-w-full min-w-0 break-all rounded bg-muted px-2 py-0.5 font-mono text-[12.5px] leading-snug text-fg;
+  }
+
+  .portal-filter-chips {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .portal-filter-chip {
+    @apply inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line-2 bg-card px-3.5 py-1.5 text-[14px] font-medium text-fg-2 transition-colors hover:border-accent-strong/60 hover:text-fg;
+  }
+  .portal-filter-chip input {
+    @apply size-4 shrink-0 accent-[var(--color-accent-strong)];
+  }
+  .portal-filter-chip--active {
+    @apply border-accent-strong bg-band text-accent-ink;
+  }
+
+  .portal-how-steps {
+    @apply m-0 grid list-none gap-3 rounded-xl border border-line bg-bg-1/75 p-4 sm:grid-cols-3;
+  }
+  .portal-how-steps li {
+    @apply grid content-start gap-1 text-[13.5px] leading-relaxed text-fg-2;
+  }
+  .portal-how-steps strong {
+    @apply text-[14px] font-semibold text-fg;
+  }
+
+  .portal-loading-row {
+    @apply flex items-center gap-3 rounded-xl border border-line bg-bg-1/60 px-4 py-4 text-[14.5px] text-fg-2;
+  }
+  .portal-error-box {
+    @apply flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3.5 text-[14.5px] text-destructive;
+  }
 }
