@@ -1,4 +1,4 @@
-name: "Native API archive and R2 replay for #181"
+name: "Native R2 replay of the archived #181 API image"
 
 on:
   push:
@@ -15,55 +15,12 @@ concurrency:
 env:
   SOURCE_COMMIT: 2bdb4b833f4c0657244281d9cb545c8ee34f9727
   SOURCE_TREE: a2677078fa19b49bfe9297a7671973f08352d5cf
-  PYTHON_BASE: python:3.13-slim@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d
-  UV_BASE: ghcr.io/astral-sh/uv:0.10.6@sha256:f75b8eba2090c1dd8758da8201362386f5eda41e7bc1d43ec5b216039650fcda
   OCI_NAME: civiscope-live-api
+  API_MANIFEST: sha256:93c052371cc3e318d50c55d772272c37254e841b50dda5863352150579818fd2
 
 jobs:
-  archive:
-    name: Build and verify the exact native API archive
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ env.SOURCE_COMMIT }}
-          path: source
-          persist-credentials: false
-      - name: Export a single pinned Linux AMD64 OCI image
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          test "$(git -C source rev-parse HEAD)" = "$SOURCE_COMMIT"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
-          test -z "$(git -C source status --porcelain --untracked-files=all)"
-          cmp source/apps/api/evaluation/pilot_dns.py apps/api/evaluation/pilot_dns.py
-          mkdir images
-          docker buildx create --name native-api --driver docker-container --use
-          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
-            --build-context "python:3.13-slim=docker-image://$PYTHON_BASE" \
-            --build-context "ghcr.io/astral-sh/uv:0.10.6=docker-image://$UV_BASE" \
-            --label "org.opencontainers.image.revision=$SOURCE_COMMIT" \
-            --label "org.civiscope.source.tree=$SOURCE_TREE" \
-            --file source/deploy/google-cloud/live/api.Dockerfile \
-            --tag "$OCI_NAME:release" --output "type=oci,dest=images/$OCI_NAME.tar" source
-          python3 verification/api-181/verify_archive.py source "images/$OCI_NAME.tar" images
-          (cd images && sha256sum ./*.tar release.json archive-integrity.json > SHA256SUMS)
-          cat images/release.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: civiscope-live-api-amd64-${{ env.SOURCE_COMMIT }}
-          path: images/
-          retention-days: 7
-          if-no-files-found: error
-          compression-level: 0
-
   replay:
     name: Replay publication histories on the built R2 image offline
-    needs: archive
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -74,6 +31,8 @@ jobs:
         with:
           name: civiscope-live-api-amd64-${{ env.SOURCE_COMMIT }}
           path: images
+          run-id: '47118607741'
+          github-token: ${{ github.token }}
       - name: Check packaged configuration and load the canonical image
         run: |
           set -euo pipefail
@@ -81,6 +40,13 @@ jobs:
           mkdir evidence
           (cd images && sha256sum --check SHA256SUMS) | tee evidence/archive-checksums.txt
           cp images/release.json images/archive-integrity.json evidence/
+          jq -e --arg commit "$SOURCE_COMMIT" --arg tree "$SOURCE_TREE" \
+            --arg manifest "$API_MANIFEST" \
+            '.source_commit == $commit and .source_tree == $tree and .run == 47118607741 and
+              .platform == "linux/amd64" and .images.api.manifest_digest == $manifest' \
+            images/release.json
+          jq -e --arg manifest "$API_MANIFEST" '.manifest_digest == $manifest' \
+            images/archive-integrity.json
           docker load --input "images/$OCI_NAME.tar" | tee evidence/docker-load.txt
           docker image inspect "$OCI_NAME:release" | jq '.[0] | {Id,Descriptor,Architecture,Os,RootFS,Config}' \
             > evidence/runtime-image.json
@@ -111,7 +77,9 @@ jobs:
       - name: Exercise all three entrypoints and the deterministic HTTP analyzer
         run: |
           set -euo pipefail
-          docker run --rm --network none --cpus 4 --memory 8g \
+          cpus="$(nproc)"
+          if (( cpus > 4 )); then cpus=4; fi
+          docker run --rm --network none --cpus "$cpus" --memory 8g \
             --mount "type=bind,src=$PWD/verification/api-181,dst=/checks,readonly" \
             --mount "type=bind,src=$PWD/replay-inputs/bundles/search,dst=/published,readonly" \
             --entrypoint python "$OCI_NAME:release" /checks/replay.py \
