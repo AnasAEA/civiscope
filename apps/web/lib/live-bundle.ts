@@ -12,6 +12,7 @@ import type { parseArtifact as ParseArtifactFn, parseInvestigation as ParseInves
 import type {
   ArtifactTextLookup,
   ArtifactVersion,
+  DiscoveryMethod,
   DroppedCounts,
   EvidenceSpan,
   MachineInvestigationVersion,
@@ -70,7 +71,10 @@ export type LiveAcquisitionItem = {
   requestedUrl: string;
   finalUrl: string | null;
   fetchStatus: string;
+  discoveryMethod: DiscoveryMethod | null;
   discoveryParentUrl: string | null;
+  artifactVersionId: string | null;
+  outgoingLinkUrls: string[];
   publisher: string;
   errorCode: string | null;
 };
@@ -187,13 +191,23 @@ export function parseLiveAnalysisBundle(
     if (!isRecord(item) || typeof item.requested_url !== "string") continue;
     const finalUrl = typeof item.final_url === "string" ? item.final_url : null;
     const publisher = hostOf(finalUrl ?? item.requested_url);
+    const outgoingLinks = Array.isArray(item.outgoing_links) ? item.outgoing_links : [];
     publisherSet.add(publisher);
     acquisitions.push({
       requestedUrl: item.requested_url,
       finalUrl,
       fetchStatus: typeof item.fetch_status === "string" ? item.fetch_status : "unknown",
+      discoveryMethod:
+        typeof item.discovery_method === "string" && item.discovery_method.trim()
+          ? item.discovery_method
+          : null,
       discoveryParentUrl:
         typeof item.discovery_parent_url === "string" ? item.discovery_parent_url : null,
+      artifactVersionId:
+        typeof item.artifact_version_id === "string" ? item.artifact_version_id : null,
+      outgoingLinkUrls: outgoingLinks.flatMap((link) =>
+        isRecord(link) && typeof link.url === "string" ? [link.url] : []
+      ),
       publisher,
       errorCode: typeof item.error_code === "string" ? item.error_code : null,
     });

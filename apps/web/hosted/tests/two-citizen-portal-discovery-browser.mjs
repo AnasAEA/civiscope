@@ -19,6 +19,7 @@ const RECORD_V1 = "c535f5ce-1088-588b-92cd-da047fc7781a";
 const RECORD_V2 = "d64606df-2199-699c-a3de-eb1580d8892b";
 const ARTIFACT_ID_1 = "av_bbc_article_1";
 const BBC_URL = "https://www.bbc.com/news/articles/c0r58e200jyo";
+const PRIVATE_URL = "https://www.bbc.com/news/articles/private-draft-001";
 const EMAIL_A = ["citizen-a", "example.invalid"].join("@");
 const EMAIL_B = ["citizen-b", "example.invalid"].join("@");
 
@@ -426,6 +427,7 @@ async function attachSharedRoutes(page, origin, state) {
     if (path === "v1/demo/jobs" && method === "POST") {
       assert.ok(uid, "Creating live investigation requires auth");
       const body = req.postDataJSON();
+      state.creations.push({ uid, body });
       const id = body.visibility === "private" ? JOB_PRIVATE_ID : JOB_PUBLIC_ID;
       const job = {
         id,
@@ -547,12 +549,37 @@ async function attachSharedRoutes(page, origin, state) {
   });
 }
 
+async function openSubmission(page, origin) {
+  const scripts = /\/_next\/static\/chunks\/.*\.js(?:\?|$)/;
+  const { promise: scriptsReleased, resolve: releaseScripts } = Promise.withResolvers();
+  const holdScript = async (route) => {
+    await scriptsReleased;
+    await route.continue();
+  };
+  await page.route(scripts, holdScript);
+  const form = page.locator('[data-section="investigation-submission-form"]');
+  try {
+    await Promise.all([
+      page.waitForRequest(scripts),
+      page.goto(`${origin}/investigations/new`, { waitUntil: "commit" }),
+    ]);
+    const main = page.locator("#main");
+    await main.waitFor();
+    assert.equal(await form.count(), 0, "The server page exposes a submission form before hydration");
+    await main.getByRole("status").filter({ hasText: "Preparing the investigation form" }).waitFor();
+  } finally {
+    releaseScripts();
+    await page.unroute(scripts, holdScript);
+  }
+  await form.waitFor();
+}
+
 async function main() {
   if (shotsDir) await mkdir(shotsDir, { recursive: true });
   const emulator = await startMultiUserAuthEmulator("demo-civiscope");
   const { child, origin } = await startHostedServer(emulator.origin);
 
-  const state = { jobs: new Map(), contributions: [] };
+  const state = { jobs: new Map(), creations: [], contributions: [] };
   const browser = await chromium.launch();
 
   try {
@@ -568,20 +595,28 @@ async function main() {
     await pageA.waitForURL(`${origin}/dashboard`, { timeout: 15000 });
 
     // Citizen A creates a public-open investigation from /investigations/new
-    await pageA.goto(`${origin}/investigations/new`, { waitUntil: "domcontentloaded" });
-    await pageA.fill("#unified-seed-url", BBC_URL);
-    await pageA.fill("#unified-title", "BBC Alpine transit budget report");
+    await openSubmission(pageA, origin);
+    await pageA.fill("#submission-seed-url", BBC_URL);
+    await pageA.getByText("Add a custom title (optional)").click();
+    await pageA.fill("#submission-title", "BBC Alpine transit budget report");
     await pageA.locator('input[name="visibility"][value="public_open"]').check();
     await pageA.getByRole("button", { name: "Start investigation" }).click();
+    await pageA.getByRole("link", { name: /Open investigation/i }).first().click();
     await pageA.waitForURL(`${origin}/investigations/${JOB_PUBLIC_ID}`, { timeout: 10000 });
 
     // Citizen A also creates a private investigation
-    await pageA.goto(`${origin}/investigations/new`, { waitUntil: "domcontentloaded" });
-    await pageA.fill("#unified-seed-url", "https://www.bbc.com/news/articles/private-draft-001");
-    await pageA.fill("#unified-title", "Private draft dossier");
+    await openSubmission(pageA, origin);
+    assert.equal(
+      await pageA.getByRole("link", { name: "Open your last investigation" }).getAttribute("href"),
+      `/investigations/${JOB_PUBLIC_ID}`
+    );
+    await pageA.fill("#submission-seed-url", PRIVATE_URL);
+    await pageA.getByText("Add a custom title (optional)").click();
+    await pageA.fill("#submission-title", "Private draft dossier");
     await pageA.getByRole("button", { name: "Start investigation" }).click();
+    await pageA.getByRole("link", { name: /Open investigation/i }).first().click();
     await pageA.waitForURL(`${origin}/investigations/${JOB_PRIVATE_ID}`, { timeout: 10000 });
-    console.log("PASS A: Citizen A created a public_open BBC investigation and a private investigation");
+    console.log("PASS A: Citizen A created public and private investigations after delayed hydration");
 
     // --- Citizen B (independent browser context & account) ---
     const ctxB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -643,6 +678,18 @@ async function main() {
     await pageB.goto(`${origin}/investigations/${JOB_PRIVATE_ID}`, { waitUntil: "domcontentloaded" });
     await pageB.locator('[data-section="private-denied"]').waitFor({ timeout: 10000 });
     console.log("PASS B3: Citizen A's private investigation remains inaccessible (404 denied) to Citizen B");
+
+    assert.deepEqual(state.creations, [
+      {
+        uid: "citizen-a-uid-101",
+        body: { mode: "live", url: BBC_URL, visibility: "public_open", title: "BBC Alpine transit budget report" },
+      },
+      {
+        uid: "citizen-a-uid-101",
+        body: { mode: "live", url: PRIVATE_URL, visibility: "private", title: "Private draft dossier" },
+      },
+    ], "Each investigation must send exactly one creation POST with the entered draft");
+    console.log("PASS: Public and private creation sent exactly one POST each with the entered draft");
 
     await ctxA.close();
     await ctxB.close();

@@ -22,6 +22,7 @@
     "test:hosted:admin-browser": "node hosted/tests/admin-dashboard-browser.mjs",
     "test:hosted:auth-modes-browser": "node hosted/tests/citizen-auth-modes-browser.mjs",
     "test:hosted:claim-live-browser": "node hosted/tests/claim-and-live-browser.mjs",
+    "test:hosted:submission-browser": "node hosted/tests/investigation-submission-browser.mjs",
     "test:hosted:axe": "node hosted/tests/axe-browser.mjs",
     "test:live:origin-browser": "node tests/live-invite-origin-browser.mjs"
   },

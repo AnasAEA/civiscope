@@ -1,8 +1,17 @@
 import { notFound } from "next/navigation";
 
+import type { InvestigationTabId } from "../../../components/investigation/dossier-workspace";
 import { UnifiedInvestigation } from "../../../components/unified-investigation";
 import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-config";
 import { unifiedLiveEnabled } from "../../../lib/unified-live-server";
+
+const VALID_TABS = new Set<InvestigationTabId>([
+  "overview",
+  "evidence",
+  "sources",
+  "connections",
+  "methodology",
+]);
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -15,7 +24,11 @@ export default async function InvestigationDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ v?: string | string[]; contribute?: string | string[] }>;
+  searchParams: Promise<{
+    v?: string | string[];
+    contribute?: string | string[];
+    tab?: string | string[];
+  }>;
 }) {
   if (!unifiedLiveEnabled()) notFound();
   const [{ id }, query] = await Promise.all([params, searchParams]);
@@ -25,6 +38,13 @@ export default async function InvestigationDetailPage({
   const rawContribute = Array.isArray(query.contribute) ? query.contribute[0] : query.contribute;
   const initialContributeId =
     rawContribute && /^[a-zA-Z0-9_-]{4,80}$/.test(rawContribute) ? rawContribute : null;
+  const rawTab = Array.isArray(query.tab) ? query.tab[0] : query.tab;
+  const initialTab: InvestigationTabId =
+    initialContributeId
+      ? "evidence"
+      : rawTab && VALID_TABS.has(rawTab as InvestigationTabId)
+        ? (rawTab as InvestigationTabId)
+        : "overview";
   const citizen = citizenConfig();
 
   return (
@@ -34,6 +54,7 @@ export default async function InvestigationDetailPage({
         jobId={id}
         initialVersion={initialVersion}
         initialContributeId={initialContributeId}
+        initialTab={initialTab}
         citizenConfig={citizen ? toCitizenClientConfig(citizen) : null}
       />
     </main>
