@@ -271,19 +271,22 @@ test("unknown independence supports a claim without ever establishing corroborat
   }
 });
 
-test("conflicts come first, disagreement is mixed, and a rule finding keeps the model one labelled", () => {
+test("conflicts come first, an abstained row with both sides is not settled, and a rule finding keeps the model one labelled", () => {
   const findings = buildCitizenFindings(
     syntheticBundle([
       claim("supported", "supports", [finding("av_other"), finding("av_search", { reason: "semantic_entailment" })]),
       claim("contradicted", "contradicts", [finding("av_other", { relationship: "contradicts", reason: "semantic_contradiction" })], "matching_scope_with_difference"),
       claim("disputed", "abstains", [finding("av_other"), finding("av_search", { relationship: "contradicts" })], "conflicting_evidence"),
       claim("unread", "abstains", [finding("av_other", { relationship: "insufficient", reason: "not_addressed" })]),
+      // The analyzer abstains on both sides. If a decided row still lists both, it reads as mixed, never one-sided.
+      claim("both", "contradicts", [finding("av_other"), finding("av_search", { relationship: "contradicts" })], "matching_scope_with_difference"),
     ])
   );
   assert.deepEqual(findings.claims.map((item) => [item.claimId, item.stance, item.basis]), [
     ["contradicted", "conflicting", "model"],
-    ["disputed", "mixed", "rules"],
+    ["both", "mixed", "rules"],
     ["supported", "supporting", "rules_and_model"],
+    ["disputed", "unresolved", "rules"],
     ["unread", "unresolved", null],
   ]);
   const supported = findings.claims[2];
@@ -293,10 +296,89 @@ test("conflicts come first, disagreement is mixed, and a rule finding keeps the 
   assert.match(findings.claims[0].interpretation, /measure different things/);
   assert.match(findings.claims[0].interpretation, /does not show which one is right/);
   assert.doesNotMatch(findings.claims[0].interpretation, /confirmation/);
-  assert.equal(findings.claims[3].passagesReadWithoutFinding, 1);
+  const disputed = findings.claims[3];
+  assert.equal(disputed.supporting.length, 1);
+  assert.equal(disputed.conflicting.length, 1);
+  assert.match(disputed.interpretation, /^Saved passages point in different directions, so the comparison left this claim unsettled/);
+  assert.equal(findings.claims[4].passagesReadWithoutFinding, 1);
   assert.equal(findings.counts.conflicting, 1);
   assert.equal(findings.counts.mixed, 1);
-  assert.match(findings.headline, /2 claims with a conflicting passage/);
+  assert.equal(findings.counts.supporting, 1);
+  assert.equal(findings.counts.passagesDisagree, 1);
+  assert.match(findings.headline, /2 claims with a conflicting passage, 1 claim with a supporting passage and 2 not settled \(1 where the saved passages disagree\)/);
+});
+
+test("an abstained row is never a supporting finding, and the passage whose statements disagree stays on the card", () => {
+  // K2's derived shape: archived V2, with the energy claim's row abstaining because one of its
+  // passages holds statements that disagree. Every span still matches the saved text.
+  const raw = structuredClone(rawFixture("cpi-162-v2"));
+  const row = raw.claim_comparisons.comparisons.find((item: { claim: { claim_id: string } }) => item.claim.claim_id === CLAIM_ENERGY);
+  row.status = "abstains";
+  row.reason = "conflicting_evidence";
+  const disagreeing = row.evidence.find((item: { relationship: string }) => item.relationship === "insufficient");
+  Object.assign(disagreeing, {
+    reason: "conflicting_evidence",
+    detail: "Statements within this passage disagree.",
+    uncertainty: "No finding is drawn from this passage.",
+  });
+  const current = parseLiveAnalysisBundle(raw, PARSERS);
+  assert.ok(current);
+  const findings = buildCitizenFindings(current);
+  const energy = findings.claims.find((item) => item.claimId === CLAIM_ENERGY);
+  assert.ok(energy);
+  assert.equal(energy.stance, "unresolved");
+  // Both sides stay visible: the model-assisted support and the passage that disagrees with itself.
+  assert.deepEqual(energy.supporting.map((p) => [p.origin, p.source.host]), [["model", "www.cbsnews.com"]]);
+  assert.deepEqual(
+    energy.disagreeing.map((p) => [p.relationship, p.span.quote, p.detail]),
+    [["disagrees", disagreeing.span.quote, "Statements within this passage disagree."]]
+  );
+  assert.match(energy.interpretation, /^A saved passage holds statements that disagree with each other, so the comparison left this claim unsettled\./);
+  assert.match(energy.interpretation, /1 passage that states the same thing and the passage whose statements disagree/);
+  assert.doesNotMatch(energy.interpretation, /According to a language model|states the same thing\. No exact rule/);
+  // It counts nowhere as support: not in the tile, the model-only count or the headline.
+  assert.equal(findings.counts.supporting, 2);
+  assert.equal(findings.counts.modelOnly, 2);
+  assert.equal(findings.counts.unresolved + findings.counts.repeatedOnly, 8);
+  assert.equal(findings.counts.passagesDisagree, 1);
+  assert.match(findings.headline, /2 claims with a supporting passage and 8 not settled \(1 where the saved passages disagree\)/);
+  // The contributor of the CBS page is not told it supports that claim.
+  const changes = buildVersionChanges({
+    version: 2,
+    current,
+    previous: fixture("cpi-162-v1"),
+    published: { submitted_url: CBS_URL, evidence_request_id: REQ_SLOWED },
+  });
+  assert.ok(changes.submitted);
+  assert.ok(!changes.submitted.supports.some((item) => item.claimId === CLAIM_ENERGY));
+  assert.deepEqual(changes.submitted.unsettled.map((item) => item.claimId), [CLAIM_ENERGY]);
+  assert.notEqual(changes.claimChanges.find((item) => item.claimId === CLAIM_ENERGY)?.after, "supporting");
+});
+
+test("a copy-only support with a contradiction elsewhere abstains and is not shown as a conflict", () => {
+  const findings = buildCitizenFindings(
+    syntheticBundle([
+      claim(
+        "c",
+        "abstains",
+        [
+          finding("av_copy", { sourceIndependence: "same_story" }),
+          finding("av_other", { relationship: "contradicts", reason: "figure_mismatch" }),
+        ],
+        "conflicting_evidence"
+      ),
+    ])
+  );
+  const [only] = findings.claims;
+  assert.equal(only.stance, "unresolved");
+  assert.equal(only.conflicting.length, 1);
+  assert.equal(only.repeated.length, 1);
+  assert.equal(findings.counts.conflicting + findings.counts.mixed + findings.counts.supporting, 0);
+  assert.equal(findings.state, "insufficient");
+  assert.match(only.interpretation, /^Saved passages point in different directions, so the comparison left this claim unsettled\. The card shows 1 passage that contradicts it\. Read it before relying on this claim\./);
+  assert.match(only.interpretation, /pages that carry the same story do not count/);
+  assert.match(findings.headline, /for 1 claim they point in different directions, and both sides are shown/);
+  assert.doesNotMatch(findings.headline, /None of them is supported or contradicted/);
 });
 
 test("same-publisher support says so", () => {

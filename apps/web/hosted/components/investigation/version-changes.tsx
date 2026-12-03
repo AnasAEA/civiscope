@@ -170,7 +170,7 @@ export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
         </li>
         {outcome.source ? (
           <li data-field="contribution-findings">
-            {outcome.supports.length + outcome.contradicts.length === 0
+            {outcome.supports.length + outcome.contradicts.length + outcome.unsettled.length === 0
               ? `The comparison read ${plural(outcome.readWithoutFinding, "passage")} from it but did not cite it as supporting or contradicting any claim.`
               : [
                   outcome.supports.length > 0
@@ -178,6 +178,9 @@ export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
                     : "",
                   outcome.contradicts.length > 0
                     ? `It is cited as a conflicting passage for ${plural(outcome.contradicts.length, "claim")}${originNote(outcome.contradicts)}.`
+                    : "",
+                  outcome.unsettled.length > 0
+                    ? `It is quoted for ${plural(outcome.unsettled.length, "claim")} the comparison left unsettled because the saved passages disagree.`
                     : "",
                 ]
                   .filter(Boolean)

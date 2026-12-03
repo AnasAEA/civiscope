@@ -55,7 +55,8 @@ export type FindingIndependence =
 export type FindingOrigin = "rule" | "model";
 
 export type FindingPassage = {
-  relationship: "supports" | "contradicts" | "repeats";
+  /** "disagrees": a passage whose own statements disagree, which makes the comparison abstain. */
+  relationship: "supports" | "contradicts" | "repeats" | "disagrees";
   origin: FindingOrigin | null;
   reason: string;
   detail: string;
@@ -89,6 +90,8 @@ export type ClaimFinding = {
   supporting: FindingPassage[];
   conflicting: FindingPassage[];
   repeated: FindingPassage[];
+  /** Passages whose own statements disagree. Shown so an abstention can be read, never a finding. */
+  disagreeing: FindingPassage[];
   /** Passages the comparison read without drawing a finding. */
   passagesReadWithoutFinding: number;
   /** Of those, passages on pages that are not copies of the story or the article itself. */
@@ -131,6 +134,8 @@ export type FindingsCounts = {
   modelOnly: number;
   repeatedOnly: number;
   unresolved: number;
+  /** Of the unresolved claims, those the comparison left open because their passages disagree. */
+  passagesDisagree: number;
 };
 
 export type CitizenFindings = {
@@ -299,8 +304,20 @@ function passageFor(
   claimPage: string | null,
   resolve: SourceResolver
 ): FindingPassage | null {
-  if (item.relationship === "insufficient") return null;
   const independence = independenceOf(item, claimPage);
+  if (item.relationship === "insufficient") {
+    if (item.reason !== "conflicting_evidence") return null;
+    return {
+      relationship: "disagrees",
+      origin: null,
+      reason: item.reason,
+      detail: item.detail,
+      uncertainty: item.uncertainty,
+      independence,
+      span: item.span,
+      source: resolve(item.span.artifact_version_id),
+    };
+  }
   const decisive =
     (item.relationship === "supports" || item.relationship === "contradicts") && independence === "not_checked";
   return {
@@ -381,14 +398,56 @@ function copiesPhrase(repeated: readonly FindingPassage[]): string {
   return parts.length > 0 ? listHosts(parts) : "pages that carry the same story";
 }
 
+/**
+ * The comparison abstained but kept passages that point somewhere: support and contradiction
+ * together, or a passage whose own statements disagree. Say why and show every side.
+ */
+function abstainedInterpretation(passages: {
+  supporting: readonly FindingPassage[];
+  conflicting: readonly FindingPassage[];
+  repeated: readonly FindingPassage[];
+  disagreeing: readonly FindingPassage[];
+}): string {
+  const { supporting, conflicting, repeated, disagreeing } = passages;
+  const why =
+    disagreeing.length > 0
+      ? "A saved passage holds statements that disagree with each other"
+      : "Saved passages point in different directions";
+  const shown: string[] = [];
+  if (supporting.length > 0) {
+    shown.push(`${plural(supporting.length, "passage")} that ${supporting.length === 1 ? "states" : "state"} the same thing`);
+  }
+  if (conflicting.length > 0) {
+    shown.push(`${plural(conflicting.length, "passage")} that ${conflicting.length === 1 ? "contradicts" : "contradict"} it`);
+  }
+  if (disagreeing.length > 0) {
+    shown.push(disagreeing.length === 1 ? "the passage whose statements disagree" : "the passages whose statements disagree");
+  }
+  const model = [...supporting, ...conflicting].some((item) => item.origin === "model")
+    ? " Matches marked Model-assisted were made by a language model."
+    : "";
+  const copies = repeated.length > 0 ? ` Related passages on ${copiesPhrase(repeated)} do not count.` : "";
+  const count = supporting.length + conflicting.length + disagreeing.length;
+  const read = count === 1 ? "Read it before relying on this claim." : "Read them together before relying on any of them.";
+  return `${why}, so the comparison left this claim unsettled. The card shows ${listHosts(shown)}. ${read}${model}${copies}`;
+}
+
 function interpret(
   stance: ClaimStance,
   basis: FindingBasis | null,
-  passages: { supporting: readonly FindingPassage[]; conflicting: readonly FindingPassage[]; repeated: readonly FindingPassage[] },
+  passages: {
+    supporting: readonly FindingPassage[];
+    conflicting: readonly FindingPassage[];
+    repeated: readonly FindingPassage[];
+    disagreeing: readonly FindingPassage[];
+  },
   readElsewhere: number,
   comparisonReason: string
 ): string {
-  const { supporting, conflicting, repeated } = passages;
+  const { supporting, conflicting, repeated, disagreeing } = passages;
+  if (stance === "unresolved" && supporting.length + conflicting.length + disagreeing.length > 0) {
+    return abstainedInterpretation(passages);
+  }
   if (stance === "mixed") {
     return [
       `Saved pages disagree: ${plural(supporting.length, "passage")} support this claim and ${plural(conflicting.length, "passage")} contradict it.`,
@@ -434,6 +493,9 @@ const STANCE_ORDER: Record<ClaimStance, number> = {
   unresolved: 4,
 };
 
+/** Stances that count as a finding in the tiles and the headline. */
+const SETTLED: ReadonlySet<ClaimStance> = new Set(["conflicting", "mixed", "supporting"]);
+
 const BASIS_ORDER: Record<string, number> = { rules: 0, rules_and_model: 1, model: 2, none: 3 };
 
 export function buildClaimFinding(
@@ -445,28 +507,39 @@ export function buildClaimFinding(
   const supporting: FindingPassage[] = [];
   const conflicting: FindingPassage[] = [];
   const repeated: FindingPassage[] = [];
+  const disagreeing: FindingPassage[] = [];
   let readWithoutFinding = 0;
   let readElsewhere = 0;
   for (const item of entry.evidence) {
-    const passage = passageFor(item, claimPage, resolve);
-    if (!passage) {
+    if (item.relationship === "insufficient") {
       readWithoutFinding += 1;
       if (independenceOf(item, claimPage) === "not_checked") readElsewhere += 1;
-      continue;
     }
+    const passage = passageFor(item, claimPage, resolve);
+    if (!passage) continue;
     if (passage.relationship === "supports") supporting.push(passage);
     else if (passage.relationship === "contradicts") conflicting.push(passage);
+    else if (passage.relationship === "disagrees") disagreeing.push(passage);
     else repeated.push(passage);
   }
 
+  // The row's status decides first: when the comparison abstains, the claim is not settled
+  // even if some passages point one way. The passages stay on the card so both sides can be read.
   // "Repeated only" means copies were all there was: once another page was read for the claim
   // without a finding, the claim is unresolved rather than merely repeated.
+  const decided = entry.status !== "abstains";
   let stance: ClaimStance;
-  if (supporting.length > 0 && conflicting.length > 0) stance = "mixed";
-  else if (conflicting.length > 0) stance = "conflicting";
-  else if (supporting.length > 0) stance = "supporting";
-  else if (repeated.length > 0 && readElsewhere === 0 && entry.reason !== "conflicting_evidence") stance = "repeated_only";
-  else stance = "unresolved";
+  if (decided && supporting.length > 0 && conflicting.length > 0) stance = "mixed";
+  else if (decided && conflicting.length > 0) stance = "conflicting";
+  else if (decided && supporting.length > 0) stance = "supporting";
+  else if (
+    repeated.length > 0 &&
+    supporting.length + conflicting.length + disagreeing.length === 0 &&
+    readElsewhere === 0 &&
+    entry.reason !== "conflicting_evidence"
+  ) {
+    stance = "repeated_only";
+  } else stance = "unresolved";
 
   const basis = basisOf([...supporting, ...conflicting]);
   const listed = entry.requestId ? requestsById.get(entry.requestId) ?? null : null;
@@ -491,9 +564,10 @@ export function buildClaimFinding(
     supporting,
     conflicting,
     repeated,
+    disagreeing,
     passagesReadWithoutFinding: readWithoutFinding,
     otherPagesReadWithoutFinding: readElsewhere,
-    interpretation: interpret(stance, basis, { supporting, conflicting, repeated }, readElsewhere, entry.reason),
+    interpretation: interpret(stance, basis, { supporting, conflicting, repeated, disagreeing }, readElsewhere, entry.reason),
     request,
   };
 }
@@ -535,7 +609,7 @@ export function buildFindingsCoverage(
   };
 }
 
-function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, counts: FindingsCounts): string[] {
+function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, modelMatches: boolean): string[] {
   const caveats: string[] = [];
   if (coverage.stopNote) caveats.push(coverage.stopNote);
   const missing = coverage.notReached.reduce((sum, gap) => sum + gap.count, 0);
@@ -551,7 +625,7 @@ function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, counts
   }
   if (profile === "semantic_fallback") {
     caveats.push("The language-model reader was unavailable for this version, so only exact rules compared the claims.");
-  } else if (profile === "semantic" && counts.modelOnly > 0) {
+  } else if (profile === "semantic" && modelMatches) {
     caveats.push("Some matches were made by a language model. They are marked Model-assisted and can be wrong.");
   }
   return caveats;
@@ -566,7 +640,11 @@ function headlineFor(state: FindingsState, counts: FindingsCounts, coverage: Fin
   }
   const pages = plural(coverage.otherSavedPages, "other saved page");
   if (state === "insufficient") {
-    return `Civiscope compared ${plural(counts.compared, "claim")} from this article with ${pages}. None of them is supported or contradicted by a saved passage yet. That is not a sign the article is right or wrong: the evidence collected so far does not settle it.`;
+    const settled =
+      counts.passagesDisagree > 0
+        ? `None of them is settled by the saved passages yet: for ${plural(counts.passagesDisagree, "claim")} they point in different directions, and both sides are shown.`
+        : "None of them is supported or contradicted by a saved passage yet.";
+    return `Civiscope compared ${plural(counts.compared, "claim")} from this article with ${pages}. ${settled} That is not a sign the article is right or wrong: the evidence collected so far does not settle it.`;
   }
   const parts: string[] = [];
   if (counts.conflicting + counts.mixed > 0) {
@@ -574,7 +652,13 @@ function headlineFor(state: FindingsState, counts: FindingsCounts, coverage: Fin
   }
   if (counts.supporting > 0) parts.push(`${plural(counts.supporting, "claim")} with a supporting passage`);
   const unsettled = counts.repeatedOnly + counts.unresolved;
-  if (unsettled > 0) parts.push(`${unsettled} not settled`);
+  if (unsettled > 0) {
+    parts.push(
+      counts.passagesDisagree > 0
+        ? `${unsettled} not settled (${counts.passagesDisagree} where the saved passages disagree)`
+        : `${unsettled} not settled`
+    );
+  }
   return `Civiscope compared ${plural(counts.compared, "claim")} from this article with ${pages}: ${listHosts(parts)}. These are findings about individual claims, not a verdict on the article, and no source's independence has been checked.`;
 }
 
@@ -596,9 +680,12 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
     conflicting: claims.filter((claim) => claim.stance === "conflicting").length,
     mixed: claims.filter((claim) => claim.stance === "mixed").length,
     supporting: claims.filter((claim) => claim.stance === "supporting").length,
-    modelOnly: claims.filter((claim) => claim.basis === "model").length,
+    modelOnly: claims.filter((claim) => claim.basis === "model" && SETTLED.has(claim.stance)).length,
     repeatedOnly: claims.filter((claim) => claim.stance === "repeated_only").length,
     unresolved: claims.filter((claim) => claim.stance === "unresolved").length,
+    passagesDisagree: claims.filter(
+      (claim) => claim.stance === "unresolved" && claim.supporting.length + claim.conflicting.length + claim.disagreeing.length > 0
+    ).length,
   };
 
   const state: FindingsState = !bundle.investigation
@@ -627,7 +714,11 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
     claims,
     coverage,
     profile,
-    caveats: caveatsFor(coverage, profile, counts),
+    caveats: caveatsFor(
+      coverage,
+      profile,
+      claims.some((claim) => [...claim.supporting, ...claim.conflicting].some((item) => item.origin === "model"))
+    ),
   };
 }
 
@@ -678,6 +769,8 @@ export type ContributedSourceOutcome = {
   source: FindingSource | null;
   supports: Array<{ claimId: string; claimText: string; origin: FindingOrigin | null }>;
   contradicts: Array<{ claimId: string; claimText: string; origin: FindingOrigin | null }>;
+  /** Claims that quote the page but that the comparison left unsettled (it abstained). */
+  unsettled: Array<{ claimId: string; claimText: string }>;
   repeats: number;
   readWithoutFinding: number;
 };
@@ -732,6 +825,7 @@ function contributedOutcome(
     source: artifact ? resolve(artifact.version_id) : null,
     supports: [],
     contradicts: [],
+    unsettled: [],
     repeats: 0,
     readWithoutFinding: 0,
   };
@@ -740,13 +834,19 @@ function contributedOutcome(
     const on = (items: readonly FindingPassage[]) => items.filter((item) => item.source.versionId === artifact.version_id);
     const supports = on(claim.supporting);
     const contradicts = on(claim.conflicting);
+    outcome.repeats += on(claim.repeated).length;
+    if (!SETTLED.has(claim.stance)) {
+      if (supports.length + contradicts.length + on(claim.disagreeing).length > 0) {
+        outcome.unsettled.push({ claimId: claim.claimId, claimText: claim.claimText });
+      }
+      continue;
+    }
     if (supports.length > 0) {
       outcome.supports.push({ claimId: claim.claimId, claimText: claim.claimText, origin: basisOrigin(supports) });
     }
     if (contradicts.length > 0) {
       outcome.contradicts.push({ claimId: claim.claimId, claimText: claim.claimText, origin: basisOrigin(contradicts) });
     }
-    outcome.repeats += on(claim.repeated).length;
   }
   for (const entry of bundle.claimComparisons?.comparisons ?? []) {
     outcome.readWithoutFinding += entry.evidence.filter(
