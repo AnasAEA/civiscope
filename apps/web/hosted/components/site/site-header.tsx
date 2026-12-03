@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { buttonVariants } from "@/components/primitives/button";
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
 import { signOutCitizen, subscribeCitizenSession } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import { PrimaryNavigation, type NavItem } from "../primary-navigation";
+import { LocaleSwitch } from "./locale-switch";
 import { Logo } from "./logo";
 
 /** Pages whose first section is a full-bleed photo or video: the header starts transparent over it. */
@@ -32,6 +34,7 @@ export function SiteHeader({
   cta?: HeaderAction;
   citizenConfig?: CitizenClientConfig | null;
 }) {
+  const { t } = useI18n();
   const pathname = usePathname() ?? "/";
   const overlay = OVERLAY_PATHS.has(pathname);
   const [scrolled, setScrolled] = useState(false);
@@ -83,7 +86,7 @@ export function SiteHeader({
               onClick={() => void handleSignOut()}
               className={cn(buttonVariants({ size: "sm", variant: "outline" }), "hidden h-9 px-4 sm:inline-flex")}
             >
-              {signingOut ? "Signing out…" : "Sign out"}
+              {signingOut ? t("nav.signingOut") : t("nav.signOut")}
             </button>
           ) : !user && cta ? (
             <Link href={cta.href} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 sm:inline-flex")}>
@@ -91,6 +94,7 @@ export function SiteHeader({
             </Link>
           ) : null}
         </div>
+        <LocaleSwitch className="max-sm:ml-0" />
       </div>
     </header>
   );

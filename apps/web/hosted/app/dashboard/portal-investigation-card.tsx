@@ -13,8 +13,10 @@ import {
 import {
   describeEvidenceOpportunity,
   describeInvestigationProgress,
-  VISIBILITY_OPTIONS,
+  visibilityOptions,
 } from "./portal-helpers";
+import { useI18n } from "@/lib/i18n/react";
+import { visibilityText } from "../../lib/live-i18n";
 
 export type PortalLiveInvestigationItem = PublicLiveInvestigation & {
   role?: "owner" | "contributor";
@@ -29,7 +31,10 @@ export function PortalInvestigationCard({
   variant?: "default" | "opportunity" | "owned";
   onChangeVisibility?: (jobId: string, nextVisibility: LiveVisibility) => Promise<void>;
 }) {
-  const vis = visibilityMeta(item.visibility);
+  const tr = useI18n();
+  const { t } = tr;
+  const vis = { ...visibilityMeta(item.visibility), ...visibilityText(tr, item.visibility) };
+  const options = visibilityOptions(tr);
   const detailHref = `/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`;
   const contributeHref = `${detailHref}${detailHref.includes("?") ? "&" : "?"}tab=evidence#evidence-requests`;
   const canContributePublicly = item.visibility === "public_open" && item.openRequestCount > 0;
@@ -52,15 +57,15 @@ export function PortalInvestigationCard({
     setVisFeedback(null);
     try {
       await onChangeVisibility(item.id, selectedVisibility);
-      const nextMeta = visibilityMeta(selectedVisibility);
+      const nextMeta = visibilityText(tr, selectedVisibility);
       setVisFeedback({
         kind: "ok",
-        text: `Visibility updated to ${nextMeta.shortLabel}.`,
+        text: t("live.visibility.updated", { label: nextMeta.shortLabel }),
       });
     } catch (err) {
       setVisFeedback({
         kind: "error",
-        text: err instanceof Error ? err.message : "Could not update visibility right now.",
+        text: err instanceof Error ? err.message : t("portal.portalinvestigationcard.2"),
       });
     } finally {
       setVisBusy(false);
@@ -69,7 +74,7 @@ export function PortalInvestigationCard({
 
   const opportunity =
     variant === "opportunity" && item.openRequestCount > 0
-      ? describeEvidenceOpportunity(item)
+      ? describeEvidenceOpportunity(item, tr)
       : null;
 
   return (
@@ -87,13 +92,13 @@ export function PortalInvestigationCard({
           <StatusBadge label={vis.shortLabel} tone={vis.tone} />
           {item.role ? (
             <StatusBadge
-              label={item.role === "owner" ? "Owner" : "Contributor"}
+              label={item.role === "owner" ? t("portal.portalinvestigationcard.3") : t("portal.portalinvestigationcard.4")}
               tone="info"
             />
           ) : null}
           {item.openRequestCount > 0 ? (
             <StatusBadge
-              label={`${item.openRequestCount} open ${item.openRequestCount === 1 ? "request" : "requests"}`}
+              label={tr.plural("cases.openRequests", item.openRequestCount)}
               tone="warn"
             />
           ) : null}
@@ -112,21 +117,21 @@ export function PortalInvestigationCard({
           {item.storedArticles} archived {item.storedArticles === 1 ? "source" : "sources"}
           {item.latestVersion ? ` · V${item.latestVersion}` : ""}
         </p>
-        <p className="hosted-subnote">{describeInvestigationProgress(item)}</p>
+        <p className="hosted-subnote">{describeInvestigationProgress(item, tr)}</p>
       </div>
 
       {opportunity ? (
         <dl className="portal-opportunity-brief">
           <div>
-            <dt>What is missing</dt>
+            <dt>{t("portal.portalinvestigationcard.5")}</dt>
             <dd>{opportunity.missing}</dd>
           </div>
           <div>
-            <dt>Why it matters</dt>
+            <dt>{t("portal.portalinvestigationcard.6")}</dt>
             <dd>{opportunity.whyItMatters}</dd>
           </div>
           <div>
-            <dt>How you can help</dt>
+            <dt>{t("portal.portalinvestigationcard.7")}</dt>
             <dd>{opportunity.howToHelp}</dd>
           </div>
         </dl>
@@ -148,7 +153,7 @@ export function PortalInvestigationCard({
                 setVisFeedback(null);
               }}
             >
-              {VISIBILITY_OPTIONS.map((opt) => (
+              {options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -160,11 +165,11 @@ export function PortalInvestigationCard({
               disabled={visBusy || selectedVisibility === item.visibility}
               onClick={() => void handleSaveVisibility()}
             >
-              {visBusy ? "Updating..." : "Update visibility"}
+              {visBusy ? t("portal.portalinvestigationcard.8") : t("portal.portalinvestigationcard.9")}
             </button>
           </div>
           <p className="field-hint">
-            {VISIBILITY_OPTIONS.find((opt) => opt.value === selectedVisibility)?.hint}
+            {options.find((opt) => opt.value === selectedVisibility)?.hint}
           </p>
           {visFeedback ? (
             <p
@@ -180,11 +185,11 @@ export function PortalInvestigationCard({
       <div className="portal-card-actions">
         {canContributePublicly ? (
           <Link href={contributeHref} className="button-primary">
-            Contribute evidence
+            {t("portal.portalinvestigationcard.10")}
           </Link>
         ) : null}
         <Link href={detailHref} className={canContributePublicly ? "button-secondary" : "button-primary"}>
-          Inspect investigation
+          {t("portal.portalinvestigationcard.11")}
         </Link>
       </div>
     </article>

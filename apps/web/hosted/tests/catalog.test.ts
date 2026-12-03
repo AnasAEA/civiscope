@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { catalogSchema } from "../lib/catalog-contract.ts";
+import { en } from "../../lib/i18n/en.ts";
+import { createTranslator } from "../../lib/i18n/translator.ts";
 import { publicDiff } from "../lib/diff.ts";
+
+const english = createTranslator("en", en);
 
 const firstId = "av_" + "1".repeat(30);
 const secondId = "av_" + "2".repeat(30);
@@ -87,15 +91,15 @@ test("the diff uses only the released versions", () => {
     relationships: [],
     limitations: ["Partial test coverage."],
   };
-  const result = publicDiff(base, changed);
+  const result = publicDiff(base, changed, english);
   assert.deepEqual(result.map(({ kind }) => kind), ["removed", "removed", "changed"]);
 });
 
 test("a missing public request list does not imply that evidence requests changed", () => {
   const base = catalogSchema.parse(fixture()).investigations[0].versions[0];
   const available = { ...base, requests: { contract: "evidence-request-1" as const, items: [] } };
-  assert.deepEqual(publicDiff(base, available), []);
-  assert.deepEqual(publicDiff(available, base), []);
+  assert.deepEqual(publicDiff(base, available, english), []);
+  assert.deepEqual(publicDiff(available, base, english), []);
 });
 
 test("a published reviewer rationale accompanies the new correction in the comparison", () => {
@@ -111,7 +115,7 @@ test("a published reviewer rationale accompanies the new correction in the compa
       note: "The saved passages concern separate events.",
     }],
   };
-  assert.deepEqual(publicDiff(previous, current), [{
+  assert.deepEqual(publicDiff(previous, current, english), [{
     kind: "suppressed",
     summary: "Reviewer rejected a finding from V1.",
     detail: "The saved passages concern separate events.",

@@ -1,6 +1,7 @@
 // Pure tolerant parser and view projection for evidence-request-1 responses.
 // Zero value imports so Node's native test runner can execute this file with type stripping.
 
+import type { Translator } from "./i18n/translator";
 import type { MachineInvestigationVersion } from "./receipt-types";
 
 export type EvidenceSourceView = {
@@ -34,6 +35,14 @@ export const EVIDENCE_REQUEST_LABELS = {
   insufficient_independent_corroboration: "Independent evidence needed",
   claim_primary_evidence: "Primary evidence for a claim",
 } as const;
+
+/** The request label in the reader's language. EVIDENCE_REQUEST_LABELS stays the English reference. */
+export const evidenceRequestLabel = (tr: Translator, kind: keyof typeof EVIDENCE_REQUEST_LABELS) =>
+  tr.t(`request.kind.${kind}` as const);
+
+/** The change label in the reader's language. EVIDENCE_CHANGE_LABELS stays the English reference. */
+export const evidenceChangeLabel = (tr: Translator, change: keyof typeof EVIDENCE_CHANGE_LABELS) =>
+  tr.t(`request.change.${change}` as const);
 
 export const EVIDENCE_CHANGE_LABELS = {
   opened: "New request",

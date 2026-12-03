@@ -7,10 +7,13 @@ import {
   evidenceRequestGuidance,
   groupAndPrioritizeEvidenceRequests,
   isLikelyLegalReferenceFigure,
-  LEGAL_REFERENCE_TITLE,
   mentionsNumberedLegalProvision,
   placeClaimComparisons,
 } from "../lib/investigation-view-model.ts";
+import { en } from "../../lib/i18n/en.ts";
+import { createTranslator } from "../../lib/i18n/translator.ts";
+
+const english = createTranslator("en", en);
 
 function makeCan2025Bundle() {
   const baseUrl = "https://cafonline.example.org/can-2025";
@@ -184,7 +187,7 @@ function makeCan2025Bundle() {
 
 test("buildInvestigationOverviewStats surfaces single-publisher concentration and separates observed vs suggested edges", () => {
   const bundle = makeCan2025Bundle();
-  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english), english);
   const stats = buildInvestigationOverviewStats(bundle, graph);
   assert.equal(stats.storedPages, 5);
   assert.equal(stats.publisherCount, 1);
@@ -199,7 +202,7 @@ test("buildInvestigationOverviewStats surfaces single-publisher concentration an
 
 test("groupAndPrioritizeEvidenceRequests flags legal-article references as a record cue without penalizing relevance", () => {
   const bundle = makeCan2025Bundle();
-  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english, 2);
   assert.equal(grouped.available, true);
   assert.equal(grouped.totalOpen, 5);
   assert.equal(grouped.totalLegalRefFlagged, 4);
@@ -215,8 +218,8 @@ test("groupAndPrioritizeEvidenceRequests flags legal-article references as a rec
 
 test("buildEvidenceGraphModel distinguishes observed hyperlinks, shared wording, model suggestions, and open gaps", () => {
   const bundle = makeCan2025Bundle();
-  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
-  const graph = buildEvidenceGraphModel(bundle, grouped);
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english, 2);
+  const graph = buildEvidenceGraphModel(bundle, grouped, english);
   assert.equal(graph.singlePublisherConcentration, true);
   assert.equal(graph.countsByEdgeKind.observed_hyperlink, 1);
   assert.equal(graph.countsByEdgeKind.observed_shared_text, 1);
@@ -268,7 +271,7 @@ for (const { name, method, parent, link, from, label } of failures) {
         outgoingLinkUrls: [failed.requestedUrl],
       },
     );
-    const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+    const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english), english);
     const node = graph.nodes.find((item) => item.url === failed.requestedUrl);
     assert.ok(node);
     assert.equal(node.discoveryMethod, method);
@@ -284,12 +287,12 @@ for (const { name, method, parent, link, from, label } of failures) {
 test("saved artifacts with missing discovery retain neutral provenance", () => {
   const bundle = makeCan2025Bundle();
   for (const artifact of Object.values(bundle.artifactsById)) artifact.provenance.discovery_method = null;
-  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english), english);
   assert.equal(graph.nodes.find((node) => node.kind === "seed")?.url, bundle.seedUrl);
   assert.ok(graph.nodes.filter((node) => node.versionId && node.kind !== "gap").every((node) => node.discoveryMethod === null));
 
   bundle.seedUrl = "https://unsaved.example.org/submitted";
-  const graphWithoutSeed = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  const graphWithoutSeed = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english), english);
   assert.equal(graphWithoutSeed.nodes.find((node) => node.kind === "seed"), undefined);
 });
 
@@ -297,7 +300,7 @@ test("the submitted URL identifies the seed when a contribution has its own seed
   const bundle = makeCan2025Bundle();
   bundle.artifactsById.av_can_2.provenance.discovery_method = "seed";
   bundle.seedUrl = bundle.artifactsById.av_can_2.source_url;
-  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english), english);
   assert.equal(graph.nodes.find((node) => node.kind === "seed")?.versionId, "av_can_2");
 });
 
@@ -367,6 +370,7 @@ test("both CAN plural passages ask for legal records and keep their published ID
   ];
   const grouped = groupAndPrioritizeEvidenceRequests(
     { kind: "available", requests } as unknown as Parameters<typeof groupAndPrioritizeEvidenceRequests>[0],
+    english,
     5
   );
   const byId = new Map(grouped.groups.flatMap((g) => g.all).map((item) => [item.request.id, item]));
@@ -374,8 +378,8 @@ test("both CAN plural passages ask for legal records and keep their published ID
   assert.equal(grouped.totalLegalRefFlagged, 2);
   for (const id of ["erq_49280afb077209c5d6f1496b2200a8ba", "erq_851baf991ed4858d4091219961f359ac"]) {
     const item = byId.get(id)!;
-    const guidance = evidenceRequestGuidance(item);
-    assert.equal(guidance.title, LEGAL_REFERENCE_TITLE);
+    const guidance = evidenceRequestGuidance(item, english);
+    assert.equal(guidance.title, en["viewModel.legal.title"]);
     assert.match(guidance.whatHelps ?? "", /published text of the cited articles/);
     assert.doesNotMatch(guidance.whatHelps ?? "", /dataset|measurement/i);
     assert.equal(guidance.published?.action, "Submit the original report, dataset or measurement record that gives the figure and its scope.");
@@ -383,7 +387,7 @@ test("both CAN plural passages ask for legal records and keep their published ID
     assert.equal(item.request.title, "Find the source of this figure");
     assert.equal(item.request.sources[0].span?.end, Array.from(item.request.sources[0].quote ?? "").length);
   }
-  const control = evidenceRequestGuidance(byId.get("erq_00000000000000000000000000000021")!);
+  const control = evidenceRequestGuidance(byId.get("erq_00000000000000000000000000000021")!, english);
   assert.equal(control.title, "Find the source of this figure");
   assert.match(control.whatHelps ?? "", /dataset or measurement record/);
   assert.equal(control.published, null);
@@ -391,8 +395,8 @@ test("both CAN plural passages ask for legal records and keep their published ID
 
 test("graph labels stay whole so accessible names contain the visible text", () => {
   const bundle = makeCan2025Bundle();
-  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
-  const graph = buildEvidenceGraphModel(bundle, grouped);
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english, 2);
+  const graph = buildEvidenceGraphModel(bundle, grouped, english);
   for (const node of graph.nodes) {
     assert.equal(node.label.includes("…"), false, node.label);
   }
@@ -402,7 +406,7 @@ test("graph labels stay whole so accessible names contain the visible text", () 
 // with a request that is not in this version's list, must still have a place.
 test("placeClaimComparisons keeps every row reachable", () => {
   const bundle = makeCan2025Bundle();
-  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, english, 2);
   const row = (claimId: string, requestId: string | null) => ({
     claimId,
     claimText: claimId,

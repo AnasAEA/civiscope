@@ -50,6 +50,7 @@ const CLAIM_SUPPORTED = ["clm_809427ac7d5a86ba2853931e9555f06b", "clm_df5a8ea0d3
 const CLAIM_CONTRADICTED = "clm_4c887acb33702553b8027d9731193804";
 const CLAIM_ENERGY = "clm_809427ac7d5a86ba2853931e9555f06b";
 const VERDICT_WORDS = /\b(true|false|fake|accurate|inaccurate|misleading|verified|debunked|trustworthy)\b/i;
+const CAF_SOURCE_TITLE = "Palmarès des CAF Awards";
 const CAF_QUESTION = "Quel club a remporté le trophée du meilleur club masculin ?";
 
 async function loadFixture(name) {
@@ -201,7 +202,7 @@ async function main() {
 
   const focused = {
     ...v2,
-    run_result: { ...v2.run_result, artifacts: [...v2.run_result.artifacts, questionFindingsFixture.artifact] },
+    run_result: { ...v2.run_result, artifacts: [...v2.run_result.artifacts, { ...questionFindingsFixture.artifact, title: CAF_SOURCE_TITLE }] },
     question_findings: {
       ...questionFindingsFixture.bundle.question_findings,
       version_record_id: v2.version_record_id,
@@ -625,33 +626,48 @@ async function main() {
     await check("Question findings precede claim counts and keep the original quote in both languages", async () => {
       const focusedPanel = page.locator('[data-section="question-findings"]');
       const quote = questionFindingsFixture.bundle.question_findings.passages[0].span.quote;
+      async function assertFocused(heading, link) {
+        await focusedPanel.getByRole("heading", { name: heading }).waitFor({ timeout: 20_000 });
+        assert.equal(await focusedPanel.locator('[data-field="citizen-question"]').textContent(), CAF_QUESTION);
+        assert.equal(await page.getByText("Directory description", { exact: true }).count(), 0);
+        assert.equal(await focusedPanel.getByText(CAF_SOURCE_TITLE, { exact: true }).textContent(), CAF_SOURCE_TITLE);
+        assert.equal(await focusedPanel.locator("blockquote").textContent(), quote);
+        assert.equal(await focusedPanel.locator("blockquote").getAttribute("lang"), "fr");
+        assert.equal(await focusedPanel.getByRole("link", { name: new RegExp(link) }).getAttribute("href"), questionFindingsFixture.artifact.source_url);
+        assert.ok((await focusedPanel.boundingBox()).y < (await summary.boundingBox()).y);
+      }
       try {
-        for (const [locale, heading, link] of [
-          ["en", "Findings for this question", "Open the source"],
-          ["fr", "Résultats pour cette question", "Ouvrir la source"],
-        ]) {
-          await page.setExtraHTTPHeaders({ "Accept-Language": locale });
-          await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=2`);
-          await focusedPanel.getByRole("heading", { name: heading }).waitFor({ timeout: 20_000 });
-          assert.equal(await focusedPanel.locator('[data-field="citizen-question"]').textContent(), CAF_QUESTION);
-          assert.equal(await page.getByText("Directory description", { exact: true }).count(), 0);
-          assert.equal(await focusedPanel.locator("blockquote").textContent(), quote);
-          assert.equal(await focusedPanel.locator("blockquote").getAttribute("lang"), "fr");
-          assert.equal(await focusedPanel.getByRole("link", { name: new RegExp(link) }).getAttribute("href"), questionFindingsFixture.artifact.source_url);
-          assert.ok((await focusedPanel.boundingBox()).y < (await summary.boundingBox()).y);
-        }
+        await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
+        await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=2`);
+        await assertFocused("Findings for this question", "Open the source");
+        await page.getByRole("button", { name: "Français", exact: true }).click();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
+        assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+        assert.equal(new URL(page.url()).searchParams.get("v"), "2");
+        await page.reload();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
         assert.deepEqual(await axeViolations(page), []);
         await focusedPanel.getByRole("button", { name: "Lire le passage conservé" }).click();
+        await reader.locator("mark").first().waitFor();
         assert.equal((await reader.locator("mark").allTextContents()).join(""), quote);
         await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=1`);
         await summary.waitFor({ timeout: 20_000 });
         assert.equal(await focusedPanel.locator('[data-field="citizen-question"]').textContent(), CAF_QUESTION);
         assert.equal(await focusedPanel.locator("blockquote").count(), 0);
-        assert.equal(await page.locator('[data-section="open-questions"]').count(), 1);
+        assert.match(await page.locator('[data-section="open-questions"]').innerText(), /Questions ouvertes/);
         focusedSummary.question_context = { question: CAF_QUESTION, question_ref: "other_question" };
         await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=2`);
         await focusedPanel.getByText("Les résultats pour cette question n’ont pas pu être lus dans cette version.").waitFor();
         assert.equal(await focusedPanel.locator("blockquote").count(), 0);
+        focusedSummary.question_context = { question: CAF_QUESTION, question_ref: focused.question_findings.question_ref };
+        await page.setExtraHTTPHeaders({ "Accept-Language": "fr-FR,fr;q=0.9" });
+        await page.reload();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
+        await page.getByRole("button", { name: "English", exact: true }).click();
+        await assertFocused("Findings for this question", "Open the source");
+        await page.reload();
+        await assertFocused("Findings for this question", "Open the source");
+        assert.equal(await page.locator("html").getAttribute("lang"), "en");
       } finally {
         focusedSummary.question_context = { question: CAF_QUESTION, question_ref: focused.question_findings.question_ref };
         await page.setExtraHTTPHeaders({});

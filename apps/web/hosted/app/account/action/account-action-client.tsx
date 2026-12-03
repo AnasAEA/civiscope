@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { StatePanel } from "@/components/ui/state-panel";
 import { StatusBadge } from "@/hosted/components/status-badge";
@@ -17,6 +17,7 @@ import {
 } from "../../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../../lib/citizen-config";
 import { PASSWORD_HINT_FALLBACK } from "../../../lib/citizen-password";
+import { useI18n } from "@/lib/i18n/react";
 
 type ActionState =
   | { kind: "loading" }
@@ -27,6 +28,13 @@ type ActionState =
   | { kind: "error"; message: string };
 
 export function AccountActionClient({ config }: { config: CitizenClientConfig }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // The one-time code is consumed once on mount; switching language must not run that effect again.
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  }, [tr]);
   const [state, setState] = useState<ActionState>({ kind: "loading" });
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -70,7 +78,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
         if (!cancelled) {
           setState({
             kind: "error",
-            message: "This account action link is missing a valid code. Request a new email from account recovery.",
+            message: trRef.current.t("action.missingCode"),
           });
         }
         return;
@@ -92,10 +100,10 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
           return;
         }
         if (!cancelled) {
-          setState({ kind: "error", message: "Unsupported account action link." });
+          setState({ kind: "error", message: trRef.current.t("action.unsupported") });
         }
       } catch (err) {
-        if (!cancelled) setState({ kind: "error", message: mapFirebaseAuthError(err) });
+        if (!cancelled) setState({ kind: "error", message: mapFirebaseAuthError(err, trRef.current) });
       }
     }
     void run();
@@ -110,7 +118,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     setFormError("");
     setPasswordInvalid(false);
     if (newPassword !== confirmPassword) {
-      setFormError("Password confirmation does not match.");
+      setFormError(t("register.mismatch"));
       return;
     }
     setBusy(true);
@@ -124,7 +132,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
       await confirmCitizenPasswordReset(config, state.oobCode, newPassword);
       setState({ kind: "reset_ok" });
     } catch (err) {
-      setFormError(mapFirebaseAuthError(err));
+      setFormError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(false);
     }
@@ -134,8 +142,8 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     return (
       <StatePanel
         kind="loading"
-        title="Checking account link"
-        description="Validating your one-time action code."
+        title={t("action.checking")}
+        description={t("action.validating")}
       />
     );
   }
@@ -144,19 +152,16 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     return (
       <div className="citizen-card">
         <div className="citizen-card-head">
-          <h2>Email links are not in use</h2>
-          <StatusBadge label="Google sign-in" tone="info" />
+          <h2>{t("action.linksOff")}</h2>
+          <StatusBadge label={t("recover.google.badge")} tone="info" />
         </div>
-        <p role="status" className="hosted-subnote">
-          Civiscope signs you in with Google and doesn&apos;t send account emails right now, so this link was not
-          used. Sign in with your Google Account to continue.
-        </p>
+        <p role="status" className="hosted-subnote">{t("action.linksOffBody")}</p>
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
-            Sign in with Google
+            {t("submit.form.signInGoogle")}
           </Link>
           <Link href="/cases" className="button-secondary">
-            Browse public dossiers
+            {t("login.browse")}
           </Link>
         </div>
       </div>
@@ -167,18 +172,16 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     return (
       <div className="citizen-card">
         <div className="citizen-card-head">
-          <h2>Email address verified</h2>
-          <StatusBadge label="Verified" tone="ok" />
+          <h2>{t("action.verifiedTitle")}</h2>
+          <StatusBadge label={t("action.verifiedBadge")} tone="ok" />
         </div>
-        <p className="hosted-subnote">
-          Your email address is now verified. Open your dashboard to complete citizen registration if needed.
-        </p>
+        <p className="hosted-subnote">{t("action.verifiedBody")}</p>
         <div className="workspace-toolbar">
           <Link href="/dashboard" className="button-primary">
-            Open citizen dashboard
+            {t("recover.form.openDashboard")}
           </Link>
           <Link href="/login" className="button-secondary">
-            Sign in
+            {t("nav.signIn")}
           </Link>
         </div>
       </div>
@@ -189,14 +192,12 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     return (
       <div className="citizen-card">
         <div className="citizen-card-head">
-          <h2>Password updated</h2>
-          <StatusBadge label="Saved" tone="ok" />
+          <h2>{t("action.updatedTitle")}</h2>
+          <StatusBadge label={t("action.savedBadge")} tone="ok" />
         </div>
-        <p className="hosted-subnote">
-          Your password has been updated. Sign in with your new password to continue.
-        </p>
+        <p className="hosted-subnote">{t("action.updatedBody")}</p>
         <Link href="/login" className="button-primary">
-          Sign in
+          {t("nav.signIn")}
         </Link>
       </div>
     );
@@ -206,15 +207,15 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
     return (
       <form className="auth-form" onSubmit={handleResetSubmit} noValidate>
         <div className="citizen-card-head">
-          <h2>Choose a new password</h2>
-          <StatusBadge label="Password reset" tone="info" />
+          <h2>{t("action.chooseTitle")}</h2>
+          <StatusBadge label={t("action.resetBadge")} tone="info" />
         </div>
         <p className="hosted-subnote">
-          Setting a new password for <code>{state.email}</code>.
+          {t("action.settingFor")} <code>{state.email}</code>.
         </p>
         <div className="field-group">
           <label className="field-label" htmlFor="action-new-password">
-            New password
+            {t("action.newPassword")}
           </label>
           <input
             id="action-new-password"
@@ -234,7 +235,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
 
         <div className="field-group">
           <label className="field-label" htmlFor="action-confirm-password">
-            Confirm new password
+            {t("action.confirmNew")}
           </label>
           <input
             id="action-confirm-password"
@@ -254,7 +255,7 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
         ) : null}
 
         <button type="submit" className="button-primary auth-submit-btn" disabled={busy}>
-          {busy ? "Saving password..." : "Save new password"}
+          {t(busy ? "action.saving" : "action.save")}
         </button>
       </form>
     );
@@ -263,18 +264,18 @@ export function AccountActionClient({ config }: { config: CitizenClientConfig })
   return (
     <div className="citizen-card">
       <div className="citizen-card-head">
-        <h2>Link could not be used</h2>
-        <StatusBadge label="Invalid or expired" tone="danger" />
+        <h2>{t("action.failedTitle")}</h2>
+        <StatusBadge label={t("action.invalidBadge")} tone="danger" />
       </div>
       <p role="alert" className="hosted-subnote">
         {state.message}
       </p>
       <div className="workspace-toolbar">
         <Link href="/recover" className="button-primary">
-          Request a new link
+          {t("action.requestNew")}
         </Link>
         <Link href="/login" className="button-secondary">
-          Back to sign in
+          {t("recover.backToSignIn")}
         </Link>
       </div>
     </div>

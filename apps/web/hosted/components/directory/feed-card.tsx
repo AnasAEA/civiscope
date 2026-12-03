@@ -1,37 +1,43 @@
+"use client";
+
 import { ArrowRight, BookOpen, FileText, Globe, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { Button } from "@/components/primitives/button";
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
-import { formatDay, plural } from "../../lib/case-view";
 import type { FeedItem } from "./feed-item";
 
 const PARTICIPATION = {
-  open: { label: "Open to contributions", style: "border-accent-deep/15 bg-band text-accent-deep" },
-  "read-only": { label: "Read-only", style: "border-line bg-bg-1 text-fg-2" },
-  invitation: { label: "By invitation", style: "border-line bg-bg-1 text-fg-2" },
-  demo: { label: "Demo case, fictional sites", style: "border-line bg-bg-1 text-fg-2" },
-};
+  open: { label: "feed.participation.open", style: "border-accent-deep/15 bg-band text-accent-deep" },
+  "read-only": { label: "feed.participation.readOnly", style: "border-line bg-bg-1 text-fg-2" },
+  invitation: { label: "feed.participation.invitation", style: "border-line bg-bg-1 text-fg-2" },
+  demo: { label: "caseHeader.fictional", style: "border-line bg-bg-1 text-fg-2" },
+} as const;
 
-const COLLECTION_STATUS = new Map([
-  ["complete", "Collection complete"],
-  ["partial", "Partial collection"],
-  ["running", "Collection in progress"],
-  ["cancelling", "Collection stopping"],
-  ["failed", "Collection failed"],
-  ["cancelled", "Collection cancelled"],
-]);
+const COLLECTION_STATUS = {
+  complete: "feed.status.complete",
+  partial: "feed.status.partial",
+  running: "feed.status.running",
+  cancelling: "feed.status.cancelling",
+  failed: "feed.status.failed",
+  cancelled: "feed.status.cancelled",
+} as const;
 
 function DossierLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
   return href.startsWith("/") ? <Link href={href} prefetch={false} {...props} /> : <a href={href} {...props} />;
 }
 
 export function FeedCard({ item }: { item: FeedItem }) {
+  const tr = useI18n();
+  const { t } = tr;
   const participation = PARTICIPATION[item.participation];
   const updated = item.updatedAt && (!item.publishedAt || item.updatedAt > item.publishedAt);
   const date = updated ? item.updatedAt : item.publishedAt;
-  const status = COLLECTION_STATUS.get(item.status) ?? "Collection status unavailable";
+  const status = t(item.status in COLLECTION_STATUS
+    ? COLLECTION_STATUS[item.status as keyof typeof COLLECTION_STATUS]
+    : "feed.status.unknown");
 
   return (
     <article className="min-w-0 overflow-hidden rounded-2xl border border-line-2 bg-bg shadow-xs">
@@ -51,19 +57,19 @@ export function FeedCard({ item }: { item: FeedItem }) {
                 <p dir="auto" className="text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{item.publisher}</p>
               ) : null}
               <p className="flex flex-wrap items-baseline gap-x-2 text-[0.8125rem] leading-5 text-fg-3">
-                {date ? <time dateTime={date}>{updated ? "Updated" : "Published"} {formatDay(date)}</time> : <span>Date unavailable</span>}
+                {date ? <time dateTime={date}>{t(updated ? "feed.updated" : "feed.published", { date: tr.day(date) })}</time> : <span>{t("feed.noDate")}</span>}
                 {item.version ? <span>V{item.version}</span> : null}
               </p>
             </div>
           </div>
           <span className={cn("rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold", participation.style)}>
-            {participation.label}
+            {t(participation.label)}
           </span>
         </div>
 
         <h3 dir="auto" className="mt-4 text-start font-display text-[clamp(1.3rem,3vw,1.75rem)] font-semibold leading-[1.19] tracking-[-0.022em] [overflow-wrap:anywhere] [text-wrap:wrap]">
           <DossierLink href={item.href} className="decoration-accent-strong underline-offset-4 hover:underline">
-            {item.title}
+            {item.title || t("feed.untitled")}
           </DossierLink>
         </h3>
         {item.context && item.context !== item.title ? (
@@ -81,24 +87,24 @@ export function FeedCard({ item }: { item: FeedItem }) {
           {item.savedPages > 0 ? (
             <span className="inline-flex items-center gap-1.5">
               <FileText aria-hidden className="size-3.5" />
-              {item.savedPages} saved {plural(item.savedPages, "page")}
+              {tr.plural("feed.savedPages", item.savedPages)}
             </span>
           ) : null}
           {item.openRequests > 0 ? (
             <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-amber-900">
-              {item.openRequests} open evidence {plural(item.openRequests, "request")}
+              {tr.plural("cases.openEvidenceRequests", item.openRequests)}
             </span>
           ) : null}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-bg-1/65 px-3 py-2 sm:px-6">
         <Button asChild variant="ghost" className="min-h-11 px-2.5 text-accent-deep hover:bg-band hover:text-accent-deep">
-          <DossierLink href={item.href}>Read investigation <ArrowRight aria-hidden /></DossierLink>
+          <DossierLink href={item.href}>{t("feed.read")} <ArrowRight aria-hidden /></DossierLink>
         </Button>
         {item.evidenceHref ? (
           <Button asChild variant="outline" className="min-h-11 border-accent-deep/25 text-accent-deep hover:bg-band hover:text-accent-deep">
             <DossierLink href={item.evidenceHref}>
-              <Plus aria-hidden /> {item.participation === "invitation" ? "Review evidence requests" : "Contribute evidence"}
+              <Plus aria-hidden /> {t(item.participation === "invitation" ? "feed.reviewRequests" : "feed.contribute")}
             </DossierLink>
           </Button>
         ) : null}

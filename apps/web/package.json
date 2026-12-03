@@ -24,6 +24,7 @@
     "test:hosted:claim-live-browser": "node hosted/tests/claim-and-live-browser.mjs",
     "test:hosted:submission-browser": "node hosted/tests/investigation-submission-browser.mjs",
     "test:hosted:axe": "node hosted/tests/axe-browser.mjs",
+    "test:hosted:locale-browser": "node hosted/tests/locale-switch-browser.mjs",
     "test:live:origin-browser": "node tests/live-invite-origin-browser.mjs"
   },
   "dependencies": {

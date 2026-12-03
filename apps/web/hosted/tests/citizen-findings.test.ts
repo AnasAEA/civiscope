@@ -13,13 +13,21 @@ import { parseEvidenceRequests } from "../../lib/evidence-requests.ts";
 import { parseLiveAnalysisBundle, type ParsedLiveBundle } from "../../lib/live-bundle.ts";
 import { parseArtifact, parseInvestigation } from "../../lib/receipt-parse.ts";
 import {
-  buildCitizenFindings,
-  buildFindingsCoverage,
-  buildVersionChanges,
-  coverageGapLabel,
+  buildCitizenFindings as buildCitizenFindingsWithLocale,
+  buildFindingsCoverage as buildFindingsCoverageWithLocale,
+  buildVersionChanges as buildVersionChangesWithLocale,
+  coverageGapLabel as coverageGapLabelWithLocale,
   type CitizenFindings,
 } from "../lib/citizen-findings.ts";
+import { en } from "../../lib/i18n/en.ts";
+import { createTranslator } from "../../lib/i18n/translator.ts";
 import { buildOpenQuestions, groupAndPrioritizeEvidenceRequests } from "../lib/investigation-view-model.ts";
+
+const tr = createTranslator("en", en);
+const buildCitizenFindings = (bundle: Parameters<typeof buildCitizenFindingsWithLocale>[0]) => buildCitizenFindingsWithLocale(bundle, tr);
+const buildFindingsCoverage = (bundle: Parameters<typeof buildFindingsCoverageWithLocale>[0]) => buildFindingsCoverageWithLocale(bundle, tr);
+const buildVersionChanges = (input: Parameters<typeof buildVersionChangesWithLocale>[0]) => buildVersionChangesWithLocale(input, tr);
+const coverageGapLabel = (gap: Parameters<typeof coverageGapLabelWithLocale>[0]) => coverageGapLabelWithLocale(gap, tr);
 
 const PARSERS = {
   parseArtifact,
@@ -520,7 +528,7 @@ test("comparable transitions are counted and candidate receipt is reported as st
 
 test("open questions keep request IDs and only open gaps accept sources", () => {
   const bundle = fixture("cpi-162-v2");
-  const questions = buildOpenQuestions(groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2));
+  const questions = buildOpenQuestions(groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, tr, 2), tr);
   assert.equal(questions.total, 30);
   assert.deepEqual(questions.claim.map((item) => item.item.request.id).sort(), [
     "erq_476777849b423cb2da3ae3a0e10d21a1",
@@ -537,9 +545,10 @@ test("open questions keep request IDs and only open gaps accept sources", () => 
   const [first, second, ...rest] = bundle.evidenceRequests.requests;
   const mixed = groupAndPrioritizeEvidenceRequests(
     { ...bundle.evidenceRequests, requests: [{ ...first, gap: "unknown" }, { ...second, gap: "resolved" }, ...rest] },
+    tr,
     2
   );
-  const mixedQuestions = buildOpenQuestions(mixed);
+  const mixedQuestions = buildOpenQuestions(mixed, tr);
   assert.equal(mixedQuestions.total, 29, "a resolved request is not an open question");
   const unknown = [...mixedQuestions.claim, ...mixedQuestions.other, ...mixedQuestions.documents.items].find(
     (item) => item.item.request.id === first.id

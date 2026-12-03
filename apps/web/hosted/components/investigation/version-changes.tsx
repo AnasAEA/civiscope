@@ -3,33 +3,35 @@
 import { ChevronDown, GitCompareArrows } from "lucide-react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
+import { backendText } from "@/lib/i18n/backend";
+import { useI18n } from "@/lib/i18n/react";
+import type { Translator } from "@/lib/i18n/translator";
 import {
-  REQUEST_CHANGE_LABELS,
-  SOURCE_ROLE_LABELS,
-  STANCE_CHANGE_LABELS,
+  type ClaimStance,
   type RequestChange,
   type VersionChanges,
 } from "../../lib/citizen-findings";
 
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
+const COUNTED_CHANGES = ["opened", "resolved", "reopened", "withdrawn", "evidence_changed", "state_changed"] as const satisfies readonly RequestChange[];
+
+function originNote(tr: Translator, items: ReadonlyArray<{ origin: "rule" | "model" | null }>): string {
+  if (items.length === 0) return "";
+  if (items.every((item) => item.origin === "model")) return tr.t("versionChanges.allModel");
+  if (items.some((item) => item.origin === "model")) return tr.t("versionChanges.someModel");
+  return tr.t("versionChanges.rules");
 }
 
-const COUNTED_CHANGES: RequestChange[] = ["opened", "resolved", "reopened", "withdrawn", "evidence_changed", "state_changed"];
-
-function originNote(items: ReadonlyArray<{ origin: "rule" | "model" | null }>): string {
-  if (items.length === 0) return "";
-  if (items.every((item) => item.origin === "model")) return ", found by a language model";
-  if (items.some((item) => item.origin === "model")) return ", some found by a language model";
-  return ", matched by exact rules";
+function stanceLabel(tr: Translator, stance: ClaimStance | "not_compared"): string {
+  return tr.t(stance === "not_compared" ? "versionChanges.notCompared" : `findings.stance.${stance}`);
 }
 
 function ClaimChangeList({ changes }: { changes: VersionChanges["claimChanges"] }) {
+  const tr = useI18n();
   return (
     <ul className="mt-1 list-none space-y-1 pl-0">
       {changes.map((change) => (
         <li key={change.claimId} className="text-[13.5px]" data-claim-id={change.claimId}>
-          “{change.claimText}”: {STANCE_CHANGE_LABELS[change.before]} → <strong>{STANCE_CHANGE_LABELS[change.after]}</strong>
+          “{change.claimText}”: {stanceLabel(tr, change.before)} → <strong>{stanceLabel(tr, change.after)}</strong>
         </li>
       ))}
     </ul>
@@ -46,15 +48,17 @@ export function VersionChangesPanel({
   previousLoad: "idle" | "loading" | "error";
   onLoadPrevious: () => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   if (changes.version <= 1 || changes.previousVersion === null) return null;
   const { requests } = changes;
   const counted = COUNTED_CHANGES.filter((change) => (requests.counts[change] ?? 0) > 0);
   // Closed by default so the findings stay near the top on a phone; the summary line keeps the gist.
   const gist = [
-    changes.addedSources.length > 0 ? plural(changes.addedSources.length, "new saved page") : "",
-    changes.claimChanges.length > 0 ? `${plural(changes.claimChanges.length, "claim")} changed` : "",
+    changes.addedSources.length > 0 ? tr.plural("versionChanges.savedPages", changes.addedSources.length) : "",
+    changes.claimChanges.length > 0 ? tr.plural("versionChanges.claimsChanged", changes.claimChanges.length) : "",
     requests.receivedStillOpen.length > 0
-      ? `${plural(requests.receivedStillOpen.length, "request")} received a source, still open`
+      ? tr.plural("versionChanges.stillOpen", requests.receivedStillOpen.length)
       : "",
   ].filter(Boolean);
   return (
@@ -65,7 +69,7 @@ export function VersionChangesPanel({
     >
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong [&::-webkit-details-marker]:hidden">
         <GitCompareArrows aria-hidden className="size-4 shrink-0 text-accent-deep" />
-        <h2 className="text-[15px] font-semibold text-fg">What changed in Version {changes.version}</h2>
+        <h2 className="text-[15px] font-semibold text-fg">{t("versionChanges.title", { version: changes.version })}</h2>
         {gist.length > 0 ? <span className="text-[13px] text-fg-3">{gist.join(" · ")}</span> : null}
         <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-fg-3 transition-transform group-open:rotate-180" />
       </summary>
@@ -73,70 +77,68 @@ export function VersionChangesPanel({
         <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-fg-2">
           {changes.trigger === "contribution" && changes.submitted ? (
             <li data-field="trigger">
-              A source was submitted ({changes.submitted.host})
+              {t("versionChanges.submitted", { host: changes.submitted.host })}
               {changes.targetRequest ? (
                 <>
                   {" "}
-                  for request <code className="break-all">{changes.targetRequest.id}</code>
+                  {t("versionChanges.forRequest")} <code className="break-all">{changes.targetRequest.id}</code>
                   {changes.targetRequest.title ? ` (“${changes.targetRequest.title}”)` : ""}
                 </>
               ) : null}
               .{" "}
               {changes.submitted.source
-                ? "It was saved in this version."
-                : "No saved copy of it is in this version."}
+                ? t("versionChanges.saved")
+                : t("versionChanges.notSaved")}
             </li>
           ) : (
-            <li data-field="trigger">Civiscope published an updated analysis.</li>
+            <li data-field="trigger">{t("versionChanges.analysis")}</li>
           )}
           {changes.addedSources.length > 0 ? (
             <li data-field="added-sources">
-              New saved {changes.addedSources.length === 1 ? "page" : "pages"}:{" "}
-              {changes.addedSources.map((source) => `${source.host} (${SOURCE_ROLE_LABELS[source.role].toLowerCase()})`).join(", ")}.
+              {tr.plural("versionChanges.newSaved", changes.addedSources.length)}{" "}
+              {changes.addedSources.map((source) => `${source.host} (${t(`findings.role.${source.role}`).toLowerCase()})`).join(", ")}.
             </li>
           ) : null}
           {changes.removedSourceCount > 0 ? (
-            <li>{plural(changes.removedSourceCount, "saved page")} from Version {changes.previousVersion} is no longer included.</li>
+            <li>{tr.plural("versionChanges.removed", changes.removedSourceCount, { version: changes.previousVersion })}</li>
           ) : null}
           {changes.claimChanges.length > 0 ? (
             <li data-field="claim-changes">
-              {plural(changes.claimChanges.length, "claim")} changed:
+              {tr.plural("versionChanges.claimsChanged", changes.claimChanges.length)}:
               <ClaimChangeList changes={changes.claimChanges} />
             </li>
           ) : null}
           {requests.receivedStillOpen.length > 0 ? (
             <li data-field="received-still-open">
-              {plural(requests.receivedStillOpen.length, "evidence request")} received a source and{" "}
-              {requests.receivedStillOpen.length === 1 ? "remains" : "remain"} open. Receiving a source does not verify a
-              claim.
+              {tr.plural("versionChanges.receivedFull", requests.receivedStillOpen.length)}
             </li>
           ) : null}
           {requests.comparable === true && counted.length > 0 ? (
             <li data-field="request-changes">
-              Open questions: {counted.map((change) => `${requests.counts[change]} ${REQUEST_CHANGE_LABELS[change].toLowerCase()}`).join(", ")}.
+              {t("versionChanges.otherRequests", { changes: counted.map((change) => `${requests.counts[change]} ${t(`versionChanges.request.${change}`)}`).join(", ") })}
             </li>
           ) : null}
           {requests.comparable === false ? (
             <li data-field="requests-not-comparable">
-              The open questions could not be matched one by one with Version {changes.previousVersion}
-              {requests.notComparableDetail ? `: ${requests.notComparableDetail}` : "."}
+              {t("versionChanges.requestsNotComparable", { version: changes.previousVersion })}
+              {requests.notComparableDetail ? `: ${backendText(tr, requests.notComparableDetail)}` : "."}
             </li>
           ) : null}
-          {changes.noSubstantiveChange ? <li>No claim finding or open question changed.</li> : null}
+          {changes.noSubstantiveChange ? <li>{t("versionChanges.noChange")}</li> : null}
         </ul>
         {!changes.previousCompared ? (
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="button-secondary" disabled={previousLoad === "loading"} onClick={onLoadPrevious}>
               {previousLoad === "loading"
-                ? `Loading Version ${changes.previousVersion}…`
-                : `Compare claims with Version ${changes.previousVersion}`}
+                ? t("timeline.loading", { version: changes.previousVersion })
+                : t("versionChanges.compare", { version: changes.previousVersion })}
             </button>
             {previousLoad === "error" ? (
               <span role="alert" className="text-[13.5px] text-fg">
-                Version {changes.previousVersion} could not be loaded for comparison. Try again later.
+                {t("versionChanges.couldNotLoad", { version: changes.previousVersion })}
               </span>
             ) : (
-              <span className="text-[12.5px] text-fg-3">Loads the earlier version once to list claims whose findings changed.</span>
+              <span className="text-[12.5px] text-fg-3">{t("versionChanges.compareHint")}</span>
             )}
           </div>
         ) : null}
@@ -147,6 +149,8 @@ export function VersionChangesPanel({
 
 /** Feedback for the citizen whose source was just incorporated. */
 export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
+  const tr = useI18n();
+  const { t } = tr;
   const outcome = changes.submitted;
   if (!outcome) return null;
   const target = changes.targetRequest;
@@ -158,29 +162,29 @@ export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="contribution-feedback-heading" className="text-[17px] font-semibold text-fg">
-          What your source changed
+          {t("versionChanges.contributionTitle")}
         </h2>
-        <StatusBadge label={`Version ${changes.version}`} tone="info" />
+        <StatusBadge label={t("live.version", { version: changes.version })} tone="info" />
       </div>
       <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-fg-2">
         <li data-field="contribution-saved">
           {outcome.source
-            ? `Your source (${outcome.host}) was saved as part of Version ${changes.version}.`
-            : `Version ${changes.version} has no saved copy of your source (${outcome.host}). It may have been refused by the site or the collection policy.`}
+            ? t("versionChanges.contributionSaved", { host: outcome.host, version: changes.version })
+            : t("versionChanges.contributionNotSaved", { host: outcome.host, version: changes.version })}
         </li>
         {outcome.source ? (
           <li data-field="contribution-findings">
             {outcome.supports.length + outcome.contradicts.length + outcome.unsettled.length === 0
-              ? `The comparison read ${plural(outcome.readWithoutFinding, "passage")} from it but did not cite it as supporting or contradicting any claim.`
+              ? t("versionChanges.contributionRead", { passages: tr.plural("findings.passage", outcome.readWithoutFinding) })
               : [
                   outcome.supports.length > 0
-                    ? `It is cited as a supporting passage for ${plural(outcome.supports.length, "claim")}${originNote(outcome.supports)}.`
+                    ? t("versionChanges.contributionSupports", { claims: tr.plural("findings.claim", outcome.supports.length), origin: originNote(tr, outcome.supports) })
                     : "",
                   outcome.contradicts.length > 0
-                    ? `It is cited as a conflicting passage for ${plural(outcome.contradicts.length, "claim")}${originNote(outcome.contradicts)}.`
+                    ? t("versionChanges.contributionConflicts", { claims: tr.plural("findings.claim", outcome.contradicts.length), origin: originNote(tr, outcome.contradicts) })
                     : "",
                   outcome.unsettled.length > 0
-                    ? `It is quoted for ${plural(outcome.unsettled.length, "claim")} the comparison left unsettled because the saved passages disagree.`
+                    ? t("versionChanges.contributionUnsettled", { claims: tr.plural("findings.claim", outcome.unsettled.length) })
                     : "",
                 ]
                   .filter(Boolean)
@@ -190,10 +194,10 @@ export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
         {changes.previousCompared ? (
           <li data-field="contribution-claim-changes">
             {changes.claimChanges.length === 0 ? (
-              `No claim's finding changed compared with Version ${changes.previousVersion}.`
+              t("versionChanges.contributionNoChange", { version: changes.previousVersion ?? 1 })
             ) : (
               <>
-                {plural(changes.claimChanges.length, "claim")} changed compared with Version {changes.previousVersion}:
+                {t("versionChanges.contributionCompared", { claims: tr.plural("findings.claim", changes.claimChanges.length), version: changes.previousVersion ?? 1 })}
                 <ClaimChangeList changes={changes.claimChanges} />
               </>
             )}
@@ -201,12 +205,12 @@ export function ContributionFeedback({ changes }: { changes: VersionChanges }) {
         ) : null}
         {target ? (
           <li data-field="contribution-request">
-            Request <code className="break-all">{target.id}</code> is{" "}
-            {target.gap === "open" ? "still open" : target.gap === "resolved" ? "now closed" : "not listed in this version"}.
-            {" "}Receiving a source does not verify the claim: the Findings tab shows what the saved pages say about it.
+            {t("questions.request")} <code className="break-all">{target.id}</code>{" "}
+            {t("versionChanges.requestStatus", { status: t(target.gap === "open" ? "versionChanges.requestOpen" : target.gap === "resolved" ? "versionChanges.requestResolved" : "versionChanges.requestOther") })}
+            {" "}{t("versionChanges.receipt")}
           </li>
         ) : null}
-        <li>Earlier versions stay readable from the version history.</li>
+        <li>{t("versionChanges.earlier")}</li>
       </ul>
     </section>
   );

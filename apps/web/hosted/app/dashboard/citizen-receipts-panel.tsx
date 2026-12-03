@@ -1,35 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { StatusBadge } from "@/hosted/components/status-badge";
 import { formatUtc } from "@/lib/investigation";
 import { parseReceipt } from "@/lib/receipt-parse";
 import type { JobStatus, Receipt } from "@/lib/receipt-types";
+import { useI18n } from "@/lib/i18n/react";
+import { citizenErrorText } from "../../lib/live-i18n";
 import {
   citizenReceiptIncorporationSchema,
-  mapCitizenApiError,
   type CitizenApiClient,
   type CitizenReceiptIncorporation,
   type CitizenReceiptSummary,
 } from "../../lib/citizen-api";
 
-const RECEIPT_STATUS_LABELS: Record<JobStatus, string> = {
-  queued: "Waiting for collection",
-  running: "Collecting sources",
-  succeeded: "Source collected",
-  partial: "Source collection incomplete",
-  blocked: "Collection blocked",
-  failed: "Collection failed",
-};
+const RECEIPT_STATUS_LABELS = {
+  queued: "portal.citizenreceiptspanel.1",
+  running: "portal.citizenreceiptspanel.2",
+  succeeded: "portal.citizenreceiptspanel.3",
+  partial: "portal.citizenreceiptspanel.4",
+  blocked: "portal.citizenreceiptspanel.5",
+  failed: "portal.citizenreceiptspanel.6",
+} as const satisfies Record<JobStatus, string>;
 
-const INCORPORATION_LABELS: Record<CitizenReceiptIncorporation["state"], string> = {
-  collecting: "Collection is still in progress.",
-  nothing_to_add: "There is no new source from this submission to add.",
-  pending: "Waiting to be included in the investigation.",
-  included: "Included in the investigation.",
-  unknown: "Incorporation status is unavailable.",
-};
+const INCORPORATION_LABELS = {
+  collecting: "portal.citizenreceiptspanel.7",
+  nothing_to_add: "portal.citizenreceiptspanel.8",
+  pending: "portal.citizenreceiptspanel.9",
+  included: "portal.citizenreceiptspanel.10",
+  unknown: "portal.citizenreceiptspanel.11",
+} as const satisfies Record<CitizenReceiptIncorporation["state"], string>;
 
 export function CitizenReceiptsPanel({
   api,
@@ -46,6 +47,13 @@ export function CitizenReceiptsPanel({
   onInspectInvestigation: (investigationId: string) => void;
   refreshToken: number;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // Loaders read the language through a ref, so switching language does not refetch receipts.
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  }, [tr]);
   const [items, setItems] = useState<CitizenReceiptSummary[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [before, setBefore] = useState<string | null>(null);
@@ -70,7 +78,7 @@ export function CitizenReceiptsPanel({
         setListError("");
       })
       .catch((err) => {
-        if (!abort.signal.aborted) setListError(mapCitizenApiError(err));
+        if (!abort.signal.aborted) setListError(citizenErrorText(trRef.current, err));
       });
     return () => abort.abort();
   }, [api, backendAvailable, before, refreshToken]);
@@ -88,7 +96,7 @@ export function CitizenReceiptsPanel({
             id: openedReceiptId,
             receipt: null,
             incorporation: null,
-            error: "Receipt payload could not be parsed.",
+            error: trRef.current.t("portal.citizenreceiptspanel.12"),
           });
           return;
         }
@@ -104,7 +112,7 @@ export function CitizenReceiptsPanel({
             id: openedReceiptId,
             receipt: null,
             incorporation: null,
-            error: mapCitizenApiError(err),
+            error: citizenErrorText(trRef.current, err),
           });
         }
       });
@@ -121,8 +129,8 @@ export function CitizenReceiptsPanel({
   return (
     <section className="hosted-panel citizen-card" aria-labelledby="citizen-receipts-heading">
       <div className="citizen-card-head">
-        <h2 id="citizen-receipts-heading">Private receipts</h2>
-        <StatusBadge label="Owner only" tone="observed" />
+        <h2 id="citizen-receipts-heading">{t("portal.citizenreceiptspanel.13")}</h2>
+        <StatusBadge label={t("portal.citizenreceiptspanel.14")} tone="observed" />
       </div>
       {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
       {items.length ? (
@@ -131,7 +139,7 @@ export function CitizenReceiptsPanel({
             <li key={item.receipt_id} className="citizen-activity-item">
               <div className="citizen-activity-meta">
                 <StatusBadge label={item.kind} tone="info" />
-                <StatusBadge label={RECEIPT_STATUS_LABELS[item.status]} tone="neutral" />
+                <StatusBadge label={t(RECEIPT_STATUS_LABELS[item.status])} tone="neutral" />
                 <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
               </div>
               <div className="workspace-toolbar">
@@ -148,7 +156,7 @@ export function CitizenReceiptsPanel({
                   className="button-secondary"
                   onClick={() => onInspectInvestigation(item.investigation_id)}
                 >
-                  Inspect investigation
+                  {t("portal.citizenreceiptspanel.15")}
                 </button>
               </div>
             </li>
@@ -156,55 +164,55 @@ export function CitizenReceiptsPanel({
         </ul>
       ) : (
         <p className="hosted-subnote">
-          {backendAvailable ? "No private receipts yet." : "Unavailable while the citizen service is offline."}
+          {backendAvailable ? t("portal.citizenreceiptspanel.16") : t("portal.citizenreceiptspanel.17")}
         </p>
       )}
       <div className="workspace-toolbar">
         {before ? (
           <button type="button" className="button-secondary" onClick={() => setBefore(null)}>
-            Latest receipts
+            {t("portal.citizenreceiptspanel.18")}
           </button>
         ) : null}
         {nextBefore ? (
           <button type="button" className="button-secondary" onClick={() => setBefore(nextBefore)}>
-            Older receipts
+            {t("portal.citizenreceiptspanel.19")}
           </button>
         ) : null}
       </div>
 
       {openedReceiptId ? (
-        <section className="hosted-panel citizen-card" aria-label="Receipt detail">
+        <section className="hosted-panel citizen-card" aria-label={t("portal.citizenreceiptspanel.20")}>
           <div className="citizen-card-head">
-            <h3>Receipt <code>{openedReceiptId.slice(0, 8)}</code></h3>
+            <h3>{t("portal.citizenreceiptspanel.21")} <code>{openedReceiptId.slice(0, 8)}</code></h3>
             <button type="button" className="button-secondary" onClick={() => onOpenReceipt(null)}>
-              Close receipt
+              {t("portal.citizenreceiptspanel.22")}
             </button>
           </div>
-          {loadingDetail ? <p role="status" className="hosted-subnote">Loading receipt details...</p> : null}
+          {loadingDetail ? <p role="status" className="hosted-subnote">{t("portal.citizenreceiptspanel.23")}</p> : null}
           {detailError ? <p role="alert" className="form-alert">{detailError}</p> : null}
           {detail ? (
             <dl className="citizen-kv">
               <div>
-                <dt>Status</dt>
-                <dd>{RECEIPT_STATUS_LABELS[detail.receipt.status]}</dd>
+                <dt>{t("portal.citizenreceiptspanel.24")}</dt>
+                <dd>{t(RECEIPT_STATUS_LABELS[detail.receipt.status])}</dd>
               </div>
               {detail.receipt.machineVersion?.pages[0] ? (
                 <div>
-                  <dt>Submitted URL</dt>
+                  <dt>{t("portal.citizenreceiptspanel.25")}</dt>
                   <dd><code>{detail.receipt.machineVersion.pages[0].source_url}</code></dd>
                 </div>
               ) : null}
               {detail.receipt.failure_reason ? (
                 <div>
-                  <dt>Failure reason</dt>
+                  <dt>{t("portal.citizenreceiptspanel.26")}</dt>
                   <dd>{detail.receipt.failure_reason}</dd>
                 </div>
               ) : null}
               {detail.incorporation ? (
                 <div>
-                  <dt>Incorporation</dt>
+                  <dt>{t("portal.citizenreceiptspanel.27")}</dt>
                   <dd>
-                    {INCORPORATION_LABELS[detail.incorporation.state]}
+                    {t(INCORPORATION_LABELS[detail.incorporation.state])}
                     {detail.incorporation.reader?.version
                       ? ` (Version ${detail.incorporation.reader.version.sequence})`
                       : ""}

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Badge } from "@/components/primitives/badge";
 import { Button } from "@/components/primitives/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/primitives/card";
-import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
+import { evidenceRequestLabel } from "@/lib/evidence-requests";
+import type { Translator } from "@/lib/i18n/translator";
 import { CaseGrid, materialLabel, NoCases } from "../components/case/case-index";
 import { StatedDates, TwoDates } from "../components/case/overview-sections";
 import { HomeJourney, StageChip, type HomeStage } from "../components/site/home-journey";
@@ -15,8 +16,10 @@ import { VideoBackdrop } from "../components/site/video-backdrop";
 import { caseHref, evidenceHref, getCatalog } from "../lib/catalog";
 import type { Investigation, Publication } from "../lib/catalog-contract";
 import {
-  caseStats, connectionGroups, datePair, formatDay, formatStated, hostOf, pageNamer, rankedSuggestions, RELATIONSHIP_LABELS,
+  caseStats, connectionGroups, datePair, formatStated, hostOf, pageNamer, rankedSuggestions, relationshipLabel,
 } from "../lib/case-view";
+import { caseText } from "../lib/case-text";
+import { getTranslator } from "../lib/i18n-server";
 import { unifiedLiveEnabled } from "../lib/unified-live-server";
 import { citizenPlatformEnabled } from "../lib/prototype-config";
 
@@ -24,45 +27,23 @@ export const dynamic = "force-dynamic";
 
 const EDGE = "right-[max(var(--gutter),calc((100%_-_var(--container))/2))]";
 
-const STAGES: { stage: HomeStage; Icon: LucideIcon; title: string; body: string; gain: string }[] = [
-  {
-    stage: "Understand",
-    Icon: Link2,
-    title: "Start from the article",
-    body: "Paste the link to a public article and, if you like, the question you want settled. Civiscope saves a dated copy of the article and of the pages it links to, and compares the article's claims with them.",
-    gain: "A record of what the article said on the day you checked, even if it changes later.",
-  },
-  {
-    stage: "Verify",
-    Icon: ScanSearch,
-    title: "Inspect the evidence yourself",
-    body: "Every finding opens the saved page at the exact passage. Links and repeated paragraphs are marked as observed, model suggestions are labelled and kept apart, and nothing is scored.",
-    gain: "Evidence you can read and check yourself, instead of a verdict to take on trust.",
-  },
-  {
-    stage: "Contribute",
-    Icon: Users,
-    title: "Resolve open questions together",
-    body: "What the saved pages cannot answer becomes an evidence request. Open the investigation to contributions and any signed-in citizen can send the primary source that is missing.",
-    gain: "A new version each time a source is added, with every earlier version still readable.",
-  },
-];
+const STAGES = [
+  { stage: "Understand", Icon: Link2 },
+  { stage: "Verify", Icon: ScanSearch },
+  { stage: "Contribute", Icon: Users },
+] as const satisfies readonly { stage: HomeStage; Icon: LucideIcon }[];
 
-const USE_CASES = [
-  ["Before you share a story.", "When an article reaches you through a chat or a feed, see what it cites and what is still unsupported before you pass it on."],
-  ["When you keep a community informed.", "Neighbourhood groups, student and civic associations and local discussion groups can answer a viral post with one investigation instead of an argument. The example below follows one of them."],
-  ["When you know where the evidence is.", "If you follow council meetings, read official reports or know a field well, open investigations tell you exactly which document would help."],
-  ["When you report on or study a story.", "Journalists and researchers can cite the saved pages, stated dates and connections they looked at, as they were on the day they were saved."],
-];
+const USE_CASES = ["share", "community", "evidence", "research"] as const;
 
 /** Small previews of the four kinds of material in a case, drawn from the featured case itself. */
-function Bento({ investigation, version }: { investigation: Investigation; version: Publication }) {
+function Bento({ investigation, version, tr }: { investigation: Investigation; version: Publication; tr: Translator }) {
+  const { t } = tr;
   const name = pageNamer(version);
   const byId = new Map(version.sources.map((source) => [source.id, source]));
   const shared = version.relationships.find((r) => r.kind === "shared_text") ?? version.relationships.find((r) => r.basis === "observed");
   const citation = shared?.citations[0];
   const quoted = citation ? byId.get(citation.source) : undefined;
-  const observedRows = connectionGroups(version).groups.filter((g) => g.kind === "observed").flatMap((g) => g.rows).slice(0, 3);
+  const observedRows = connectionGroups(version, tr).groups.filter((g) => g.kind === "observed").flatMap((g) => g.rows).slice(0, 3);
   const suggestions = rankedSuggestions(version).slice(0, 2);
   const requests = (version.requests?.items ?? []).slice(0, 2);
   const quote = citation && citation.quote.length > 180 ? `${citation.quote.slice(0, 170).trimEnd()} […]` : citation?.quote;
@@ -77,8 +58,8 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[14px] font-medium">{hostOf(quoted.url)}</span>
                 <span className="flex flex-wrap gap-1.5">
-                  <Badge variant="secondary">Saved {formatDay(quoted.collected_at)}</Badge>
-                  {quoted.declared_at ? <Badge variant="outline">States {formatStated(quoted.declared_at)}</Badge> : null}
+                  <Badge variant="secondary">{t("home.bento.saved", { date: tr.day(quoted.collected_at) })}</Badge>
+                  {quoted.declared_at ? <Badge variant="outline">{t("home.bento.states", { date: formatStated(tr, quoted.declared_at) })}</Badge> : null}
                 </span>
               </span>
               <span lang={quoted.jurisdiction === "FR" ? "fr" : undefined} className="mt-3 block font-serif text-[17px] leading-relaxed">{quote}</span>
@@ -86,8 +67,8 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
           </CardContent>
         ) : null}
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[18px]"><FileText aria-hidden className="size-5 text-accent-deep" />A saved copy of each page</CardTitle>
-          <CardDescription className="text-[15.5px] leading-relaxed">The text as it was, with the day it was saved. If the original changes or disappears, the passage can still be read.</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><FileText aria-hidden className="size-5 text-accent-deep" />{t("home.bento.copyTitle")}</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">{t("home.bento.copyBody")}</CardDescription>
         </CardHeader>
       </Card>
       <Card className="min-w-0 gap-6">
@@ -104,8 +85,8 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
           </CardContent>
         ) : null}
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[18px]"><Link2 aria-hidden className="size-5 text-accent-deep" />Connections you can check</CardTitle>
-          <CardDescription className="text-[15.5px] leading-relaxed">A link, or a paragraph repeated word for word. Each one opens the saved page at the exact passage.</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><Link2 aria-hidden className="size-5 text-accent-deep" />{t("home.bento.connectionsTitle")}</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">{t("home.bento.connectionsBody")}</CardDescription>
         </CardHeader>
       </Card>
       <Card className="min-w-0 gap-6">
@@ -118,7 +99,7 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
                   <li key={relationship.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed bg-card px-3 py-2">
                     <Badge variant="outline" className="border-dashed tabular-nums">#{rank}</Badge>
                     <span className="min-w-0 max-w-full truncate text-[14px] font-medium">{other ? name(other) : null}</span>
-                    <span className="ml-auto text-[13px] text-muted-foreground max-sm:hidden">{RELATIONSHIP_LABELS[relationship.kind]}</span>
+                    <span className="ml-auto text-[13px] text-muted-foreground max-sm:hidden">{relationshipLabel(tr, relationship.kind)}</span>
                   </li>
                 );
               })}
@@ -126,8 +107,8 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
           </CardContent>
         ) : null}
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[18px]"><ListOrdered aria-hidden className="size-5 text-accent-deep" />Suggestions, kept apart</CardTitle>
-          <CardDescription className="text-[15.5px] leading-relaxed">A model points to passages worth reading together. Ranked, never scored, never mixed with what was observed.</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><ListOrdered aria-hidden className="size-5 text-accent-deep" />{t("home.bento.suggestionsTitle")}</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">{t("home.bento.suggestionsBody")}</CardDescription>
         </CardHeader>
       </Card>
       <Card className="min-w-0 gap-6 lg:col-span-2">
@@ -137,16 +118,16 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
               {requests.map((request, index) => (
                 <li key={`${request.kind}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border bg-card px-3 py-2.5">
                   <CircleHelp aria-hidden className="size-4 text-muted-foreground" />
-                  <span className="text-[14px] font-medium">{EVIDENCE_REQUEST_LABELS[request.kind]}</span>
-                  <Badge variant="outline" className="ml-auto">{request.gap === "open" ? "Open" : request.gap === "resolved" ? "Resolved" : "Not evaluated"}</Badge>
+                  <span className="text-[14px] font-medium">{evidenceRequestLabel(tr, request.kind)}</span>
+                  <Badge variant="outline" className="ml-auto">{t(request.gap === "open" ? "home.bento.open" : request.gap === "resolved" ? "home.bento.resolved" : "home.bento.notEvaluated")}</Badge>
                 </li>
               ))}
             </ul>
           </CardContent>
         ) : null}
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[18px]"><CircleHelp aria-hidden className="size-5 text-accent-deep" />What is missing</CardTitle>
-          <CardDescription className="text-[15.5px] leading-relaxed">Pages that could not be saved and dates that disagree sit next to the findings, as requests for the evidence that would settle them.</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-[18px]"><CircleHelp aria-hidden className="size-5 text-accent-deep" />{t("home.bento.missingTitle")}</CardTitle>
+          <CardDescription className="text-[15.5px] leading-relaxed">{t("home.bento.missingBody")}</CardDescription>
         </CardHeader>
       </Card>
     </div>
@@ -154,6 +135,8 @@ function Bento({ investigation, version }: { investigation: Investigation; versi
 }
 
 export default async function Home() {
+  const tr = await getTranslator();
+  const { t } = tr;
   const catalog = await getCatalog();
   const investigations = catalog?.investigations ?? [];
   const demo = investigations.find((item) => item.material === "fictional") ?? investigations[0];
@@ -169,14 +152,14 @@ export default async function Home() {
   const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
   // Starting is the main action wherever /investigations/new is served. Builds without it keep
   // reading as the main action and never link to a form they cannot open.
-  const browse = { href: "/cases", label: "Browse investigations" };
-  const primary = unifiedLive ? { href: "/investigations/new", label: "Start an investigation" } : browse;
+  const browse = { href: "/cases", label: t("common.browseInvestigations") };
+  const primary = unifiedLive ? { href: "/investigations/new", label: t("home.hero.start") } : browse;
   const secondary = unifiedLive
     ? browse
     : citizen
-      ? { href: "/dashboard", label: "Open Citizen Portal" }
+      ? { href: "/dashboard", label: t("home.openPortal") }
       : demo
-        ? { href: caseHref(demo.slug), label: "Open the demo case" }
+        ? { href: caseHref(demo.slug), label: t("home.openDemo") }
         : null;
 
   return (
@@ -196,10 +179,9 @@ export default async function Home() {
         </VideoBackdrop>
         <div className="frame relative z-10 pb-[clamp(72px,11vh,124px)] pt-28 sm:pt-36">
           <div className="max-w-[min(100%,720px)]">
-            <h1 id="hero-title" className="rise text-display text-white">Go beyond the headline. Discover what the evidence says.</h1>
+            <h1 id="hero-title" className="rise text-display text-white">{t("home.hero.title")}</h1>
             <p className="rise rise-1 mt-6 max-w-[54ch] text-lead text-white/90" data-section="hero-lead">
-              Investigate news articles, uncover missing context, compare sources and explore what remains uncertain. Help
-              others build a clearer picture by contributing evidence.
+              {t("home.hero.lead")}
             </p>
             <div className="rise rise-2 mt-8 flex flex-wrap gap-3" data-section="hero-actions">
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
@@ -213,19 +195,19 @@ export default async function Home() {
             </div>
             {legacyLiveHref ? (
               <p className="rise rise-2 mt-5 text-[14.5px] text-white/95">
-                Have an invitation code?{" "}
+                {t("home.legacy.haveCode")}{" "}
                 <a
                   href={legacyLiveHref}
                   className="inline-flex min-h-11 items-center font-medium text-white underline decoration-white/75 underline-offset-4 transition-colors hover:decoration-white sm:min-h-0"
                 >
-                  Investigate a public article
+                  {t("home.legacy.investigate")}
                 </a>{" "}
-                <span className="text-white/85">(isolated live preview).</span>
+                <span className="text-white/85">{t("home.legacy.isolated")}</span>
               </p>
             ) : unifiedLive ? (
-              <p className="rise rise-3 mt-5 text-[14px] text-white/85">Reading investigations needs no account. You sign in to start one or to add a source.</p>
+              <p className="rise rise-3 mt-5 text-[14px] text-white/85">{t("home.hero.readWithoutAccount")}</p>
             ) : demo?.material === "fictional" ? (
-              <p className="rise rise-3 mt-5 text-[14px] text-white/85">The demo case uses fictional websites, labelled on every page.</p>
+              <p className="rise rise-3 mt-5 text-[14px] text-white/85">{t("home.demoFictional")}</p>
             ) : null}
           </div>
         </div>
@@ -238,22 +220,20 @@ export default async function Home() {
               <div className="min-w-0 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-accent">
-                    Live public-web preview
+                    {t("home.legacy.eyebrow")}
                   </p>
                   <Badge variant="outline" className="border-amber-500/40 bg-amber-50 text-amber-900">
-                    Invitation code required
+                    {t("home.legacy.codeRequired")}
                   </Badge>
                 </div>
                 <h2 id="live-investigation-entry-title" className="mt-2 text-[22px] font-medium tracking-[-0.015em] text-fg">
-                  Investigate a new public article with invited collaborators
+                  {t("home.legacy.title")}
                 </h2>
-                <p className="mt-1.5 text-[15px] leading-[1.6] text-fg-2">
-                  An invitation code is required to sign in to the isolated live service. Collect public pages, inspect extracted claims and comparisons, and contribute primary sources across persistent versions.
-                </p>
+                <p className="mt-1.5 text-[15px] leading-[1.6] text-fg-2">{t("home.legacy.body")}</p>
               </div>
               <div className="shrink-0">
                 <Button asChild size="lg" className="min-h-11 max-w-full bg-accent text-accent-ink hover:bg-mark">
-                  <a href={legacyLiveHref}>Open live investigation <ArrowRight aria-hidden /></a>
+                  <a href={legacyLiveHref}>{t("home.legacy.open")} <ArrowRight aria-hidden /></a>
                 </Button>
               </div>
             </div>
@@ -263,24 +243,24 @@ export default async function Home() {
 
       <section aria-labelledby="stages-title" data-section="home-stages">
         <div className="frame section-y">
-          <h2 id="stages-title" className="text-h2">Understand, verify, contribute</h2>
-          <p className="mt-5 max-w-[46ch] text-lead text-fg-2">From a headline to evidence anyone can check for themselves.</p>
+          <h2 id="stages-title" className="text-h2">{t("home.stages.title")}</h2>
+          <p className="mt-5 max-w-[46ch] text-lead text-fg-2">{t("home.stages.lead")}</p>
           <ol className="mt-10 grid gap-4 lg:grid-cols-3">
-            {STAGES.map(({ stage, Icon, title, body, gain }, index) => (
+            {STAGES.map(({ stage, Icon }, index) => (
               <li key={stage} className="flex" data-stage={stage.toLowerCase()}>
                 <Card className="w-full gap-4 px-6 py-6">
                   <span className="flex items-center justify-between gap-3">
                     <span className="inline-flex size-10 items-center justify-center rounded-lg bg-band text-accent-deep"><Icon aria-hidden className="size-5" /></span>
-                    <StageChip stage={stage} />
+                    <StageChip stage={stage} tr={tr} />
                   </span>
                   <h3 className="text-[18px] font-semibold leading-snug tracking-[-0.01em]">
-                    <span className="sr-only">{index + 1}. {stage}: </span>
-                    {title}
+                    <span className="sr-only">{tr.number(index + 1)}. {t(`home.stageName.${stage}`)}. </span>
+                    {t(`home.stages.${stage.toLowerCase() as Lowercase<HomeStage>}.title`)}
                   </h3>
-                  <p className="text-[15.5px] leading-relaxed text-fg-2">{body}</p>
+                  <p className="text-[15.5px] leading-relaxed text-fg-2">{t(`home.stages.${stage.toLowerCase() as Lowercase<HomeStage>}.body`)}</p>
                   <p className="mt-auto border-t border-line pt-4 text-[15px] leading-relaxed">
-                    <span className="font-medium">You get: </span>
-                    <span className="text-fg-2">{gain}</span>
+                    <span className="font-medium">{t("home.stages.gain")}{" "}</span>
+                    <span className="text-fg-2">{t(`home.stages.${stage.toLowerCase() as Lowercase<HomeStage>}.gain`)}</span>
                   </p>
                 </Card>
               </li>
@@ -288,10 +268,9 @@ export default async function Home() {
           </ol>
           <div className="mt-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <p className="max-w-[72ch] text-[15.5px] leading-relaxed text-fg-2" data-section="home-limits">
-              Civiscope does not decide what is true, rate sites or answer questions on its own. It starts from one public
-              article, shows what the saved pages say, and leaves the judgement to the people reading.
+              {t("home.stages.limits")}
             </p>
-            <Link href="/method" className="link inline-flex shrink-0 items-center gap-1.5 text-[16px] font-medium">Read the full method <ArrowRight aria-hidden className="size-4" /></Link>
+            <Link href="/method" className="link inline-flex shrink-0 items-center gap-1.5 text-[16px] font-medium">{t("home.readMethod")} <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
         </div>
       </section>
@@ -301,11 +280,11 @@ export default async function Home() {
           <div className="frame section-y">
             <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
               <div className="reveal min-w-0 lg:col-span-5">
-                <Badge variant="secondary">{materialLabel(demo)}</Badge>
-                <h2 id="demo-title" className="mt-5 text-h2">{demo.title}</h2>
-                <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{demo.summary}</p>
-                <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">Civiscope does not decide which page is right. It shows what each one says, and asks for the evidence that is still missing.</p>
-                <Button asChild size="lg" className="mt-8 min-h-11"><Link href={caseHref(demo.slug)}>Open the demo case <ArrowRight aria-hidden /></Link></Button>
+                <Badge variant="secondary">{materialLabel(demo, tr)}</Badge>
+                <h2 id="demo-title" className="mt-5 text-h2">{caseText(tr, demo).title}</h2>
+                <p className="mt-6 text-[17px] leading-[1.65] text-fg-2">{caseText(tr, demo).summary}</p>
+                <p className="mt-4 text-[17px] leading-[1.65] text-fg-2">{t("home.demo.noVerdict")}</p>
+                <Button asChild size="lg" className="mt-8 min-h-11"><Link href={caseHref(demo.slug)}>{t("home.openDemo")} <ArrowRight aria-hidden /></Link></Button>
               </div>
               <div className="reveal min-w-0 lg:col-span-7">
                 <Card className="block min-w-0 gap-0 px-6 py-6 sm:px-8 sm:py-8">
@@ -326,10 +305,10 @@ export default async function Home() {
         <section aria-labelledby="gives-title" className="band-paper">
           <div className="frame section-y">
             <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
-              <h2 id="gives-title" className="text-h2 lg:col-span-6">What you can check</h2>
-              <p className="text-lead text-fg-2 lg:col-span-6">An investigation is a page anyone can read without an account once it is public. It holds four kinds of material, and no score or verdict.</p>
+              <h2 id="gives-title" className="text-h2 lg:col-span-6">{t("home.gives.title")}</h2>
+              <p className="text-lead text-fg-2 lg:col-span-6">{t("home.gives.lead")}</p>
             </div>
-            <Bento investigation={demo} version={version} />
+            <Bento investigation={demo} version={version} tr={tr} />
           </div>
         </section>
       ) : null}
@@ -338,11 +317,10 @@ export default async function Home() {
         <section aria-labelledby="tour-title" className="border-b border-line">
           <div className="frame section-y">
             <div className="mx-auto max-w-[680px] text-center">
-              <Badge variant="secondary">Product tour</Badge>
-              <h2 id="tour-title" className="mt-5 text-h2">Watch an investigation come together</h2>
+              <Badge variant="secondary">{t("home.tour.badge")}</Badge>
+              <h2 id="tour-title" className="mt-5 text-h2">{t("home.tour.title")}</h2>
               <p className="mt-5 text-lead text-fg-2">
-                A screen recording of the demo case, which uses fictional websites. It covers the first two stages: what
-                the case follows and what was saved, then the dates, connections and passages you can check.
+                {t("home.tour.lead")}
               </p>
             </div>
             <div className="mx-auto mt-12 max-w-[1080px]">
@@ -355,13 +333,13 @@ export default async function Home() {
       {stats ? (
         <section aria-labelledby="numbers-title" className="band-teal">
           <div className="frame py-16 md:py-20">
-            <h2 id="numbers-title" className="eyebrow">The demo case in numbers</h2>
+            <h2 id="numbers-title" className="eyebrow">{t("home.numbers.title")}</h2>
             <dl className="mt-10 grid grid-cols-2 gap-y-10 lg:grid-cols-4">
               {(([
-                [stats.pages, "pages saved"],
-                [stats.observed, "connections seen on the pages themselves"],
-                [stats.suggestions, "model suggestions, listed separately"],
-                pair ? [pair.gapDays, "days between two dates on the same paragraph"] : [stats.openRequests, "open requests for evidence"],
+                [stats.pages, t("home.numbers.pages")],
+                [stats.observed, t("home.numbers.observed")],
+                [stats.suggestions, t("home.numbers.suggestions")],
+                pair ? [pair.gapDays, t("home.numbers.gapDays")] : [stats.openRequests, t("home.numbers.openRequests")],
               ]) as [number, string][]).map(([value, label]) => (
                 <div key={label} className="pr-6 lg:border-l lg:border-accent-strong/15 lg:pl-8 lg:first:border-l-0 lg:first:pl-0">
                   <dt className="sr-only">{label}</dt>
@@ -381,37 +359,37 @@ export default async function Home() {
               <Photo name="laptopDesk" aspect="aspect-[16/9] lg:aspect-[4/5]" position="object-[50%_45%]" decorative />
             </div>
             <div className="lg:col-span-7 lg:col-start-6">
-              <h2 id="who-title" className="text-h2">How people use it</h2>
-              <p className="mt-5 text-lead text-fg-2">Anyone can read an investigation or start one. These are the situations where it helps most.</p>
+              <h2 id="who-title" className="text-h2">{t("home.audience.title")}</h2>
+              <p className="mt-5 text-lead text-fg-2">{t("home.audience.lead")}</p>
               <dl className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
-                {USE_CASES.map(([title, body]) => (
-                  <div key={title} className="border-t border-line pt-5">
-                    <dt className="text-[18px] font-medium tracking-[-0.015em]">{title}</dt>
-                    <dd className="mt-2 text-[16px] leading-relaxed text-fg-2">{body}</dd>
+                {USE_CASES.map((use) => (
+                  <div key={use} className="border-t border-line pt-5">
+                    <dt className="text-[18px] font-medium tracking-[-0.015em]">{t(`home.audience.${use}.title`)}</dt>
+                    <dd className="mt-2 text-[16px] leading-relaxed text-fg-2">{t(`home.audience.${use}.body`)}</dd>
                   </div>
                 ))}
               </dl>
-              <Link href="/cases" className="link mt-10 inline-flex items-center gap-1.5 text-[16px] font-medium">Find investigations that need evidence <ArrowRight aria-hidden className="size-4" /></Link>
+              <Link href="/cases" className="link mt-10 inline-flex items-center gap-1.5 text-[16px] font-medium">{t("home.audience.find")} <ArrowRight aria-hidden className="size-4" /></Link>
             </div>
           </div>
         </div>
       </section>
 
-      <HomeJourney />
+      <HomeJourney tr={tr} />
 
       <section aria-labelledby="cases-title" className="border-b border-line">
         <div className="frame section-y">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
-            <h2 id="cases-title" className="text-h2 lg:col-span-5">Investigations you can read now</h2>
+            <h2 id="cases-title" className="text-h2 lg:col-span-5">{t("home.cases.title")}</h2>
             <p className="text-[16px] leading-relaxed text-fg-2 lg:col-span-6 lg:col-start-7">
-              Every published investigation is open to read without an account. Demo cases run on fictional websites and are labelled as such on every page.
+              {t("home.cases.lead")}
             </p>
           </div>
           {catalog === null ? (
-            <Card className="mt-12 px-6 py-8"><h3 className="font-medium">Publications temporarily unavailable</h3><p className="text-[15px] text-fg-2">Please try again shortly.</p></Card>
+            <Card className="mt-12 px-6 py-8"><h3 className="font-medium">{t("home.cases.unavailable")}</h3><p className="text-[15px] text-fg-2">{t("home.cases.retry")}</p></Card>
           ) : investigations.length ? <CaseGrid items={investigations} heading="h3" className="mt-12" /> : <div className="mt-12"><NoCases /></div>}
           <div className="mt-8 flex justify-end">
-            <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">All investigations <ArrowRight aria-hidden className="size-4" /></Link>
+            <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">{t("home.cases.all")} <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
         </div>
       </section>
@@ -422,14 +400,14 @@ export default async function Home() {
         <div className="frame py-[clamp(5rem,11vw,9rem)]">
           <div className="max-w-[600px]">
             <h2 id="trace-title" className="text-h1 text-white">
-              {unifiedLive ? "Start with the article in front of you" : citizen ? "Join the evidence review" : "Follow the evidence yourself"}
+              {unifiedLive ? t("home.cta.startTitle") : citizen ? t("home.cta.citizenTitle") : t("home.cta.title")}
             </h2>
             <p className="mt-6 text-lead text-white/85">
               {unifiedLive
-                ? "Paste a public article URL and, if you want, the question you need settled. You get a page anyone can read, and a place where the people who know where the evidence is can add it."
+                ? t("home.cta.startBody")
                 : citizen
-                  ? "Read published investigations without an account, or open the Citizen Portal to follow them, contribute primary sources and track your private receipts."
-                  : "Open any published investigation and read it passage by passage: the saved pages, how they connect, and what is still missing."}
+                  ? t("home.cta.citizenBody")
+                  : t("home.cta.body")}
             </p>
             <div className="mt-10 flex flex-wrap gap-3" data-section="closing-actions">
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
@@ -442,7 +420,7 @@ export default async function Home() {
               ) : null}
               {citizen ? (
                 <Button asChild size="lg" variant="outline" className="min-h-11 border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
-                  <Link href="/dashboard">Open Citizen Portal</Link>
+                  <Link href="/dashboard">{t("home.openPortal")}</Link>
                 </Button>
               ) : null}
             </div>

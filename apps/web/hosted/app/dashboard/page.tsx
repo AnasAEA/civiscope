@@ -6,15 +6,15 @@ import {
   catalogToDiscoveryRequests,
   catalogToPublicInvestigations,
 } from "../../lib/citizen-prototype";
+import { getTranslator } from "../../lib/i18n-server";
 import { unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { CitizenDashboard } from "./citizen-dashboard";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Citizen dashboard",
-  description:
-    "Civiscope citizen dashboard for starting investigations, following dossiers, contributing evidence, and managing sessions.",
-};
+export async function generateMetadata() {
+  const { t } = await getTranslator();
+  return { title: t("portal.metaTitle"), description: t("portal.metaDescription") };
+}
 
 export default async function DashboardPage() {
   const runtime = citizenConfig();
