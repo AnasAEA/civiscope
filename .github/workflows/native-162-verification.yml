@@ -1,0 +1,99 @@
+name: Native semantic replay for #162
+
+on:
+  push:
+    branches: [verification/native-b796f6f]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [frozen, f1, capitals]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the exact OCI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected_head=b796f6f05e0cbdb8b54ad3e311bdb990ab1303ab
+          expected_tree=f340fadb1df0a280623ff5c4b13ebef83dacc5d5
+          build_run=47005148965
+          test "$(uname -m)" = x86_64
+          git merge-base --is-ancestor "$expected_head" HEAD
+          test "$(git rev-parse "$expected_head^{tree}")" = "$expected_tree"
+          git diff --exit-code "$expected_head" HEAD -- . \
+            ':(exclude).github/workflows/native-162-verification.yml' \
+            ':(exclude)verification/native-162'
+          for attempt in {1..75}; do
+            build="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$build_run")"
+            jq -e --arg head "$expected_head" '.head_sha == $head' <<< "$build" >/dev/null
+            if jq -e '.status == "completed"' <<< "$build" >/dev/null; then break; fi
+            sleep 20
+          done
+          jq -e '.conclusion == "success"' <<< "$build" >/dev/null
+          echo "Native runner CPUs: $(nproc)"
+          lscpu | awk -F: '/^Model name:/{print $2}'
+          mkdir -p "$RUNNER_TEMP/semantic-oci" "$RUNNER_TEMP/evidence"
+          gh run download "$build_run" --name "civiscope-semantic-amd64-$expected_head" \
+            --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/semantic-oci"
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+          cd "$RUNNER_TEMP/semantic-oci"
+          sha256sum --check SHA256SUMS
+          jq -e --arg head "$expected_head" --arg tree "$expected_tree" \
+            '.source_commit == $head and .source_tree == $tree and .platform == "linux/amd64"' release.json
+          analyzer_archive="$(jq -er '.images["civiscope-semantic-analyzer"].archive' release.json)"
+          expected_digest="$(jq -er '.images["civiscope-semantic-analyzer"].manifest_digest' release.json)"
+          test "$analyzer_archive" = "civiscope-semantic-analyzer.tar"
+          test "$(skopeo inspect --format '{{.Digest}}' "oci-archive:$analyzer_archive")" = "$expected_digest"
+          echo "Analyzer manifest: $expected_digest"
+          skopeo copy "oci-archive:$analyzer_archive" docker-daemon:civiscope-162:verified
+          rm "$analyzer_archive"
+      - name: Hash all pinned model files in the exact image
+        if: matrix.suite == 'frozen'
+        run: |
+          set -euo pipefail
+          checks="$GITHUB_WORKSPACE/apps/api/evaluation/semantic_pipeline"
+          docker run --rm --network none --cpus 2 --memory 8g \
+            --mount "type=bind,src=$checks,dst=/check,readonly" --entrypoint python civiscope-162:verified \
+            /check/verify_bundle.py /srv/models --expect /check/model-bundle.json \
+            > "$RUNNER_TEMP/evidence/model-integrity.json"
+      - name: Run the frozen captures and F1 fixtures offline
+        env:
+          REPLAY_KEY: ${{ secrets.CIVISCOPE_REPLAY_b796f6f }}
+          REPLAY_SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          umask 077
+          replay_dir="$(mktemp -d "$RUNNER_TEMP/replay-inputs.XXXXXX")"
+          trap 'rm -rf -- "$replay_dir"' EXIT
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:REPLAY_KEY \
+            -in verification/native-162/inputs.tar.gz.enc -out "$replay_dir/inputs.tar.gz"
+          unset REPLAY_KEY
+          (
+            cd "$replay_dir"
+            sha256sum --check "$GITHUB_WORKSPACE/verification/native-162/inputs.sha256"
+            tar -xzf inputs.tar.gz
+          )
+          python3 verification/native-162/replay.py --image civiscope-162:verified \
+            --release "$RUNNER_TEMP/semantic-oci/release.json" --inputs "$replay_dir" \
+            --suite "$REPLAY_SUITE" \
+            --output "$RUNNER_TEMP/evidence/native-replay.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-replay-b796f6f-${{ matrix.suite }}
+          path: ${{ runner.temp }}/evidence/*.json
+          retention-days: 7
+          if-no-files-found: warn
