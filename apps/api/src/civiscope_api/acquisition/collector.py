@@ -117,6 +117,8 @@ class AcquisitionOptions:
     html_method: MethodRef = EXTRACTION_METHOD
     pdf: bool = False
     pdf_limits: PdfLimits = PdfLimits()
+    robots_pacing_seconds: float | None = None
+    cross_host_duplicate_metadata: bool = False
 
     def __post_init__(self) -> None:
         if self.html_method not in HTML_METHODS:
@@ -274,6 +276,9 @@ class _Run:
         if outcome.ok and outcome.body is not None:
             rules = robotparser.RobotFileParser()
             rules.parse(outcome.body.decode("utf-8", errors="replace").splitlines())
+            delay = rules.crawl_delay(ROBOTS_AGENT)
+            if isinstance(delay, (int, float)) and delay > 0:
+                self.fetcher.note_crawl_delay(host_of(origin), float(delay))
             return rules
         if outcome.status is FetchStatus.ACCESS_CHECK:
             # The site is checking clients before it shows anything, robots.txt included: its
@@ -389,11 +394,17 @@ class _Run:
 
         return sorted(items, key=order)
 
-    def consider_links(self, result: AcquisitionResult, depth: int) -> AcquisitionResult:
+    def consider_links(
+        self, result: AcquisitionResult, depth: int, *, parent_text: str = ""
+    ) -> AcquisitionResult:
         parent = result.final_url or result.requested_url
         if self.public_links and depth <= self.request.max_depth:
             additions = self.public_links.admit_links(
-                result.outgoing_links, parent, self.vocabulary, self.admitted_public_urls
+                result.outgoing_links,
+                parent,
+                self.vocabulary,
+                self.admitted_public_urls,
+                parent_text=parent_text,
             )
             if additions:
                 self.admitted_public_urls.update(url for url, _ in additions)
@@ -460,12 +471,15 @@ class _Run:
                 outcomes = await asyncio.gather(
                     *(self.fetch_document(pending.candidate, depth) for pending in batch)
                 )
-                for result, _document in outcomes:
+                for result, document in outcomes:
                     self.acquisitions.append(result)
                     if result.final_url:
                         self.close_alias(result.final_url)
                     if result.artifact_version_id is not None:
-                        self.acquisitions[-1] = self.consider_links(result, depth + 1)
+                        text = document.text if document is not None else ""
+                        self.acquisitions[-1] = self.consider_links(
+                            result, depth + 1, parent_text=text
+                        )
             return StopReason.FRONTIER_EXHAUSTED
         finally:
             self.page_attempt_limit = self.budget.max_page_fetches
@@ -754,12 +768,18 @@ class _Run:
         notes = list(declared.notes)
         for other in self.artifacts.values():
             if (
-                other.artifact_id != artifact.artifact_id
-                and other.text_digest == artifact.text_digest
-                and host_of(other.source_url) == host_of(artifact.source_url)
+                other.artifact_id == artifact.artifact_id
+                or other.text_digest != artifact.text_digest
             ):
+                continue
+            same_host = host_of(other.source_url) == host_of(artifact.source_url)
+            if same_host:
                 duplicate_of = other.version_id
                 notes.append(f"same text as {other.source_url} on the same host"[:300])
+                break
+            if self.options.cross_host_duplicate_metadata:
+                duplicate_of = other.version_id
+                notes.append(f"same text as {other.source_url} on another host"[:300])
                 break
         evidence = tuple(
             LanguageEvidence(value=value, source=source)
@@ -1131,6 +1151,7 @@ async def collect(
         monotonic=monotonic,
         sleep=sleep,
         max_concurrency=request.budget.max_concurrency,
+        robots_pacing_seconds=(options.robots_pacing_seconds if options else None),
     )
     async with fetcher:
         run = _Run(
@@ -1180,7 +1201,9 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
 
     if request.max_depth >= 1:
         if not run.cross_domain:
-            run.acquisitions[-1] = run.consider_links(seed_result, 1)
+            run.acquisitions[-1] = run.consider_links(
+                seed_result, 1, parent_text=seed_document.text
+            )
         await run.discover_candidates(run.adapter.discover(run))
         if run.cross_domain:
             run.acquisitions[-1] = run.consider_links(seed_result, 1)
