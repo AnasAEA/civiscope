@@ -181,7 +181,8 @@ export default async function Home() {
 
   return (
     <main id="main" tabIndex={-1}>
-      <section aria-labelledby="hero-title" className="relative -mt-(--header-h) flex min-h-[min(100svh,900px)] items-end overflow-hidden bg-black">
+      {/* Slides under the header and its 1 px bottom border, so the video fills the first screen from the top edge. */}
+      <section aria-labelledby="hero-title" className="relative -mt-[calc(var(--header-h)+1px)] flex min-h-svh items-end overflow-hidden bg-black">
         <VideoBackdrop
           video="/media/hero-earth-night-1080p.mp4"
           webm="/media/hero-earth-night-1080p.webm"
@@ -190,7 +191,7 @@ export default async function Home() {
           still={{ webp: "/media/hero-earth-night-1080p-poster.webp", jpg: "/media/hero-earth-night-1080p-poster.jpg" }}
           controlsClassName={`bottom-6 ${EDGE}`}
         >
-          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.9)_0%,rgb(0_0_0/0.68)_46%,rgb(0_0_0/0.18)_100%)] md:bg-[linear-gradient(90deg,rgb(0_0_0/0.86)_0%,rgb(0_0_0/0.72)_42%,rgb(0_0_0/0.22)_66%,rgb(0_0_0/0)_100%)]" />
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,rgb(0_0_0/0.9)_0%,rgb(0_0_0/0.68)_46%,rgb(0_0_0/0.18)_100%)] lg:bg-[linear-gradient(90deg,rgb(0_0_0/0.86)_0%,rgb(0_0_0/0.72)_50%,rgb(0_0_0/0.4)_74%,rgb(0_0_0/0)_100%)]" />
           <div aria-hidden className="absolute inset-x-0 top-0 h-44 bg-linear-to-b from-black/70 to-transparent" />
         </VideoBackdrop>
         <div className="frame relative z-10 pb-[clamp(72px,11vh,124px)] pt-28 sm:pt-36">
@@ -261,16 +262,10 @@ export default async function Home() {
       ) : null}
 
       <section aria-labelledby="stages-title" data-section="home-stages">
-        <div className="relative h-[clamp(320px,36vw,500px)] overflow-hidden bg-black">
-          <PhotoLayer name="printingPress" position="object-[50%_60%]" />
-          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.82)_0%,rgb(8_9_11/0.35)_55%,rgb(8_9_11/0.1)_100%)]" />
-          <div className="frame absolute inset-x-0 bottom-0 pb-12">
-            <h2 id="stages-title" className="text-h1 text-white">Understand, verify, contribute</h2>
-            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From a headline to evidence anyone can check for themselves.</p>
-          </div>
-        </div>
-        <div className="frame section-y-sm">
-          <ol className="grid gap-4 lg:grid-cols-3">
+        <div className="frame section-y">
+          <h2 id="stages-title" className="text-h2">Understand, verify, contribute</h2>
+          <p className="mt-5 max-w-[46ch] text-lead text-fg-2">From a headline to evidence anyone can check for themselves.</p>
+          <ol className="mt-10 grid gap-4 lg:grid-cols-3">
             {STAGES.map(({ stage, Icon, title, body, gain }, index) => (
               <li key={stage} className="flex" data-stage={stage.toLowerCase()}>
                 <Card className="w-full gap-4 px-6 py-6">

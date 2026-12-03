@@ -11,8 +11,8 @@ import { chromium } from "playwright";
 
 /**
  * Homepage positioning: a hero for any reader, start-first actions where the form exists, the three stages
- * in order, community organizers as one use case further down, a journey that says it is invented, and the
- * same layout rules at 1440, 390 and 320 px.
+ * in order under a plain heading, community organizers as one use case further down, a journey that says it
+ * is invented, a hero that fills the first screen, and the same layout rules at 1440, 390 and 320 px.
  * Runs on the standalone reader build (`pnpm build:hosted`), first as the canonical single-origin site,
  * then as a reader-only build that has no /investigations/new.
  *
@@ -150,6 +150,14 @@ async function assertNoOverflow(page, label) {
   assert.equal(wide.length, 0, `${label} overflows: ${wide.join(", ")}`);
 }
 
+/** The hero starts at the top edge, under the header, and is at least as tall as the window. */
+async function assertHeroFillsScreen(page, label) {
+  const { top, height, viewport } = await page.locator('section[aria-labelledby="hero-title"]').evaluate((node) =>
+    ({ top: node.getBoundingClientRect().top + window.scrollY, height: node.getBoundingClientRect().height, viewport: innerHeight }));
+  assert.equal(top, 0, `${label}: the hero must start at the top edge, not ${top} px below it`);
+  assert(height >= viewport, `${label}: the hero (${height} px) must fill the ${viewport} px window`);
+}
+
 async function runAxe(page, label) {
   await page.addScriptTag({ content: axe.source });
   const results = await page.evaluate(() => window.axe.run(document));
@@ -213,6 +221,12 @@ try {
     assert.match(await stages.nth(index).innerText(), /You get: /);
   }
   await page.getByRole("heading", { level: 2, name: "Understand, verify, contribute" }).waitFor();
+  // A plain section heading above the cards, not a second photo hero right under the video.
+  assert.equal(await page.locator('[data-section="home-stages"] img, [data-section="home-stages"] picture').count(), 0);
+  assert(await page.locator("#stages-title").evaluate((title) =>
+    Boolean(title.compareDocumentPosition(title.closest("section").querySelector("ol")) & Node.DOCUMENT_POSITION_FOLLOWING)),
+  "The stages heading must come before the cards");
+  await assertHeroFillsScreen(page, "home 1440x900");
   assert.match(await page.locator('[data-section="home-limits"]').innerText(), /does not decide what is true/);
 
   // Organizers are one use case further down: after the pillars, the demo material and the general use cases.
@@ -269,10 +283,19 @@ try {
   await page.locator("#journey-title").scrollIntoViewIfNeeded();
   await shot(page, "home-1440-journey.png", false);
 
+  for (const [width, height] of [[1920, 1080], [768, 1024], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await assertHeroFillsScreen(page, `home ${width}x${height}`);
+    await assertNoOverflow(page, `home ${width}`);
+    await shot(page, `home-${width}x${height}-hero.png`, false);
+  }
+
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByRole("heading", { level: 1, name: HEADLINE, exact: true }).waitFor();
+    await assertHeroFillsScreen(page, `home ${width}x844`);
     await assertNoOverflow(page, `home ${width}`);
     const boxes = await page.locator('[data-section="hero-actions"] a').evaluateAll((links) =>
       links.map((link) => link.getBoundingClientRect()).map((box) => ({ top: box.top, height: box.height, right: box.right })));
@@ -301,7 +324,7 @@ try {
   await shot(reader, "home-reader-1280-hero.png", false);
   await reader.close();
 
-  console.log("Homepage positioning passed: hero and actions, three stages, labelled journey, audiences, tour chapters, 1440/390/320 layout, axe, reader-only fallback.");
+  console.log("Homepage positioning passed: hero and actions, hero fills the first screen, three stages under a plain heading, labelled journey, audiences, tour chapters, 1920 to 320 px layout, axe, reader-only fallback.");
 } finally {
   await browser?.close();
   await server?.stop();
