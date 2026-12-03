@@ -832,7 +832,7 @@ export function CitizenDashboard({
           ) : null}
           {config.registrationOpen ? (
             <Link href="/register" className="button-secondary">
-              {t("login.createAccount")}
+              {t("register.submit")}
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
@@ -858,7 +858,7 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="verify-gate-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">{t("register.verifyBadge")}</p>
+            <p className="hosted-kicker">{t("portal.verify.kicker")}</p>
             <h1 id="verify-gate-title">{t("portal.verify.title")}</h1>
           </div>
           <StatusBadge label={t("portal.verify.badge")} tone="warn" />
@@ -1060,7 +1060,7 @@ export function CitizenDashboard({
 
   return (
     <DashboardShell
-      eyebrow={t("nav.citizenPortal")}
+      eyebrow={t("portal.eyebrow")}
       tablistLabel={t("portal.nav.label")}
       sections={NAV_ITEMS}
       active={section}
@@ -1075,7 +1075,7 @@ export function CitizenDashboard({
     >
       <header className="citizen-hero portal-welcome">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">{t("nav.citizenPortal")}</p>
+          <p className="hosted-kicker">{t("portal.eyebrow")}</p>
           <h1>{me ? `@${me.handle}` : user.email ?? t("portal.hero.signedIn")}</h1>
           <p className="portal-welcome-lead">{t("portal.hero.lead")}</p>
           <p className="citizen-hero-meta">
@@ -1227,7 +1227,7 @@ export function CitizenDashboard({
                     <strong>{t("portal.explore.liveDown")}</strong> {activeLiveExploreError}
                   </p>
                   <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                    {t("error.retry")}
+                    {t("common.retry")}
                   </button>
                 </div>
               ) : null}
@@ -1871,7 +1871,7 @@ export function CitizenDashboard({
                         <strong>{t("portal.r.14")}</strong> {livePublicError}
                       </p>
                       <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                        {t("error.retry")}
+                        {t("common.retry")}
                       </button>
                     </div>
                   ) : liveOpenInvestigations.length > 0 ? (
@@ -2057,7 +2057,7 @@ export function CitizenDashboard({
                         <strong>{t("portal.r.42")}</strong> {liveMineError}
                       </p>
                       <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                        {t("error.retry")}
+                        {t("common.retry")}
                       </button>
                     </div>
                   ) : myLiveContributions.length > 0 ? (

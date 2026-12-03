@@ -2137,4 +2137,14 @@ export const fr: Messages = frenchSpacing({
   "portal.metaTitle": "Espace citoyen",
   "portal.metaDescription":
     "Espace citoyen Civiscope pour lancer des enquêtes, suivre des dossiers, apporter des sources et gérer vos sessions.",
+
+  // Exact English labels
+  "common.retry": "Réessayer",
+  "register.submit": "Créer un compte citoyen",
+  "portal.verify.kicker": "Vérification de l’e-mail requise",
+
+  // Exact English labels (regions)
+  "portal.eyebrow": "Espace citoyen",
+  "dossier.sources.region": "Sources enregistrées",
+  "dossier.method.region": "Méthode et limites",
 });

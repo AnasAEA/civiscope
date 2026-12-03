@@ -274,7 +274,7 @@ export function DossierWorkspace({
 
         {/* Tab 3: Saved Sources */}
         {activeTab === "sources" ? (
-          <section className="space-y-4" aria-label={t("dossier.tab.sources")} data-section="saved-sources">
+          <section className="space-y-4" aria-label={t("dossier.sources.region")} data-section="saved-sources">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <h2 className="text-[20px] font-semibold text-fg">
@@ -425,7 +425,7 @@ export function DossierWorkspace({
         {activeTab === "methodology" ? (
           <section
             className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-5"
-            aria-label={t("dossier.tab.methodology")}
+            aria-label={t("dossier.method.region")}
             data-section="methodology-panel"
           >
             <div className="flex items-center gap-2">

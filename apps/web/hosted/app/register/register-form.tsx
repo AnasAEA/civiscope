@@ -308,7 +308,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       ) : null}
 
       <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
-        {t(busy === "email" ? "register.creating" : "login.createAccount")}
+        {t(busy === "email" ? "register.creating" : "register.submit")}
       </button>
     </form>
   );

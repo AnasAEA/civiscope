@@ -2047,6 +2047,16 @@ export const en = {
   "portal.metaTitle": "Citizen dashboard",
   "portal.metaDescription":
     "Civiscope citizen dashboard for starting investigations, following dossiers, contributing evidence, and managing sessions.",
+
+  // Exact English labels
+  "common.retry": "Retry",
+  "register.submit": "Create citizen account",
+  "portal.verify.kicker": "Email verification required",
+
+  // Exact English labels (regions)
+  "portal.eyebrow": "Citizen portal",
+  "dossier.sources.region": "Saved sources",
+  "dossier.method.region": "Methodology and limitations",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

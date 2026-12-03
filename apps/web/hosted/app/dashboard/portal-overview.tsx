@@ -216,7 +216,7 @@ export function PortalOverview({
                   <strong>{t("portal.portaloverview.23")}</strong> {livePublicError}
                 </p>
                 <button type="button" className="button-secondary" onClick={onRetryLive}>
-                  {t("error.retry")}
+                  {t("common.retry")}
                 </button>
               </div>
             ) : featuredOpportunities.length > 0 ? (
@@ -262,7 +262,7 @@ export function PortalOverview({
                     <strong>{t("portal.portaloverview.30")}</strong> {liveMineError}
                   </p>
                   <button type="button" className="button-secondary" onClick={onRetryLive}>
-                    {t("error.retry")}
+                    {t("common.retry")}
                   </button>
                 </div>
               ) : myLiveInvestigations.length > 0 ? (
@@ -317,7 +317,7 @@ export function PortalOverview({
                     <strong>{t("portal.portaloverview.37")}</strong> {liveMineError}
                   </p>
                   <button type="button" className="button-secondary" onClick={onRetryLive}>
-                    {t("error.retry")}
+                    {t("common.retry")}
                   </button>
                 </div>
               ) : myLiveContributions.length > 0 ? (

@@ -59,7 +59,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang={locale} className={fontVariables}>
       <body className="hosted-shell flex min-h-dvh flex-col">
-        <I18nProvider locale={locale} messages={m}>
+        <I18nProvider locale={locale}>
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink"
