@@ -11,6 +11,7 @@ import type {
   PublicLiveInvestigation,
 } from "@/lib/live-participation";
 import { PortalContributionCard } from "./portal-contribution-card";
+import { describeMyInvestigationsBadge } from "./portal-helpers";
 import { PortalInvestigationCard } from "./portal-investigation-card";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -68,6 +69,7 @@ export function PortalOverview({
   });
   const featuredOpportunities = sortedOpportunities.slice(0, 3);
 
+  const myBadge = describeMyInvestigationsBadge(myLiveInvestigations);
   const publicUnavailable = unifiedLiveEnabled && livePublicStatus === "error";
   const mineUnavailable = unifiedLiveEnabled && liveMineStatus === "error";
 
@@ -114,9 +116,11 @@ export function PortalOverview({
                   ? "Unavailable"
                   : liveMineStatus === "loading"
                     ? "Loading"
-                    : `${myInvestigationsCount} active`
+                    : unifiedLiveEnabled
+                      ? myBadge.label
+                      : `${myInvestigationsCount} started`
               }
-              tone={mineUnavailable ? "warn" : "info"}
+              tone={mineUnavailable ? "warn" : myBadge.inProgress > 0 ? "info" : "neutral"}
             />
           </div>
           <p className="portal-intent-stat">

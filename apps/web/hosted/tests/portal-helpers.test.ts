@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  countOpenRequests,
   describeContributionOutcome,
   describeEvidenceOpportunity,
   describeInvestigationProgress,
+  describeMyInvestigationsBadge,
   formatUrlDisplay,
   VISIBILITY_OPTIONS,
 } from "../app/dashboard/portal-helpers.ts";
@@ -95,4 +97,19 @@ test("formatUrlDisplay compacts long paths without breaking invalid URLs", () =>
   assert.ok(formatted.includes("..."));
   assert.equal(formatUrlDisplay("not-a-url"), "not-a-url");
   assert.equal(VISIBILITY_OPTIONS.length, 3);
+});
+
+test("My investigations badge never counts finished jobs as active", () => {
+  const finished = ["complete", "partial", "failed", "cancelled"].map((status) => ({ status }));
+  assert.deepEqual(describeMyInvestigationsBadge(finished), { label: "None in progress", inProgress: 0 });
+  assert.deepEqual(describeMyInvestigationsBadge([...finished, { status: "running" }, { status: "cancelling" }]), {
+    label: "2 in progress",
+    inProgress: 2,
+  });
+  assert.deepEqual(describeMyInvestigationsBadge([]), { label: "None yet", inProgress: 0 });
+});
+
+test("countOpenRequests sums requests, not investigations", () => {
+  assert.equal(countOpenRequests([{ openRequestCount: 2 }, { openRequestCount: 1 }]), 3);
+  assert.equal(countOpenRequests([]), 0);
 });

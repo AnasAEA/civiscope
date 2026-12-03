@@ -69,6 +69,7 @@ import { collectionLabel } from "../../lib/workspace-client";
 import { CitizenDossierView } from "./citizen-dossier-view";
 import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 import { PortalContributionCard } from "./portal-contribution-card";
+import { countOpenRequests } from "./portal-helpers";
 import { PortalInvestigationCard, type PortalLiveInvestigationItem } from "./portal-investigation-card";
 import { PortalOverview, type LoadStatus } from "./portal-overview";
 
@@ -1851,7 +1852,9 @@ export function CitizenDashboard({
                           : livePublicStatus === "loading"
                             ? "Loading"
                             : liveOpenInvestigations.length > 0
-                              ? `${liveOpenInvestigations.length} open`
+                              ? `${countOpenRequests(liveOpenInvestigations)} open ${
+                                  countOpenRequests(liveOpenInvestigations) === 1 ? "request" : "requests"
+                                }`
                               : "No open requests"
                       }
                       tone={

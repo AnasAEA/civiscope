@@ -448,6 +448,14 @@ try {
   await myInvSectionA.getByText("Regional Bus Procurement Audit 2026").waitFor({ state: "visible", timeout: 15000 });
   await myInvSectionA.getByText("Confidential Hospital Staffing Draft").waitFor({ state: "visible" });
 
+  // K's #180 review: all three of Citizen A's jobs are complete, so none may be counted as active.
+  const ownedA = [...state.jobs.values()].filter((job) => job.ownerUid === UID_A);
+  assert.equal(ownedA.length, 3);
+  assert.ok(ownedA.every((job) => job.status === "complete"));
+  const myIntentA = pageA.locator(".portal-intent-card").filter({ hasText: "My investigations" });
+  await myIntentA.getByText("None in progress", { exact: true }).waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(await myIntentA.getByText(/\bactive\b/i).count(), 0, "Completed investigations must not be labelled active");
+
   // Verify quota meters are NOT on Overview (moved to Account & sessions)
   assert.equal(await pageA.getByRole("meter").count(), 0, "Daily allowance meters should not clutter Overview");
 
@@ -534,6 +542,9 @@ try {
   await requestsTab.click();
   await pageB.getByRole("heading", { name: /Open evidence requests/i }).waitFor({ state: "visible", timeout: 10000 });
   await checkNoOverflow("Contribute & requests");
+  // The badge counts requests, like the cards below it: 2 open investigations hold 2 + 1 requests.
+  const liveRequests = pageB.locator('[data-section="portal-live-requests"]');
+  await liveRequests.getByText("3 open requests", { exact: true }).waitFor({ state: "visible", timeout: 5000 });
   console.log("PASS 5: Mobile 390px navigation sheet opens, navigates, closes cleanly, with zero horizontal overflow");
 
   await ctxA.close();

@@ -76,6 +76,26 @@ export function describeInvestigationProgress(item: PublicLiveInvestigation): st
   return `${versionText} with ${pagesText}. Published read-only for public inspection.`;
 }
 
+const IN_PROGRESS_STATUSES = new Set(["running", "cancelling"]);
+
+/**
+ * Badge for the My investigations card. Counts jobs the gateway reports as running or cancelling;
+ * complete, partial, failed and cancelled jobs are finished and never "active".
+ */
+export function describeMyInvestigationsBadge(items: ReadonlyArray<Pick<PublicLiveInvestigation, "status">>): {
+  label: string;
+  inProgress: number;
+} {
+  const inProgress = items.filter((item) => IN_PROGRESS_STATUSES.has(item.status)).length;
+  if (inProgress > 0) return { label: `${inProgress} in progress`, inProgress };
+  return { label: items.length > 0 ? "None in progress" : "None yet", inProgress };
+}
+
+/** Open requests across investigations, the unit the request cards show. */
+export function countOpenRequests(items: ReadonlyArray<Pick<PublicLiveInvestigation, "openRequestCount">>): number {
+  return items.reduce((total, item) => total + item.openRequestCount, 0);
+}
+
 export type EvidenceOpportunityBrief = {
   missing: string;
   whyItMatters: string;
