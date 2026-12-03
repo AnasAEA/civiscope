@@ -64,18 +64,37 @@ jobs:
           archive=civiscope-semantic-analyzer.tar
           python3 "$GITHUB_WORKSPACE/verification/native-183/verify_archive.py" \
             "$archive" release.json "$MANIFEST" "$evidence/archive-integrity.json" "$GITHUB_WORKSPACE"
-          sudo apt-get -qq update
-          sudo apt-get -qq install --no-install-recommends skopeo
-          test "$(skopeo inspect --format '{{.Digest}}' "oci-archive:$archive")" = "$MANIFEST"
-          skopeo copy "oci-archive:$archive" "docker-daemon:$IMAGE"
-          test "$(docker inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/amd64
-          docker image inspect "$IMAGE" | jq '.[0] | {Id,Os,Architecture,RootFS,Config}' \
+      - name: Load and verify the original OCI image
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          cd "$RUNNER_TEMP/semantic-oci"
+          archive=civiscope-semantic-analyzer.tar
+          source_image=civiscope-semantic-analyzer:latest
+          expected_config="$(jq -er .config_digest "$evidence/archive-integrity.json")"
+          docker info --format '{{json .DriverStatus}}' | tee "$evidence/docker-storage.json"
+          docker load --input "$archive" | tee "$evidence/docker-load.txt"
+          docker tag "$source_image" "$IMAGE"
+          docker image inspect "$IMAGE" | jq '.[0] | {Id,Descriptor,Os,Architecture,RootFS,Config}' \
             > "$evidence/loaded-image.json"
-          jq -e --slurpfile archive "$evidence/archive-integrity.json" '
+          printf 'Expected manifest %s, config %s, platform linux/amd64\n' "$MANIFEST" "$expected_config"
+          jq '{docker_id: .Id, descriptor: .Descriptor, platform: (.Os + "/" + .Architecture)}' \
+            "$evidence/loaded-image.json"
+          jq -e --arg manifest "$MANIFEST" --slurpfile archive "$evidence/archive-integrity.json" '
+            .Descriptor.digest == $manifest and .Id == $manifest and
+            .Os == "linux" and .Architecture == "amd64" and
             .RootFS.Layers == [$archive[0].layer_diff_ids[].expected_diff_id] and
             (.Config as $loaded | $archive[0].runtime_config | to_entries |
               all(.[]; . as $entry | $loaded[$entry.key] == $entry.value))
           ' "$evidence/loaded-image.json"
+          docker image save --platform linux/amd64 --output runtime-image.tar "$IMAGE"
+          for digest in "$MANIFEST" "$expected_config"; do
+            blob="${digest#sha256:}"
+            actual="$(tar -xOf runtime-image.tar "blobs/sha256/$blob" | sha256sum | cut -d' ' -f1)"
+            printf 'Expected %s, imported blob sha256:%s\n' "$digest" "$actual" \
+              | tee -a "$evidence/imported-digests.txt"
+            test "sha256:$actual" = "$digest"
+          done
       - name: Verify the offline runtime and all model files
         run: |
           set -euo pipefail
@@ -150,6 +169,41 @@ jobs:
           python3 verification/native-183/replay.py --image "$IMAGE" \
             --release "$RUNNER_TEMP/semantic-oci/release.json" --inputs "$RUNNER_TEMP/replay-inputs" \
             --suite trace --bundles "$evidence/bundles/frozen" --output "$evidence/traces/summary.json"
+      - name: Diagnose the earlier skopeo import assertions
+        if: always() && !cancelled()
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          archive="$RUNNER_TEMP/semantic-oci/civiscope-semantic-analyzer.tar"
+          if [[ ! -s "$evidence/archive-integrity.json" ]]; then exit 0; fi
+          expected_config="$(jq -er .config_digest "$evidence/archive-integrity.json")"
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+          test "$(skopeo inspect --format '{{.Digest}}' "oci-archive:$archive")" = "$MANIFEST"
+          legacy_image=civiscope-183:legacy-import
+          if skopeo copy "oci-archive:$archive" "docker-daemon:$legacy_image"; then
+            copy_status=0
+          else
+            copy_status=$?
+          fi
+          jq -n --argjson exit "$copy_status" --arg manifest "$MANIFEST" --arg config "$expected_config" \
+            '{skopeo_exit: $exit, expected_manifest: $manifest, expected_config: $config, expected_platform: "linux/amd64"}' \
+            > "$evidence/skopeo-import.json"
+          if (( copy_status != 0 )); then cat "$evidence/skopeo-import.json"; exit 0; fi
+          docker image inspect "$legacy_image" | jq '.[0] | {Id,Descriptor,Os,Architecture}' \
+            > "$evidence/skopeo-inspect.json"
+          docker image save --platform linux/amd64 --output "$RUNNER_TEMP/skopeo-image.tar" "$legacy_image"
+          config_path="$(tar -xOf "$RUNNER_TEMP/skopeo-image.tar" manifest.json | jq -er '.[0].Config')"
+          actual_config="sha256:$(tar -xOf "$RUNNER_TEMP/skopeo-image.tar" "$config_path" | sha256sum | cut -d' ' -f1)"
+          jq --arg actual "$actual_config" --slurpfile inspect "$evidence/skopeo-inspect.json" '
+            .actual_platform = ($inspect[0].Os + "/" + $inspect[0].Architecture) |
+            .actual_docker_id = $inspect[0].Id |
+            .actual_manifest = ($inspect[0].Descriptor.digest // null) |
+            .actual_config = $actual |
+            .original_platform_check = (.actual_platform == .expected_platform) |
+            .original_id_check = (.actual_docker_id == .expected_config) |
+            .config_bytes_preserved = (.actual_config == .expected_config)
+          ' "$evidence/skopeo-import.json" | tee "$evidence/skopeo-import-result.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
