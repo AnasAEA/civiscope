@@ -174,6 +174,7 @@ class Fetcher:
     monotonic: Callable[[], float] = time.monotonic
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     max_concurrency: int = 3
+    robots_pacing_seconds: float | None = None
 
     def __post_init__(self) -> None:
         self._session: aiohttp.ClientSession | None = None
@@ -181,6 +182,7 @@ class Fetcher:
         self._host_locks: dict[str, asyncio.Lock] = {}
         self._host_last: dict[str, float] = {}
         self._host_interval: dict[str, float] = {}
+        self._host_crawl_delay: dict[str, float] = {}
         self._host_not_before: dict[str, float] = {}
         self._host_slowdowns: Counter[str] = Counter()
         self._checked_hosts: set[str] = set()
@@ -205,8 +207,9 @@ class Fetcher:
         return self._host_requests[host]
 
     def interval_for(self, host: str) -> float:
-        """The spacing between requests to ``host``: the policy's, or longer after a slow-down."""
-        return self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        """The spacing between requests to ``host``: at least the publisher's Crawl-delay."""
+        adaptive = self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        return max(adaptive, self._host_crawl_delay.get(host, 0.0))
 
     def wait_before_next(self, url: str) -> float:
         """Seconds before ``host`` may be asked again, counting a pause the server asked for."""
@@ -218,6 +221,16 @@ class Fetcher:
             wait = max(wait, self.interval_for(host) - (now - last))
         return max(wait, 0.0)
 
+    def note_crawl_delay(self, host: str, delay_seconds: float) -> None:
+        """Record a publisher's robots.txt Crawl-delay verbatim without clamping it down."""
+        delay = float(delay_seconds)
+        if delay <= 0:
+            return
+        self._host_crawl_delay[host] = max(self._host_crawl_delay.get(host, 0.0), delay)
+        now = self.monotonic()
+        if host in self._host_last:
+            self._host_not_before[host] = max(self._host_not_before.get(host, 0.0), now + delay)
+
     def _slow_down(self, host: str, retry_after: float | None) -> None:
         """After a retryable failure: wait as asked or back off, and space later requests out."""
         self._host_slowdowns[host] += 1
@@ -228,8 +241,8 @@ class Fetcher:
         self._host_not_before[host] = max(
             self._host_not_before.get(host, 0.0), self.monotonic() + pause
         )
-        current = self.interval_for(host)
-        self._host_interval[host] = min(max(current * 2, 1.0), MAX_HOST_INTERVAL_SECONDS)
+        adaptive = self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        self._host_interval[host] = min(max(adaptive * 2, 1.0), MAX_HOST_INTERVAL_SECONDS)
 
     async def get(
         self,
@@ -241,6 +254,9 @@ class Fetcher:
         hop_allowed: Callable[[str], Awaitable[bool]] | None = None,
         gated: bool = True,
         redirect_allowed: Callable[[str], bool] | None = None,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome:
         """Fetch ``url`` or explain why not. Never raises for a failure of the remote side.
 
@@ -258,11 +274,29 @@ class Fetcher:
             async with asyncio.timeout(time_left):
                 if not gated:
                     return await self._get(
-                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                        url,
+                        accept,
+                        dispatch,
+                        chain,
+                        internal_path,
+                        hop_allowed,
+                        redirect_allowed,
+                        method=method,
+                        extra_headers=extra_headers,
+                        json_body=json_body,
                     )
                 async with self._gate:
                     return await self._get(
-                        url, accept, dispatch, chain, internal_path, hop_allowed, redirect_allowed
+                        url,
+                        accept,
+                        dispatch,
+                        chain,
+                        internal_path,
+                        hop_allowed,
+                        redirect_allowed,
+                        method=method,
+                        extra_headers=extra_headers,
+                        json_body=json_body,
                     )
         except TimeoutError:
             return FetchOutcome(
@@ -283,6 +317,10 @@ class Fetcher:
         internal_path: str | None,
         hop_allowed: Callable[[str], Awaitable[bool]] | None,
         redirect_allowed: Callable[[str], bool] | None,
+        *,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome:
         current = url
         deadline = dispatch.deadline
@@ -324,13 +362,29 @@ class Fetcher:
                     "not requested: this host answered an earlier request in this run with an "
                     "access check",
                 )
-            turn = await self._wait_turn(host, deadline)
+            turn = await self._wait_turn(host, deadline, is_robots=internal_path == "/robots.txt")
             if turn == "quota":
                 return stop(FetchStatus.BLOCKED_BY_POLICY, "per-host request quota reached")
+            if turn == "crawl_delay_budget":
+                delay = self._host_crawl_delay[host]
+                return stop(
+                    FetchStatus.BLOCKED_BY_ROBOTS,
+                    f"robots.txt Crawl-delay ({delay:g}s) exceeds remaining time budget",
+                )
             if turn == "deadline":
                 return stop(FetchStatus.TIMEOUT, "time budget exhausted before the request")
             dispatch.attempted += 1
-            outcome = await self._request(current, accept, dispatch)
+            if method != "GET" or extra_headers is not None or json_body is not None:
+                outcome = await self._request(
+                    current,
+                    accept,
+                    dispatch,
+                    method=method,
+                    extra_headers=extra_headers,
+                    json_body=json_body,
+                )
+            else:
+                outcome = await self._request(current, accept, dispatch)
             if not isinstance(outcome, str):
                 if outcome.status is FetchStatus.ACCESS_CHECK:
                     self._checked_hosts.add(host)
@@ -366,21 +420,29 @@ class Fetcher:
             for rule in self.policy.allowed_origins
         )
 
-    async def _wait_turn(self, host: str, deadline: float | None) -> str:
-        """Space out requests to one host and count them: "ok", "quota" or "deadline".
+    async def _wait_turn(
+        self, host: str, deadline: float | None, *, is_robots: bool = False
+    ) -> str:
+        """Space out requests to one host and count them.
 
-        The quota is checked and taken under the host lock, so concurrent requests cannot both
-        pass the check before either is counted.
+        Returns "ok", "quota", "crawl_delay_budget" or "deadline". The quota is checked and taken
+        under the host lock, so concurrent requests cannot both pass the check before either is
+        counted.
         """
         lock = self._host_locks.setdefault(host, asyncio.Lock())
         async with lock:
-            now = self.monotonic()
-            wait = self._host_not_before.get(host, now) - now
-            last = self._host_last.get(host)
-            if last is not None:
-                wait = max(wait, self.interval_for(host) - (now - last))
-            if wait > 0:
+            while True:
+                now = self.monotonic()
+                wait = self._host_not_before.get(host, now) - now
+                last = self._host_last.get(host)
+                if last is not None:
+                    wait = max(wait, self.interval_for(host) - (now - last))
+                if wait <= 0:
+                    break
                 if deadline is not None and now + wait >= deadline:
+                    crawl_delay = self._host_crawl_delay.get(host, 0.0)
+                    if crawl_delay > 0 and now + crawl_delay >= deadline:
+                        return "crawl_delay_budget"
                     return "deadline"
                 await self.sleep(wait)
             if deadline is not None and self.monotonic() >= deadline:
@@ -388,11 +450,27 @@ class Fetcher:
             if self._host_requests[host] >= self.policy.max_requests_per_host:
                 return "quota"
             self._host_requests[host] += 1
-            self._host_last[host] = self.monotonic()
+            now_after = self.monotonic()
+            if (
+                is_robots
+                and self.robots_pacing_seconds is not None
+                and host not in self._host_crawl_delay
+            ):
+                gap = max(0.0, self.interval_for(host) - self.robots_pacing_seconds)
+                self._host_last[host] = now_after - gap
+            else:
+                self._host_last[host] = now_after
             return "ok"
 
     async def _request(
-        self, url: str, accept: frozenset[str], dispatch: HttpDispatch
+        self,
+        url: str,
+        accept: frozenset[str],
+        dispatch: HttpDispatch,
+        *,
+        method: str = "GET",
+        extra_headers: dict[str, str] | None = None,
+        json_body: dict | None = None,
     ) -> FetchOutcome | str:
         assert self._session is not None, "use Fetcher as an async context manager"
         total = self.limits.request_timeout
@@ -410,13 +488,18 @@ class Fetcher:
         def failed(status: FetchStatus, message: str, **extra: object) -> FetchOutcome:
             return FetchOutcome(status=status, requested_url=url, message=message, **extra)  # type: ignore[arg-type]
 
+        headers = {"Accept": ", ".join(sorted(accept)) + ", */*;q=0.1"}
+        if extra_headers:
+            headers.update(extra_headers)
         try:
-            async with self._session.get(
+            async with self._session.request(
+                method,
                 url,
                 allow_redirects=False,
                 timeout=timeout,
                 trace_request_ctx=dispatch,
-                headers={"Accept": ", ".join(sorted(accept)) + ", */*;q=0.1"},
+                headers=headers,
+                json=json_body,
             ) as response:
                 status = response.status
                 if status in _REDIRECTS:
