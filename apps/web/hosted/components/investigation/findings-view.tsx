@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronUp, ExternalLink, FileSearch, Info, Quote } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import type { EvidenceSpan } from "@/lib/receipt-types";
@@ -13,9 +13,11 @@ import {
   type ClaimFinding,
   type FindingPassage,
 } from "../../lib/citizen-findings";
+import type { CitizenLocale } from "../../lib/citizen-api";
 import type { OpenQuestions as OpenQuestionsModel } from "../../lib/investigation-view-model";
 import type { InvestigationTabId } from "./dossier-workspace";
 import { OpenQuestions, type ContributionAccess } from "./open-questions";
+import { QUESTION_FINDINGS_COPY } from "./question-findings-view";
 
 const STANCE_TONE: Record<ClaimFinding["stance"], BadgeTone> = {
   conflicting: "danger",
@@ -355,6 +357,8 @@ const UNSETTLED_PREVIEW = 4;
 export function FindingsView({
   findings,
   questions,
+  questionContext,
+  focusedLocale,
   access,
   onSelectSpan,
   onContributeRequest,
@@ -362,6 +366,8 @@ export function FindingsView({
 }: {
   findings: CitizenFindings;
   questions: OpenQuestionsModel;
+  questionContext: ReactNode;
+  focusedLocale?: CitizenLocale;
   access: ContributionAccess;
   onSelectSpan: (span: EvidenceSpan) => void;
   onContributeRequest: (requestId: string) => void;
@@ -381,14 +387,15 @@ export function FindingsView({
 
   return (
     <div className="space-y-8" data-section="citizen-findings" data-findings-state={findings.state}>
+      {questionContext}
       <section
         className="space-y-4 rounded-2xl border border-line bg-card p-5 shadow-xs sm:p-6"
         aria-labelledby="findings-summary-heading"
         data-section="findings-summary"
       >
         <div className="space-y-2">
-          <h2 id="findings-summary-heading" className="text-[22px] font-semibold leading-tight text-fg">
-            What the saved evidence shows
+          <h2 id="findings-summary-heading" lang={focusedLocale} className="text-[22px] font-semibold leading-tight text-fg">
+            {focusedLocale ? QUESTION_FINDINGS_COPY[focusedLocale].claimComparisons : "What the saved evidence shows"}
           </h2>
           <p className="max-w-[75ch] text-[15.5px] leading-relaxed text-fg" data-field="findings-headline">
             {findings.headline}
@@ -463,7 +470,7 @@ export function FindingsView({
             {findings.state === "unavailable"
               ? "The analysis for this version is missing or could not be read, so there are no compared claims to show. Saved pages, if any, are still listed under Sources."
               : "This version has no claim comparisons. That says nothing about whether the article is accurate: Civiscope has simply not compared its claims with other saved pages yet."}{" "}
-            {questions.total > 0 ? "The open questions below are what would help most." : ""}
+            {!focusedLocale && questions.total > 0 ? "The open questions below are what would help most." : ""}
           </p>
           <button type="button" className="link text-[14px] font-medium" onClick={() => onOpenTab("sources")}>
             Read the saved pages
@@ -503,13 +510,15 @@ export function FindingsView({
         </p>
       ) : null}
 
-      <OpenQuestions
-        questions={questions}
-        access={access}
-        onSelectSpan={onSelectSpan}
-        onContributeRequest={onContributeRequest}
-        onOpenTab={onOpenTab}
-      />
+      {!focusedLocale ? (
+        <OpenQuestions
+          questions={questions}
+          access={access}
+          onSelectSpan={onSelectSpan}
+          onContributeRequest={onContributeRequest}
+          onOpenTab={onOpenTab}
+        />
+      ) : null}
 
       {unsettled.length > 0 ? (
         <section className="space-y-4" aria-labelledby="findings-unsettled-heading" data-section="findings-unsettled" id="findings-unsettled">
