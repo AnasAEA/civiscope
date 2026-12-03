@@ -1333,6 +1333,25 @@ export const en = {
   "live.metaDescription":
     "Saved pages, observed connections, citations, version history, and open evidence requests.",
   "submit.metaDescription": "Submit a public HTTPS article URL to start a dated Civiscope investigation.",
+
+  // Firebase auth errors
+  "authError.differentCredential":
+    "An account already exists for this address using a different sign-in method. Sign in with the method you used first.",
+  "authError.invalidCredential": "Email address or password is not valid.",
+  "authError.emailInUse": "An account with this email address already exists. Sign in or reset your password.",
+  "authError.weakPassword": "Password does not meet the minimum security requirements.",
+  "authError.signUpClosed":
+    "Registration is closed right now, so no new account can be created. If you already have a Civiscope account, sign in with the one you registered with.",
+  "authError.notAllowed": "This sign-in method isn't available on Civiscope right now.",
+  "authError.disabled": "This account has been disabled. Contact the platform operator if you need help.",
+  "authError.tooMany": "Too many attempts. Wait a moment before trying again.",
+  "authError.popupClosed": "Google sign-in was closed before finishing. Try again when ready.",
+  "authError.popupBlocked": "Your browser blocked the sign-in popup. Allow popups for this site and try again.",
+  "authError.expiredLink": "This link has expired. Request a new email from the recovery page.",
+  "authError.invalidLink": "This link is invalid or has already been used.",
+  "authError.recentLogin": "Please confirm your sign-in again to complete this sensitive action.",
+  "authError.network": "Could not reach the authentication service. Check your connection or emulator status.",
+  "authError.default": "Authentication could not be completed. Try again.",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

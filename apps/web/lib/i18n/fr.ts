@@ -1394,4 +1394,27 @@ export const fr: Messages = frenchSpacing({
   "live.metaDescription":
     "Pages enregistrées, relations observées, citations, historique des versions et demandes de source ouvertes.",
   "submit.metaDescription": "Envoyez l’adresse HTTPS d’un article public pour lancer une enquête Civiscope datée.",
+
+  // Firebase auth errors
+  "authError.differentCredential":
+    "Un compte existe déjà pour cette adresse avec une autre méthode de connexion. Connectez-vous avec la méthode utilisée la première fois.",
+  "authError.invalidCredential": "L’adresse e-mail ou le mot de passe n’est pas valide.",
+  "authError.emailInUse":
+    "Un compte existe déjà avec cette adresse e-mail. Connectez-vous ou réinitialisez votre mot de passe.",
+  "authError.weakPassword": "Le mot de passe ne respecte pas les exigences minimales de sécurité.",
+  "authError.signUpClosed":
+    "Les inscriptions sont fermées pour le moment : aucun nouveau compte ne peut être créé. Si vous avez déjà un compte Civiscope, connectez-vous avec celui que vous avez enregistré.",
+  "authError.notAllowed": "Cette méthode de connexion n’est pas disponible sur Civiscope pour le moment.",
+  "authError.disabled":
+    "Ce compte a été désactivé. Contactez l’opérateur de la plateforme si vous avez besoin d’aide.",
+  "authError.tooMany": "Trop de tentatives. Attendez un instant avant de réessayer.",
+  "authError.popupClosed": "La connexion Google a été fermée avant la fin. Réessayez quand vous êtes prêt.",
+  "authError.popupBlocked":
+    "Votre navigateur a bloqué la fenêtre de connexion. Autorisez les fenêtres pour ce site et réessayez.",
+  "authError.expiredLink": "Ce lien a expiré. Demandez un nouvel e-mail depuis la page de récupération.",
+  "authError.invalidLink": "Ce lien n’est pas valide ou a déjà été utilisé.",
+  "authError.recentLogin": "Confirmez à nouveau votre connexion pour terminer cette action sensible.",
+  "authError.network":
+    "Le service d’authentification est injoignable. Vérifiez votre connexion ou l’état de l’émulateur.",
+  "authError.default": "L’authentification n’a pas pu aboutir. Réessayez.",
 });

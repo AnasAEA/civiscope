@@ -263,7 +263,7 @@ export function UnifiedInvestigation({
     try {
       await signInCitizenWithGoogle(citizenConfig, true);
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
+      setAuthError(mapFirebaseAuthError(err, trRef.current));
     } finally {
       setAuthBusy(false);
     }
@@ -513,7 +513,7 @@ export function UnifiedInvestigation({
           activeUser = await signInCitizenWithGoogle(citizenConfig, true);
           setUser(activeUser);
         } catch (err) {
-          setAuthError(mapFirebaseAuthError(err));
+          setAuthError(mapFirebaseAuthError(err, trRef.current));
           return;
         } finally {
           setAuthBusy(false);
