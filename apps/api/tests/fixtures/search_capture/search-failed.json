@@ -1,0 +1,342 @@
+{
+  "contract_version": "0.2.0-draft",
+  "request": {
+    "run_id": "run-7acc28a16a214569a9acb9fda735f593",
+    "investigation_id": "search-capture-compat",
+    "seed_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+    "source_policy": {
+      "policy_id": "public-link-demo",
+      "version": "2-search"
+    },
+    "max_depth": 2,
+    "budget": {
+      "max_page_fetches": 5,
+      "max_discovery_requests": 1,
+      "max_elapsed_seconds": 22.0,
+      "max_response_bytes": 1000000,
+      "max_concurrency": 3,
+      "max_retries_per_url": 0
+    }
+  },
+  "connector": "public",
+  "status": "partial",
+  "stop_reason": "frontier_exhausted",
+  "started_at": "2026-12-03T09:14:53.116193Z",
+  "finished_at": "2026-12-03T09:14:53.118024Z",
+  "acquisitions": [
+    {
+      "requested_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "final_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "fetch_status": "fetched",
+      "discovery_method": "seed",
+      "discovery_parent_url": null,
+      "depth": 0,
+      "connector": "public",
+      "source_policy": {
+        "policy_id": "public-link-demo",
+        "version": "2-search"
+      },
+      "response": {
+        "http_status": 200,
+        "content_type": "text/html",
+        "content_encoding": null,
+        "body_bytes": 544,
+        "redirect_chain": [],
+        "etag": null,
+        "last_modified": null,
+        "attempts": 1
+      },
+      "extraction_status": "extracted",
+      "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+      "title": "River nitrate",
+      "excerpt": "River nitrate\nSynthetic test page.\nThe laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.\nLab results.",
+      "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+      "collected_at": "2026-12-03T09:14:53.116313Z",
+      "declared_published_at": null,
+      "outgoing_links": [
+        {
+          "url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+          "anchor_text": "Lab results",
+          "span": {
+            "start": 114,
+            "end": 125
+          },
+          "in_policy": true
+        }
+      ],
+      "failure": null
+    },
+    {
+      "requested_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+      "final_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+      "fetch_status": "fetched",
+      "discovery_method": "hyperlink",
+      "discovery_parent_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "depth": 1,
+      "connector": "public",
+      "source_policy": {
+        "policy_id": "public-link-demo",
+        "version": "2-search"
+      },
+      "response": {
+        "http_status": 200,
+        "content_type": "text/html",
+        "content_encoding": null,
+        "body_bytes": 446,
+        "redirect_chain": [],
+        "etag": null,
+        "last_modified": null,
+        "attempts": 1
+      },
+      "extraction_status": "extracted",
+      "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+      "title": "Laboratory nitrate results",
+      "excerpt": "Laboratory nitrate results\nSynthetic test page.\nThe lab recorded 29 micrograms of nitrate.",
+      "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+      "collected_at": "2026-12-03T09:14:53.117511Z",
+      "declared_published_at": null,
+      "outgoing_links": [],
+      "failure": null
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact_id": "art_1d4ad93da4563d0309e740893ebe2563",
+      "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+      "source_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "provenance": {
+        "run_id": "run-7acc28a16a214569a9acb9fda735f593",
+        "requested_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "collected_at": "2026-12-03T09:14:53.116313Z",
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2-search"
+        },
+        "discovery_method": "seed"
+      },
+      "title": "River nitrate",
+      "language": "en",
+      "text": "River nitrate\nSynthetic test page.\nThe laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.\nLab results.",
+      "passages": [
+        {
+          "start": 0,
+          "end": 13,
+          "passage_id": "p0000"
+        },
+        {
+          "start": 14,
+          "end": 34,
+          "passage_id": "p0001"
+        },
+        {
+          "start": 35,
+          "end": 113,
+          "passage_id": "p0002"
+        },
+        {
+          "start": 114,
+          "end": 126,
+          "passage_id": "p0003"
+        }
+      ],
+      "extraction": {
+        "name": "civiscope-html-text",
+        "version": "1"
+      },
+      "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+      "text_digest": "sha256:2e02bf0d82370c80e8e59097cf112a8336eeb25a1477013f6cb81be8b8d82364",
+      "declared_published_at": null
+    },
+    {
+      "artifact_id": "art_c18dab221c63cd792447d007673ce664",
+      "version_id": "av_9a639ef552006b49589526e06c225faa",
+      "source_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+      "provenance": {
+        "run_id": "run-7acc28a16a214569a9acb9fda735f593",
+        "requested_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "collected_at": "2026-12-03T09:14:53.117511Z",
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2-search"
+        },
+        "discovery_method": "hyperlink"
+      },
+      "title": "Laboratory nitrate results",
+      "language": "en",
+      "text": "Laboratory nitrate results\nSynthetic test page.\nThe lab recorded 29 micrograms of nitrate.",
+      "passages": [
+        {
+          "start": 0,
+          "end": 26,
+          "passage_id": "p0000"
+        },
+        {
+          "start": 27,
+          "end": 47,
+          "passage_id": "p0001"
+        },
+        {
+          "start": 48,
+          "end": 90,
+          "passage_id": "p0002"
+        }
+      ],
+      "extraction": {
+        "name": "civiscope-html-text",
+        "version": "1"
+      },
+      "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+      "text_digest": "sha256:c24e3475e960fa33652cb01951f58edd28d4bdb3e752353926129f519aba6006",
+      "declared_published_at": null
+    }
+  ],
+  "passage_structure": [
+    {
+      "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+      "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+      "meta_version": "1",
+      "passages": [
+        {
+          "block_tag": "h1",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        },
+        {
+          "block_tag": "p",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        },
+        {
+          "block_tag": "p",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        },
+        {
+          "block_tag": "p",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.9167
+        }
+      ]
+    },
+    {
+      "version_id": "av_9a639ef552006b49589526e06c225faa",
+      "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+      "meta_version": "1",
+      "passages": [
+        {
+          "block_tag": "h1",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        },
+        {
+          "block_tag": "p",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        },
+        {
+          "block_tag": "p",
+          "in_header": false,
+          "in_chrome_container": false,
+          "css_chrome_match": false,
+          "link_density": 0.0
+        }
+      ]
+    }
+  ],
+  "discovery_trace": [
+    {
+      "sequence": 0,
+      "url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "method": "seed",
+      "parent_url": null,
+      "depth": 0,
+      "decision": "enqueued",
+      "relevance_score": null,
+      "hint": ""
+    },
+    {
+      "sequence": 1,
+      "url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+      "method": "hyperlink",
+      "parent_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "depth": 1,
+      "decision": "enqueued",
+      "relevance_score": 0.75,
+      "hint": "Lab results"
+    }
+  ],
+  "relationships": [
+    {
+      "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+      "target_version_id": "av_9a639ef552006b49589526e06c225faa",
+      "relationship_type": "explicit_hyperlink",
+      "supporting_spans": [
+        {
+          "start": 114,
+          "end": 125,
+          "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+          "quote": "Lab results"
+        }
+      ],
+      "method": {
+        "name": "civiscope-link-extractor",
+        "version": "1"
+      },
+      "limitations": [],
+      "basis": "observed"
+    }
+  ],
+  "budget": {
+    "page_fetch_attempts": 2,
+    "discovery_requests": 1,
+    "retries": 0,
+    "robots_requests": 2,
+    "http_requests": 5,
+    "bytes_received": 990,
+    "elapsed_seconds": 0.002
+  },
+  "coverage_limitations": [
+    {
+      "code": "bounded_scope",
+      "detail": "Policy public-link-demo (2-search) admitted 2 exact document URL(s) across 2 HTTPS origin(s), to depth 2. Admission follows relevant links and is not an exhaustive search."
+    },
+    {
+      "code": "bounded_scope",
+      "detail": "https://bulletin.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+    },
+    {
+      "code": "bounded_scope",
+      "detail": "https://laboratory.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+    },
+    {
+      "code": "bounded_scope",
+      "detail": "Claim-driven search (tavily) ran 1 query(ies), traced 0 candidate hit(s), and fetched 0 original page(s)."
+    },
+    {
+      "code": "discovery_unavailable",
+      "detail": "https://api.tavily.com/search: http_error"
+    },
+    {
+      "code": "missing_dates",
+      "detail": "2 document(s) declare no publication date and 0 declare one that is not an exact instant."
+    },
+    {
+      "code": "bounded_scope",
+      "detail": "HTTP total includes 0 DNS-over-HTTPS request(s)."
+    }
+  ]
+}
