@@ -2018,6 +2018,7 @@ export function CitizenDashboard({
                       gap={req.gap}
                       kind={req.kind}
                       requestId={req.id}
+                      tr={tr}
                     >
                       <p className="hosted-subnote">
                         <strong>{t("portal.r.37")}</strong> {req.investigationTitle}

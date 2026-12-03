@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, useRef } from "react";
 
 import { EvidenceNeeded } from "@/components/evidence-needed";
+import { useI18n } from "@/lib/i18n/react";
 import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   parseEvidenceRequests,
@@ -43,6 +44,13 @@ export function CitizenDossierView({
   onCorrectionSaved: () => Promise<void>;
   onContributeToRequest: (investigationId: string, evidenceRequestId: string) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // Loaders read the language through a ref, so switching language does not refetch versions.
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  }, [tr]);
   const investigationId = detail.investigation_id;
   const currentRecord = detail.current_version ? parseVersion(detail.current_version) : null;
 
@@ -85,7 +93,7 @@ export function CitizenDossierView({
         if (abort.signal.aborted) return;
         const parsed = parseHistory(body);
         setHistory(parsed);
-        setHistoryError(parsed ? "" : "Version history could not be parsed.");
+        setHistoryError(parsed ? "" : trRef.current.t("portal.dossier.2"));
       })
       .catch((err) => {
         if (!abort.signal.aborted) {
@@ -134,7 +142,7 @@ export function CitizenDossierView({
             id: selectedVersionId,
             record: null,
             view: UNAVAILABLE,
-            error: "Saved version could not be parsed.",
+            error: trRef.current.t("portal.dossier.3"),
           });
           return;
         }
@@ -211,9 +219,9 @@ export function CitizenDossierView({
 
   if (!detail.current_version) {
     return (
-      <section className="hosted-panel citizen-card" aria-label="Assembled dossier">
-        <h3>Assembled dossier</h3>
-        <p className="hosted-subnote">Waiting for the first assembled version to complete.</p>
+      <section className="hosted-panel citizen-card" aria-label={t("portal.dossier.4")}>
+        <h3>{t("portal.dossier.4")}</h3>
+        <p className="hosted-subnote">{t("portal.dossier.5")}</p>
       </section>
     );
   }
@@ -224,18 +232,18 @@ export function CitizenDossierView({
       : [];
 
   return (
-    <section className="hosted-panel citizen-card citizen-stack" aria-label="Assembled dossier">
+    <section className="hosted-panel citizen-card citizen-stack" aria-label={t("portal.dossier.4")}>
       <div className="citizen-card-head">
-        <h3>Assembled dossier &amp; version history</h3>
+        <h3>{t("portal.dossier.6")}</h3>
         <div className="citizen-hero-badges">
           <StatusBadge label={`Revision ${detail.revision}`} tone="neutral" />
-          {detail.update_pending ? <StatusBadge label="Update pending" tone="warn" /> : null}
+          {detail.update_pending ? <StatusBadge label={t("portal.dossier.7")} tone="warn" /> : null}
         </div>
       </div>
 
       {historyError ? <p role="alert" className="form-alert">{historyError}</p> : null}
       {history?.items.length ? (
-        <div className="workspace-toolbar" aria-label="Version history">
+        <div className="workspace-toolbar" aria-label={t("portal.dossier.8")}>
           {history.items.map((record) => (
             <button
               key={record.id}
@@ -249,17 +257,17 @@ export function CitizenDossierView({
           ))}
           {selectedVersionId ? (
             <button type="button" className="button-secondary" onClick={() => setSelectedVersionId(null)}>
-              Back to current version
+              {t("portal.dossier.9")}
             </button>
           ) : null}
           {after > 0 ? (
             <button type="button" className="button-secondary" onClick={() => setAfter(0)}>
-              First versions
+              {t("portal.dossier.10")}
             </button>
           ) : null}
           {history.next !== null ? (
             <button type="button" className="button-secondary" onClick={() => setAfter(history.next ?? 0)}>
-              More versions
+              {t("portal.dossier.11")}
             </button>
           ) : null}
         </div>
@@ -288,7 +296,7 @@ export function CitizenDossierView({
 
           {analysisStatus.kind !== "ok" || analysisStatus.limitations.length > 0 ? (
             <section
-              aria-label="Analysis limitations"
+              aria-label={t("portal.dossier.12")}
               className={analysisStatus.degraded ? "hosted-panel form-alert" : "hosted-panel"}
               role={analysisStatus.degraded ? "alert" : "status"}
               data-analysis-status={analysisStatus.kind}
@@ -313,7 +321,7 @@ export function CitizenDossierView({
             </section>
           ) : null}
 
-          <section aria-label="Relationships">
+          <section aria-label={t("portal.dossier.13")}>
             <h4>Relationships ({activeRecord.dossier.version.relationships.length})</h4>
             {activeRecord.dossier.version.relationships.length ? (
               <ul className="published-list">
@@ -326,7 +334,7 @@ export function CitizenDossierView({
                       <div className="citizen-card-head">
                         <div className="citizen-hero-badges">
                           <StatusBadge
-                            label={isInferred ? "Machine suggestion" : "Observed"}
+                            label={isInferred ? t("portal.dossier.14") : t("portal.dossier.15")}
                             tone={isInferred ? "inferred" : "observed"}
                           />
                           <StatusBadge label={rel.relationship_type} tone="neutral" />
@@ -351,7 +359,7 @@ export function CitizenDossierView({
                               setRejectNotice("");
                             }}
                           >
-                            Reject suggestion
+                            {t("portal.dossier.16")}
                           </button>
                         </div>
                       ) : null}
@@ -359,7 +367,7 @@ export function CitizenDossierView({
                         <form className="auth-form" onSubmit={handleSubmitReject}>
                           <div className="field-group">
                             <label className="field-label" htmlFor={`reject-reason-${relationshipId}`}>
-                              Citizen correction reason (non-authoritative)
+                              {t("portal.dossier.17")}
                             </label>
                             <textarea
                               id={`reject-reason-${relationshipId}`}
@@ -377,7 +385,7 @@ export function CitizenDossierView({
                           {rejectError ? <p role="alert" className="form-alert">{rejectError}</p> : null}
                           <div className="workspace-toolbar">
                             <button type="submit" className="button-primary" disabled={rejectBusy}>
-                              {rejectBusy ? "Submitting..." : "Submit rejection"}
+                              {rejectBusy ? t("portal.dossier.18") : t("portal.dossier.19")}
                             </button>
                             <button
                               type="button"
@@ -398,12 +406,12 @@ export function CitizenDossierView({
                 })}
               </ul>
             ) : (
-              <p className="hosted-subnote">No relationships recorded in this version.</p>
+              <p className="hosted-subnote">{t("portal.dossier.20")}</p>
             )}
           </section>
 
-          <section aria-label="Live evidence requests">
-            <h4>Live evidence requests</h4>
+          <section aria-label={t("portal.dossier.21")}>
+            <h4>{t("portal.dossier.21")}</h4>
             <EvidenceNeeded
               sequence={activeRecord.sequence}
               hasPreviousVersion={Boolean(activeRecord.previousId)}
@@ -439,7 +447,7 @@ export function CitizenDossierView({
             ) : null}
           </section>
 
-          <section aria-label="Stored sources">
+          <section aria-label={t("portal.dossier.22")}>
             <h4>Stored sources ({activeRecord.dossier.version.artifacts.length})</h4>
             <ul className="published-list">
               {activeRecord.dossier.version.artifacts.map(({ version_id, source_url }) => {
@@ -468,7 +476,7 @@ export function CitizenDossierView({
         );
       })() : (
         <p className="hosted-subnote">
-          Assembled version payload is not available in this response.
+          {t("portal.dossier.23")}
         </p>
       )}
     </section>
@@ -476,15 +484,22 @@ export function CitizenDossierView({
 }
 
 function DeclaredPublicationDate({ declared }: { declared: DeclaredField }) {
-  if (declared.kind === "none") return "No declared date in metadata";
-  if (declared.kind === "unreadable") return "The declared date could not be read.";
+  const tr = useI18n();
+  const { t } = tr;
+  if (declared.kind === "none") return t("reader.noDeclared");
+  if (declared.kind === "unreadable") return t("reader.unreadable");
   const date = classifyDeclaredDate(declared.value);
-  if (date.kind === "none") return "No declared date in metadata";
+  if (date.kind === "none") return t("reader.noDeclared");
   return (
     <>
       {date.kind === "exact" ? <time dateTime={date.iso}>{formatUtc(date.iso)}</time> : null}
       {date.kind === "exact" ? " " : null}
-      <span>“{date.raw}” ({date.kind === "notExact" ? "no exact time, " : null}from {sourceFieldLabel(date.sourceField)})</span>
+      <span>
+        {t(date.kind === "notExact" ? "reader.notExactFrom" : "reader.exactFrom", {
+          raw: date.raw,
+          field: tr.maybe(`reader.field.${sourceFieldLabel(date.sourceField).replaceAll(" ", "_")}`) ?? sourceFieldLabel(date.sourceField),
+        })}
+      </span>
     </>
   );
 }
@@ -504,6 +519,7 @@ function CitizenStoredSource({
   label: string;
   requestedHighlight?: { span: SpanRange | null; token: number } | null;
 }) {
+  const { t } = useI18n();
   const [opened, setOpened] = useState<{
     source: NonNullable<ReturnType<typeof citizenEvidenceSource>>;
     artifact: ArtifactVersion | null;
@@ -562,7 +578,7 @@ function CitizenStoredSource({
     <div>
       <p className="hosted-subnote">{label}</p>
       <button type="button" className="button-secondary" disabled={busy} onClick={() => void openSource()}>
-        {busy ? "Opening..." : "Read stored text"}
+        {busy ? t("portal.dossier.24") : t("portal.dossier.25")}
       </button>
       {error ? <p role="alert" className="form-alert">{error}</p> : null}
     </div>
@@ -576,36 +592,36 @@ function CitizenStoredSource({
 
   return (
     <div className="citizen-card citizen-stored-source">
-      {source.kind === "restricted" ? <p className="hosted-subnote">Stored text is unavailable.</p> : (
+      {source.kind === "restricted" ? <p className="hosted-subnote">{t("portal.dossier.26")}</p> : (
         <>
           {artifact?.title ? <h5>{artifact.title}</h5> : null}
           <p className="hosted-subnote">
-            {source.fictional ? "Fictional source address" : "Original source"}{" "}
+            {source.fictional ? t("portal.dossier.27") : t("portal.dossier.28")}{" "}
             {source.href ? <a href={source.href} rel="noreferrer">{source.address}</a> : <code>{source.address}</code>}
           </p>
           {artifact ? (
             <dl className="hosted-provenance citizen-source-provenance">
               <div>
-                <dt>Collected</dt>
+                <dt>{t("portal.dossier.29")}</dt>
                 <dd>{artifact.provenance.collected_at
                   ? <time dateTime={artifact.provenance.collected_at}>{formatUtc(artifact.provenance.collected_at)}</time>
-                  : "Unknown"}</dd>
+                  : t("portal.dossier.30")}</dd>
               </div>
               <div>
-                <dt>Declared publication date</dt>
+                <dt>{t("portal.dossier.31")}</dt>
                 <dd><DeclaredPublicationDate declared={artifact.declared} /></dd>
               </div>
             </dl>
           ) : null}
           {source.licence ? (
             <p className="hosted-subnote">
-              {source.govukAttribution ? "Contains public sector information licensed under the " : "Licence "}
+              {source.govukAttribution ? t("portal.dossier.32") : t("portal.dossier.33")}{" "}
               {source.licence.href
                 ? <a href={source.licence.href} rel="noreferrer">{source.licence.name}</a>
                 : source.licence.name}.
             </p>
           ) : null}
-          {source.kind === "link_only" ? <p className="hosted-subnote">Link-only reference. Read the original for the text.</p> : null}
+          {source.kind === "link_only" ? <p className="hosted-subnote">{t("portal.dossier.34")}</p> : null}
           {highlighted?.highlightApplied && activeSpan ? (
             <p className="field-hint" role="status">
               Highlighted exact stored span (offsets {activeSpan.start}–{activeSpan.end}).
@@ -637,7 +653,7 @@ function CitizenStoredSource({
       <div className="workspace-toolbar">
         {activeSpan && requestedHighlight ? (
           <button type="button" className="button-secondary" onClick={() => setClearedToken(requestedHighlight.token)}>
-            Clear highlight
+            {t("portal.dossier.35")}
           </button>
         ) : null}
         <button
@@ -648,7 +664,7 @@ function CitizenStoredSource({
             if (requestedHighlight) setClearedToken(requestedHighlight.token);
           }}
         >
-          Close stored text
+          {t("portal.dossier.36")}
         </button>
       </div>
     </div>
