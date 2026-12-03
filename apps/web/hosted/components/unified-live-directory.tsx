@@ -12,7 +12,7 @@ import { FeedCard, FeedSkeleton } from "./directory/feed-card";
 import { liveFeedItems, readPublicDirectory, type FeedItem } from "./directory/feed-item";
 
 const FILTERS = [
-  { key: "all", label: "All investigations" },
+  { key: "all", label: "All" },
   { key: "recent", label: "Recent" },
   { key: "needs-evidence", label: "Needs evidence" },
   { key: "public", label: "Public sources" },
@@ -58,7 +58,7 @@ function DirectorySearch({ filter, query }: { filter: Filter; query: string }) {
           name="q"
           type="search"
           defaultValue={query}
-          placeholder="Search title, topic or publisher"
+          placeholder="Find investigations"
           className="h-12 w-full rounded-lg border border-line-2 bg-bg pl-10 pr-3 text-base shadow-xs placeholder:text-fg-3"
         />
       </div>
@@ -153,6 +153,7 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
               key={key}
               href={href}
               prefetch={false}
+              aria-label={key === "all" ? "All investigations" : undefined}
               aria-current={key === filter ? "page" : undefined}
               onNavigate={(event) => {
                 event.preventDefault();
