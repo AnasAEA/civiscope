@@ -1,0 +1,23 @@
+[
+  {
+    "case": "caf-en",
+    "wall_seconds": 6.376,
+    "analysis_seconds": 4.8451,
+    "status": "sufficient",
+    "claim_comparison_profile": "semantic"
+  },
+  {
+    "case": "caf-fr",
+    "wall_seconds": 5.097,
+    "analysis_seconds": 3.9237,
+    "status": "sufficient",
+    "claim_comparison_profile": "semantic"
+  },
+  {
+    "case": "cpi-en",
+    "wall_seconds": 6.694,
+    "analysis_seconds": 5.5858,
+    "status": "sufficient",
+    "claim_comparison_profile": "semantic"
+  }
+]

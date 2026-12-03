@@ -1,0 +1,143 @@
+[
+  {
+    "case": "caf-live-en",
+    "version_record_id": "e4ccf330-645c-5722-b29a-a8d7fb38425a",
+    "machine_version_id": "mv_3545db6f8ca815f61fd5b6cc572c507a",
+    "question_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "sufficient",
+    "reason": "direct_passages",
+    "citations": [
+      {
+        "role": "answer",
+        "span": {
+          "start": 14554,
+          "end": 14637,
+          "artifact_version_id": "av_8c0b1055c42b9f17a5dbca5473a0629b",
+          "quote": "South Africa's Mamelodi Sundowns have been crowned CAF Men's Club of the Year 2026!"
+        },
+        "source_url": "https://www.cafonline.com/news/live-blog-caf-awards-2026-updates-as-african-footballs-finest-gather-in-lagos",
+        "language": "en-GB",
+        "text_digest": "sha256:43e8eed2af9abbf47801c587a9ea9dff486f1c4e672ca1c0a65f5cf4a51865f3"
+      },
+      {
+        "role": "answer",
+        "span": {
+          "start": 880,
+          "end": 937,
+          "artifact_version_id": "av_265d58065dadd0cf4bcac09b41a7feb6",
+          "quote": "Men's Club of the Year - Mamelodi Sundowns (South Africa)"
+        },
+        "source_url": "https://www.nairaland.com/8793149/2026-caf-awards-full-list",
+        "language": "en",
+        "text_digest": "sha256:70becdcd9aed858ade38696f72cbd266904abdae0eb282d9a58051117f96e5b0"
+      }
+    ],
+    "actionable_request_ids": [],
+    "collection": {
+      "page_fetch_attempts": 5,
+      "discovery_requests": 2,
+      "retries": 0,
+      "robots_requests": 5,
+      "http_requests": 24,
+      "bytes_received": 125966,
+      "elapsed_seconds": 4.938
+    }
+  },
+  {
+    "case": "caf-live-fr",
+    "version_record_id": "ee1c017a-815c-59d5-812b-faea96dda3f7",
+    "machine_version_id": "mv_5804188b2129ac623c23d4b484d01867",
+    "question_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "sufficient",
+    "reason": "direct_passages",
+    "citations": [
+      {
+        "role": "answer",
+        "span": {
+          "start": 14554,
+          "end": 14637,
+          "artifact_version_id": "av_8c0b1055c42b9f17a5dbca5473a0629b",
+          "quote": "South Africa's Mamelodi Sundowns have been crowned CAF Men's Club of the Year 2026!"
+        },
+        "source_url": "https://www.cafonline.com/news/live-blog-caf-awards-2026-updates-as-african-footballs-finest-gather-in-lagos",
+        "language": "en-GB",
+        "text_digest": "sha256:43e8eed2af9abbf47801c587a9ea9dff486f1c4e672ca1c0a65f5cf4a51865f3"
+      },
+      {
+        "role": "answer",
+        "span": {
+          "start": 880,
+          "end": 937,
+          "artifact_version_id": "av_a95054d3750f07260b4f697edec6bfe0",
+          "quote": "Men's Club of the Year - Mamelodi Sundowns (South Africa)"
+        },
+        "source_url": "https://www.nairaland.com/8793149/2026-caf-awards-full-list",
+        "language": "en",
+        "text_digest": "sha256:56d5be8422abae103344ea008faf3b1c7b85c048e05c8abfb1e1b7f45e658b5a"
+      }
+    ],
+    "actionable_request_ids": [],
+    "collection": {
+      "page_fetch_attempts": 5,
+      "discovery_requests": 2,
+      "retries": 0,
+      "robots_requests": 5,
+      "http_requests": 24,
+      "bytes_received": 125983,
+      "elapsed_seconds": 4.951
+    }
+  },
+  {
+    "case": "caf-published",
+    "version_record_id": "d6d69a66-dd34-5798-a5c3-409b9b13c3ad",
+    "machine_version_id": "mv_60b15e911efb13e0820cfea8aca2463e",
+    "question_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "insufficient",
+    "reason": "no_direct_passage",
+    "citations": [],
+    "actionable_request_ids": [
+      "erq_9015cd51c6871602d8f7f2886b603d02"
+    ],
+    "collection": {
+      "page_fetch_attempts": 5,
+      "discovery_requests": 0,
+      "retries": 0,
+      "robots_requests": 1,
+      "http_requests": 8,
+      "bytes_received": 60972,
+      "elapsed_seconds": 10.648
+    }
+  },
+  {
+    "case": "cpi-live",
+    "version_record_id": "8ebd6fe3-3dac-533b-999a-847bd6762c77",
+    "machine_version_id": "mv_d17c2da6428671fe40a947e3396ca05b",
+    "question_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "sufficient",
+    "reason": "direct_passages",
+    "citations": [
+      {
+        "role": "answer",
+        "span": {
+          "start": 128,
+          "end": 225,
+          "artifact_version_id": "av_8788b52dbeb6d31255ddcb5c05b14767",
+          "quote": "The 10 November BLS release shows US consumer prices up 0.4% month on month and core CPI up 0.3%."
+        },
+        "source_url": "https://www.fistotex.com/blog/us-cpi-october-2026-monthly-inflation-no-annual-rate-explained",
+        "language": "en-IN",
+        "text_digest": "sha256:25e0aee25cebe3ce9de7c2a0ab838a8e54495b70414acd24c2104933f3299969"
+      }
+    ],
+    "actionable_request_ids": [],
+    "collection": {
+      "page_fetch_attempts": 5,
+      "discovery_requests": 2,
+      "retries": 0,
+      "robots_requests": 5,
+      "http_requests": 24,
+      "bytes_received": 201159,
+      "elapsed_seconds": 5.725
+    }
+  }
+]
