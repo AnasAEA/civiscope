@@ -23,9 +23,9 @@ const bundle = JSON.parse(raw.toString("utf8"));
 const artifacts = bundle.run_result?.artifacts;
 if (!Array.isArray(artifacts)) throw new Error(`${source}: run_result.artifacts is missing`);
 
-// Not read by the web reader, and large. Outgoing link lists also hold third-party URLs, and one
-// CPI news slug ("...says-no-risk-washington-...") trips the credential pattern in
-// scripts/check-repo-safety.sh.
+// The redacted fixtures exercise the reader without outgoing link metadata. The graph
+// provenance tests supply their own links. One CPI news slug also trips the repository
+// credential check.
 const DROPPED = [
   "run_result.passage_structure",
   "run_result.discovery_trace",

@@ -154,7 +154,7 @@ async function main() {
 
   // Shape of the search-compatible analyzer (G2): same claim-comparison-1 contract, a new method
   // fingerprint, one saved page found by search, and one contradiction. Derived from archived V2
-  // so every span still matches its saved text; only these three things change.
+  // so every comparison span still matches its saved text.
   const SEARCH_PAGE = v2.run_result.artifacts.find((a) => a.version_id.startsWith("av_bd5181d")).version_id;
   const CONTRADICTED_CLAIM = "clm_4c887acb33702553b8027d9731193804";
   const searchVariant = structuredClone(v2);
@@ -166,6 +166,22 @@ async function main() {
   contradicted.status = "contradicts";
   contradicted.reason = "semantic_contradiction";
   Object.assign(contradicted.evidence[1], { relationship: "contradicts", reason: "semantic_contradiction" });
+
+  // Synthetic fetch attempts for the browser check. The archived bundle is exercised separately.
+  const graphAcquisitions = searchVariant.run_result.acquisitions.filter((item) => item.fetch_status === "fetched");
+  const parent = graphAcquisitions.find((item) => item.artifact_version_id === SEARCH_PAGE);
+  const linkedUrl = "https://linked-fetch.example.org/report";
+  parent.outgoing_links = [{ url: linkedUrl }];
+  const graphFailures = [
+    { requested_url: "https://failed-search.example.org/report", discovery_method: "search_index", discovery_parent_url: "https://index.example.org/search" },
+    { requested_url: "https://unknown-discovery.example.org/report", discovery_parent_url: parent.final_url },
+    { requested_url: "https://missing-link.example.org/report", discovery_method: "hyperlink", discovery_parent_url: parent.final_url },
+    { requested_url: linkedUrl, discovery_method: "hyperlink", discovery_parent_url: parent.final_url },
+  ];
+  searchVariant.run_result.acquisitions = [
+    ...graphAcquisitions,
+    ...graphFailures.map((failure) => ({ ...failure, fetch_status: "http_error" })),
+  ];
 
   const summaries = {
     [JOB_CPI]: summaryFor(JOB_CPI, "CPI archived analyzer replay (#162)", [v1, v2]),
@@ -322,6 +338,48 @@ async function main() {
       const node = page.locator(`[data-node-id="node:${SEARCH_PAGE}"]`);
       await node.waitFor({ timeout: 3000 });
       assert.match((await node.getAttribute("aria-label")) ?? "", /found via search/);
+    });
+
+    await check("Failed fetches share the same provenance in the graph and accessible list", async () => {
+      await page.goto(`${origin}/investigations/${JOB_SEARCH}?v=1`);
+      const graph = page.locator('[data-section="evidence-graph"]');
+      const inspector = graph.locator('[data-section="graph-inspector"]');
+      const legend = graph.getByRole("button", { name: /^Observed hyperlink/ });
+      await legend.waitFor();
+      const paths = graph.locator('path[data-edge-kind="observed_hyperlink"]');
+      assert.equal(await legend.innerText(), `Observed hyperlink (${await paths.count()})`);
+      assert.match(await legend.getAttribute("title"), /recorded in a collected page/);
+      const linkedTooltip = paths.locator("title").filter({ hasText: "Linked (not retrieved)" });
+      assert.equal(await linkedTooltip.count(), 1);
+      const description = (await linkedTooltip.textContent()).split(". The parent page")[0];
+      assert.match(description, /Stock Analysis|US consumer prices/i);
+      assert.match(description, /→ linked-fetch\.example\.org$/);
+
+      const labels = ["found via search", "discovery unconfirmed", "discovery unconfirmed", "found via link"];
+      for (const [index, failure] of graphFailures.entries()) {
+        const node = graph.locator(`[data-node-id="unreachable:${index}"]`);
+        assert.ok((await node.getAttribute("aria-label")).includes(labels[index]));
+        await node.press("Enter");
+        const details = await inspector.innerText();
+        assert.ok(details.includes(failure.requested_url));
+        assert.ok(details.includes(labels[index]));
+        if (index === 3) assert.ok(details.includes(description), details);
+        else assert.match(details, /connected edges \(0\)/i);
+      }
+      await shot(page, "graph-recorded-parent.png");
+
+      await graph.getByRole("button", { name: "Accessible list" }).click();
+      const list = graph.getByRole("list", { name: "Graph nodes" });
+      for (const [index, failure] of graphFailures.entries()) {
+        const details = await list.locator(`[data-node-id="unreachable:${index}"]`).innerText();
+        assert.ok(details.includes(failure.requested_url));
+        assert.ok(details.includes(labels[index]));
+        assert.equal(details.includes(description), index === 3);
+      }
+      assert.match(await list.locator(`[data-node-id="node:${SEARCH_PAGE}"]`).innerText(), /found via search/);
+      await shot(page, "graph-accessible-list.png");
+      await legend.click();
+      assert.equal(await list.getByText(description, { exact: true }).count(), 0);
     });
 
     await check("Fallback notice shows with zero evidence requests (Evidence Needed and Methodology)", async () => {

@@ -98,7 +98,10 @@ function makeCan2025Bundle() {
         requestedUrl: "https://external-press.example.org/blocked",
         finalUrl: null,
         fetchStatus: "blocked_by_robots",
+        discoveryMethod: null,
         discoveryParentUrl: `${baseUrl}/page-1`,
+        artifactVersionId: null,
+        outgoingLinkUrls: [],
         publisher: "external-press.example.org",
         errorCode: null,
       },
@@ -181,7 +184,8 @@ function makeCan2025Bundle() {
 
 test("buildInvestigationOverviewStats surfaces single-publisher concentration and separates observed vs suggested edges", () => {
   const bundle = makeCan2025Bundle();
-  const stats = buildInvestigationOverviewStats(bundle);
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  const stats = buildInvestigationOverviewStats(bundle, graph);
   assert.equal(stats.storedPages, 5);
   assert.equal(stats.publisherCount, 1);
   assert.equal(stats.singlePublisherConcentration, true);
@@ -214,13 +218,87 @@ test("buildEvidenceGraphModel distinguishes observed hyperlinks, shared wording,
   const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
   const graph = buildEvidenceGraphModel(bundle, grouped);
   assert.equal(graph.singlePublisherConcentration, true);
-  assert.equal(graph.countsByEdgeKind.observed_hyperlink, 2); // 1 stored link + 1 unreachable link
+  assert.equal(graph.countsByEdgeKind.observed_hyperlink, 1);
   assert.equal(graph.countsByEdgeKind.observed_shared_text, 1);
   assert.equal(graph.countsByEdgeKind.model_suggestion, 1);
   assert.equal(graph.countsByEdgeKind.evidence_gap, 2);
   assert.ok(graph.nodes.some((n) => n.kind === "seed"));
   assert.ok(graph.nodes.some((n) => n.kind === "unreachable"));
   assert.ok(graph.nodes.some((n) => n.kind === "gap"));
+});
+
+const failures = [
+  { name: "failed search fetch", method: "search_index", parent: "seed", link: true, label: "found via search" },
+  { name: "unknown discovery method", method: "future_index", parent: "seed", link: true, label: "discovery unconfirmed" },
+  { name: "recorded seed hyperlink", method: "hyperlink", parent: "seed", link: true, from: "av_can_1", label: "found via link" },
+  { name: "recorded non-seed hyperlink", method: "hyperlink", parent: "other", link: true, from: "av_can_2", label: "found via link" },
+  { name: "missing recorded parent", method: "hyperlink", parent: "missing", link: true, label: "discovery unconfirmed" },
+  { name: "parent without matching outgoing link", method: "hyperlink", parent: "seed", link: false, label: "discovery unconfirmed" },
+  { name: "legacy attempt without discovery method", method: null, parent: "seed", link: true, label: "discovery unconfirmed" },
+];
+
+for (const { name, method, parent, link, from, label } of failures) {
+  test(`graph provenance for ${name}`, () => {
+    const bundle = makeCan2025Bundle();
+    const failed = bundle.acquisitions[0];
+    const seedUrl = bundle.artifactsById.av_can_1.source_url;
+    const otherUrl = bundle.artifactsById.av_can_2.source_url;
+    failed.discoveryMethod = method;
+    failed.discoveryParentUrl =
+      parent === "seed" ? seedUrl : parent === "other" ? otherUrl : "https://missing.example.org/";
+    bundle.acquisitions.unshift(
+      {
+        ...failed,
+        requestedUrl: "https://redirect.example.org/",
+        finalUrl: seedUrl,
+        fetchStatus: "fetched",
+        discoveryMethod: "seed",
+        discoveryParentUrl: null,
+        artifactVersionId: "av_can_1",
+        outgoingLinkUrls: link ? [failed.requestedUrl] : [`${failed.requestedUrl}/different`],
+      },
+      {
+        ...failed,
+        requestedUrl: otherUrl,
+        finalUrl: otherUrl,
+        fetchStatus: "fetched",
+        discoveryMethod: "search_index",
+        discoveryParentUrl: "https://index.example.org/search",
+        artifactVersionId: "av_can_2",
+        outgoingLinkUrls: [failed.requestedUrl],
+      },
+    );
+    const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+    const node = graph.nodes.find((item) => item.url === failed.requestedUrl);
+    assert.ok(node);
+    assert.equal(node.discoveryMethod, method);
+    assert.equal(node.sublabel, `${label} · blocked by robots`);
+    const edges = graph.edges.filter((edge) => edge.to === node.id);
+    assert.deepEqual(edges.map((edge) => [edge.kind, edge.from]), from ? [["observed_hyperlink", `node:${from}`]] : []);
+    assert.equal(graph.countsByEdgeKind.observed_hyperlink, from ? 2 : 1);
+    const stats = buildInvestigationOverviewStats(bundle, graph);
+    assert.equal(stats.observedHyperlinkCount, graph.countsByEdgeKind.observed_hyperlink);
+  });
+}
+
+test("saved artifacts with missing discovery retain neutral provenance", () => {
+  const bundle = makeCan2025Bundle();
+  for (const artifact of Object.values(bundle.artifactsById)) artifact.provenance.discovery_method = null;
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  assert.equal(graph.nodes.find((node) => node.kind === "seed")?.url, bundle.seedUrl);
+  assert.ok(graph.nodes.filter((node) => node.versionId && node.kind !== "gap").every((node) => node.discoveryMethod === null));
+
+  bundle.seedUrl = "https://unsaved.example.org/submitted";
+  const graphWithoutSeed = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  assert.equal(graphWithoutSeed.nodes.find((node) => node.kind === "seed"), undefined);
+});
+
+test("the submitted URL identifies the seed when a contribution has its own seed", () => {
+  const bundle = makeCan2025Bundle();
+  bundle.artifactsById.av_can_2.provenance.discovery_method = "seed";
+  bundle.seedUrl = bundle.artifactsById.av_can_2.source_url;
+  const graph = buildEvidenceGraphModel(bundle, groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests));
+  assert.equal(graph.nodes.find((node) => node.kind === "seed")?.versionId, "av_can_2");
 });
 
 // The two published CAN V1 passages K checked in the #180 review, word for word.

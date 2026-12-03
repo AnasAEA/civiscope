@@ -41,7 +41,7 @@ export type InvestigationTabId =
   | "methodology";
 
 function discoveryLabel(method: string | null | undefined): string {
-  if (method === "seed") return "Submitted article";
+  if (method === "seed") return "Submitted source";
   if (method === "hyperlink") return "Found via link";
   if (method === "feed") return "Found via feed";
   if (method === "search_index") return "Found via search";
@@ -75,9 +75,9 @@ export function DossierWorkspace({
     }
   }, []);
 
-  const stats = buildInvestigationOverviewStats(bundle);
   const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
   const graph = buildEvidenceGraphModel(bundle, grouped);
+  const stats = buildInvestigationOverviewStats(bundle, graph);
   const artifacts = Object.values(bundle.artifactsById);
   const partitioned = bundle.investigation
     ? partitionRelationships(
@@ -93,7 +93,7 @@ export function DossierWorkspace({
     {
       id: "connections",
       label: "Connections & Chronology",
-      count: stats.observedConnectionCount + stats.modelSuggestionCount,
+      count: partitioned ? partitioned.observed.length + partitioned.inferred.length : 0,
     },
     { id: "methodology", label: "Methodology & Limitations" },
   ];
@@ -279,7 +279,7 @@ export function DossierWorkspace({
             <ul className="grid gap-4 md:grid-cols-2">
               {artifacts.map((art) => {
                 const declared = art.declared;
-                const isSeed = art.provenance.discovery_method === "seed";
+                const isSeed = art.version_id === stats.seedVersionId;
                 return (
                   <li
                     key={art.version_id}
@@ -288,7 +288,7 @@ export function DossierWorkspace({
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge
-                          label={discoveryLabel(art.provenance.discovery_method)}
+                          label={isSeed ? "Submitted article" : discoveryLabel(art.provenance.discovery_method)}
                           tone={isSeed ? "ok" : "info"}
                         />
                         {art.provenance.collected_at ? (

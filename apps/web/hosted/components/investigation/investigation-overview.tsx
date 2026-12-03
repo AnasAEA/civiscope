@@ -54,7 +54,7 @@ export function InvestigationOverview({
 
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
-            <span className="text-[13px] font-medium">Observed connections</span>
+            <span className="text-[13px] font-medium">Observed graph connections</span>
             <GitBranch aria-hidden className="size-4 text-accent-deep" />
           </div>
           <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
@@ -67,7 +67,7 @@ export function InvestigationOverview({
           >
             {stats.modelSuggestionCount > 0
               ? `${stats.modelSuggestionCount} model ${stats.modelSuggestionCount === 1 ? "suggestion" : "suggestions"} kept separate`
-              : "Review links & passages"}
+              : "Review saved-page connections"}
           </button>
         </div>
 
@@ -102,7 +102,7 @@ export function InvestigationOverview({
               ) : null}
               {stats.failedAcquisitionCount > 0 ? (
                 <StatusBadge
-                  label={`${stats.failedAcquisitionCount} unreachable ${stats.failedAcquisitionCount === 1 ? "link" : "links"}`}
+                  label={`${stats.failedAcquisitionCount} failed ${stats.failedAcquisitionCount === 1 ? "fetch" : "fetches"}`}
                   tone="warn"
                 />
               ) : null}
@@ -112,7 +112,7 @@ export function InvestigationOverview({
                 ? `All ${stats.storedPages} stored pages in this version were collected from one domain (${stats.publishers[0]}). Hyperlinks within one publisher do not establish independent corroboration.`
                 : null}{" "}
               {stats.failedAcquisitionCount > 0
-                ? `${stats.failedAcquisitionCount} linked ${stats.failedAcquisitionCount === 1 ? "page could" : "pages could"} not be retrieved during collection. Inspect Methodology & Limitations for exact fetch outcomes.`
+                ? "See Methodology & Limitations for individual fetch outcomes."
                 : null}
             </p>
           </div>

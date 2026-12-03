@@ -6,7 +6,7 @@ import type {
   EvidenceRequestView,
   EvidenceRequestsView,
 } from "@/lib/evidence-requests";
-import type { ParsedLiveBundle } from "@/lib/live-bundle";
+import type { LiveAcquisitionItem, ParsedLiveBundle } from "@/lib/live-bundle";
 
 export type InvestigationOverviewStats = {
   storedPages: number;
@@ -188,7 +188,7 @@ function categoryForRequest(kind: string): {
   ) {
     return {
       id: "unreachable_sources",
-      title: "Unreachable or missing linked pages",
+      title: "Unavailable or missing sources",
       guidance:
         "The collector could not fetch a referenced page (for example due to robots rules or access controls). Submit an accessible public primary source if one exists.",
     };
@@ -213,8 +213,43 @@ function categoryForRequest(kind: string): {
   };
 }
 
+function findSubmittedArtifact(bundle: ParsedLiveBundle) {
+  return Object.values(bundle.artifactsById).find((artifact) => {
+    const method = artifact.provenance.discovery_method;
+    return (method === "seed" || method === null) &&
+      (artifact.provenance.requested_url === bundle.seedUrl || artifact.source_url === bundle.seedUrl);
+  }) ?? null;
+}
+
+function findHyperlinkParent(bundle: ParsedLiveBundle, acquisition: LiveAcquisitionItem) {
+  if (acquisition.discoveryMethod !== "hyperlink" || !acquisition.discoveryParentUrl) return null;
+
+  const parentVersions = new Set<string>();
+  for (const parent of bundle.acquisitions) {
+    if (
+      parent.fetchStatus === "fetched" &&
+      parent.finalUrl === acquisition.discoveryParentUrl &&
+      parent.artifactVersionId &&
+      bundle.artifactsById[parent.artifactVersionId]?.source_url === parent.finalUrl &&
+      parent.outgoingLinkUrls.includes(acquisition.requestedUrl)
+    ) {
+      parentVersions.add(parent.artifactVersionId);
+    }
+  }
+  return parentVersions.size === 1 ? [...parentVersions][0] : null;
+}
+
+function failedDiscoveryLabel(method: LiveAcquisitionItem["discoveryMethod"], hasHyperlink: boolean) {
+  if (method === "search_index") return "found via search";
+  if (method === "feed") return "found via feed";
+  if (method === "seed") return "submitted URL";
+  if (hasHyperlink) return "found via link";
+  return "discovery unconfirmed";
+}
+
 export function buildInvestigationOverviewStats(
-  bundle: ParsedLiveBundle
+  bundle: ParsedLiveBundle,
+  graph: EvidenceGraphModel
 ): InvestigationOverviewStats {
   const artifacts = Object.values(bundle.artifactsById);
   const storedPages = artifacts.length;
@@ -224,21 +259,12 @@ export function buildInvestigationOverviewStats(
   }
   const publishers = Array.from(publisherSet).sort();
 
-  const seedArtifact =
-    artifacts.find((a) => a.provenance.discovery_method === "seed") ?? artifacts[0] ?? null;
-
-  const relationships = bundle.investigation?.version.relationships ?? [];
-  let observedHyperlinkCount = 0;
-  let observedSharedTextCount = 0;
-  let modelSuggestionCount = 0;
-  for (const rel of relationships) {
-    if (rel.basis === "observed") {
-      if (rel.relationship_type === "explicit_hyperlink") observedHyperlinkCount += 1;
-      else observedSharedTextCount += 1;
-    } else {
-      modelSuggestionCount += 1;
-    }
-  }
+  const seedArtifact = findSubmittedArtifact(bundle);
+  const {
+    observed_hyperlink: observedHyperlinkCount,
+    observed_shared_text: observedSharedTextCount,
+    model_suggestion: modelSuggestionCount,
+  } = graph.countsByEdgeKind;
 
   const reqs =
     bundle.evidenceRequests?.kind === "available" ? bundle.evidenceRequests.requests : [];
@@ -253,7 +279,7 @@ export function buildInvestigationOverviewStats(
     storedPages,
     publishers,
     publisherCount: publishers.length,
-    singlePublisherConcentration: storedPages > 1 && publisherCountIsOne(publishers),
+    singlePublisherConcentration: graph.singlePublisherConcentration,
     observedHyperlinkCount,
     observedSharedTextCount,
     observedConnectionCount: observedHyperlinkCount + observedSharedTextCount,
@@ -267,10 +293,6 @@ export function buildInvestigationOverviewStats(
     seedPublisher: safeHost(seedArtifact?.source_url ?? bundle.seedUrl),
     seedVersionId: seedArtifact?.version_id ?? null,
   };
-}
-
-function publisherCountIsOne(publishers: string[]): boolean {
-  return publishers.length === 1;
 }
 
 export function groupAndPrioritizeEvidenceRequests(
@@ -384,9 +406,7 @@ export function buildEvidenceGraphModel(
   grouped: GroupedEvidenceRequests
 ): EvidenceGraphModel {
   const artifacts = Object.values(bundle.artifactsById);
-  const stats = buildInvestigationOverviewStats(bundle);
-  const seedArtifact =
-    artifacts.find((a) => a.provenance.discovery_method === "seed") ?? artifacts[0] ?? null;
+  const seedArtifact = findSubmittedArtifact(bundle);
 
   const otherSources = artifacts
     .filter((a) => !seedArtifact || a.version_id !== seedArtifact.version_id)
@@ -398,7 +418,7 @@ export function buildEvidenceGraphModel(
 
   const failedAcquisitions = bundle.acquisitions
     .filter((a) => a.fetchStatus !== "fetched")
-    .slice(0, 3);
+    .map((acquisition) => ({ acquisition, parentVersionId: findHyperlinkParent(bundle, acquisition) }));
 
   const openGapNodes = grouped.groups
     .flatMap((g) => g.featured)
@@ -433,7 +453,7 @@ export function buildEvidenceGraphModel(
       x: colX[0],
       y: Math.round(height / 2),
       column: 0,
-      discoveryMethod: seedArtifact.provenance.discovery_method ?? "seed",
+      discoveryMethod: seedArtifact.provenance.discovery_method,
       fetchStatus: "fetched",
     });
   }
@@ -472,16 +492,18 @@ export function buildEvidenceGraphModel(
         x: colX[1],
         y,
         column: 1,
-        discoveryMethod: a.provenance.discovery_method ?? "hyperlink",
+        discoveryMethod: a.provenance.discovery_method,
         fetchStatus: "fetched",
       });
     } else {
-      const acq = entry.acq;
+      const { acquisition: acq, parentVersionId } = entry.acq;
+      const status = acq.fetchStatus.replaceAll("_", " ");
+      const discovery = failedDiscoveryLabel(acq.discoveryMethod, parentVersionId !== null);
       nodes.push({
         id: `unreachable:${entry.index}`,
         kind: "unreachable",
         label: cleanLabel(acq.publisher || safeHost(acq.requestedUrl)),
-        sublabel: acq.fetchStatus.replaceAll("_", " "),
+        sublabel: `${discovery} · ${status}`,
         publisher: acq.publisher || safeHost(acq.requestedUrl),
         versionId: null,
         requestId: null,
@@ -489,7 +511,7 @@ export function buildEvidenceGraphModel(
         x: colX[1],
         y,
         column: 1,
-        discoveryMethod: "hyperlink",
+        discoveryMethod: acq.discoveryMethod,
         fetchStatus: acq.fetchStatus,
       });
     }
@@ -569,20 +591,18 @@ export function buildEvidenceGraphModel(
     });
   }
 
-  // Link unreachable acquisitions from seed if no explicit relationship exists
-  if (seedArtifact) {
-    const seedId = `node:${seedArtifact.version_id}`;
-    failedAcquisitions.forEach((acq, idx) => {
-      addEdge({
-        id: `acq-fail:${idx}`,
-        kind: "observed_hyperlink",
-        from: seedId,
-        to: `unreachable:${idx}`,
-        label: "Linked (not retrieved)",
-        detail: `Referenced link could not be saved (${acq.fetchStatus.replaceAll("_", " ")}).`,
-      });
+  failedAcquisitions.forEach(({ acquisition, parentVersionId }, idx) => {
+    const parentNode = parentVersionId && versionToNodeId.get(parentVersionId);
+    if (!parentNode) return;
+    addEdge({
+      id: `acq-fail:${idx}`,
+      kind: "observed_hyperlink",
+      from: parentNode,
+      to: `unreachable:${idx}`,
+      label: "Linked (not retrieved)",
+      detail: `The parent page linked to this URL. Fetch outcome was ${acquisition.fetchStatus.replaceAll("_", " ")}.`,
     });
-  }
+  });
 
   // Link open evidence gap nodes to their primary source node (or seed)
   const fallbackSourceId = seedArtifact ? `node:${seedArtifact.version_id}` : null;
@@ -606,7 +626,8 @@ export function buildEvidenceGraphModel(
     nodes,
     edges,
     countsByEdgeKind,
-    singlePublisherConcentration: stats.singlePublisherConcentration,
+    singlePublisherConcentration:
+      artifacts.length > 1 && new Set(artifacts.map((a) => safeHost(a.source_url))).size === 1,
   };
 }
 

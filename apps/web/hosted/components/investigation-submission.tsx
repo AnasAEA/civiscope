@@ -160,7 +160,7 @@ export function InvestigationSubmission({
               ? "Civiscope is saving dated copies of accessible pages and mapping observed evidence. Progress updates automatically."
               : completed
                 ? activeJob.state === "partial"
-                  ? "An initial dossier is ready. Some linked pages were unavailable or restricted, and those gaps are recorded."
+                  ? "An initial dossier is ready. It records any sources that were unavailable or restricted during collection."
                   : "Your dated evidence dossier and open evidence requests are ready to review."
                 : "Your original URL and notes are still saved so you can adjust them or try again."}
           </p>

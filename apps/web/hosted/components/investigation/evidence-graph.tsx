@@ -6,6 +6,7 @@ import { useState } from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type {
   EvidenceGraphModel,
+  GraphEdge,
   GraphEdgeKind,
   GraphNode,
 } from "../../lib/investigation-view-model";
@@ -18,7 +19,7 @@ const EDGE_STYLE: Record<
     label: "Observed hyperlink",
     stroke: "#067a70",
     badgeClass: "border-teal-600/35 bg-teal-50 text-teal-900",
-    note: "Direct link found in collected HTML (not endorsement).",
+    note: "Direct link recorded in a collected page. Source independence and corroboration require separate evidence.",
   },
   observed_shared_text: {
     label: "Shared wording",
@@ -98,9 +99,12 @@ export function EvidenceGraph({
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
   const selectedNode = (selectedId && nodeById.get(selectedId)) || graph.nodes[0] || null;
   const visibleEdges = graph.edges.filter((e) => enabledEdges[e.kind]);
-  const selectedEdges = selectedNode
-    ? visibleEdges.filter((e) => e.from === selectedNode.id || e.to === selectedNode.id)
-    : [];
+  const edgesForNode = (id: string) => visibleEdges.filter((edge) => edge.from === id || edge.to === id);
+  const selectedEdges = selectedNode ? edgesForNode(selectedNode.id) : [];
+
+  function describeEdge(edge: GraphEdge) {
+    return `${edge.label} · ${nodeById.get(edge.from)?.label} → ${nodeById.get(edge.to)?.label}`;
+  }
 
   function toggleEdge(kind: GraphEdgeKind) {
     setEnabledEdges((prev) => ({ ...prev, [kind]: !prev[kind] }));
@@ -121,8 +125,8 @@ export function EvidenceGraph({
             Sources, observed connections &amp; open evidence gaps
           </h2>
           <p className="max-w-[66ch] text-[14px] text-fg-2">
-            Select any node to inspect its publisher, discovery method, and connections. Observed links and shared
-            wording are shown separately from model suggestions and open gaps.
+            Select a node to inspect its discovery and connections. Source independence and corroboration
+            require separate evidence.
           </p>
         </div>
 
@@ -195,14 +199,14 @@ export function EvidenceGraph({
               viewBox={`0 0 ${graph.width} ${graph.height}`}
               className="h-auto w-full min-w-[540px]"
               role="group"
-              aria-label="Evidence graph linking submitted article, collected sources, and open evidence gaps"
+              aria-label="Evidence graph of the submitted article, source fetches, and open evidence gaps"
             >
               {/* Column headers */}
               <text x="130" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
                 SUBMITTED ARTICLE
               </text>
               <text x="460" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
-                COLLECTED &amp; LINKED SOURCES
+                SOURCES &amp; FAILED FETCHES
               </text>
               <text x="790" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
                 PRIORITIZED EVIDENCE GAPS
@@ -216,21 +220,25 @@ export function EvidenceGraph({
                 const style = EDGE_STYLE[edge.kind];
                 const isRelated =
                   selectedNode && (edge.from === selectedNode.id || edge.to === selectedNode.id);
-                const x1 = from.x + 105;
+                const sameColumn = from.column === to.column;
+                const x1 = from.x + (from.x < to.x ? 105 : -105);
                 const y1 = from.y;
-                const x2 = to.x - 105;
+                const x2 = to.x + (from.x > to.x ? 105 : -105);
                 const y2 = to.y;
-                const midX = (x1 + x2) / 2;
+                const midX = sameColumn ? x1 - 62 : (x1 + x2) / 2;
                 return (
                   <path
                     key={edge.id}
+                    data-edge-kind={edge.kind}
                     d={`M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`}
                     fill="none"
                     stroke={style.stroke}
                     strokeWidth={isRelated ? 2.6 : 1.75}
                     strokeOpacity={isRelated ? 0.95 : 0.45}
                     strokeDasharray={style.dash}
-                  />
+                  >
+                    <title>{describeEdge(edge)}. {edge.detail}</title>
+                  </path>
                 );
               })}
 
@@ -297,7 +305,7 @@ export function EvidenceGraph({
                         : selectedNode.kind === "gap"
                           ? "Open evidence gap"
                           : selectedNode.kind === "unreachable"
-                            ? "Unreachable link"
+                            ? "Fetch failed"
                             : "Collected source"
                     }
                     tone={
@@ -313,7 +321,9 @@ export function EvidenceGraph({
                   ) : null}
                 </div>
                 <h3 className="text-[16px] font-semibold leading-snug text-fg">{selectedNode.label}</h3>
-                {selectedNode.publisher ? (
+                {selectedNode.kind === "unreachable" || selectedNode.discoveryMethod === "search_index" ? (
+                  <p className="text-[13.5px] text-fg-2">{selectedNode.sublabel}</p>
+                ) : selectedNode.publisher ? (
                   <p className="text-[13.5px] text-fg-2">
                     Publisher: <code>{selectedNode.publisher}</code>
                   </p>
@@ -332,17 +342,11 @@ export function EvidenceGraph({
                     <p className="text-[13px] text-fg-3">No visible edges with current filters.</p>
                   ) : (
                     <ul className="space-y-1.5 text-[13px] text-fg-2">
-                      {selectedEdges.map((edge) => {
-                        const other = nodeById.get(
-                          edge.from === selectedNode.id ? edge.to : edge.from
-                        );
-                        return (
-                          <li key={edge.id} className="rounded-md border border-line bg-card px-2.5 py-1.5">
-                            <span className="font-medium text-fg">{edge.label}</span>
-                            {other ? <span> → {other.label}</span> : null}
-                          </li>
-                        );
-                      })}
+                      {selectedEdges.map((edge) => (
+                        <li key={edge.id} className="rounded-md border border-line bg-card px-2.5 py-1.5">
+                          {describeEdge(edge)}
+                        </li>
+                      ))}
                     </ul>
                   )}
                 </div>
@@ -386,12 +390,18 @@ export function EvidenceGraph({
         </div>
       ) : (
         <div className="space-y-2" data-section="graph-accessible-list">
-          <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50" aria-label="Graph nodes">
             {graph.nodes.map((node) => (
-              <li key={node.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <li key={node.id} data-node-id={node.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div className="min-w-0">
                   <p className="font-medium text-fg">{node.label}</p>
                   <p className="text-[13px] text-fg-2">{node.sublabel}</p>
+                  {node.kind === "unreachable" && node.url ? (
+                    <p className="break-all text-[12.5px] text-fg-3"><code>{node.url}</code></p>
+                  ) : null}
+                  {edgesForNode(node.id).map((edge) => (
+                    <p key={edge.id} className="text-[13px] text-fg-2">{describeEdge(edge)}</p>
+                  ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {node.versionId ? (
