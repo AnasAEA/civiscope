@@ -197,6 +197,7 @@ _INSTITUTION_WORDS = frozenset(
 _SPEAKER_OPENERS = (_GENERIC | _CONNECTORS) - _INSTITUTION_WORDS
 # Country codes are written like acronyms but say nothing about who is speaking.
 _PLACES = frozenset(["UK", "US", "USA", "EU", "UN", "GB", "NI"])
+_TWO_LETTER_ACRONYM = re.compile(r"[A-Z]{2}")
 # Recognized institutional abbreviations in reporting. An unfamiliar uppercase token can be a
 # surname, so it follows the ordinary name rule.
 _INSTITUTION_ACRONYMS = frozenset(
@@ -319,6 +320,9 @@ def _keys(phrase: str) -> tuple[set[str], bool]:
         if len(tokens) > 1:
             keys.add(" ".join(tokens))
         return keys, True
+    # "BP", "GM", "the EC": two capitals are an abbreviation, too short to be read as a surname.
+    if len(tokens) == 1 and _TWO_LETTER_ACRONYM.fullmatch(last) and last not in _PLACES:
+        return {last}, True
     if (
         len(last) > 2
         and last.casefold() not in _GENERIC
@@ -357,9 +361,9 @@ def name_mentions(key: str, passage: str) -> Iterable[re.Match[str]]:
     A name is matched in any capitalisation that starts with a capital: "Whitfield",
     "WHITFIELD", "WhitField", "CENTRAL STATISTICS OFFICE". A lowercase start is read as words,
     not as the name, so "young" is not Young and "home office" is not the Home Office. A
-    recognized institutional acronym only matches its uppercase spelling, so "Who" is not
-    the WHO."""
-    acronym = key in _INSTITUTION_ACRONYMS
+    recognized institutional acronym or a two-letter abbreviation matches only in capitals,
+    so "Who" is not the WHO and "Bp" is not BP."""
+    acronym = key in _INSTITUTION_ACRONYMS or _TWO_LETTER_ACRONYM.fullmatch(key) is not None
     for match in re.finditer(rf"(?<![\w]){re.escape(key)}(?![\w])", passage, re.IGNORECASE):
         text = match.group(0)
         if text == key if acronym else text[0].isupper():

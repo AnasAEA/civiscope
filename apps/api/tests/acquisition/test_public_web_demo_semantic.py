@@ -1,7 +1,9 @@
 import asyncio
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from acq_support import page, request
 from semantic_doubles import fake_comparator
@@ -49,6 +51,41 @@ def test_semantic_profile_keeps_request_ids_and_exact_spans(monkeypatch):
             assert quote == item.span.quote
     extracted = [c for c in comparisons.comparisons if c.claim.request_id is None]
     assert all(c.claim.claim_id.startswith("clm_") for c in extracted)
+
+
+@pytest.mark.parametrize(
+    ("capture_name", "claim_start"),
+    [
+        ("two_letter_bp", "Third-quarter profits fell 30%"),
+        ("two_letter_ec", "Eurozone growth will slow to 0.8%"),
+        ("two_letter_gm", "The carmaker will cut 2,000 jobs"),
+    ],
+)
+def test_two_letter_speaker_captures_cannot_verify_their_own_claim(
+    monkeypatch, capture_name, claim_start
+):
+    api_dir = Path(__file__).resolve().parents[2]
+    fixture = api_dir / "tests" / "fixtures" / "semantic" / f"{capture_name}.json"
+    monkeypatch.syspath_prepend(str(api_dir / "evaluation"))
+    import public_web_demo
+
+    comparator = fake_comparator()
+
+    def support(premises, hypotheses):
+        return np.tile([0.99, 0.005, 0.005], (len(premises), 1))
+
+    monkeypatch.setattr(comparator.models.verifier, "nli", support)
+    monkeypatch.setenv(semantic.PROFILE_ENV, "semantic")
+    monkeypatch.setattr(semantic, "comparator_from_env", lambda: comparator)
+    bundle = public_web_demo.analyze(json.loads(fixture.read_bytes()), [])
+    assert bundle["comparison_profile"]["used"] == "semantic"
+    (finding,) = [
+        item
+        for item in bundle["claim_comparisons"].comparisons
+        if item.claim.text.startswith(claim_start)
+    ]
+    assert (finding.status, finding.reason) == ("abstains", "no_independent_source")
+    assert any(item.reason == "reported_speaker" for item in finding.evidence)
 
 
 def test_missing_models_fall_back_to_the_deterministic_comparison(monkeypatch, tmp_path):
@@ -208,6 +245,12 @@ def test_speaker_case_is_symmetric_through_verification(
         ("OnS", "ONS figures show", False),
         ("FBI", "FBI figures show", True),
         ("FBI", "Records from Fbi show", False),
+        ("BP", "BP figures show", True),
+        ("BP", "Records from Bp show", False),
+        ("EC", "EC figures show", True),
+        ("EC", "Records from ECOM show", False),
+        ("IS", "IS figures show", True),
+        ("IS", "Is that right? Records show", False),
         ("ED YOUNG", "Records on young families show", False),
         ("Ed Young", "YOUNG FAMILIES gained access. Records show", True),
         ("Dana Whitfield", "The WHITFIELDS estate records show", False),

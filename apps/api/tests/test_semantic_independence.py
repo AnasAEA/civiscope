@@ -1,3 +1,5 @@
+from itertools import product
+from string import ascii_uppercase
 from types import SimpleNamespace
 
 import numpy as np
@@ -56,6 +58,50 @@ def test_an_organization_is_named_by_its_full_name_not_its_last_word():
     speakers = reported_speakers("Waiting lists fell in August, NHS England said.")
     assert "NHS" in speakers
     assert "England" not in speakers
+
+
+def test_two_letter_speakers_respect_openers_country_codes_and_boundaries():
+    excluded = {
+        "AN",
+        "AS",
+        "AT",
+        "BY",
+        "DE",
+        "DR",
+        "DU",
+        "HE",
+        "IF",
+        "IN",
+        "IT",
+        "LA",
+        "LE",
+        "MR",
+        "MS",
+        "OF",
+        "ON",
+        "OR",
+        "SO",
+        "TO",
+        "WE",
+    } | {"EU", "GB", "NI", "UK", "UN", "US"}
+    for pair in product(ascii_uppercase, repeat=2):
+        token = "".join(pair)
+        keys = frozenset() if token in excluded else frozenset({token})
+        for claim in (f"{token} said it.", f"The figure fell, according to the {token}."):
+            assert reported_speakers(claim, whole_names=True) == keys, claim
+            assert not reported_speakers(claim, people_only=True), claim
+        if not keys:
+            continue
+        assert names_speaker(f"({token})", keys) == token
+        assert names_speaker(f"{token}'s forecast", keys) == token
+        assert names_speaker(f"{token}-led report", keys) == token
+        for other in (token.title(), token.lower(), f"A{token}", f"{token}1", f"{token}_name"):
+            assert names_speaker(other, keys) is None, (token, other)
+
+
+@pytest.mark.parametrize("token", ["A1", "A_", "FÜ", "Bp", "Is", "USA"])
+def test_two_letter_acronym_rule_keeps_nonletters_and_ordinary_words_out(token):
+    assert not reported_speakers(f"{token} said it.")
 
 
 def test_a_passage_reporting_the_speaker_is_attributed():
