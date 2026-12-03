@@ -761,7 +761,7 @@ export function UnifiedInvestigation({
     if (!authReady || !submissionStorageReady) {
       return (
         <div className="mx-auto max-w-2xl space-y-3">
-          <h1 className="text-h1">Investigate a public web page</h1>
+          <h1 className="text-h1">Start from a public article</h1>
           <p className="text-lead text-fg-2" role="status">Preparing the investigation form…</p>
         </div>
       );

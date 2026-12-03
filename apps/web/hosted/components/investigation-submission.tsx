@@ -50,6 +50,17 @@ function isCompletedJob(job: LiveJobSummary): boolean {
   return job.state === "complete" || job.state === "partial";
 }
 
+// Sharing is the step that brings in contributors, so the advice depends on who can already see it.
+function nextStepCopy(visibility: LiveVisibility): string {
+  if (visibility === "public_open") {
+    return "Next, read what each claim rests on, then share the investigation's link with your group so the people who know where the evidence is can answer its open requests.";
+  }
+  if (visibility === "public_read") {
+    return "Next, read what each claim rests on, then share the investigation's link with your group. To let others answer its open requests, open it to contributions from the investigation page.";
+  }
+  return "Next, read what each claim rests on. It is private for now: to share it with your group or let others answer its open requests, change who can see it from the investigation page.";
+}
+
 export function InvestigationSubmission({
   draft,
   onDraftChange,
@@ -155,13 +166,18 @@ export function InvestigationSubmission({
           </h1>
           <p className="text-lead text-fg-2">
             {running
-              ? "Civiscope is saving dated copies of accessible pages and mapping observed evidence. Progress updates automatically."
+              ? "Civiscope is saving dated copies of the article and the pages it links to, then comparing the article's claims with them. Progress updates automatically."
               : completed
                 ? activeJob.state === "partial"
                   ? "An initial dossier is ready. It records any sources that were unavailable or restricted during collection."
-                  : "Your dated evidence dossier and open evidence requests are ready to review."
+                  : "The saved pages, the compared claims and the open evidence requests are ready to review."
                 : "Your original URL and notes are still saved so you can adjust them or try again."}
           </p>
+          {completed ? (
+            <p className="text-[15px] leading-relaxed text-fg-2" data-section="submission-next-step">
+              {nextStepCopy(activeJob.visibility ?? draft.visibility)}
+            </p>
+          ) : null}
         </header>
 
         <section
@@ -313,10 +329,11 @@ export function InvestigationSubmission({
     <div className="mx-auto max-w-2xl space-y-8">
       <header className="space-y-3">
         <p className="hosted-kicker">New investigation</p>
-        <h1 className="text-h1">Investigate a public web page</h1>
+        <h1 className="text-h1">Start from a public article</h1>
         <p className="text-lead text-fg-2">
-          Paste a public article or report URL. Civiscope saves dated copies of accessible pages,
-          maps observed links and shared passages, and flags claims that still need primary sources.
+          Every investigation begins with one public article URL. Civiscope saves a dated copy of the article and of the
+          pages it links to, compares the article&apos;s claims with them, and opens evidence requests for what they
+          cannot answer.
         </p>
       </header>
 
@@ -354,7 +371,7 @@ export function InvestigationSubmission({
 
         <div className="field-group">
           <label htmlFor="submission-seed-url" className="field-label text-[15px] font-semibold">
-            Article or report URL
+            Public article URL
           </label>
           <input
             ref={urlInputRef}
@@ -366,7 +383,7 @@ export function InvestigationSubmission({
             required
             maxLength={MAX_SUBMISSION_URL_LENGTH}
             className="field-input"
-            placeholder="https://publisher.org/news/report"
+            placeholder="https://publisher.org/news/article"
             value={draft.url}
             disabled={isBusy}
             aria-invalid={showUrlError ? "true" : "false"}
@@ -407,14 +424,14 @@ export function InvestigationSubmission({
                 Ready to check this public HTTPS address.
               </span>
             ) : (
-              "Use a public https:// page without tracking parameters (?…) or page anchors (#…)."
+              "The article your group is discussing, as a public https:// page without tracking parameters (?…) or page anchors (#…)."
             )}
           </p>
         </div>
 
         <div className="field-group">
           <label htmlFor="submission-question" className="field-label text-[15px] font-semibold">
-            What do you want to verify?{" "}
+            Investigation focus{" "}
             <span className="optional">(optional)</span>
           </label>
           <textarea
@@ -423,14 +440,16 @@ export function InvestigationSubmission({
             rows={3}
             maxLength={MAX_SUBMISSION_QUESTION_LENGTH}
             className="field-input"
-            placeholder="e.g. Does the underlying official report support the figure quoted in this article?"
+            placeholder="e.g. Has the council actually voted to close the library?"
             value={draft.question}
             disabled={isBusy}
             aria-describedby="submission-question-hint"
             onChange={(e) => updateField("question", e.target.value)}
           />
           <p id="submission-question-hint" className="field-hint">
-            A plain-language question helps focus the dossier and any follow-up evidence requests.
+            The question your group wants settled. It is shown at the top of the investigation and in the directory, so
+            contributors know what to look for. Civiscope does not answer it automatically: the analysis always starts
+            from the article and the pages it links to.
           </p>
         </div>
 
@@ -468,7 +487,7 @@ export function InvestigationSubmission({
             Who can see this investigation?
           </legend>
           <p className="field-hint">
-            New investigations start Private by default. You can change visibility later.
+            New investigations start Private by default. You can change this later from the investigation page.
           </p>
           <div className="grid gap-2.5 pt-1" role="radiogroup" aria-label="Investigation visibility">
             {SUBMISSION_VISIBILITY_OPTIONS.map((option) => {

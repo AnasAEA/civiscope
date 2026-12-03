@@ -352,6 +352,17 @@ async function main() {
     await page.getByRole("button", { name: /Sign in with Google & start/i }).waitFor({ state: "visible", timeout: 15_000 });
 
     // 1. Verify initial layout, default private visibility, collapsed optional title, and axe
+    // The form says it starts from one public article and that the focus is not answered automatically.
+    await page.getByRole("heading", { level: 1, name: "Start from a public article", exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Public article URL", { exact: true }).getAttribute("id"), "submission-seed-url");
+    const focusInput = page.getByLabel("Investigation focus (optional)", { exact: true });
+    assert.equal(await focusInput.getAttribute("id"), "submission-question");
+    assert.equal(await focusInput.getAttribute("maxlength"), "280", "The focus must stop at the gateway's 280 characters");
+    assert.match(
+      await page.locator("#submission-question-hint").innerText(),
+      /does not answer it automatically: the analysis always starts\s+from the article/
+    );
+    assert.equal(await page.getByText("What do you want to verify?").count(), 0);
     await assertNoHorizontalOverflow(page, "desktop-initial-1440");
     await runAxeAudit(page, "desktop-initial-1440");
     const privateRadio = page.locator('input[type="radio"][name="visibility"][value="private"]');
@@ -543,6 +554,11 @@ async function main() {
     await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible", timeout: 10_000 });
     const openHref = await page.getByRole("link", { name: /^Open investigation$/i }).getAttribute("href");
     assert.equal(openHref, "/investigations/job-sub-001");
+    // The job is public and open, so the next step is sharing it with the group, not changing visibility.
+    assert.match(
+      await page.locator('[data-section="submission-next-step"]').innerText(),
+      /share the investigation's link with your group so the people who know where the evidence is/
+    );
     await maybeShot(page, "04-submission-complete-1440.png");
     await runAxeAudit(page, "desktop-complete-1440");
 

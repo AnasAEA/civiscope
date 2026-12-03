@@ -7,7 +7,7 @@ import { unifiedLiveEnabled } from "../../../lib/unified-live-server";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Start investigation",
-  description: "Submit a public HTTPS article URL to start a dated Civiscope investigation.",
+  description: "Start a Civiscope investigation from a public article URL: saved pages, compared claims and open evidence requests your group can check.",
 };
 
 export default function NewInvestigationPage() {

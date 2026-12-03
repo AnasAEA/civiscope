@@ -4,7 +4,9 @@ import type { LiveJobSummary } from "./live-api-client";
 export const SUBMISSION_DRAFT_STORAGE_KEY = "civiscope:investigation-submission-draft:v1";
 export const SUBMISSION_ATTEMPT_STORAGE_KEY = "civiscope:investigation-submission-attempt:v1";
 export const MAX_SUBMISSION_URL_LENGTH = 2048;
-export const MAX_SUBMISSION_QUESTION_LENGTH = 500;
+// The live gateway answers 422 for a focus longer than 280 characters (clean_label in
+// apps/api/evaluation/public_web_live.py), so the form must not accept more.
+export const MAX_SUBMISSION_QUESTION_LENGTH = 280;
 export const MAX_SUBMISSION_TITLE_LENGTH = 160;
 
 export type SubmissionDraft = {
@@ -65,7 +67,7 @@ export const SUBMISSION_VISIBILITY_OPTIONS: readonly SubmissionVisibilityOption[
   {
     value: "public_open",
     label: "Public — open to contributions",
-    summary: "Listed publicly and lets signed-in citizens submit primary sources for open evidence requests.",
+    summary: "Listed publicly, and signed-in citizens can send primary sources for its open evidence requests. Choose this when you want your group's help.",
   },
 ] as const;
 
@@ -91,7 +93,7 @@ const PHASE_COPY: Record<SubmissionPhaseId, { label: string; description: string
   },
   analyzing: {
     label: "Analyzing evidence",
-    description: "Mapping observed links, passages, and open evidence requests.",
+    description: "Comparing the article's claims with the saved pages and listing open evidence requests.",
   },
   finished: {
     label: "Ready",
