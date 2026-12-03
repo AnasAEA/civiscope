@@ -27,6 +27,16 @@ from civiscope_api.acquisition.external import (
 )
 from civiscope_api.acquisition.fetch import JSON_TYPES
 from civiscope_api.acquisition.public_links import MAX_DOCUMENTS, MAX_ORIGINS, PublicLinkSource
+from civiscope_api.acquisition.question_focus import (
+    EVENT,
+    MONTHS,
+    YEAR,
+    QueryFocus,
+    facets,
+    market,
+    months,
+    navigation,
+)
 from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, terms, url_words
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
 from civiscope_api.acquisition.urls import normalize_url, origin_of
@@ -385,6 +395,124 @@ def generate_claim_queries(
     return tuple(queries[:max_queries])
 
 
+_QUERY_CUES = {
+    "fr": {
+        "winner": "lauréats",
+        "men": "masculin",
+        "women": "féminin",
+        "club": "club",
+        "team": "équipe",
+        "national": "nationale",
+        "player": "joueur",
+        "coach": "entraîneur",
+        "referee": "arbitre",
+        "goalkeeper": "gardien",
+        "monthly": "mensuel",
+        "annual": "annuel",
+        "headline": "global",
+        "core": "sous-jacent",
+        "adjusted": "désaisonnalisé",
+        "launch": "décollage",
+        "reopen": "réouverture",
+    },
+    "en": {
+        "winner": "winners",
+        "men": "men",
+        "women": "women",
+        "club": "club",
+        "team": "team",
+        "national": "national",
+        "player": "player",
+        "coach": "coach",
+        "referee": "referee",
+        "goalkeeper": "goalkeeper",
+        "monthly": "monthly",
+        "annual": "annual",
+        "headline": "headline",
+        "core": "core",
+        "adjusted": "seasonally adjusted",
+        "launch": "launch",
+        "reopen": "reopening",
+    },
+}
+_QUERY_ORDER = (
+    "winner",
+    "national",
+    "team",
+    "club",
+    "player",
+    "coach",
+    "referee",
+    "goalkeeper",
+    "men",
+    "women",
+    "monthly",
+    "annual",
+    "headline",
+    "core",
+    "adjusted",
+    "launch",
+    "reopen",
+)
+
+
+def question_queries(
+    seed: ArtifactVersion,
+    focus: QueryFocus,
+    structure: tuple[ArtifactPassageStructure, ...] = (),
+    *,
+    max_queries: int = MAX_CLAIM_QUERIES,
+) -> tuple[str, ...]:
+    focus = focus.for_seed(seed)
+    title = seed.title or ""
+    # The title and lead are public. Only closed-vocabulary codes come from the question.
+    lead = _SENSITIVE_PATTERN.sub(" ", f"{title} {seed.text[:850]}")
+    event = EVENT.search(lead)
+    years = YEAR.findall(title) or YEAR.findall(lead)
+    year = years[0] if years else _seed_year(seed)
+    title_months = months(title)
+    language = "fr" if (seed.language or "").lower().startswith("fr") else focus.language
+    languages = (language, "en" if language == "fr" else "fr")
+    planned = []
+    for variant in languages:
+        aliases = _QUERY_CUES[variant]
+        if event and "winner" in focus.cues:
+            anchors = event[0].split()
+        elif "cpi" in focus.cues and "cpi" in facets(lead):
+            anchors = ["IPC" if variant == "fr" else "CPI"]
+            if "united_states" in market(lead):
+                anchors.insert(0, "US")
+            if len(title_months) == 1:
+                anchors.insert(0, MONTHS[next(iter(title_months))][variant == "fr"])
+        else:
+            # Keep the named topic from the title while replacing category wording with focus.
+            anchors = [word for word in _clean_tokens(title) if not facets(word)][:4]
+        query_cues = [
+            word
+            for cue in _QUERY_ORDER
+            if cue in focus.cues and cue in aliases
+            for word in aliases[cue].split()
+        ]
+        if not anchors or not query_cues:
+            break
+        if variant == "en" and "club" in focus.cues:
+            for gender in ("men", "women"):
+                if gender in focus.cues:
+                    query_cues.remove(aliases[gender])
+                    query_cues.insert(query_cues.index(aliases["club"]), aliases[gender])
+        if "club" in focus.cues and "team" in focus.cues:
+            query_cues = [word for word in query_cues if word != aliases["team"]]
+        query = _join_bounded(_dedupe_tokens(anchors, [year] if year else [], query_cues))
+        if query and query not in planned:
+            planned.append(query)
+        # For a same-language statistical release, keep a broad public-article query
+        # as the second attempt in case the publisher cannot be fetched.
+        if "cpi" in focus.cues and (seed.language or "").lower().startswith(focus.language):
+            break
+    fallback = generate_claim_queries(seed, structure, max_queries=max_queries - len(planned))
+    return tuple(dict.fromkeys([*planned, *fallback]))[:max_queries]
+
+
 def source_priority_tier(url: str, *, seed_origin: str) -> int:
     """Lower tier number means higher priority. Never excludes a valid public URL."""
     parsed = urlsplit(url)
@@ -532,7 +660,6 @@ class BraveSearchProvider:
         return _candidates_from_items(
             items[: self.max_results],
             parent_url=self.endpoint,
-            query=query,
             url_key="url",
             title_key="title",
             snippet_key="description",
@@ -575,7 +702,6 @@ class TavilySearchProvider:
         return _candidates_from_items(
             items[: self.max_results],
             parent_url=self.endpoint,
-            query=query,
             url_key="url",
             title_key="title",
             snippet_key="content",
@@ -629,7 +755,7 @@ class OpenAlexSearchProvider:
             if chosen is None:
                 continue
             title = item.get("title") if isinstance(item.get("title"), str) else ""
-            hint = f"query: {query} | {title}"[:300]
+            hint = title[:300]
             found.append(
                 Candidate(
                     url=chosen,
@@ -681,7 +807,7 @@ class WikipediaSearchProvider:
             if page_url is None:
                 continue
             snippet = re.sub(r"<[^>]+>", " ", str(item.get("snippet") or ""))
-            hint = f"query: {query} | {title} {snippet}"[:300]
+            hint = f"{title} {snippet}"[:300]
             found.append(
                 Candidate(
                     url=page_url,
@@ -697,7 +823,6 @@ def _candidates_from_items(
     items: list,
     *,
     parent_url: str,
-    query: str,
     url_key: str,
     title_key: str,
     snippet_key: str,
@@ -712,7 +837,7 @@ def _candidates_from_items(
             continue
         title = item.get(title_key) if isinstance(item.get(title_key), str) else ""
         snippet = item.get(snippet_key) if isinstance(item.get(snippet_key), str) else ""
-        hint = f"query: {query} | {title} {snippet}".strip()[:300]
+        hint = f"{title} {snippet}".strip()[:300]
         found.append(
             Candidate(
                 url=url,
@@ -774,6 +899,7 @@ class PublicSearchSource(PublicLinkSource):
         max_queries: int = MAX_CLAIM_QUERIES,
         reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES,
         quota: SearchQuota | None = None,
+        question_focus: QueryFocus | None = None,
     ) -> PublicSearchSource:
         if not is_public_external_url(seed_url):
             raise ValueError("the demo needs a canonical public HTTPS article URL")
@@ -801,6 +927,7 @@ class PublicSearchSource(PublicLinkSource):
             max_queries=max_queries,
             reserved_search_pages=max(0, reserved_search_pages),
             quota=active_quota,
+            question_focus=question_focus,
             queries_executed=[],
             fallback_reasons=[],
         )
@@ -813,7 +940,12 @@ class PublicSearchSource(PublicLinkSource):
 
     async def discover(self, context: DiscoveryContext) -> list[Candidate]:
         structure = tuple(getattr(context, "passage_structure", {}).values())
-        queries = generate_claim_queries(context.seed, structure, max_queries=self.max_queries)
+        if self.question_focus is not None:
+            queries = question_queries(
+                context.seed, self.question_focus, structure, max_queries=self.max_queries
+            )
+        else:
+            queries = generate_claim_queries(context.seed, structure, max_queries=self.max_queries)
         discovered: dict[str, Candidate] = {}
         investigation_calls = 0
         for query in queries:
@@ -849,9 +981,11 @@ class PublicSearchSource(PublicLinkSource):
         candidates: list[Candidate],
         vocabulary: frozenset[str],
         admitted: set[str],
+        seed: ArtifactVersion | None = None,
     ) -> list[tuple[str, OriginRule]]:
         seed_origin = origin_of(self.seed_url)
         ranked = []
+        focus = self.question_focus.for_seed(seed) if self.question_focus and seed else None
         for candidate in candidates:
             url = normalize_url(candidate.url)
             if (
@@ -862,16 +996,19 @@ class PublicSearchSource(PublicLinkSource):
             ):
                 continue
             score = relevance(vocabulary, f"{candidate.hint} {url_words(url)}")
-            if score < MIN_DISCOVERY_RELEVANCE:
+            scope = focus.search_score(f"{candidate.hint} {url_words(url)}") if focus else 0
+            if focus and (navigation(url) or scope < 0):
+                continue
+            if score < MIN_DISCOVERY_RELEVANCE and not (scope >= 2 and score >= 0.08):
                 continue
             tier = source_priority_tier(url, seed_origin=seed_origin)
             same_pub = origin_of(url) == seed_origin
-            ranked.append((tier, same_pub, -score, url))
+            ranked.append((-scope, tier, same_pub, -score, url))
 
         origins = {origin_of(url) for url in admitted}
         selected: set[str] = set()
         additions: list[tuple[str, OriginRule]] = []
-        for _, _, _, url in sorted(ranked):
+        for _, _, _, _, url in sorted(ranked):
             if len(admitted) + len(additions) >= MAX_DOCUMENTS:
                 break
             if url in selected:
