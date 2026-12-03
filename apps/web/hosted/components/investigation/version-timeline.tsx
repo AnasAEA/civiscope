@@ -16,13 +16,17 @@ function hostOf(rawUrl: string): string {
 export function VersionTimeline({
   versions,
   activeVersion,
+  loadingVersion = null,
   onSelectVersion,
 }: {
   versions: LivePublishedVersion[];
+  // The version the dossier shows. A clicked version is only "pressed" once it has loaded.
   activeVersion: number | null;
+  loadingVersion?: number | null;
   onSelectVersion: (version: number) => void;
 }) {
   if (versions.length === 0) return null;
+  const pendingVersion = loadingVersion !== null && loadingVersion !== activeVersion ? loadingVersion : null;
 
   return (
     <section
@@ -35,14 +39,17 @@ export function VersionTimeline({
           <GitCommitHorizontal aria-hidden className="size-4 text-accent-deep" />
           <span>Version history ({versions.length})</span>
         </div>
-        <span className="text-[12.5px] text-fg-3">
-          Earlier versions remain preserved and readable after every contribution.
+        <span className="text-[12.5px] text-fg-3" role="status">
+          {pendingVersion !== null
+            ? `Loading Version ${pendingVersion}…`
+            : "Earlier versions remain preserved and readable after every contribution."}
         </span>
       </div>
 
       <ol className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {versions.map((v) => {
           const active = activeVersion === v.version;
+          const pending = pendingVersion === v.version;
           const isInitial = v.version === 1 && !v.submitted_url;
           const contributor =
             v.contributed_by === "owner"
@@ -55,6 +62,7 @@ export function VersionTimeline({
               <button
                 type="button"
                 aria-pressed={active}
+                aria-busy={pending || undefined}
                 onClick={() => onSelectVersion(v.version)}
                 className={`flex w-full flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors ${
                   active
@@ -76,6 +84,7 @@ export function VersionTimeline({
                       {formatEpochSeconds(v.created_at)}
                     </span>
                   ) : null}
+                  {pending ? <span className="spinner" aria-hidden="true" /> : null}
                 </div>
                 <p className="text-[13.5px] font-medium text-fg">
                   {isInitial

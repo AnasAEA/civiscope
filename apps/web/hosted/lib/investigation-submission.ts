@@ -1,7 +1,8 @@
-import type { LiveVisibility } from "@/lib/live-participation";
+import type { LiveVisibility, MyLiveInvestigation } from "@/lib/live-participation";
 import type { LiveJobSummary } from "./live-api-client";
 
 export const SUBMISSION_DRAFT_STORAGE_KEY = "civiscope:investigation-submission-draft:v1";
+export const SUBMISSION_ATTEMPT_STORAGE_KEY = "civiscope:investigation-submission-attempt:v1";
 export const MAX_SUBMISSION_URL_LENGTH = 2048;
 export const MAX_SUBMISSION_QUESTION_LENGTH = 500;
 export const MAX_SUBMISSION_TITLE_LENGTH = 160;
@@ -105,6 +106,7 @@ export type SubmissionErrorKind =
   | "unavailable"
   | "closed"
   | "network"
+  | "unconfirmed"
   | "unknown";
 
 export type SubmissionErrorFeedback = {
@@ -480,6 +482,158 @@ export function classifySubmissionError(input: {
     message: fallbackMessage,
     recoveryHint: "Your input is preserved. You can review the URL and try again.",
     canRetry: true,
+    requiresSignIn: false,
+    focusUrl: false,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Submission attempts (K's #180 F1)
+//
+// POST /v1/demo/jobs has no idempotency key: the gateway rejects any field outside mode, url,
+// visibility, title and question, and gives every accepted POST a new job ID. So the browser
+// keeps its own record of the attempt in sessionStorage (it survives a reload of the same tab):
+//   pending  - written before the POST is sent, kept while the outcome is unknown;
+//   accepted - written when the 202 arrives, with the job ID.
+// After a reload, an accepted attempt is restored instead of the form, and a pending one is
+// settled against GET /v1/demo/me/investigations. That works because the gateway commits the job,
+// the capacity state and the owner's job index in one Firestore commit. This prevents the
+// duplicates K reproduced. It is not exactly-once: a POST still in flight on the server when the
+// lookup runs is not listed yet, and only an explicit "Submit again" sends a new POST then.
+// ---------------------------------------------------------------------------------------------
+
+export type SubmissionAttemptRequest = {
+  url: string;
+  visibility: LiveVisibility;
+  title: string | null;
+  question: string | null;
+};
+
+type SubmissionAttemptBase = {
+  uid: string;
+  request: SubmissionAttemptRequest;
+  startedAt: number;
+  // The owner's job IDs just before the POST, when they could be read. A job missing from this
+  // list is new; without it the lookup falls back to the time window below.
+  knownJobIds: string[] | null;
+};
+
+export type SubmissionAttempt =
+  | (SubmissionAttemptBase & { state: "pending" })
+  | (SubmissionAttemptBase & { state: "accepted"; jobId: string });
+
+const ATTEMPT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// Gateway timestamps come from the server clock; allow for a skewed client clock.
+const ATTEMPT_CLOCK_SKEW_SECONDS = 300;
+const STORED_JOB_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+
+function isRecordLike(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseSubmissionAttempt(raw: string | null, now = Date.now()): SubmissionAttempt | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecordLike(parsed) || !isRecordLike(parsed.request)) return null;
+  const { state, uid, startedAt, jobId, knownJobIds } = parsed;
+  const request = parsed.request;
+  if (state !== "pending" && state !== "accepted") return null;
+  if (typeof uid !== "string" || uid.length === 0 || uid.length > 128) return null;
+  if (typeof startedAt !== "number" || !Number.isFinite(startedAt)) return null;
+  if (startedAt > now + 60_000 || now - startedAt > ATTEMPT_MAX_AGE_MS) return null;
+  if (typeof request.url !== "string" || !request.url || request.url.length > MAX_SUBMISSION_URL_LENGTH) return null;
+  if (!isValidVisibility(request.visibility)) return null;
+  const cleanRequest: SubmissionAttemptRequest = {
+    url: request.url,
+    visibility: request.visibility,
+    title: typeof request.title === "string" ? request.title.slice(0, MAX_SUBMISSION_TITLE_LENGTH) : null,
+    question: typeof request.question === "string" ? request.question.slice(0, MAX_SUBMISSION_QUESTION_LENGTH) : null,
+  };
+  const known =
+    Array.isArray(knownJobIds) && knownJobIds.every((id) => typeof id === "string" && STORED_JOB_ID_RE.test(id))
+      ? (knownJobIds as string[])
+      : null;
+  const base = { uid, request: cleanRequest, startedAt, knownJobIds: known };
+  if (state === "accepted") {
+    if (typeof jobId !== "string" || !STORED_JOB_ID_RE.test(jobId)) return null;
+    return { ...base, state, jobId };
+  }
+  return { ...base, state };
+}
+
+export function loadSubmissionAttempt(): SubmissionAttempt | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseSubmissionAttempt(window.sessionStorage.getItem(SUBMISSION_ATTEMPT_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function saveSubmissionAttempt(attempt: SubmissionAttempt): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SUBMISSION_ATTEMPT_STORAGE_KEY, JSON.stringify(attempt));
+  } catch {
+    // Storage can be full or disabled. The in-memory lock still covers this page.
+  }
+}
+
+export function clearSubmissionAttempt(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(SUBMISSION_ATTEMPT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Whether a failed creation POST may still have created a job. 4xx answers come from checks that
+ * run before anything is written (proxy origin/auth/size/rate checks, gateway validation and the
+ * reserve step), and live_window_closed is raised before the reservation too. A 5xx can come
+ * after the reservation (the proxy times out at 16 s, state_busy can follow a committed
+ * reservation), and a network error or client timeout says nothing at all.
+ */
+export function isAmbiguousStartFailure(error: { status: number | null; code: string | null }): boolean {
+  if (error.status === null) return true;
+  if (error.status >= 400 && error.status < 500) return false;
+  if (error.code === "live_window_closed") return false;
+  return error.status >= 500;
+}
+
+/** The job an attempt created, if the owner's index lists it. Newest match first. */
+export function findSubmittedJob(
+  attempt: SubmissionAttempt,
+  investigations: readonly MyLiveInvestigation[]
+): MyLiveInvestigation | null {
+  const known = attempt.knownJobIds ? new Set(attempt.knownJobIds) : null;
+  const earliest = attempt.startedAt / 1000 - ATTEMPT_CLOCK_SKEW_SECONDS;
+  const matches = investigations.filter((item) => {
+    if (item.role !== "owner" || item.seedUrl !== attempt.request.url) return false;
+    if (known) return !known.has(item.id);
+    return (item.updatedAt ?? 0) >= earliest;
+  });
+  matches.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  return matches[0] ?? null;
+}
+
+export function unconfirmedSubmissionFeedback(reason: "not_listed" | "lookup_failed"): SubmissionErrorFeedback {
+  return {
+    kind: "unconfirmed",
+    title: "Civiscope could not confirm that your investigation started",
+    message:
+      reason === "not_listed"
+        ? "The connection dropped before Civiscope answered, and the investigation is not in your list yet."
+        : "The connection dropped before Civiscope answered, and your investigation list could not be checked either.",
+    recoveryHint:
+      "Check again in a few seconds. Only submit again if it still does not appear: if the first request is still being accepted, submitting again starts a second copy.",
+    canRetry: false,
     requiresSignIn: false,
     focusUrl: false,
   };

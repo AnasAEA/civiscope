@@ -35,16 +35,25 @@ import {
 import type { CitizenClientConfig } from "../lib/citizen-config";
 import {
   classifySubmissionError,
+  clearSubmissionAttempt,
   clearSubmissionDraft,
   DEFAULT_SUBMISSION_DRAFT,
+  findSubmittedJob,
+  isAmbiguousStartFailure,
+  loadSubmissionAttempt,
   loadSubmissionDraft,
+  saveSubmissionAttempt,
   saveSubmissionDraft,
+  unconfirmedSubmissionFeedback,
+  type SubmissionAttempt,
   type SubmissionDraft,
   type SubmissionErrorFeedback,
 } from "../lib/investigation-submission";
 import {
   fetchLiveJob,
+  fetchMyInvestigations,
   fetchLiveJobResult,
+  isAbortError,
   LiveApiError,
   startLiveInvestigation,
   submitLiveContribution,
@@ -125,11 +134,23 @@ export function UnifiedInvestigation({
   const [startError, setStartError] = useState<SubmissionErrorFeedback | null>(null);
   const [submittedJob, setSubmittedJob] = useState<LiveJobSummary | null>(null);
   const startLockRef = useRef(false);
+  // The last creation POST from this tab, mirrored in sessionStorage (see investigation-submission).
+  const attemptRef = useRef<SubmissionAttempt | null>(null);
+  const [restoringAttempt, setRestoringAttempt] = useState(false);
+  const [lastFinished, setLastFinished] = useState<{ id: string; ready: boolean } | null>(null);
 
   // Detail state
   const [job, setJob] = useState<LiveJobSummary | null>(null);
   const [bundle, setBundle] = useState<ParsedLiveBundle | null>(null);
+  // activeVersion is the version the dossier shows. It only changes when that version's own
+  // response arrives, so the timeline, header, citations and graph always describe one bundle.
   const [activeVersion, setActiveVersion] = useState<number | null>(initialVersion);
+  const [loadingVersion, setLoadingVersion] = useState<number | null>(null);
+  const activeVersionRef = useRef<number | null>(initialVersion);
+  const bundleRequestRef = useRef<{ generation: number; controller: AbortController | null }>({
+    generation: 0,
+    controller: null,
+  });
   const [loading, setLoading] = useState(mode === "detail");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFoundError, setNotFoundError] = useState(false);
@@ -151,6 +172,19 @@ export function UnifiedInvestigation({
     versionId: string;
     span: SpanRange | null;
   } | null>(null);
+  const readerRef = useRef<HTMLElement | null>(null);
+
+  // The reader renders below the whole dossier. Bring the highlighted passage into view when a
+  // passage is opened, and move focus there for keyboard and screen reader users.
+  useEffect(() => {
+    if (!readerSelection) return;
+    const node = readerRef.current;
+    if (!node) return;
+    const mark = node.querySelector("mark");
+    if (mark) mark.scrollIntoView({ block: "center" });
+    else node.scrollIntoView({ block: "start" });
+    node.focus({ preventScroll: true });
+  }, [readerSelection]);
 
   useEffect(() => {
     if (!citizenConfig) return;
@@ -172,6 +206,66 @@ export function UnifiedInvestigation({
       return null;
     }
   }, [citizenConfig, user]);
+
+  /**
+   * Loads one version's bundle. A newer call aborts the older request and bumps the generation,
+   * so an answer that arrives late (V2 -> V1 -> V2 with a slow V1) is dropped instead of
+   * replacing the dossier. The record ID must also match the version that was asked for.
+   */
+  const loadBundle = useCallback(
+    async (
+      summary: LiveJobSummary,
+      requestedVersion: number | null,
+      token: string | null
+    ): Promise<ParsedLiveBundle | null> => {
+      if (!jobId) return null;
+      bundleRequestRef.current.controller?.abort();
+      const controller = new AbortController();
+      const generation = bundleRequestRef.current.generation + 1;
+      bundleRequestRef.current = { generation, controller };
+      const isCurrent = () => bundleRequestRef.current.generation === generation;
+      const resolvedVersion = requestedVersion ?? summary.latest_version ?? null;
+      setLoadingVersion(resolvedVersion);
+      try {
+        const raw = await fetchLiveJobResult(jobId, requestedVersion, token, controller.signal);
+        if (!isCurrent()) return null;
+        const parsed = parseLiveAnalysisBundle(raw, PARSERS);
+        const expectedRecord = summary.versions?.find((item) => item.version === resolvedVersion)?.version_record_id;
+        if (parsed && expectedRecord && parsed.versionRecordId && parsed.versionRecordId !== expectedRecord) {
+          setLoadError(`The server answered with a different version than Version ${resolvedVersion}. Reload the page.`);
+          return null;
+        }
+        activeVersionRef.current = resolvedVersion;
+        setActiveVersion(resolvedVersion);
+        setBundle(parsed);
+        setReaderSelection(null);
+        setLoadError(null);
+        if (typeof window !== "undefined" && resolvedVersion) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.get("v") !== String(resolvedVersion)) {
+            url.searchParams.set("v", String(resolvedVersion));
+            window.history.replaceState(window.history.state, "", url.toString());
+          }
+        }
+        return parsed;
+      } catch (err) {
+        if (!isCurrent() || isAbortError(err)) return null;
+        setLoadError(err instanceof Error ? err.message : "Could not load that version.");
+        return null;
+      } finally {
+        if (isCurrent()) {
+          setLoadingVersion(null);
+          bundleRequestRef.current.controller = null;
+        }
+      }
+    },
+    [jobId]
+  );
+
+  useEffect(() => {
+    const requests = bundleRequestRef.current;
+    return () => requests.controller?.abort();
+  }, []);
 
   async function handleInlineGoogleSignIn() {
     if (!citizenConfig) return;
@@ -196,11 +290,9 @@ export function UnifiedInvestigation({
         setJob(summary);
         setLoadError(null);
         setNotFoundError(false);
-        const resolvedVersion = initialVersion ?? summary.latest_version ?? null;
-        setActiveVersion(resolvedVersion);
         if (summary.has_result || (summary.latest_version ?? 0) > 0) {
-          const raw = await fetchLiveJobResult(jobId, initialVersion, token);
-          if (!cancelled) setBundle(parseLiveAnalysisBundle(raw, PARSERS));
+          // A re-run after sign-in keeps the version the reader is already looking at.
+          await loadBundle(summary, activeVersionRef.current ?? initialVersion, token);
         } else {
           setBundle(null);
         }
@@ -219,7 +311,7 @@ export function UnifiedInvestigation({
     return () => {
       cancelled = true;
     };
-  }, [authReady, getToken, initialVersion, jobId, mode, user]);
+  }, [authReady, getToken, initialVersion, jobId, loadBundle, mode, user]);
 
   // Poll while running or cancelling
   useEffect(() => {
@@ -231,10 +323,8 @@ export function UnifiedInvestigation({
         setJob(next);
         if (!isActiveJob(next) && (next.has_result || (next.latest_version ?? 0) > 0)) {
           const nextVer = next.latest_version ?? null;
-          setActiveVersion(nextVer);
-          const raw = await fetchLiveJobResult(jobId, null, token);
-          setBundle(parseLiveAnalysisBundle(raw, PARSERS));
-          if (next.mode === "contribute" && next.state === "complete") {
+          const loaded = await loadBundle(next, nextVer, token);
+          if (loaded && next.mode === "contribute" && next.state === "complete") {
             setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
             setSelectedRequestId(null);
             setContribUrl("");
@@ -245,7 +335,7 @@ export function UnifiedInvestigation({
       }
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [getToken, job, jobId, mode]);
+  }, [getToken, job, jobId, loadBundle, mode]);
 
   // Restore saved submission draft in start mode after hydration
   useEffect(() => {
@@ -256,6 +346,11 @@ export function UnifiedInvestigation({
       const restored = loadSubmissionDraft();
       if (restored) {
         setSubmissionDraft(restored);
+      }
+      const attempt = loadSubmissionAttempt();
+      if (attempt) {
+        attemptRef.current = attempt;
+        setRestoringAttempt(true);
       }
     });
     return () => {
@@ -287,13 +382,118 @@ export function UnifiedInvestigation({
     };
   }, [getToken, mode, submittedJob]);
 
+  function rememberAttempt(attempt: SubmissionAttempt | null) {
+    attemptRef.current = attempt;
+    if (attempt) saveSubmissionAttempt(attempt);
+    else clearSubmissionAttempt();
+  }
+
+  /**
+   * Settles an attempt whose 202 this page never saw (or whose page was reloaded): find its job
+   * in the owner's index, then show that job. Never sends a creation POST.
+   */
+  const settleAttempt = useCallback(
+    async (attempt: SubmissionAttempt, knownToken?: string | null) => {
+      const token = knownToken ?? (await getToken());
+      if (!token) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+      let jobId = attempt.state === "accepted" ? attempt.jobId : null;
+      if (!jobId) {
+        let mine;
+        try {
+          mine = await fetchMyInvestigations(token);
+        } catch {
+          setStartError(unconfirmedSubmissionFeedback("lookup_failed"));
+          return;
+        }
+        const found = findSubmittedJob(attempt, mine);
+        if (!found) {
+          setStartError(unconfirmedSubmissionFeedback("not_listed"));
+          return;
+        }
+        jobId = found.id;
+        rememberAttempt({ ...attempt, state: "accepted", jobId });
+      }
+      setStartError(null);
+      try {
+        const current = await fetchLiveJob(jobId, token);
+        if (isActiveJob(current)) {
+          setSubmittedJob(current);
+          return;
+        }
+        // Finished while the page was away: nothing left to protect, offer the result instead.
+        rememberAttempt(null);
+        const ready = current.state === "complete" || current.state === "partial";
+        if (ready) {
+          clearSubmissionDraft();
+          setSubmissionDraft(DEFAULT_SUBMISSION_DRAFT);
+        }
+        setLastFinished({ id: jobId, ready });
+      } catch (err) {
+        if (err instanceof LiveApiError && err.status === 404) {
+          rememberAttempt(null);
+          return;
+        }
+        // The job exists; keep following it and let the poll catch up.
+        setSubmittedJob({
+          id: jobId,
+          mode: "live",
+          state: "running",
+          phase: "queued",
+          progress: 0,
+          elapsed_seconds: 0,
+          has_result: false,
+          error: null,
+          slot_held: true,
+          visibility: attempt.request.visibility,
+        });
+      }
+    },
+    [getToken]
+  );
+
+  // Restore a stored attempt once the session is known (reload of the same tab).
+  useEffect(() => {
+    if (mode !== "start" || !authReady || !restoringAttempt) return;
+    const attempt = attemptRef.current;
+    if (!attempt) {
+      setRestoringAttempt(false);
+      return;
+    }
+    // Signed out: keep the record and ask for the same account (see InvestigationSubmission).
+    if (!user) return;
+    if (user.uid !== attempt.uid) {
+      rememberAttempt(null);
+      setRestoringAttempt(false);
+      return;
+    }
+    let cancelled = false;
+    void settleAttempt(attempt).finally(() => {
+      if (!cancelled) setRestoringAttempt(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, mode, restoringAttempt, settleAttempt, user]);
+
+  async function snapshotOwnedJobIds(token: string): Promise<string[] | null> {
+    try {
+      const mine = await fetchMyInvestigations(token, AbortSignal.timeout(4000));
+      return mine.filter((item) => item.role === "owner").map((item) => item.id);
+    } catch {
+      return null;
+    }
+  }
+
   function handleDraftChange(next: SubmissionDraft) {
     setSubmissionDraft(next);
     saveSubmissionDraft(next);
     if (startError) setStartError(null);
   }
 
-  async function handleStartSubmission(cleanUrl: string) {
+  async function handleStartSubmission(cleanUrl: string, options: { force?: boolean } = {}) {
     if (startLockRef.current) return;
     setStartError(null);
     setAuthError("");
@@ -347,15 +547,54 @@ export function UnifiedInvestigation({
         return;
       }
 
-      const created = await startLiveInvestigation(
-        {
-          url: check.url,
-          visibility: submissionDraft.visibility,
-          title: submissionDraft.title.trim() || undefined,
-          question: submissionDraft.question.trim() || undefined,
-        },
-        token
-      );
+      const earlier = attemptRef.current;
+      if (earlier && earlier.uid !== activeUser.uid) {
+        rememberAttempt(null);
+      } else if (earlier && earlier.request.url === check.url && !options.force) {
+        // Same page, same account, same URL as an attempt this tab already sent: settle that
+        // attempt instead of posting it again. "Submit again" is the only way past this.
+        await settleAttempt(earlier, token);
+        return;
+      }
+
+      const request = {
+        url: check.url,
+        visibility: submissionDraft.visibility,
+        title: submissionDraft.title.trim() || null,
+        question: submissionDraft.question.trim() || null,
+      };
+      const attempt: SubmissionAttempt = {
+        state: "pending",
+        uid: activeUser.uid,
+        request,
+        startedAt: Date.now(),
+        knownJobIds: await snapshotOwnedJobIds(token),
+      };
+      // Written BEFORE the POST: a reload from here on finds the attempt, whatever happens next.
+      rememberAttempt(attempt);
+      let created: LiveJobSummary;
+      try {
+        created = await startLiveInvestigation(
+          {
+            url: request.url,
+            visibility: request.visibility,
+            title: request.title ?? undefined,
+            question: request.question ?? undefined,
+          },
+          token
+        );
+      } catch (err) {
+        const status = err instanceof LiveApiError ? err.status : null;
+        const code = err instanceof LiveApiError ? err.code : null;
+        if (isAmbiguousStartFailure({ status, code })) {
+          await settleAttempt(attempt, token);
+          return;
+        }
+        rememberAttempt(null);
+        throw err;
+      }
+      rememberAttempt({ ...attempt, state: "accepted", jobId: created.id });
+      setLastFinished(null);
       setSubmittedJob(created);
       if (!isActiveJob(created) && (created.state === "complete" || created.state === "partial")) {
         clearSubmissionDraft();
@@ -386,15 +625,33 @@ export function UnifiedInvestigation({
   function handleEditAndRetry() {
     setSubmittedJob(null);
     setStartError(null);
+    rememberAttempt(null);
     saveSubmissionDraft(submissionDraft);
   }
 
+  // Also used from a running job's panel: the job keeps running, and the form comes back empty so
+  // the same URL is never sent twice by accident.
   function handleStartAnother() {
     setSubmittedJob(null);
     setStartError(null);
     setAuthError("");
+    setLastFinished(null);
+    rememberAttempt(null);
     setSubmissionDraft(DEFAULT_SUBMISSION_DRAFT);
     clearSubmissionDraft();
+  }
+
+  async function handleCheckAgain() {
+    const attempt = attemptRef.current;
+    if (!attempt || startLockRef.current) return;
+    startLockRef.current = true;
+    setStartBusy(true);
+    try {
+      await settleAttempt(attempt);
+    } finally {
+      setStartBusy(false);
+      startLockRef.current = false;
+    }
   }
 
   async function handleVisibilityChange(nextVisibility: LiveVisibility) {
@@ -453,9 +710,7 @@ export function UnifiedInvestigation({
       setJob(updated);
       if (!isActiveJob(updated)) {
         const nextVer = updated.latest_version ?? null;
-        setActiveVersion(nextVer);
-        const raw = await fetchLiveJobResult(jobId, null, token);
-        setBundle(parseLiveAnalysisBundle(raw, PARSERS));
+        await loadBundle(updated, nextVer, token);
         setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
         setSelectedRequestId(null);
         setContribUrl("");
@@ -468,16 +723,18 @@ export function UnifiedInvestigation({
   }
 
   async function handleVersionSwitch(versionNumber: number) {
-    if (!jobId) return;
-    setActiveVersion(versionNumber);
-    setReaderSelection(null);
+    if (!jobId || !job) return;
+    if (versionNumber === activeVersionRef.current && loadingVersion === null) return;
+    const summary = job;
+    // Supersede the older request now, not after the token round trip, and remember which click
+    // this is: if another click lands while we wait for the token, this one never starts.
+    bundleRequestRef.current.controller?.abort();
+    const generation = bundleRequestRef.current.generation + 1;
+    bundleRequestRef.current = { generation, controller: null };
+    setLoadingVersion(versionNumber);
     const token = await getToken();
-    try {
-      const raw = await fetchLiveJobResult(jobId, versionNumber, token);
-      setBundle(parseLiveAnalysisBundle(raw, PARSERS));
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Could not load that version.");
-    }
+    if (bundleRequestRef.current.generation !== generation) return;
+    await loadBundle(summary, versionNumber, token);
   }
 
   function handleSelectSource(source: EvidenceSourceView) {
@@ -512,7 +769,11 @@ export function UnifiedInvestigation({
         onSignIn={handleInlineGoogleSignIn}
         submitting={startBusy}
         submitError={startError}
-        onSubmit={handleStartSubmission}
+        onSubmit={(cleanUrl) => handleStartSubmission(cleanUrl)}
+        onSubmitAgain={(cleanUrl) => handleStartSubmission(cleanUrl, { force: true })}
+        onCheckAgain={handleCheckAgain}
+        restoring={restoringAttempt ? (authReady && !user ? "sign_in" : "checking") : null}
+        lastFinished={lastFinished}
         activeJob={submittedJob}
         onEditAndRetry={handleEditAndRetry}
         onStartAnother={handleStartAnother}
@@ -587,7 +848,7 @@ export function UnifiedInvestigation({
         <span className="truncate text-fg">{job?.directory?.title ?? jobId}</span>
       </nav>
 
-      <header className="space-y-4 border-b border-line pb-6">
+      <header className="space-y-4 border-b border-line pb-6" data-section="investigation-header">
         <div className="flex flex-wrap items-center gap-2">
           {vis ? <StatusBadge label={vis.label} tone={vis.tone} /> : null}
           {provenanceBadge ? (
@@ -606,6 +867,7 @@ export function UnifiedInvestigation({
         <VersionTimeline
           versions={versions}
           activeVersion={activeVersion}
+          loadingVersion={loadingVersion}
           onSelectVersion={(ver) => void handleVersionSwitch(ver)}
         />
       </header>
@@ -760,8 +1022,10 @@ export function UnifiedInvestigation({
 
           {readerArtifact ? (
             <section
+              ref={readerRef}
               id={`reader-${readerArtifact.version_id}`}
-              className="hosted-panel citizen-card space-y-4"
+              tabIndex={-1}
+              className="hosted-panel citizen-card scroll-mt-24 space-y-4"
               aria-label="Saved page passage reader"
               data-section="saved-passage-reader"
             >

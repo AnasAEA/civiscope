@@ -6,10 +6,16 @@ import {
   classifySubmissionError,
   DEFAULT_SUBMISSION_DRAFT,
   diagnoseSubmissionUrl,
+  findSubmittedJob,
+  isAmbiguousStartFailure,
+  parseSubmissionAttempt,
   parseSubmissionDraft,
   serializeSubmissionDraft,
   SUBMISSION_VISIBILITY_OPTIONS,
+  unconfirmedSubmissionFeedback,
+  type SubmissionAttempt,
 } from "../lib/investigation-submission.ts";
+import type { MyLiveInvestigation } from "../../lib/live-participation.ts";
 
 describe("diagnoseSubmissionUrl", () => {
   it("accepts canonical public HTTPS article URLs", () => {
@@ -197,5 +203,94 @@ describe("classifySubmissionError", () => {
     const closed = classifySubmissionError({ status: 503, code: "live_window_closed" });
     assert.equal(closed.kind, "closed");
     assert.equal(closed.canRetry, false);
+  });
+});
+
+// K's #180 F1: what the tab remembers about a creation POST, and how it finds the job again.
+describe("submission attempts", () => {
+  const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
+  const SEED = "https://www.who.int/news/item/cholera-situation-update";
+  const pending: SubmissionAttempt = {
+    state: "pending",
+    uid: "citizen-a",
+    request: { url: SEED, visibility: "private", title: null, question: "Is the case count right?" },
+    startedAt: NOW,
+    knownJobIds: ["a".repeat(32)],
+  };
+
+  function owned(id: string, seedUrl: string, updatedAt: number | null, role: "owner" | "contributor" = "owner") {
+    return { id, seedUrl, updatedAt, role, status: "running" } as unknown as MyLiveInvestigation;
+  }
+
+  it("round-trips pending and accepted attempts", () => {
+    assert.deepEqual(parseSubmissionAttempt(JSON.stringify(pending), NOW), pending);
+    const accepted = { ...pending, state: "accepted", jobId: "job-sub-001" };
+    assert.deepEqual(parseSubmissionAttempt(JSON.stringify(accepted), NOW), accepted);
+  });
+
+  it("drops attempts that are corrupt, stale or from the future", () => {
+    assert.equal(parseSubmissionAttempt("{not json", NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, state: "done" }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, uid: "" }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, state: "accepted" }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, state: "accepted", jobId: "../x" }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, startedAt: NOW - 25 * 3600_000 }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, startedAt: NOW + 5 * 60_000 }), NOW), null);
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, request: { ...pending.request, visibility: "everyone" } }), NOW), null);
+    // A broken snapshot falls back to the time window instead of failing the whole record.
+    assert.equal(parseSubmissionAttempt(JSON.stringify({ ...pending, knownJobIds: [1, 2] }), NOW)?.knownJobIds, null);
+  });
+
+  it("treats only answers that prove nothing was written as definitive", () => {
+    for (const [status, code] of [
+      [400, "invalid_request"],
+      [401, "sign_in_required"],
+      [403, "invalid_origin"],
+      [409, "active_job_exists"],
+      [413, "request_too_large"],
+      [422, "invalid_request"],
+      [429, "actor_rate_limit"],
+      [503, "live_window_closed"],
+    ] as const) {
+      assert.equal(isAmbiguousStartFailure({ status, code }), false, `${status} ${code}`);
+    }
+    for (const [status, code] of [
+      [null, null],
+      [500, null],
+      [502, null],
+      [503, "live_backend_unavailable"],
+      [503, "state_busy"],
+      [504, null],
+    ] as const) {
+      assert.equal(isAmbiguousStartFailure({ status, code }), true, `${status} ${code}`);
+    }
+  });
+
+  it("finds the new job by the pre-POST snapshot", () => {
+    const mine = [
+      owned("a".repeat(32), SEED, NOW / 1000 + 5),
+      owned("b".repeat(32), SEED, NOW / 1000 + 10),
+      owned("c".repeat(32), SEED, NOW / 1000 + 20, "contributor"),
+      owned("d".repeat(32), "https://example.org/other", NOW / 1000 + 30),
+    ];
+    assert.equal(findSubmittedJob(pending, mine)?.id, "b".repeat(32));
+    assert.equal(findSubmittedJob(pending, mine.slice(0, 1)), null);
+  });
+
+  it("falls back to a time window without a snapshot", () => {
+    const attempt = { ...pending, knownJobIds: null };
+    const old = owned("e".repeat(32), SEED, NOW / 1000 - 3600);
+    const fresh = owned("f".repeat(32), SEED, NOW / 1000 - 60);
+    assert.equal(findSubmittedJob(attempt, [old]), null);
+    assert.equal(findSubmittedJob(attempt, [old, fresh])?.id, "f".repeat(32));
+  });
+
+  it("never offers a blind retry when the outcome is unknown", () => {
+    for (const reason of ["not_listed", "lookup_failed"] as const) {
+      const feedback = unconfirmedSubmissionFeedback(reason);
+      assert.equal(feedback.kind, "unconfirmed");
+      assert.equal(feedback.canRetry, false);
+      assert.match(feedback.recoveryHint, /second copy/);
+    }
   });
 });

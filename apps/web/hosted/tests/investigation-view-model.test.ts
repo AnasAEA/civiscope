@@ -4,8 +4,12 @@ import { test } from "node:test";
 import {
   buildEvidenceGraphModel,
   buildInvestigationOverviewStats,
+  evidenceRequestGuidance,
   groupAndPrioritizeEvidenceRequests,
   isLikelyLegalReferenceFigure,
+  LEGAL_REFERENCE_TITLE,
+  mentionsNumberedLegalProvision,
+  placeClaimComparisons,
 } from "../lib/investigation-view-model.ts";
 
 function makeCan2025Bundle() {
@@ -217,4 +221,141 @@ test("buildEvidenceGraphModel distinguishes observed hyperlinks, shared wording,
   assert.ok(graph.nodes.some((n) => n.kind === "seed"));
   assert.ok(graph.nodes.some((n) => n.kind === "unreachable"));
   assert.ok(graph.nodes.some((n) => n.kind === "gap"));
+});
+
+// The two published CAN V1 passages K checked in the #180 review, word for word.
+const CAN_FR_PLURAL_1 =
+  "La FRMF a estimé qu’en quittant le terrain momentanément, l’équipe du Sénégal avait violé les articles 82 et 84 des Règlements de la CAN, ce qui aurait dû conduire l’arbitre à arrêter le match de manière anticipée.";
+const CAN_FR_PLURAL_2 =
+  "Les articles 82 et 84 des Règlements de la CAN étant uniquement destinés à déterminer l’issue d’un match lorsque le comportement d’une équipe conduit l’arbitre à constater l’arrêt définitif de la partie, ils ne sont pas applicables dans cette affaire.";
+
+test("legal matcher accepts French plural and singular article references", () => {
+  assert.equal(mentionsNumberedLegalProvision(CAN_FR_PLURAL_1), true);
+  assert.equal(mentionsNumberedLegalProvision(CAN_FR_PLURAL_2), true);
+  assert.equal(mentionsNumberedLegalProvision("l’article 82 du règlement"), true);
+  assert.equal(mentionsNumberedLegalProvision("les articles 82, 83 et 84"), true);
+  assert.equal(mentionsNumberedLegalProvision("selon la loi n° 2020-1234"), true);
+  assert.equal(mentionsNumberedLegalProvision("décret n°2021-55"), true);
+});
+
+test("legal matcher accepts English article, section and paragraph references", () => {
+  assert.equal(mentionsNumberedLegalProvision("Articles 82 and 84 of the CAN Regulations"), true);
+  assert.equal(mentionsNumberedLegalProvision("Article 45 of the CAF Disciplinary Code"), true);
+  assert.equal(mentionsNumberedLegalProvision("under art. 5 of the code"), true);
+  assert.equal(mentionsNumberedLegalProvision("Sections 4 and 5 of the Act"), true);
+  assert.equal(mentionsNumberedLegalProvision("as required by § 12"), true);
+});
+
+test("legal matcher leaves plain figures and the word article alone", () => {
+  assert.equal(mentionsNumberedLegalProvision("The article was shared 84,000 times after the final."), false);
+  assert.equal(mentionsNumberedLegalProvision("82 articles were published that week."), false);
+  assert.equal(mentionsNumberedLegalProvision("In this article, 84% of respondents agreed."), false);
+  assert.equal(mentionsNumberedLegalProvision("A particle 5 times smaller"), false);
+  assert.equal(mentionsNumberedLegalProvision("artillery 12 batteries"), false);
+  assert.equal(mentionsNumberedLegalProvision("Consumer prices rose 3.1 percent in October."), false);
+});
+
+function figureRequest(id: string, quote: string) {
+  return {
+    id,
+    kind: "claim_primary_evidence",
+    typeLabel: "Primary evidence for a claim",
+    title: "Find the source of this figure",
+    reason: "The search of stored passages found no distinct related passage for this claim.",
+    action: "Submit the original report, dataset or measurement record that gives the figure and its scope.",
+    limitationCodes: ["budget_exhausted"],
+    gap: "open" as const,
+    gapDetail: "Someone needs to check whether a primary record addresses the claim.",
+    candidateState: "none" as const,
+    candidates: [],
+    sources: [
+      {
+        recordId: "vr-1",
+        versionId: "av_ded1ad89bcdccfd97dd4268a88c2b48a",
+        label: "Reported page",
+        role: "claim_passage",
+        quote,
+        span: { start: 0, end: Array.from(quote).length },
+      },
+    ],
+  };
+}
+
+test("both CAN plural passages ask for legal records and keep their published IDs and wording", () => {
+  const requests = [
+    figureRequest("erq_49280afb077209c5d6f1496b2200a8ba", CAN_FR_PLURAL_1),
+    figureRequest("erq_851baf991ed4858d4091219961f359ac", CAN_FR_PLURAL_2),
+    figureRequest("erq_00000000000000000000000000000021", "Consumer prices rose 3.1 percent in October."),
+  ];
+  const grouped = groupAndPrioritizeEvidenceRequests(
+    { kind: "available", requests } as unknown as Parameters<typeof groupAndPrioritizeEvidenceRequests>[0],
+    5
+  );
+  const byId = new Map(grouped.groups.flatMap((g) => g.all).map((item) => [item.request.id, item]));
+  assert.deepEqual([...byId.keys()].sort(), requests.map((r) => r.id).sort());
+  assert.equal(grouped.totalLegalRefFlagged, 2);
+  for (const id of ["erq_49280afb077209c5d6f1496b2200a8ba", "erq_851baf991ed4858d4091219961f359ac"]) {
+    const item = byId.get(id)!;
+    const guidance = evidenceRequestGuidance(item);
+    assert.equal(guidance.title, LEGAL_REFERENCE_TITLE);
+    assert.match(guidance.whatHelps ?? "", /published text of the cited articles/);
+    assert.doesNotMatch(guidance.whatHelps ?? "", /dataset|measurement/i);
+    assert.equal(guidance.published?.action, "Submit the original report, dataset or measurement record that gives the figure and its scope.");
+    // The request itself is untouched.
+    assert.equal(item.request.title, "Find the source of this figure");
+    assert.equal(item.request.sources[0].span?.end, Array.from(item.request.sources[0].quote ?? "").length);
+  }
+  const control = evidenceRequestGuidance(byId.get("erq_00000000000000000000000000000021")!);
+  assert.equal(control.title, "Find the source of this figure");
+  assert.match(control.whatHelps ?? "", /dataset or measurement record/);
+  assert.equal(control.published, null);
+});
+
+test("graph labels stay whole so accessible names contain the visible text", () => {
+  const bundle = makeCan2025Bundle();
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
+  const graph = buildEvidenceGraphModel(bundle, grouped);
+  for (const node of graph.nodes) {
+    assert.equal(node.label.includes("…"), false, node.label);
+  }
+});
+
+// K's #180 F4: CPI V2 published 10 rows and the reader reached 3. Rows without a request, or
+// with a request that is not in this version's list, must still have a place.
+test("placeClaimComparisons keeps every row reachable", () => {
+  const bundle = makeCan2025Bundle();
+  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
+  const row = (claimId: string, requestId: string | null) => ({
+    claimId,
+    claimText: claimId,
+    requestId,
+    claimSpan: null,
+    status: "supports" as const,
+    reason: "",
+    evidence: [],
+  });
+  const sidecar = {
+    contract: "claim-comparison-1" as const,
+    versionRecordId: "118073be-fd2b-5a31-98ca-0cab2dbbe967",
+    method: { name: "civiscope-semantic-claim-comparison", version: "4-41e331db858b" },
+    comparisons: [
+      row("clm_bound_1", "erq_00000000000000000000000000000001"),
+      row("clm_bound_2", "erq_00000000000000000000000000000001"),
+      row("clm_unbound", null),
+      row("clm_unknown_request", "erq_ffffffffffffffffffffffffffffffff"),
+    ],
+  };
+  const placement = placeClaimComparisons(sidecar, grouped);
+  assert.equal(placement.total, 4);
+  assert.deepEqual(
+    placement.byRequestId.get("erq_00000000000000000000000000000001")?.map((r) => r.claimId),
+    ["clm_bound_1", "clm_bound_2"]
+  );
+  assert.deepEqual(placement.standalone.map((r) => r.claimId), ["clm_unbound", "clm_unknown_request"]);
+  const placed = [...placement.byRequestId.values()].flat().length + placement.standalone.length;
+  assert.equal(placed, placement.total);
+
+  const none = placeClaimComparisons(null, grouped);
+  assert.equal(none.total, 0);
+  assert.equal(none.standalone.length, 0);
 });

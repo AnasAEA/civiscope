@@ -1,6 +1,7 @@
 // Pure, deterministic view-model builders for the redesigned Civiscope investigation experience.
 // Zero value imports from React or Next.js so Node's native test runner can test this directly.
 
+import type { ClaimComparisonEntry, ClaimComparisonSidecar } from "@/lib/claim-comparison";
 import type {
   EvidenceRequestView,
   EvidenceRequestsView,
@@ -103,8 +104,12 @@ export type EvidenceGraphModel = {
   singlePublisherConcentration: boolean;
 };
 
+// A numbered legal provision: "article 82", "articles 82 et 84", "Articles 82 and 84", "art. 5",
+// "arts. 4-6", "sections 4 and 5", "§ 12", "loi n° 2020-1234", "décret n°", "regulation no. 1".
+// The number must follow the word directly, so "the article was shared 84,000 times" or
+// "82 articles" stay plain figures.
 const LEGAL_ARTICLE_NUMBER_RE =
-  /\b(?:art(?:icle|\.)\s*\d+[a-z0-9-]*|loi\s*n[°o]?\s*\d+|décret\s*n[°o]?\s*\d+|section\s*\d+[a-z0-9-]*|regulation\s*(?:no\.?\s*)?\d+)\b/i;
+  /(?:\b(?:articles?|arts?\.|sections?|règlement\s+n[°o]|loi\s*n[°o]?|décret\s*n[°o]?|regulation\s*(?:no\.?)?)\s*\d+|§\s*\d+)/iu;
 
 function safeHost(rawUrl: string): string {
   try {
@@ -114,10 +119,14 @@ function safeHost(rawUrl: string): string {
   }
 }
 
-function truncateLabel(value: string, maxLen: number): string {
-  const clean = value.trim().replace(/\s+/g, " ");
-  if (clean.length <= maxLen) return clean;
-  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+// Graph labels stay whole: the graph shortens them with CSS, so the accessible name always
+// contains the visible text (axe label-content-name-mismatch).
+function cleanLabel(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+export function mentionsNumberedLegalProvision(text: string): boolean {
+  return LEGAL_ARTICLE_NUMBER_RE.test(text);
 }
 
 export function isLikelyLegalReferenceFigure(request: EvidenceRequestView): boolean {
@@ -128,6 +137,34 @@ export function isLikelyLegalReferenceFigure(request: EvidenceRequestView): bool
     ...request.sources.map((s) => s.quote ?? ""),
   ];
   return haystacks.some((text) => LEGAL_ARTICLE_NUMBER_RE.test(text));
+}
+
+export type EvidenceRequestGuidance = {
+  title: string;
+  whatHelps: string | null;
+  // The request's own published wording, shown separately when the reader replaces it.
+  published: { title: string; action: string | null } | null;
+};
+
+export const LEGAL_REFERENCE_TITLE = "Find the cited legal text";
+export const LEGAL_REFERENCE_WHAT_HELPS =
+  "The published text of the cited articles (the regulation or statute itself), or the official decision, award reasons or formal submission that applies them. Figures or statistics will not settle this passage.";
+
+/**
+ * Reader-side wording for one request. The engine words every claim_primary_evidence request as a
+ * figure to source; when the figure is an article number, the useful record is the legal text.
+ * Request IDs, spans and the published wording are left as published.
+ */
+export function evidenceRequestGuidance(item: PrioritizedEvidenceRequest): EvidenceRequestGuidance {
+  const { request } = item;
+  if (!item.isLikelyLegalReferenceFigure) {
+    return { title: request.title, whatHelps: request.action, published: null };
+  }
+  return {
+    title: LEGAL_REFERENCE_TITLE,
+    whatHelps: LEGAL_REFERENCE_WHAT_HELPS,
+    published: { title: request.title, action: request.action },
+  };
 }
 
 function categoryForRequest(kind: string): {
@@ -387,7 +424,7 @@ export function buildEvidenceGraphModel(
     nodes.push({
       id: seedId,
       kind: "seed",
-      label: truncateLabel(seedArtifact.title ?? safeHost(seedArtifact.source_url), 34),
+      label: cleanLabel(seedArtifact.title ?? safeHost(seedArtifact.source_url)),
       sublabel: safeHost(seedArtifact.source_url),
       publisher: safeHost(seedArtifact.source_url),
       versionId: seedArtifact.version_id,
@@ -423,8 +460,11 @@ export function buildEvidenceGraphModel(
       nodes.push({
         id,
         kind: "source",
-        label: truncateLabel(a.title ?? safeHost(a.source_url), 32),
-        sublabel: safeHost(a.source_url),
+        label: cleanLabel(a.title ?? safeHost(a.source_url)),
+        sublabel:
+          a.provenance.discovery_method === "search_index"
+            ? `${safeHost(a.source_url)} · found via search`
+            : safeHost(a.source_url),
         publisher: safeHost(a.source_url),
         versionId: a.version_id,
         requestId: null,
@@ -440,7 +480,7 @@ export function buildEvidenceGraphModel(
       nodes.push({
         id: `unreachable:${entry.index}`,
         kind: "unreachable",
-        label: truncateLabel(acq.publisher || safeHost(acq.requestedUrl), 30),
+        label: cleanLabel(acq.publisher || safeHost(acq.requestedUrl)),
         sublabel: acq.fetchStatus.replaceAll("_", " "),
         publisher: acq.publisher || safeHost(acq.requestedUrl),
         versionId: null,
@@ -465,9 +505,9 @@ export function buildEvidenceGraphModel(
     nodes.push({
       id: `gap:${item.request.id}`,
       kind: "gap",
-      label: truncateLabel(item.request.title, 32),
+      label: cleanLabel(evidenceRequestGuidance(item).title),
       sublabel: item.isLikelyLegalReferenceFigure
-        ? "Open gap · statutory ref"
+        ? "Open gap · legal reference"
         : "Open evidence gap",
       publisher: null,
       versionId: item.primarySourceId,
@@ -568,4 +608,31 @@ export function buildEvidenceGraphModel(
     countsByEdgeKind,
     singlePublisherConcentration: stats.singlePublisherConcentration,
   };
+}
+
+export type ComparisonPlacement = {
+  byRequestId: ReadonlyMap<string, ClaimComparisonEntry[]>;
+  // Rows with no request, or whose request is not in this version's list. They are shown on
+  // their own so every published row stays reachable (K's #180 F4: 7 of 10 CPI V2 rows).
+  standalone: ClaimComparisonEntry[];
+  total: number;
+};
+
+export function placeClaimComparisons(
+  sidecar: ClaimComparisonSidecar | null | undefined,
+  grouped: GroupedEvidenceRequests
+): ComparisonPlacement {
+  const requestIds = new Set(grouped.groups.flatMap((group) => group.all.map((item) => item.request.id)));
+  const byRequestId = new Map<string, ClaimComparisonEntry[]>();
+  const standalone: ClaimComparisonEntry[] = [];
+  for (const entry of sidecar?.comparisons ?? []) {
+    if (entry.requestId && requestIds.has(entry.requestId)) {
+      const rows = byRequestId.get(entry.requestId) ?? [];
+      rows.push(entry);
+      byRequestId.set(entry.requestId, rows);
+    } else {
+      standalone.push(entry);
+    }
+  }
+  return { byRequestId, standalone, total: sidecar?.comparisons.length ?? 0 };
 }

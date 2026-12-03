@@ -153,6 +153,8 @@ export function ClaimComparisonPanel({
   comparison,
   method,
   profile,
+  versionRecordId,
+  discoveryMethodFor,
   showClaimText = false,
   showProfileNotice = false,
   spanHref,
@@ -161,6 +163,9 @@ export function ClaimComparisonPanel({
   comparison: ClaimComparisonEntry;
   method: { name: string; version: string };
   profile?: ComparisonProfile | null;
+  versionRecordId?: string;
+  // How the cited saved page was found (provenance.discovery_method), when the caller knows it.
+  discoveryMethodFor?: (artifactVersionId: string) => string | null;
   showClaimText?: boolean;
   showProfileNotice?: boolean;
   spanHref: (span: EvidenceSpan) => string;
@@ -174,6 +179,8 @@ export function ClaimComparisonPanel({
     <div
       className="claim-comparison-panel"
       data-section="bounded-claim-comparison"
+      data-claim-id={comparison.claimId}
+      data-version-record-id={versionRecordId}
       data-comparison-origin={origin}
       data-comparison-profile={fallback ? "deterministic_fallback" : profile?.used ?? (isSemanticComparisonMethod(method) ? "semantic" : "deterministic")}
     >
@@ -203,17 +210,22 @@ export function ClaimComparisonPanel({
             const findingOrigin = classifyEvidenceFinding(item);
             const { primary, originBadge, itemClassName } = evidenceBadgeMeta(item, findingOrigin);
             const href = spanHref(item.span);
+            // A page found by search is a lead, not a second witness: the bundle records how it
+            // was found, and source_independence says whether independence was checked.
+            const foundBySearch = discoveryMethodFor?.(item.span.artifact_version_id) === "search_index";
             return (
               <li
                 key={`${item.span.artifact_version_id}:${item.span.start}:${item.span.end}:${idx}`}
                 className={itemClassName}
                 data-finding-origin={findingOrigin}
+                data-discovery-method={foundBySearch ? "search_index" : undefined}
               >
                 <div className="citizen-hero-badges">
                   <StatusBadge label={primary.label} tone={primary.tone} />
                   {originBadge ? (
                     <StatusBadge label={originBadge.label} tone={originBadge.tone} />
                   ) : null}
+                  {foundBySearch ? <StatusBadge label="Found via search" tone="neutral" /> : null}
                   {item.sourceIndependence === "same_story" && item.reason === "repeated_story" ? null : (
                     <>
                       <StatusBadge label={formatCode(item.reason)} tone="neutral" />
@@ -231,6 +243,14 @@ export function ClaimComparisonPanel({
                   )}
                 </div>
                 <p className="text-[14px] text-fg">{item.detail}</p>
+                {foundBySearch ? (
+                  <p className="field-hint" data-field="search-discovery-note">
+                    Found by search, not through links from the submitted page.
+                    {item.relationship === "supports" && item.sourceIndependence !== "independent"
+                      ? " It supports the claim, but Civiscope has not checked whether this source is independent of the submitted page."
+                      : ""}
+                  </p>
+                ) : null}
                 {item.uncertainty ? (
                   <p className="field-hint">Uncertainty: {item.uncertainty}</p>
                 ) : null}

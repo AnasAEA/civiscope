@@ -30,6 +30,14 @@ export type InvestigationSubmissionProps = {
   submitting: boolean;
   submitError: SubmissionErrorFeedback | null;
   onSubmit: (cleanUrl: string) => Promise<void>;
+  // Sends a new creation POST even though an earlier one from this tab may have started a job.
+  onSubmitAgain: (cleanUrl: string) => Promise<void>;
+  // Looks the earlier attempt up again in My investigations, without posting.
+  onCheckAgain: () => Promise<void>;
+  // A stored attempt is being settled after a reload ("checking"), or needs the same account.
+  restoring: "checking" | "sign_in" | null;
+  // The attempt restored after a reload had already finished.
+  lastFinished: { id: string; ready: boolean } | null;
   activeJob: LiveJobSummary | null;
   onEditAndRetry: () => void;
   onStartAnother: () => void;
@@ -55,6 +63,10 @@ export function InvestigationSubmission({
   submitting,
   submitError,
   onSubmit,
+  onSubmitAgain,
+  onCheckAgain,
+  restoring,
+  lastFinished,
   activeJob,
   onEditAndRetry,
   onStartAnother,
@@ -98,7 +110,7 @@ export function InvestigationSubmission({
     await onSubmit(check.url);
   }
 
-  async function handleRetryClick() {
+  async function handleRetryClick(force = false) {
     if (submitting || authBusy) return;
     setSubmittedAttempt(true);
     const check = diagnoseSubmissionUrl(draft.url);
@@ -106,7 +118,7 @@ export function InvestigationSubmission({
       urlInputRef.current?.focus();
       return;
     }
-    await onSubmit(check.url);
+    await (force ? onSubmitAgain(check.url) : onSubmit(check.url));
   }
 
   function handleStartAnotherClick() {
@@ -253,9 +265,14 @@ export function InvestigationSubmission({
                 </button>
               </>
             ) : running ? (
-              <Link href={`/investigations/${activeJob.id}`} className="button-secondary">
-                Open investigation page
-              </Link>
+              <>
+                <Link href={`/investigations/${activeJob.id}`} className="button-secondary">
+                  Open investigation page
+                </Link>
+                <button type="button" className="button-secondary" onClick={handleStartAnotherClick}>
+                  Start another investigation
+                </button>
+              </>
             ) : (
               <>
                 <button type="button" className="button-primary" onClick={onEditAndRetry}>
@@ -267,6 +284,23 @@ export function InvestigationSubmission({
               </>
             )}
           </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (restoring === "checking") {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <section className="hosted-panel space-y-2" role="status" data-section="submission-restoring">
+          <p className="flex items-center gap-2 font-semibold text-fg">
+            <span className="spinner" aria-hidden="true" />
+            Checking the investigation you started from this tab…
+          </p>
+          <p className="text-[14px] text-fg-2">
+            The page was reloaded after you pressed Start. Civiscope is looking for that investigation before showing the
+            form again, so it is not started twice.
+          </p>
         </section>
       </div>
     );
@@ -295,6 +329,31 @@ export function InvestigationSubmission({
         data-section="investigation-submission-form"
         aria-busy={isBusy}
       >
+        {restoring === "sign_in" ? (
+          <div className="form-alert" role="status" data-section="submission-restore-sign-in">
+            <p className="font-semibold">You started an investigation from this tab</p>
+            <p className="mt-1 text-[14px]">
+              Sign in with the same Google account to follow it. Pressing Start with the same URL looks it up first
+              instead of starting it again.
+            </p>
+          </div>
+        ) : null}
+
+        {lastFinished ? (
+          <div className="form-alert" role="status" data-section="submission-last-finished">
+            <p className="font-semibold">
+              {lastFinished.ready
+                ? "Your last investigation from this tab has finished"
+                : "Your last investigation from this tab did not finish"}
+            </p>
+            <p className="mt-1">
+              <Link href={`/investigations/${lastFinished.id}`} className="font-medium underline">
+                {lastFinished.ready ? "Open your last investigation" : "View its run details"}
+              </Link>
+            </p>
+          </div>
+        ) : null}
+
         <div className="field-group">
           <label htmlFor="submission-seed-url" className="field-label text-[15px] font-semibold">
             Article or report URL
@@ -495,6 +554,26 @@ export function InvestigationSubmission({
                 >
                   Try again
                 </button>
+              ) : null}
+              {submitError.kind === "unconfirmed" ? (
+                <>
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled={isBusy}
+                    onClick={() => void onCheckAgain()}
+                  >
+                    Check again
+                  </button>
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled={isBusy}
+                    onClick={() => void handleRetryClick(true)}
+                  >
+                    Submit again
+                  </button>
+                </>
               ) : null}
               {submitError.kind === "closed" ? (
                 <Link href="/cases" className="button-secondary">

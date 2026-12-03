@@ -94,9 +94,24 @@ export function liveApiErrorMessage(code: string | null | undefined, retryAfter?
   return (code && labels[code]) || "The investigation service could not complete the request.";
 }
 
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(20_000);
+  if (!signal) return timeout;
+  return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : signal;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
 async function liveRequest<T>(
   path: string,
-  options: { method?: "GET" | "POST" | "DELETE"; token?: string | null; body?: unknown } = {}
+  options: {
+    method?: "GET" | "POST" | "DELETE";
+    token?: string | null;
+    body?: unknown;
+    signal?: AbortSignal;
+  } = {}
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -108,7 +123,7 @@ async function liveRequest<T>(
     credentials: "same-origin",
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+    signal: requestSignal(options.signal),
   });
   const payload = (await response.json().catch(() => ({}))) as { detail?: string };
   if (!response.ok) {
@@ -124,8 +139,8 @@ export async function fetchPublicInvestigations(): Promise<PublicLiveInvestigati
   return parsePublicInvestigationsResponse(data);
 }
 
-export async function fetchMyInvestigations(token: string): Promise<MyLiveInvestigation[]> {
-  const data = await liveRequest<unknown>("/v1/demo/me/investigations", { token });
+export async function fetchMyInvestigations(token: string, signal?: AbortSignal): Promise<MyLiveInvestigation[]> {
+  const data = await liveRequest<unknown>("/v1/demo/me/investigations", { token, signal });
   return parseMyInvestigationsResponse(data);
 }
 
@@ -141,10 +156,11 @@ export async function fetchLiveJob(jobId: string, token?: string | null): Promis
 export async function fetchLiveJobResult(
   jobId: string,
   version: number | null,
-  token?: string | null
+  token?: string | null,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const suffix = version ? `/versions/${version}` : "/result";
-  return liveRequest<unknown>(`/v1/demo/jobs/${jobId}${suffix}`, { token });
+  return liveRequest<unknown>(`/v1/demo/jobs/${jobId}${suffix}`, { token, signal });
 }
 
 export async function startLiveInvestigation(

@@ -12,13 +12,31 @@ const standaloneDir = join(hostedRoot, ".next", "standalone");
 const shotsDir = process.env.REDESIGN_SHOTS_DIR || "";
 
 const JOB_CAN2025 = "55555555555555555555555555555555";
+
+// The two passages of the published CAN V1 that cite "articles 82 et 84" (K's #180 F3), with
+// their published request IDs and wording, plus an English plural and an English figure control.
+const CAN_FR_CLAIM_1 =
+  "La FRMF a estimé qu’en quittant le terrain momentanément, l’équipe du Sénégal avait violé les articles 82 et 84 des Règlements de la CAN, ce qui aurait dû conduire l’arbitre à arrêter le match de manière anticipée.";
+const CAN_FR_CLAIM_2 =
+  "Les articles 82 et 84 des Règlements de la CAN étant uniquement destinés à déterminer l’issue d’un match lorsque le comportement d’une équipe conduit l’arbitre à constater l’arrêt définitif de la partie, ils ne sont pas applicables dans cette affaire.";
+const EN_PLURAL_CLAIM = "Articles 82 and 84 of the CAN Regulations only apply when the referee ends a match.";
+const EN_FIGURE_CONTROL = "The article was shared 84,000 times in the week after the final.";
+const PUBLISHED_FIGURE_TITLE = "Find the source of this figure";
+const PUBLISHED_FIGURE_ACTION = "Submit the original report, dataset or measurement record that gives the figure and its scope.";
+const LEGAL_CASES = [
+  { id: "erq_49280afb077209c5d6f1496b2200a8ba", quote: CAN_FR_CLAIM_1, legal: true },
+  { id: "erq_851baf991ed4858d4091219961f359ac", quote: CAN_FR_CLAIM_2, legal: true },
+  { id: "erq_00000000000000000000000000000020", quote: EN_PLURAL_CLAIM, legal: true },
+  { id: "erq_00000000000000000000000000000021", quote: EN_FIGURE_CONTROL, legal: false },
+];
 const VR_V1 = "a1111111-1111-5111-8111-111111111111";
 const MV_V1 = "mv_can2025_000000000000000001";
 
 function makeCan2025Bundle() {
   const base = "https://cafonline.example.org/can-2025";
   const seedText =
-    "The CAF Disciplinary Board imposed a fine of $50,000 following the quarter-final incident. Pursuant to Article 45, Article 82, Article 104, and Article 131 of the CAF Disciplinary Code, the federation may appeal within three days.";
+    "The CAF Disciplinary Board imposed a fine of $50,000 following the quarter-final incident. Pursuant to Article 45, Article 82, Article 104, and Article 131 of the CAF Disciplinary Code, the federation may appeal within three days." +
+    " " + CAN_FR_CLAIM_1 + " " + CAN_FR_CLAIM_2 + " " + EN_PLURAL_CLAIM + " " + EN_FIGURE_CONTROL;
   const quoteFine = "The CAF Disciplinary Board imposed a fine of $50,000 following the quarter-final incident.";
 
   const pageSpecs = [
@@ -95,7 +113,10 @@ function makeCan2025Bundle() {
           label: pageSpecs[0].title,
           role: "claim_passage",
           quote: "the federation may appeal within three days.",
-          span: { start: seedText.indexOf("the federation"), end: seedText.length },
+          span: {
+            start: seedText.indexOf("the federation"),
+            end: seedText.indexOf("the federation") + "the federation may appeal within three days.".length,
+          },
         },
       ],
       candidate: { state: "none", items: [] },
@@ -122,6 +143,29 @@ function makeCan2025Bundle() {
             role: "claim_passage",
             quote: q,
             span: { start, end: start + Array.from(q).length },
+          },
+        ],
+        candidate: { state: "none", items: [] },
+      };
+    }),
+    ...LEGAL_CASES.map(({ id, quote }) => {
+      const start = Array.from(seedText.slice(0, seedText.indexOf(quote))).length;
+      return {
+        request_id: id,
+        kind: "claim_primary_evidence",
+        type_label: "Primary evidence for a claim",
+        title: PUBLISHED_FIGURE_TITLE,
+        reason: "The search of stored passages found no distinct related passage for this claim.",
+        action: PUBLISHED_FIGURE_ACTION,
+        limitation_codes: [],
+        gap: { state: "open", detail: "Someone needs to check whether a primary record addresses the claim." },
+        references: [
+          {
+            artifact_version_id: "av_can_1",
+            label: pageSpecs[0].title,
+            role: "claim_passage",
+            quote,
+            span: { start, end: start + Array.from(quote).length },
           },
         ],
         candidate: { state: "none", items: [] },
@@ -408,13 +452,44 @@ async function main() {
     await page.locator('[data-section="grouped-evidence-requests"]').waitFor({ timeout: 5000 });
     const initialCards = await page.locator('[data-section="grouped-evidence-requests"] article[data-request-id]').count();
     assert.equal(initialCards, 2, `Expected 2 prioritized featured cards initially, got ${initialCards}`);
-    const expandBtn = page.getByRole("button", { name: /Show 5 more requests in this group/i });
+    const expandBtn = page.getByRole("button", { name: /Show 9 more requests in this group/i });
     await expandBtn.waitFor({ timeout: 5000 });
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "can2025-evidence-grouped-1440.png"), fullPage: true });
     await expandBtn.click();
     const expandedCards = await page.locator('[data-section="grouped-evidence-requests"] article[data-request-id]').count();
-    assert.equal(expandedCards, 7, `Expected all 7 cards after expanding, got ${expandedCards}`);
-    console.log("PASS 3: CAN 2025 repetitive statutory-article requests cleanly grouped (2 featured + 5 expandable)");
+    assert.equal(expandedCards, 11, `Expected all 11 cards after expanding, got ${expandedCards}`);
+    console.log("PASS 3: CAN 2025 repetitive statutory-article requests cleanly grouped (2 featured + 9 expandable)");
+
+    // 3b. K's F3: plural "articles 82 et 84" asks for the legal text, not a dataset. Published IDs,
+    // the exact quoted span and the published wording stay on the card.
+    for (const { id, quote, legal } of LEGAL_CASES) {
+      const card = page.locator(`article[data-request-id="${id}"]`);
+      await card.waitFor({ timeout: 5000 });
+      assert.match(await card.locator("blockquote").innerText(), new RegExp(quote.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      const helps = await card.locator('[data-field="what-helps"]').innerText();
+      if (legal) {
+        assert.equal(await card.getByText("Legal reference", { exact: true }).count(), 1, `${id} not flagged as a legal reference`);
+        assert.match(helps, /published text of the cited (articles|provisions)/i, `${id}: ${helps}`);
+        assert.doesNotMatch(helps, /dataset|measurement/i, `${id} still asks for a dataset: ${helps}`);
+        const published = card.locator('[data-field="published-request-wording"]');
+        assert.match(await published.textContent(), new RegExp(PUBLISHED_FIGURE_ACTION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      } else {
+        assert.equal(await card.getByText("Legal reference", { exact: true }).count(), 0, `${id} wrongly flagged as legal`);
+        assert.match(helps, /dataset or measurement record/);
+      }
+    }
+    const frenchCard = page.locator(`article[data-request-id="${LEGAL_CASES[0].id}"]`);
+    await frenchCard.scrollIntoViewIfNeeded();
+    if (shotsDir) await frenchCard.screenshot({ path: join(shotsDir, "can2025-legal-plural-guidance-1440.png") });
+    await frenchCard.getByRole("button", { name: "Read exact passage" }).click();
+    const reader = page.locator('[data-section="saved-passage-reader"]');
+    await reader.waitFor({ timeout: 5000 });
+    assert.equal((await reader.locator("mark").allTextContents()).join(""), CAN_FR_CLAIM_1);
+    await page.waitForTimeout(400);
+    const markBox = await reader.locator("mark").first().boundingBox();
+    assert.ok(markBox && markBox.y >= 0 && markBox.y < 900, `exact passage highlight at y=${markBox?.y}`);
+    await reader.getByRole("button", { name: "Close reader" }).click();
+    console.log("PASS 3b: French plural and English article references ask for legal records, English figure control unchanged, exact span opens in view");
 
     // 4. Saved Sources, Connections & Chronology, and Methodology & Limitations tabs
     await page.getByRole("tab", { name: /Saved Sources/i }).click();

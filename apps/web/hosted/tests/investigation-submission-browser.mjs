@@ -319,6 +319,17 @@ async function main() {
     let getJobHandler = async (route) => {
       await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "unknown_job" }) });
     };
+    // Owner's investigation index, used to settle a POST whose outcome the browser never saw.
+    let myInvestigations = [];
+    let myInvestigationsReads = 0;
+    await page.route("**/api/investigations/v1/demo/me/investigations", async (route) => {
+      myInvestigationsReads += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ investigations: myInvestigations }),
+      });
+    });
 
     await page.route("**/api/investigations/v1/demo/jobs", async (route) => {
       if (route.request().method() === "POST") {
@@ -434,7 +445,28 @@ async function main() {
       });
     };
 
+    // The first job stays in "collecting" until the reload check below is done.
+    let holdFirstJob = true;
     getJobHandler = async (route) => {
+      if (holdFirstJob) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: "job-sub-001",
+            mode: "live",
+            state: "running",
+            phase: "collecting",
+            progress: 25,
+            elapsed_seconds: 4,
+            has_result: false,
+            error: null,
+            slot_held: true,
+            visibility: "public_open",
+          }),
+        });
+        return;
+      }
       pollCount += 1;
       const phases = [
         { state: "running", phase: "collecting", elapsed_seconds: 4, has_result: false },
@@ -478,6 +510,34 @@ async function main() {
     assert.equal(progressText.includes("%"), false, "Progress UI must not invent percentage values");
     await maybeShot(page, "03-submission-progress-1440.png");
     await runAxeAudit(page, "desktop-progress-1440");
+
+    // K's #180 F1 repro: reload the tab while the accepted job is still running. The page must
+    // restore the accepted job, and nothing may send a second creation POST, even if the user
+    // presses Start on whatever the page shows.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page
+      .locator('[data-section="submission-progress"], #submission-seed-url')
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await delay(1500);
+    await maybeShot(page, "06-accepted-job-after-reload-1440.png");
+    const startAgain = page.getByRole("button", { name: /^Start investigation$/i });
+    if ((await startAgain.count()) > 0 && (await startAgain.isEnabled())) {
+      await startAgain.click();
+      await delay(1500);
+    }
+    assert.equal(
+      receivedPayloads.length,
+      1,
+      `Reload after a 202 sent ${receivedPayloads.length - 1} more identical creation POST(s)`
+    );
+    await page.locator('[data-section="submission-progress"]').waitFor({ state: "visible", timeout: 5_000 });
+    assert.equal(await page.locator("#submission-seed-url").count(), 0, "The draft form must not come back for an accepted job");
+    assert.equal(
+      await page.getByRole("link", { name: /^Open investigation page$/i }).getAttribute("href"),
+      "/investigations/job-sub-001"
+    );
+    holdFirstJob = false;
 
     // Wait for completion state & verify Open investigation navigation link
     await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible", timeout: 10_000 });
@@ -532,9 +592,13 @@ async function main() {
     assert.match(await rateAlert.innerText(), /30 seconds/);
     assert.equal(await questionInput.inputValue(), "Check orbital period reduction figure.");
 
-    // 4d. 503 live_backend_unavailable + Try again
+    // 4d. 503 live_backend_unavailable: the browser cannot know whether the gateway reserved a
+    // job before the proxy gave up, so the page checks the owner's investigations first and only
+    // sends a new POST when the citizen explicitly asks for it.
     let retrySucceeded = false;
+    let unconfirmedPosts = 0;
     postHandler = async (route) => {
+      unconfirmedPosts += 1;
       if (!retrySucceeded) {
         retrySucceeded = true;
         await route.fulfill({
@@ -561,9 +625,18 @@ async function main() {
         }),
       });
     };
+    const readsBeforeUnconfirmed = myInvestigationsReads;
     await submitBtn.click();
-    await page.locator('[data-submit-error-kind="unavailable"]').waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /^Try again$/i }).click();
+    const unconfirmed = page.locator('[data-submit-error-kind="unconfirmed"]');
+    await unconfirmed.waitFor({ state: "visible" });
+    assert.ok(myInvestigationsReads > readsBeforeUnconfirmed, "An unconfirmed start must be checked against My investigations");
+    assert.equal(await page.getByRole("button", { name: /^Try again$/i }).count(), 0, "No blind retry for an unconfirmed start");
+    await page.getByRole("button", { name: /^Check again$/i }).click();
+    await unconfirmed.waitFor({ state: "visible" });
+    assert.equal(unconfirmedPosts, 1, "Check again must not send a creation POST");
+    await maybeShot(page, "07-unconfirmed-start-1440.png");
+    await runAxeAudit(page, "desktop-unconfirmed-1440");
+    await page.getByRole("button", { name: /^Submit again$/i }).click();
 
     // Verify failed-job recovery ("Edit and try again" restores preserved input)
     await page.getByRole("button", { name: /Edit and try again/i }).waitFor({ state: "visible" });
@@ -605,6 +678,117 @@ async function main() {
     });
     await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible" });
     assert.equal(inFlightCount, 1, "Concurrent duplicate submission must be prevented");
+
+    // 5b. The gateway reserved the job, but the browser only saw a 503 from the proxy. The page
+    // must find the job in My investigations and follow it, without a second POST.
+    function ownedEntry(id, seedUrl) {
+      return {
+        id,
+        visibility: "private",
+        title: new URL(seedUrl).hostname,
+        question: null,
+        seed_url: seedUrl,
+        publisher: new URL(seedUrl).hostname,
+        status: "running",
+        latest_version: null,
+        open_request_count: 0,
+        claim_request_count: 0,
+        stored_articles: 0,
+        updated_at: Date.now() / 1000,
+        published_at: null,
+        role: "owner",
+        can_contribute: true,
+      };
+    }
+    function runningJob(id, state = "running") {
+      return {
+        id,
+        mode: "live",
+        state,
+        phase: state === "running" ? "collecting" : "finished",
+        progress: state === "running" ? 25 : 100,
+        elapsed_seconds: 5,
+        has_result: state !== "running",
+        latest_version: state === "running" ? null : 1,
+        error: null,
+        slot_held: state === "running",
+        visibility: "private",
+      };
+    }
+    const jobStates = new Map();
+    getJobHandler = async (route) => {
+      const id = new URL(route.request().url()).pathname.split("/").pop();
+      if (!jobStates.has(id)) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "unknown_job" }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(runningJob(id, jobStates.get(id))) });
+    };
+
+    await page.getByRole("button", { name: /Start another investigation/i }).click();
+    await urlInput.waitFor({ state: "visible" });
+    const acceptedBehind503 = "a1".repeat(16);
+    const acceptedBehind503Url = "https://www.who.int/news/item/cholera-situation-update";
+    await urlInput.fill(acceptedBehind503Url);
+    let ambiguousPosts = 0;
+    postHandler = async (route) => {
+      ambiguousPosts += 1;
+      jobStates.set(acceptedBehind503, "running");
+      myInvestigations = [ownedEntry(acceptedBehind503, acceptedBehind503Url)];
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "live_backend_unavailable" }),
+      });
+    };
+    await submitBtn.click();
+    await page.locator('[data-section="submission-progress"]').waitFor({ state: "visible", timeout: 10_000 });
+    assert.equal(
+      await page.getByRole("link", { name: /^Open investigation page$/i }).getAttribute("href"),
+      `/investigations/${acceptedBehind503}`
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator('[data-section="submission-progress"]').waitFor({ state: "visible", timeout: 15_000 });
+    await delay(1000);
+    assert.equal(ambiguousPosts, 1, "A start accepted behind a 503 must not be posted again");
+    jobStates.set(acceptedBehind503, "complete");
+    await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible", timeout: 10_000 });
+
+    // 5c. The tab reloads while the POST is still in flight. The gateway answers after the page
+    // is gone; the reloaded page finds the job through My investigations.
+    await page.getByRole("button", { name: /Start another investigation/i }).click();
+    await urlInput.waitFor({ state: "visible" });
+    const acceptedWhileReloading = "b2".repeat(16);
+    const acceptedWhileReloadingUrl = "https://www.ecdc.europa.eu/en/news-events/measles-update";
+    await urlInput.fill(acceptedWhileReloadingUrl);
+    let inFlightPosts = 0;
+    let postArrived;
+    const postSeen = new Promise((resolve) => {
+      postArrived = resolve;
+    });
+    postHandler = async (route) => {
+      inFlightPosts += 1;
+      jobStates.set(acceptedWhileReloading, "running");
+      myInvestigations = [ownedEntry(acceptedWhileReloading, acceptedWhileReloadingUrl), ...myInvestigations];
+      postArrived();
+      await delay(3000);
+      await route
+        .fulfill({ status: 202, contentType: "application/json", body: JSON.stringify(runningJob(acceptedWhileReloading)) })
+        .catch(() => {});
+    };
+    await submitBtn.click();
+    await postSeen;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator('[data-section="submission-progress"]').waitFor({ state: "visible", timeout: 15_000 });
+    assert.equal(
+      await page.getByRole("link", { name: /^Open investigation page$/i }).getAttribute("href"),
+      `/investigations/${acceptedWhileReloading}`
+    );
+    await delay(1000);
+    assert.equal(inFlightPosts, 1, "Reload during an in-flight POST must not send it again");
+    await maybeShot(page, "08-in-flight-start-restored-1440.png");
+    jobStates.set(acceptedWhileReloading, "complete");
+    await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible", timeout: 10_000 });
 
     // 6. Mobile layout verification (390px and 320px)
     await page.getByRole("button", { name: /Start another investigation/i }).click();

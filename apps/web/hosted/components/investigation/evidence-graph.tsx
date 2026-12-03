@@ -194,7 +194,7 @@ export function EvidenceGraph({
             <svg
               viewBox={`0 0 ${graph.width} ${graph.height}`}
               className="h-auto w-full min-w-[540px]"
-              role="img"
+              role="group"
               aria-label="Evidence graph linking submitted article, collected sources, and open evidence gaps"
             >
               {/* Column headers */}
@@ -244,7 +244,8 @@ export function EvidenceGraph({
                     transform={`translate(${node.x - 105}, ${node.y - 30})`}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${node.label} (${node.sublabel})`}
+                    data-node-id={node.id}
+                    aria-label={`${node.label}, ${node.sublabel}`}
                     aria-pressed={selected}
                     onClick={() => setSelectedId(node.id)}
                     onKeyDown={(e) => {
@@ -264,18 +265,16 @@ export function EvidenceGraph({
                       strokeWidth={selected ? 2.5 : 1.4}
                       strokeDasharray={node.kind === "unreachable" ? "4 3" : undefined}
                     />
-                    <text
-                      x="12"
-                      y="25"
-                      fill={colors.text}
-                      fontSize="12.5"
-                      fontWeight="600"
-                    >
-                      {node.label.length > 26 ? `${node.label.slice(0, 25)}…` : node.label}
-                    </text>
-                    <text x="12" y="45" fill={colors.sub} fontSize="11">
-                      {node.sublabel.length > 29 ? `${node.sublabel.slice(0, 28)}…` : node.sublabel}
-                    </text>
+                    {/* Whole text in the DOM, shortened by CSS: the accessible name must contain what
+                        is visible (axe label-content-name-mismatch). Colour comes from the SVG color
+                        attribute because the hosted CSP blocks inline style attributes. */}
+                    <foreignObject x="12" y="9" width="186" height="22" color={colors.text}>
+                      <div className="truncate text-[12.5px] font-semibold leading-[22px]">{node.label}</div>
+                    </foreignObject>
+                    {/* Word break for text extraction (axe joins child text without one). */}{" "}
+                    <foreignObject x="12" y="31" width="186" height="20" color={colors.sub}>
+                      <div className="truncate text-[11px] leading-[20px]">{node.sublabel}</div>
+                    </foreignObject>
                   </g>
                 );
               })}
@@ -310,7 +309,7 @@ export function EvidenceGraph({
                     }
                   />
                   {selectedNode.isLikelyLegalRef ? (
-                    <StatusBadge label="Statutory ref" tone="neutral" />
+                    <StatusBadge label="Legal reference" tone="neutral" />
                   ) : null}
                 </div>
                 <h3 className="text-[16px] font-semibold leading-snug text-fg">{selectedNode.label}</h3>
