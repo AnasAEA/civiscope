@@ -29,8 +29,10 @@ import {
   groupAndPrioritizeEvidenceRequests,
   placeClaimComparisons,
 } from "../../lib/investigation-view-model";
+import { buildInvestigationCompleteness } from "../../lib/investigation-completeness";
 import { EvidenceGraph } from "./evidence-graph";
 import { GroupedEvidenceRequests } from "./grouped-evidence-requests";
+import { InvestigationCompleteness } from "./investigation-completeness";
 import { InvestigationOverview } from "./investigation-overview";
 
 export type InvestigationTabId =
@@ -78,6 +80,7 @@ export function DossierWorkspace({
   const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
   const graph = buildEvidenceGraphModel(bundle, grouped);
   const stats = buildInvestigationOverviewStats(bundle, graph);
+  const completeness = buildInvestigationCompleteness(bundle);
   const artifacts = Object.values(bundle.artifactsById);
   const partitioned = bundle.investigation
     ? partitionRelationships(
@@ -125,6 +128,13 @@ export function DossierWorkspace({
       data-section="dossier-workspace"
       data-version-record-id={bundle.versionRecordId ?? undefined}
     >
+      <InvestigationCompleteness
+        completeness={completeness}
+        canContribute={canContribute}
+        onContributeRequest={handleContributeFromAnyTab}
+        onShowMethodology={() => setActiveTab("methodology")}
+      />
+
       <InvestigationOverview stats={stats} onJumpToTab={setActiveTab} />
 
       {/* Accessible tab bar */}
@@ -483,6 +493,26 @@ export function DossierWorkspace({
                 ) : null}
               </div>
             ) : null}
+
+            <div className="space-y-2" data-section="methodology-completeness">
+              <h3 className="text-[15px] font-semibold text-fg">How settled the investigation is</h3>
+              <p className="text-[13.5px] text-fg-2">
+                A compared claim counts as settled when at least one saved page supports or contradicts it and
+                that page is neither the submitted story nor a copy of it (pages with the same story or shared
+                wording do not count). Claims settled only by the model-assisted reader are counted and labelled
+                as such. Pages the collection could not reach, and open requests for linked or unreadable pages,
+                are reported as coverage: they never raise or lower the settled count.
+              </p>
+              <p className="text-[13.5px] text-fg-2">
+                Method <code>{completeness.method.name}</code> v{completeness.method.version}:{" "}
+                {completeness.settledClaims} of {completeness.comparedClaims} compared{" "}
+                {completeness.comparedClaims === 1 ? "claim" : "claims"} settled
+                {completeness.settledWithModel > 0
+                  ? ` (${completeness.settledByRules} by the rules, ${completeness.settledWithModel} with model assistance)`
+                  : ""}
+                , computed from this version only.
+              </p>
+            </div>
 
             {bundle.acquisitions.length > 0 ? (
               <div className="space-y-2">

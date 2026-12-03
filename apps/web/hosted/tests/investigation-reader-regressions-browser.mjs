@@ -297,6 +297,33 @@ async function main() {
       assert.equal(await page.getByText(/Model-assisted/).count(), 0);
     });
 
+    await check("Completeness: settled claims counted, model assistance labelled, nothing settled without evidence", async () => {
+      await page.goto(`${origin}/investigations/${JOB_CPI}?v=2`);
+      const panel = page.locator('[data-section="investigation-completeness"]');
+      await panel.waitFor();
+      assert.equal(await panel.getAttribute("data-stage"), "partly_settled");
+      assert.equal(await panel.getAttribute("data-settled"), "3");
+      assert.equal(await panel.getAttribute("data-compared"), "10");
+      await panel.getByText("3 of them with model assistance", { exact: false }).waitFor();
+      await panel.getByRole("button", { name: "Show 6 more claims" }).click();
+      const settled = panel.locator('[data-claim-settlement="settled"]');
+      assert.equal(await settled.count(), 3);
+      assert.equal(await settled.getByText("Model-assisted", { exact: true }).count(), 3);
+      assert.equal(await panel.locator('[data-claim-settlement="open"]').count(), 7);
+
+      await page.goto(`${origin}/investigations/${JOB_DETERMINISTIC}?v=1`);
+      await panel.waitFor();
+      assert.equal(await panel.getAttribute("data-stage"), "examined");
+      assert.equal(await panel.getAttribute("data-settled"), "0");
+      assert.equal(await panel.getAttribute("data-compared"), "3");
+      assert.equal(await panel.getByText("Model-assisted", { exact: true }).count(), 0);
+
+      await page.goto(`${origin}/investigations/${JOB_FALLBACK}?v=1`);
+      await panel.waitFor();
+      assert.equal(await panel.getAttribute("data-stage"), "not_assessed");
+      await panel.getByText("only the rules compared claims", { exact: false }).waitFor();
+    });
+
     await check("Search-shaped analyzer: every status shown, search finds kept apart from support", async () => {
       await page.goto(`${origin}/investigations/${JOB_SEARCH}?v=1&tab=evidence`);
       await panels.first().waitFor({ timeout: 20_000 });
