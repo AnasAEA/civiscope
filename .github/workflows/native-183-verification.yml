@@ -69,18 +69,23 @@ jobs:
           test "$(skopeo inspect --format '{{.Digest}}' "oci-archive:$archive")" = "$MANIFEST"
           skopeo copy "oci-archive:$archive" "docker-daemon:$IMAGE"
           test "$(docker inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/amd64
-          test "$(docker inspect --format '{{.Id}}' "$IMAGE")" = "$(jq -er .config_digest "$evidence/archive-integrity.json")"
+          docker image inspect "$IMAGE" | jq '.[0] | {Id,Os,Architecture,RootFS,Config}' \
+            > "$evidence/loaded-image.json"
+          jq -e --slurpfile archive "$evidence/archive-integrity.json" '
+            .RootFS.Layers == [$archive[0].layer_diff_ids[].expected_diff_id] and
+            (.Config as $loaded | $archive[0].runtime_config | to_entries |
+              all(.[]; . as $entry | $loaded[$entry.key] == $entry.value))
+          ' "$evidence/loaded-image.json"
       - name: Verify the offline runtime and all model files
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/evidence"
           checks="$GITHUB_WORKSPACE/apps/api/evaluation/semantic_pipeline"
-          docker run --rm --network none --cpus 4 --memory 8g \
+          docker run --rm --network none --cpus 2 --memory 8g \
             --mount "type=bind,src=$checks,dst=/check,readonly" --entrypoint python "$IMAGE" \
-            /check/verify_bundle.py /srv/models --expect /check/model-bundle.json \
-            --write /tmp/verified-model-bundle.json > "$evidence/model-integrity.json"
+            /check/verify_bundle.py /srv/models --expect /check/model-bundle.json > "$evidence/model-integrity.json"
           cmp "$checks/model-bundle.json" "$RUNNER_TEMP/semantic-oci/model-provenance/model-bundle.json"
-          docker run --rm --network none --cpus 4 --memory 8g --entrypoint python "$IMAGE" -c '
+          docker run --rm --network none --cpus 2 --memory 8g --entrypoint python "$IMAGE" -c '
           import importlib.util
           import json
           import os

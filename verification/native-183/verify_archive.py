@@ -143,6 +143,7 @@ record = {
     "layers": len(manifest["layers"]),
     "blobs_checked": len(blobs),
     "config_digest": manifest["config"]["digest"],
+    "runtime_config": config["config"],
     "layer_diff_ids": layers,
     "source_tree": TREE,
     "source_files_checked": len(found_files),
