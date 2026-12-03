@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { insufficientQuestionFindingsFixture, questionFindingsFixture } from "../hosted/tests/fixtures/question-findings.ts";
 import { parseEvidenceRequests } from "./evidence-requests.ts";
 import { parseArtifact, parseInvestigation } from "./receipt-parse.ts";
 import {
@@ -119,4 +120,52 @@ test("parseLiveAnalysisBundle parses format-1 bundles and filters mismatched rev
   assert.equal(parsed.reviewSpans[0]?.span.quote, quote);
   assert.equal(parsed.sourceOverlap.length, 1);
   assert.equal(parseLiveAnalysisBundle({ format: 2 }, PARSERS), null);
+});
+
+test("question findings require the selected version and exact saved spans", () => {
+  const { artifact, bundle: { question_findings: sidecar } } = questionFindingsFixture;
+  // An astral character keeps this check sensitive to UTF-16 offsets.
+  const raw = {
+    format: 1,
+    version_record_id: sidecar.version_record_id,
+    run_result: { request: { seed_url: artifact.source_url }, artifacts: [{ ...artifact, text: `🏆${artifact.text}` }] },
+    machine_version: {
+      generated_by: "machine",
+      machine_version_id: sidecar.machine_version_id,
+      investigation_id: "inv_fixture",
+      run_id: "run_fixture",
+      created_at: "2026-12-01T14:00:00Z",
+      run_status: "complete",
+      stop_reason: "frontier_exhausted",
+      artifacts: [],
+      relationships: [],
+      chronology: [],
+      methods: [],
+      coverage_limitations: [],
+      analysis_limitations: [],
+      suppressed_by_correction: [],
+    },
+  };
+  const { role, span } = sidecar.passages[0];
+  const exact = {
+    ...sidecar,
+    passages: [{ role, span: { ...span, start: span.start + 1, end: span.end + 1 } }],
+  };
+  const parse = (question_findings: unknown) => parseLiveAnalysisBundle({ ...raw, question_findings }, PARSERS)?.questionFindings;
+  assert.equal(parseLiveAnalysisBundle(raw, PARSERS)?.questionFindings, undefined);
+  assert.deepEqual(parse(exact), exact);
+  assert.equal(parse(sidecar), null);
+  assert.equal(parse({ ...exact, version_record_id: "wrong_record" }), null);
+  assert.equal(parse({ ...exact, machine_version_id: "wrong_machine_version" }), null);
+  assert.equal(parse({ ...exact, passages: [] }), null);
+  const partial = { ...exact, status: "partial", reason: "scope_incomplete", passages: [{ ...exact.passages[0], role: "context" }] };
+  assert.deepEqual(parse(partial), partial);
+  const conflicting = { ...exact, status: "conflicting", reason: "incompatible_passages" };
+  assert.equal(parse(conflicting), null);
+  const secondSpan = { ...span, start: 1, end: 10, quote: "Résultats" };
+  const withSecondSpan = { ...conflicting, passages: [...exact.passages, { role, span: secondSpan }] };
+  assert.deepEqual(parse(withSecondSpan), withSecondSpan);
+  const insufficient = insufficientQuestionFindingsFixture.question_findings;
+  assert.deepEqual(parse(insufficient), insufficient);
+  assert.equal(parse({ ...insufficient, reason: "retrieval_unavailable" })?.reason, "retrieval_unavailable");
 });

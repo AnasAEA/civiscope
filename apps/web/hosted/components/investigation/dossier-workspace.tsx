@@ -30,6 +30,7 @@ import {
   sourceResolver,
   type SourceRole,
 } from "../../lib/citizen-findings";
+import type { CitizenLocale } from "../../lib/citizen-api";
 import {
   buildEvidenceGraphModel,
   buildInvestigationOverviewStats,
@@ -42,6 +43,7 @@ import { FindingsView } from "./findings-view";
 import { GroupedEvidenceRequests } from "./grouped-evidence-requests";
 import { InvestigationOverview } from "./investigation-overview";
 import { contributionAccessNote, type ContributionAccess } from "./open-questions";
+import { QUESTION_FINDINGS_COPY, QuestionFindingsView } from "./question-findings-view";
 
 export type InvestigationTabId = "findings" | "evidence" | "sources" | "connections" | "methodology";
 
@@ -66,17 +68,23 @@ function spanSource(span: EvidenceSpan, label: string): EvidenceSourceView {
 
 export function DossierWorkspace({
   bundle,
+  citizenQuestion,
+  findingsLocale,
   access,
   defaultTab = "findings",
   contributionPanel,
+  contributionRequestId,
   onOpenArtifact,
   onSelectSource,
   onContributeRequest,
 }: {
   bundle: ParsedLiveBundle;
+  citizenQuestion: string | null;
+  findingsLocale: CitizenLocale;
   access: ContributionAccess;
   defaultTab?: InvestigationTabId;
   contributionPanel?: ReactNode;
+  contributionRequestId?: string | null;
   onOpenArtifact: (versionId: string) => void;
   onSelectSource: (source: EvidenceSourceView) => void;
   onContributeRequest: (requestId: string) => void;
@@ -92,10 +100,23 @@ export function DossierWorkspace({
   }, []);
 
   const canContribute = access.allowed;
-  const grouped = useMemo(() => groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2), [bundle]);
+  const focused = bundle.questionFindings !== undefined;
+  const focusedRequests = useMemo(() => {
+    if (!bundle.questionFindings || bundle.evidenceRequests?.kind !== "available") return [];
+    const open = new Map(bundle.evidenceRequests.requests.filter((request) => request.gap === "open").map((request) => [request.id, request]));
+    return [...new Set(bundle.questionFindings.actionable_request_ids)].flatMap((id) => {
+      const request = open.get(id);
+      return request ? [request] : [];
+    });
+  }, [bundle]);
+  const evidenceRequests = useMemo(() => {
+    const requests = bundle.evidenceRequests;
+    return focused && requests?.kind === "available" ? { ...requests, requests: focusedRequests } : requests;
+  }, [bundle, focused, focusedRequests]);
+  const grouped = useMemo(() => groupAndPrioritizeEvidenceRequests(evidenceRequests, 2), [evidenceRequests]);
   const graph = useMemo(() => buildEvidenceGraphModel(bundle, grouped), [bundle, grouped]);
   const stats = buildInvestigationOverviewStats(bundle, graph);
-  const findings = useMemo(() => buildCitizenFindings(bundle), [bundle]);
+  const findings = useMemo(() => buildCitizenFindings({ ...bundle, evidenceRequests }), [bundle, evidenceRequests]);
   const questions = useMemo(() => buildOpenQuestions(grouped), [grouped]);
   const resolveSource = useMemo(() => sourceResolver(bundle), [bundle]);
   const artifacts = Object.values(bundle.artifactsById);
@@ -108,7 +129,7 @@ export function DossierWorkspace({
     : null;
 
   const tabs: Array<{ id: InvestigationTabId; label: string; count?: number }> = [
-    { id: "findings", label: "Findings" },
+    { id: "findings", label: QUESTION_FINDINGS_COPY[findingsLocale].tab },
     { id: "evidence", label: "Help investigate", count: grouped.totalOpen },
     { id: "sources", label: "Sources", count: artifacts.length },
     {
@@ -178,7 +199,7 @@ export function DossierWorkspace({
                   : "border-transparent bg-transparent text-fg-2 hover:bg-muted/70 hover:text-fg"
               }`}
             >
-              <span>{tab.label}</span>
+              <span lang={tab.id === "findings" ? findingsLocale : undefined}>{tab.label}</span>
               {typeof tab.count === "number" ? (
                 <span
                   className={`rounded-full px-2 py-0.5 text-[12px] tabular-nums ${
@@ -205,6 +226,19 @@ export function DossierWorkspace({
           <FindingsView
             findings={findings}
             questions={questions}
+            questionContext={
+              <QuestionFindingsView
+                question={citizenQuestion}
+                bundle={bundle}
+                requests={focusedRequests}
+                locale={findingsLocale}
+                access={access}
+                onSelectSpan={handleSelectSpan}
+                onContributeRequest={handleContributeFromAnyTab}
+                onOpenDiagnostics={() => setActiveTab("methodology")}
+              />
+            }
+            focusedLocale={focused ? findingsLocale : undefined}
             access={access}
             onSelectSpan={handleSelectSpan}
             onContributeRequest={handleContributeFromAnyTab}
@@ -215,7 +249,7 @@ export function DossierWorkspace({
         {/* Help investigate: contribution form, guidance and every evidence request */}
         {activeTab === "evidence" ? (
           <div className="space-y-6">
-            {contributionPanel}
+            {!focused || focusedRequests.some((request) => request.id === contributionRequestId) ? contributionPanel : null}
             <section
               className="space-y-3 rounded-2xl border border-line bg-card p-5 shadow-xs"
               aria-labelledby="help-guidance-heading"
@@ -528,8 +562,8 @@ export function DossierWorkspace({
 
             {bundle.acquisitions.length > 0 ? (
               <div className="space-y-2">
-                <h3 className="text-[15px] font-semibold text-fg">
-                  Acquisition log ({bundle.acquisitions.length})
+                <h3 lang={focused ? findingsLocale : undefined} className="text-[15px] font-semibold text-fg">
+                  {focused ? QUESTION_FINDINGS_COPY[findingsLocale].diagnostics : "Acquisition log"} ({bundle.acquisitions.length})
                 </h3>
                 <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50 text-[13.5px]">
                   {bundle.acquisitions.map((acq, idx) => (

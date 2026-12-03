@@ -609,14 +609,16 @@ export function buildFindingsCoverage(
   };
 }
 
-function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, modelMatches: boolean): string[] {
+function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, modelMatches: boolean, includeCollection: boolean): string[] {
   const caveats: string[] = [];
-  if (coverage.stopNote) caveats.push(coverage.stopNote);
-  const missing = coverage.notReached.reduce((sum, gap) => sum + gap.count, 0);
-  if (missing > 0) {
-    caveats.push(
-      `${plural(missing, "linked page")} could not be saved (${coverage.notReached.map((gap) => gap.label).join(", ")}).`
-    );
+  if (includeCollection) {
+    if (coverage.stopNote) caveats.push(coverage.stopNote);
+    const missing = coverage.notReached.reduce((sum, gap) => sum + gap.count, 0);
+    if (missing > 0) {
+      caveats.push(
+        `${plural(missing, "linked page")} could not be saved (${coverage.notReached.map((gap) => gap.label).join(", ")}).`
+      );
+    }
   }
   if (coverage.singlePublisher) {
     caveats.push(
@@ -717,7 +719,8 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
     caveats: caveatsFor(
       coverage,
       profile,
-      claims.some((claim) => [...claim.supporting, ...claim.conflicting].some((item) => item.origin === "model"))
+      claims.some((claim) => [...claim.supporting, ...claim.conflicting].some((item) => item.origin === "model")),
+      bundle.questionFindings === undefined
     ),
   };
 }

@@ -37,6 +37,7 @@ export type LiveJobSummary = {
   can_contribute?: boolean;
   can_cancel?: boolean;
   max_versions?: number;
+  question_context?: { question: string; question_ref: string | null } | null;
   directory?: {
     title?: string;
     question?: string | null;
