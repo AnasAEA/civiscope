@@ -1,9 +1,11 @@
 """Focused verification for M1 (DNS session reuse/caching) and M2 (robots pacing + Crawl-delay)."""
 
 import asyncio
+import json
 import sys
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from acq_support import page, request
@@ -23,6 +25,135 @@ def _load_pilot_dns():
     from pilot_dns import PublicDnsLookup
 
     return PublicDnsLookup
+
+
+class _RecordSession:
+    addresses = {1: "93.184.216.34", 28: "2606:4700::1111"}
+
+    def __init__(self, fail_record=None):
+        self.fail_record = fail_record
+        self.started = asyncio.Event()
+        self.respond = {record_type: asyncio.Event() for record_type in self.addresses}
+        self.finish_aaaa = asyncio.Event()
+        self.finish_aaaa.set()
+        self.tasks = {}
+        self.pending_at_close = None
+
+    @asynccontextmanager
+    async def get(self, url, *, params, **kwargs):
+        record_type = params["type"]
+        self.tasks[record_type] = asyncio.current_task()
+        if self.tasks.keys() == self.addresses.keys():
+            self.started.set()
+        try:
+            await self.respond[record_type].wait()
+        finally:
+            if record_type == 28:
+                await self.finish_aaaa.wait()
+        if record_type == self.fail_record:
+            yield SimpleNamespace(status=503)
+        else:
+            answer = {"type": record_type, "data": self.addresses[record_type]}
+            content = asyncio.StreamReader()
+            content.feed_data(json.dumps({"Status": 0, "Answer": [answer]}).encode())
+            content.feed_eof()
+            yield SimpleNamespace(status=200, content=content)
+
+    async def close(self):
+        self.pending_at_close = [record for record, task in self.tasks.items() if not task.done()]
+
+
+@pytest.mark.parametrize("fail_record, pending_record", [(1, 28), (28, 1)], ids=["A", "AAAA"])
+def test_pilot_dns_failed_record_drains_pending_sibling(monkeypatch, fail_record, pending_record):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession(fail_record)
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self: session)
+
+    async def exercise():
+        async with asyncio.timeout(1), PublicDnsLookup(1e12, reuse_session=True) as dns:
+            waiter = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            session.respond[fail_record].set()
+            with pytest.raises(OSError, match="public DNS lookup failed"):
+                await waiter
+            assert session.tasks[pending_record].cancelled()
+        assert session.pending_at_close == []
+
+    asyncio.run(exercise())
+
+
+def test_pilot_dns_caller_cancellation_drains_both_records(monkeypatch):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession()
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self: session)
+
+    async def exercise():
+        async with asyncio.timeout(1), PublicDnsLookup(1e12, reuse_session=True) as dns:
+            session.finish_aaaa.clear()
+            waiter = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            waiter.cancel()
+            try:
+                with pytest.raises(asyncio.CancelledError):
+                    await session.tasks[1]
+                await asyncio.sleep(0)
+                assert not waiter.done()
+            finally:
+                session.finish_aaaa.set()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            assert all(task.cancelled() for task in session.tasks.values())
+        assert session.pending_at_close == []
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("fail_record", [None, 1], ids=["both-pending", "A-fails"])
+def test_pilot_dns_context_drains_orphaned_records(monkeypatch, fail_record):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession(fail_record)
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self: session)
+
+    async def exercise():
+        async with (
+            asyncio.timeout(1),
+            PublicDnsLookup(1e12, reuse_session=True, cache_hosts=True) as dns,
+        ):
+            waiter = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            assert all(not task.done() for task in session.tasks.values())
+            if fail_record is not None:
+                lookup = dns._inflight["example.org"]
+                session.respond[fail_record].set()
+                with pytest.raises(OSError, match="public DNS lookup failed"):
+                    await lookup
+        assert session.pending_at_close == []
+        assert all(
+            task.cancelled() for record, task in session.tasks.items() if record != fail_record
+        )
+
+    asyncio.run(exercise())
+
+
+def test_pilot_dns_resolves_a_and_aaaa_concurrently(monkeypatch):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession()
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self: session)
+
+    async def exercise():
+        async with asyncio.timeout(1), PublicDnsLookup(1e12, reuse_session=True) as dns:
+            waiter = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            session.respond[28].set()
+            await session.tasks[28]
+            session.respond[1].set()
+            assert await waiter == [session.addresses[1], session.addresses[28]]
+        assert session.pending_at_close == []
+
+    asyncio.run(exercise())
 
 
 def test_concurrent_same_host_requests_preserve_document_interval():
