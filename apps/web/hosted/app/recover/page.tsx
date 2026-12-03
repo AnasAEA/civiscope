@@ -2,35 +2,36 @@ import { notFound } from "next/navigation";
 
 import { AuthShell } from "../../components/auth-shell";
 import { citizenConfig, toCitizenClientConfig } from "../../lib/citizen-config";
+import { getTranslator } from "../../lib/i18n-server";
 import { GoogleRecovery } from "./google-recovery";
 import { RecoverForm } from "./recover-form";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata() {
+export async function generateMetadata() {
+  const { t } = await getTranslator();
   const passwordAuth = citizenConfig()?.passwordAuth ?? false;
   return {
-    title: "Account recovery",
-    description: passwordAuth
-      ? "Reset your Civiscope citizen password or resend your email verification link."
-      : "Recover access to the Google Account you use for Civiscope.",
+    title: t("recover.kicker"),
+    description: t(passwordAuth ? "recover.metaPassword" : "recover.metaGoogle"),
   };
 }
 
-export default function RecoverPage() {
+export default async function RecoverPage() {
+  const { t } = await getTranslator();
   const runtime = citizenConfig();
   if (!runtime) notFound();
   const clientConfig = toCitizenClientConfig(runtime);
   if (!clientConfig.passwordAuthEnabled) {
     return (
       <AuthShell
-        kicker="Account recovery"
-        title="Can't sign in?"
-        lead="Civiscope uses Google sign-in, so your password and recovery options are managed in your Google Account."
+        kicker={t("recover.kicker")}
+        title={t("recover.googleTitle")}
+        lead={t("recover.googleLead")}
         mode={clientConfig.mode}
-        alternatePrompt="Back in your Google Account?"
+        alternatePrompt={t("recover.googlePrompt")}
         alternateHref="/login"
-        alternateLabel="Sign in"
+        alternateLabel={t("nav.signIn")}
       >
         <GoogleRecovery />
       </AuthShell>
@@ -38,13 +39,13 @@ export default function RecoverPage() {
   }
   return (
     <AuthShell
-      kicker="Account recovery"
-      title="Password recovery & email verification"
-      lead="Request a password reset link or resend your verification email. Responses stay neutral so account existence cannot be enumerated."
+      kicker={t("recover.kicker")}
+      title={t("recover.passwordTitle")}
+      lead={t("recover.passwordLead")}
       mode={clientConfig.mode}
-      alternatePrompt="Remembered your password?"
+      alternatePrompt={t("recover.passwordPrompt")}
       alternateHref="/login"
-      alternateLabel="Back to sign in"
+      alternateLabel={t("recover.backToSignIn")}
     >
       <RecoverForm config={clientConfig} />
     </AuthShell>

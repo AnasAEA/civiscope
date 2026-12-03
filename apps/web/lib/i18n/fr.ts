@@ -1417,4 +1417,231 @@ export const fr: Messages = frenchSpacing({
   "authError.network":
     "Le service d’authentification est injoignable. Vérifiez votre connexion ou l’état de l’émulateur.",
   "authError.default": "L’authentification n’a pas pu aboutir. Réessayez.",
+
+  // Account pages
+  "auth.emulatorTitle": "Mode de développement local",
+  "auth.emulatorBody":
+    "La connexion passe par l’émulateur local Firebase Auth. Aucun projet cloud ni identifiant réel n’est utilisé.",
+  "auth.asideLabel": "À quoi sert un compte citoyen",
+  "auth.asideTitle": "À quoi sert un compte",
+  "auth.unlock.trace.title": "Suivre un lien",
+  "auth.unlock.trace.body":
+    "Envoyez l’adresse d’un article d’un site autorisé et suivez chaque étape sur un accusé de réception privé.",
+  "auth.unlock.answer.title": "Répondre aux demandes ouvertes",
+  "auth.unlock.answer.body":
+    "Envoyez une page qui manque à un dossier, commentez, ou rejetez une suggestion automatique avec un motif écrit.",
+  "auth.unlock.private.title": "Préserver votre vie privée",
+  "auth.unlock.private.body":
+    "Les autres ne voient que votre pseudonyme citoyen, jamais votre adresse e-mail ni les liens que vous envoyez.",
+  "auth.readingFree": "La lecture ne demande jamais de compte.",
+  "auth.browseCases": "Parcourir les dossiers publiés",
+  "login.metaPassword":
+    "Connectez-vous à votre espace citoyen Civiscope avec Google ou avec une adresse e-mail et un mot de passe.",
+  "login.metaGoogle": "Connectez-vous à votre espace citoyen Civiscope avec Google.",
+  "login.kicker": "Connexion citoyenne",
+  "login.title": "Se connecter à Civiscope",
+  "login.lead":
+    "Accédez à votre espace citoyen, explorez les enquêtes, répondez aux demandes de source ouvertes et consultez vos accusés de réception privés.",
+  "login.newPrompt": "Nouveau sur Civiscope ?",
+  "login.closedPrompt": "Les inscriptions sont fermées pour le moment.",
+  "login.createAccount": "Créer un compte citoyen",
+  "login.browse": "Parcourir les dossiers publics",
+  "login.invalidEmail": "Saisissez une adresse e-mail valide.",
+  "login.enterPassword": "Saisissez votre mot de passe.",
+  "login.remember": "Rester connecté sur cet appareil (à décocher sur un ordinateur partagé)",
+  "login.googleOnly":
+    "Civiscope vous connecte avec votre compte Google. Utilisez le même compte Google que lors de votre inscription.",
+  "login.openingGoogle": "Ouverture de la connexion Google…",
+  "login.continueGoogle": "Continuer avec Google",
+  "login.cantSignIn": "Impossible de vous connecter à votre compte Google ?",
+  "login.googleFastest": "La connexion Google est la plus rapide : aucun e-mail de vérification n’est nécessaire.",
+  "login.orEmail": "ou connectez-vous par e-mail",
+  "login.email": "Adresse e-mail",
+  "login.emailPlaceholder": "Saisissez votre adresse e-mail",
+  "login.password": "Mot de passe",
+  "login.forgot": "Mot de passe oublié ?",
+  "login.signingIn": "Connexion…",
+  "login.signInEmail": "Se connecter par e-mail",
+  "register.metaTitle": "Créer un compte citoyen",
+  "register.metaPassword":
+    "Créez un compte citoyen Civiscope avec Google ou avec une adresse e-mail et un mot de passe.",
+  "register.metaGoogle": "Créez un compte citoyen Civiscope avec Google.",
+  "register.kicker": "Inscription citoyenne",
+  "register.title": "Créer votre compte citoyen",
+  "register.closedTitle": "Les inscriptions sont fermées",
+  "register.leadClosed":
+    "Aucun nouveau compte citoyen ne peut être créé pour le moment. Les enquêtes publiques restent lisibles sans compte.",
+  "register.leadPassword":
+    "Une fois votre e-mail vérifié et l’inscription terminée, vous recevez un pseudonyme citoyen opaque et pouvez participer aux enquêtes.",
+  "register.leadGoogle":
+    "Continuez avec Google et acceptez les conditions pour recevoir un pseudonyme citoyen opaque et participer aux enquêtes.",
+  "register.alreadyPrompt": "Vous avez déjà un compte citoyen ?",
+  "recover.kicker": "Récupération du compte",
+  "recover.metaPassword":
+    "Réinitialisez votre mot de passe Civiscope ou renvoyez votre lien de vérification par e-mail.",
+  "recover.metaGoogle": "Récupérez l’accès au compte Google que vous utilisez pour Civiscope.",
+  "recover.googleTitle": "Impossible de vous connecter ?",
+  "recover.googleLead":
+    "Civiscope utilise la connexion Google : votre mot de passe et vos options de récupération se gèrent dans votre compte Google.",
+  "recover.googlePrompt": "De retour dans votre compte Google ?",
+  "recover.passwordTitle": "Récupération du mot de passe et vérification de l’e-mail",
+  "recover.passwordLead":
+    "Demandez un lien de réinitialisation ou renvoyez votre e-mail de vérification. Les réponses restent neutres pour qu’on ne puisse pas savoir quels comptes existent.",
+  "recover.passwordPrompt": "Le mot de passe vous est revenu ?",
+  "recover.backToSignIn": "Retour à la connexion",
+  "action.kicker": "Action sur le compte",
+  "action.metaPassword": "Vérifiez votre adresse e-mail Civiscope ou terminez une réinitialisation de mot de passe.",
+  "action.metaGoogle": "Les liens e-mail de compte Civiscope ne sont pas utilisés.",
+  "action.passwordTitle": "Vérification de l’e-mail et réinitialisation du mot de passe",
+  "action.googleTitle": "Lien e-mail du compte",
+  "action.passwordLead":
+    "Les codes de compte à usage unique sont traités directement sur Civiscope et retirés immédiatement de l’adresse du navigateur.",
+  "action.googleLead":
+    "Les codes de compte à usage unique sont retirés immédiatement de l’adresse du navigateur et ne sont pas traités tant que Civiscope n’utilise que la connexion Google.",
+  "action.passwordPrompt": "Besoin d’un autre lien ?",
+  "action.passwordLink": "Aller à la récupération du compte",
+  "action.googleLink": "Récupération du compte Google",
+
+  // Citizen API errors
+  "citizenError.default": "La plateforme n’a pas pu traiter cette demande. Réessayez dans un instant.",
+  "citizenError.session": "Votre session a pris fin. Reconnectez-vous.",
+  "citizenError.limitRetry": "Limite d’admission atteinte. Réessayez dans {seconds} secondes.",
+  "citizenError.limit": "Limite d’admission atteinte. Vérifiez votre quota restant et réessayez plus tard.",
+  "citizenError.verify": "Vérifiez d’abord votre adresse e-mail, puis actualisez votre session.",
+  "citizenError.registration": "Terminez votre inscription citoyenne avant d’utiliser cette fonction.",
+  "citizenError.closed":
+    "Les inscriptions sont fermées pour le moment : Civiscope ne peut pas créer de nouveaux comptes citoyens. Les enquêtes publiques restent lisibles sans compte.",
+  "citizenError.methods":
+    "Vos méthodes de connexion doivent être vérifiées par l’opérateur. Contactez-nous ; ne liez pas vos comptes vous-même.",
+  "citizenError.suspended":
+    "Ce compte est actuellement suspendu. Vous pouvez toujours consulter son état ou vous déconnecter partout.",
+  "citizenError.accountClosed": "Ce compte Civiscope est clos.",
+  "citizenError.closureOperator":
+    "Les comptes inscrits par l’opérateur et les comptes administrateurs doivent être clos par l’opérateur de la plateforme.",
+  "citizenError.recent": "Confirmez à nouveau votre connexion pour terminer cette action.",
+  "citizenError.admin": "Cette vue demande des droits d’administrateur.",
+  "citizenError.adminManaged":
+    "Les comptes administrateurs ne peuvent être modifiés que par l’opérateur de l’infrastructure.",
+  "citizenError.paused": "Cette action est actuellement suspendue par les administrateurs.",
+  "citizenError.selfReview":
+    "Vous ne pouvez pas rejeter une relation appuyée par une source que vous avez vous-même proposée.",
+  "citizenError.attribution":
+    "L’attribution de cette relation n’a pas encore pu être vérifiée. Réessayez plus tard ou signalez-la.",
+  "citizenError.correctionAuthor": "Seul l’auteur de la correction ou un modérateur peut effectuer cette action.",
+  "citizenError.commentAuthor": "Seul l’auteur d’un commentaire peut le retirer.",
+  "citizenError.readOnly":
+    "La plateforme est actuellement en lecture seule. Les écritures et les actions d’administration sont temporairement désactivées.",
+  "citizenError.terms":
+    "Les conditions ont été mises à jour. Lisez et acceptez les conditions actuelles pour vous inscrire.",
+  "citizenError.locked": "Cette enquête est verrouillée et en lecture seule pour le moment.",
+  "citizenError.requestClosed":
+    "Cette demande de source n’est plus ouverte. Rechargez la liste pour voir les demandes actuelles.",
+  "citizenError.correctionActive":
+    "Retirez d’abord la correction active avant de clore cette contestation comme fondée.",
+  "citizenError.superseded":
+    "Cette action de modération a déjà été remplacée par une action ultérieure et ne peut pas être annulée automatiquement. Consultez l’historique avant de clore la contestation.",
+  "citizenError.resolved":
+    "Cette demande de modération a déjà été traitée. Rechargez la file pour voir l’état actuel.",
+  "citizenError.lifted": "Cette restriction de compte a déjà été levée.",
+  "citizenError.machineOnly": "Seules les relations déduites automatiquement peuvent être rejetées.",
+  "citizenError.outsideProfile": "Cette adresse est hors du profil de sources autorisé pour la collecte choisie.",
+  "citizenError.followLimit": "Vous avez atteint le maximum de 200 enquêtes suivies.",
+  "citizenError.mismatch": "La demande de modération choisie ne correspond pas à cette cible.",
+  "citizenError.withdrawal":
+    "Les corrections de retrait sont définitives et ne peuvent pas être contestées. Vous pouvez toujours signaler un texte abusif ou trompeur.",
+  "citizenError.unavailable": "Le service citoyen est indisponible pour le moment.",
+  "citizenError.noAccess": "Vous n’avez pas accès à cette action",
+  "citizenError.notFound": "Ressource introuvable",
+  "citizenError.conflict":
+    "L’envoi entre en conflit avec un travail enregistré. Vérifiez les dernières informations et réessayez.",
+  "citizenError.fields": "Vérifiez les champs envoyés et réessayez.",
+  "citizenError.submissionLimit": "Limite d’envoi atteinte",
+
+  // Register form
+  "register.confirmTerms": "Acceptez les conditions citoyennes avant de créer un compte.",
+  "register.mismatch": "La confirmation du mot de passe ne correspond pas.",
+  "register.linkSent": "Lien de vérification envoyé.",
+  "register.notVerified":
+    "Votre e-mail n’est pas encore vérifié. Ouvrez d’abord le lien de vérification, puis réessayez.",
+  "register.resent": "Un nouvel e-mail de vérification a été envoyé.",
+  "register.verifyTitle": "Vérifiez votre adresse e-mail",
+  "register.verifyBadge": "Vérification requise",
+  "register.verifyBodyBefore": "Ouvrez le lien de vérification envoyé à",
+  "register.verifyBodyAfter": "Terminez l’inscription dans votre espace ou revenez ici après la vérification.",
+  "register.checking": "Vérification en cours…",
+  "register.verified": "J’ai vérifié mon e-mail",
+  "register.sending": "Envoi…",
+  "register.resend": "Renvoyer l’e-mail de vérification",
+  "register.noAccounts": "Pas de nouveaux comptes pour le moment",
+  "register.closedBadge": "Inscriptions fermées",
+  "register.stillSignIn": "Si vous avez déjà un compte citoyen, vous pouvez toujours vous connecter.",
+  "register.googleRecommended": "Continuer avec Google (recommandé)",
+  "register.confirmPassword": "Confirmer le mot de passe",
+  "register.creating": "Création du compte…",
+  "register.handleBefore": "Civiscope vous attribue un pseudonyme public",
+  "register.handleAfter": "à l’inscription. Votre adresse e-mail n’est jamais montrée aux autres participants.",
+  "register.googleOnly":
+    "Les comptes sont créés avec la connexion Google. Civiscope ne conserve aucun mot de passe pour vous.",
+  "register.language": "Langue préférée (définie à l’inscription)",
+  "register.termsBefore": "J’accepte les conditions de participation citoyenne de Civiscope",
+  "register.termsAfter":
+    " : les liens que j’envoie sont vérifiés avant toute collecte, mes corrections peuvent être contestées et relues, et mon compte n’a aucun droit d’administrateur.",
+  "register.orEmail": "ou inscrivez-vous par e-mail et mot de passe",
+
+  // Recovery
+  "recover.google.title": "Récupérer votre compte Google",
+  "recover.google.badge": "Connexion Google",
+  "recover.google.body":
+    "Civiscope vous connecte avec Google et ne conserve aucun mot de passe pour vous : il n’y a donc rien à réinitialiser ici. Si vous ne pouvez pas vous connecter à votre compte Google, récupérez-le d’abord auprès de Google, puis revenez et choisissez",
+  "recover.google.wrongAccount":
+    "Connecté avec le mauvais compte ? Déconnectez-vous et choisissez le compte Google utilisé à l’inscription. Civiscope ne vous demandera jamais votre mot de passe Google.",
+  "recover.google.open": "Ouvrir la récupération du compte Google",
+  "recover.form.freshSent": "Un nouvel e-mail de vérification a été envoyé à votre adresse.",
+  "recover.form.tabs": "Action de récupération",
+  "recover.form.resetTab": "Réinitialiser le mot de passe",
+  "recover.form.verifyTab": "Renvoyer la vérification",
+  "recover.form.checkEmail": "Consultez vos e-mails",
+  "recover.form.neutral": "Si un compte existe pour cette adresse, nous avons envoyé un lien",
+  "recover.form.useLink":
+    "Utilisez le lien reçu par e-mail, puis connectez-vous avec votre nouveau mot de passe. Les comptes Google gèrent leur mot de passe via Google.",
+  "recover.form.resetTitle": "Réinitialiser votre mot de passe",
+  "recover.form.resetBody":
+    "Saisissez l’adresse e-mail associée à votre compte citoyen. Les comptes Google gèrent leur mot de passe via Google.",
+  "recover.form.sendReset": "Envoyer le lien de réinitialisation",
+  "recover.form.verifyTitle": "Renvoyer la vérification de l’e-mail",
+  "recover.form.alreadyBefore": "Votre adresse connectée",
+  "recover.form.alreadyAfter": "est déjà vérifiée.",
+  "recover.form.openDashboard": "Ouvrir l’espace citoyen",
+  "recover.form.unverified": "(non vérifiée). Envoyez un nouveau lien de vérification ci-dessous.",
+  "recover.form.signInFirst":
+    "Connectez-vous d’abord avec votre e-mail et votre mot de passe pour que nous puissions envoyer un nouveau lien de vérification.",
+  "recover.form.signInToResend": "Se connecter pour renvoyer la vérification",
+
+  // Account action
+  "action.missingCode":
+    "Ce lien d’action sur le compte n’a pas de code valide. Demandez un nouvel e-mail depuis la récupération du compte.",
+  "action.unsupported": "Lien d’action sur le compte non pris en charge.",
+  "action.checking": "Vérification du lien",
+  "action.validating": "Validation de votre code à usage unique.",
+  "action.linksOff": "Les liens par e-mail ne sont pas utilisés",
+  "action.linksOffBody":
+    "Civiscope vous connecte avec Google et n’envoie pas d’e-mails de compte pour le moment : ce lien n’a donc pas été utilisé. Connectez-vous avec votre compte Google pour continuer.",
+  "action.verifiedTitle": "Adresse e-mail vérifiée",
+  "action.verifiedBadge": "Vérifiée",
+  "action.verifiedBody":
+    "Votre adresse e-mail est maintenant vérifiée. Ouvrez votre espace pour terminer l’inscription citoyenne si nécessaire.",
+  "action.updatedTitle": "Mot de passe mis à jour",
+  "action.savedBadge": "Enregistré",
+  "action.updatedBody":
+    "Votre mot de passe a été mis à jour. Connectez-vous avec le nouveau mot de passe pour continuer.",
+  "action.chooseTitle": "Choisir un nouveau mot de passe",
+  "action.resetBadge": "Réinitialisation",
+  "action.settingFor": "Nouveau mot de passe pour",
+  "action.newPassword": "Nouveau mot de passe",
+  "action.confirmNew": "Confirmer le nouveau mot de passe",
+  "action.saving": "Enregistrement du mot de passe…",
+  "action.save": "Enregistrer le nouveau mot de passe",
+  "action.failedTitle": "Le lien n’a pas pu être utilisé",
+  "action.invalidBadge": "Invalide ou expiré",
+  "action.requestNew": "Demander un nouveau lien",
 });

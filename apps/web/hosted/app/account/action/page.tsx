@@ -2,38 +2,35 @@ import { notFound } from "next/navigation";
 
 import { AuthShell } from "../../../components/auth-shell";
 import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-config";
+import { getTranslator } from "../../../lib/i18n-server";
 import { AccountActionClient } from "./account-action-client";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata() {
+export async function generateMetadata() {
+  const { t } = await getTranslator();
   const passwordAuth = citizenConfig()?.passwordAuth ?? false;
   return {
-    title: "Account action",
-    description: passwordAuth
-      ? "Verify your Civiscope email address or complete a password reset."
-      : "Civiscope account email links are not in use.",
+    title: t("action.kicker"),
+    description: t(passwordAuth ? "action.metaPassword" : "action.metaGoogle"),
   };
 }
 
-export default function AccountActionPage() {
+export default async function AccountActionPage() {
+  const { t } = await getTranslator();
   const runtime = citizenConfig();
   if (!runtime) notFound();
   const clientConfig = toCitizenClientConfig(runtime);
   const passwordAuth = clientConfig.passwordAuthEnabled;
   return (
     <AuthShell
-      kicker="Account action"
-      title={passwordAuth ? "Email verification & password reset" : "Account email link"}
-      lead={
-        passwordAuth
-          ? "One-time account codes are processed directly on Civiscope and removed from the browser URL immediately."
-          : "One-time account codes are removed from the browser URL immediately and are not processed while Civiscope uses Google sign-in only."
-      }
+      kicker={t("action.kicker")}
+      title={t(passwordAuth ? "action.passwordTitle" : "action.googleTitle")}
+      lead={t(passwordAuth ? "action.passwordLead" : "action.googleLead")}
       mode={clientConfig.mode}
-      alternatePrompt={passwordAuth ? "Need another link?" : "Can't sign in?"}
+      alternatePrompt={t(passwordAuth ? "action.passwordPrompt" : "recover.googleTitle")}
       alternateHref="/recover"
-      alternateLabel={passwordAuth ? "Go to account recovery" : "Google Account recovery"}
+      alternateLabel={t(passwordAuth ? "action.passwordLink" : "action.googleLink")}
     >
       <AccountActionClient config={clientConfig} />
     </AuthShell>

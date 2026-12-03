@@ -1,27 +1,26 @@
+"use client";
+
 import Link from "next/link";
 
 import { StatusBadge } from "@/hosted/components/status-badge";
+import { useI18n } from "@/lib/i18n/react";
 
 // Google's own recovery flow. With password sign-in off, Civiscope has no reset or
 // verification mail to send, so this page only points there.
 export const GOOGLE_ACCOUNT_RECOVERY_URL = "https://accounts.google.com/signin/recovery";
 
 export function GoogleRecovery() {
+  const { t } = useI18n();
   return (
     <div className="citizen-card">
       <div className="citizen-card-head">
-        <h2>Recover your Google Account</h2>
-        <StatusBadge label="Google sign-in" tone="info" />
+        <h2>{t("recover.google.title")}</h2>
+        <StatusBadge label={t("recover.google.badge")} tone="info" />
       </div>
       <p className="hosted-subnote">
-        Civiscope signs you in with Google and doesn&apos;t keep a password for you, so there is nothing to reset
-        here. If you can&apos;t sign in to your Google Account, recover it with Google first, then come back and
-        select <strong>Continue with Google</strong>.
+        {t("recover.google.body")} <strong>{t("login.continueGoogle")}</strong>.
       </p>
-      <p className="hosted-subnote">
-        Signed in with the wrong account? Sign out and pick the Google Account you registered with. Civiscope will
-        never ask for your Google password.
-      </p>
+      <p className="hosted-subnote">{t("recover.google.wrongAccount")}</p>
       <div className="workspace-toolbar">
         <a
           href={GOOGLE_ACCOUNT_RECOVERY_URL}
@@ -29,10 +28,10 @@ export function GoogleRecovery() {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open Google Account recovery
+          {t("recover.google.open")}
         </a>
         <Link href="/login" className="button-secondary">
-          Back to sign in
+          {t("recover.backToSignIn")}
         </Link>
       </div>
     </div>

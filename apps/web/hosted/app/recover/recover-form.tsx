@@ -8,14 +8,16 @@ import {
   mapFirebaseAuthError,
   requestCitizenPasswordReset,
   resendCitizenVerification,
-  RESET_NEUTRAL_MESSAGE,
   subscribeCitizenAuth,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
+import { useI18n } from "@/lib/i18n/react";
 
 type RecoverMode = "reset" | "verify";
 
 export function RecoverForm({ config }: { config: CitizenClientConfig }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [mode, setMode] = useState<RecoverMode>("reset");
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -32,7 +34,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
     event.preventDefault();
     setError("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("Enter a valid email address.");
+      setError(t("login.invalidEmail"));
       return;
     }
     setBusy(true);
@@ -40,7 +42,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
       await requestCitizenPasswordReset(config, email);
       setSubmitted(true);
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(false);
     }
@@ -53,9 +55,9 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
     setBusy(true);
     try {
       await resendCitizenVerification(currentUser);
-      setVerifyStatus("A fresh verification email has been sent to your address.");
+      setVerifyStatus(t("recover.form.freshSent"));
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(false);
     }
@@ -63,7 +65,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
 
   return (
     <>
-      <div className="citizen-filter-bar" role="tablist" aria-label="Recovery action">
+      <div className="citizen-filter-bar" role="tablist" aria-label={t("recover.form.tabs")}>
         <button
           type="button"
           role="tab"
@@ -76,7 +78,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
             setVerifyStatus("");
           }}
         >
-          Reset password
+          {t("recover.form.resetTab")}
         </button>
         <button
           type="button"
@@ -90,7 +92,7 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
             setVerifyStatus("");
           }}
         >
-          Resend verification
+          {t("recover.form.verifyTab")}
         </button>
       </div>
 
@@ -98,34 +100,28 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
         submitted ? (
           <div className="citizen-card">
             <div className="citizen-card-head">
-              <h2>Check your email</h2>
+              <h2>{t("recover.form.checkEmail")}</h2>
             </div>
-            <p role="status">{RESET_NEUTRAL_MESSAGE}</p>
-            <p className="hosted-subnote">
-              Use the link in your email, then sign in with your new password. Google-only accounts manage passwords
-              through Google.
-            </p>
+            <p role="status">{t("recover.form.neutral")}</p>
+            <p className="hosted-subnote">{t("recover.form.useLink")}</p>
             <Link href="/login" className="button-secondary">
-              Back to sign in
+              {t("recover.backToSignIn")}
             </Link>
           </div>
         ) : (
           <form className="auth-form" onSubmit={submitReset} noValidate>
-            <h2>Reset your password</h2>
-            <p className="hosted-subnote">
-              Enter the email address associated with your citizen account. Google-only accounts manage passwords
-              through Google.
-            </p>
+            <h2>{t("recover.form.resetTitle")}</h2>
+            <p className="hosted-subnote">{t("recover.form.resetBody")}</p>
             <div className="field-group">
               <label className="field-label" htmlFor="recover-email">
-                Email address
+                {t("login.email")}
               </label>
               <input
                 id="recover-email"
                 type="email"
                 className="field-input"
                 autoComplete="email"
-                placeholder="Enter your email address"
+                placeholder={t("login.emailPlaceholder")}
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -137,27 +133,27 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
               </p>
             ) : null}
             <button type="submit" className="button-primary auth-submit-btn" disabled={busy}>
-              {busy ? "Sending..." : "Send password reset link"}
+              {t(busy ? "register.sending" : "recover.form.sendReset")}
             </button>
           </form>
         )
       ) : (
         <div className="citizen-card">
-          <h2>Resend email verification</h2>
+          <h2>{t("recover.form.verifyTitle")}</h2>
           {currentUser ? (
             currentUser.emailVerified ? (
               <>
                 <p className="hosted-subnote">
-                  Your signed-in address (<code>{currentUser.email}</code>) is already verified.
+                  {t("recover.form.alreadyBefore")} (<code>{currentUser.email}</code>) {t("recover.form.alreadyAfter")}
                 </p>
                 <Link href="/dashboard" className="button-primary">
-                  Open citizen dashboard
+                  {t("recover.form.openDashboard")}
                 </Link>
               </>
             ) : (
               <>
                 <p className="hosted-subnote">
-                  Signed in as <code>{currentUser.email}</code> (unverified). Send a new verification link below.
+                  {t("submit.form.signedInAs")} <code>{currentUser.email}</code> {t("recover.form.unverified")}
                 </p>
                 {verifyStatus ? (
                   <p role="status" className="hosted-subnote">
@@ -175,17 +171,17 @@ export function RecoverForm({ config }: { config: CitizenClientConfig }) {
                   disabled={busy}
                   onClick={handleResendVerification}
                 >
-                  {busy ? "Sending..." : "Resend verification email"}
+                  {t(busy ? "register.sending" : "register.resend")}
                 </button>
               </>
             )
           ) : (
             <>
               <p className="hosted-subnote">
-                Sign in with your email and password first so we can send a new verification link for your account.
+                {t("recover.form.signInFirst")}
               </p>
               <Link href="/login" className="button-primary">
-                Sign in to resend verification
+                {t("recover.form.signInToResend")}
               </Link>
             </>
           )}

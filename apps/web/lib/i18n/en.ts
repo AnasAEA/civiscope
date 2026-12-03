@@ -1352,6 +1352,221 @@ export const en = {
   "authError.recentLogin": "Please confirm your sign-in again to complete this sensitive action.",
   "authError.network": "Could not reach the authentication service. Check your connection or emulator status.",
   "authError.default": "Authentication could not be completed. Try again.",
+
+  // Account pages
+  "auth.emulatorTitle": "Local development mode",
+  "auth.emulatorBody":
+    "Sign-in runs against the local Firebase Auth emulator. No cloud project or live credentials are touched.",
+  "auth.asideLabel": "What a citizen account is for",
+  "auth.asideTitle": "What an account is for",
+  "auth.unlock.trace.title": "Trace a link",
+  "auth.unlock.trace.body":
+    "Send the address of a news article from an allowed site and follow each step on a private receipt.",
+  "auth.unlock.answer.title": "Answer open requests",
+  "auth.unlock.answer.body":
+    "Send a page a case is missing, comment, or reject a model suggestion with a written reason.",
+  "auth.unlock.private.title": "Stay private",
+  "auth.unlock.private.body":
+    "Other people only ever see your citizen handle, never your email address or the links you send.",
+  "auth.readingFree": "Reading never needs an account.",
+  "auth.browseCases": "Browse the published cases",
+  "login.metaPassword": "Sign in to your Civiscope citizen dashboard with Google or email and password.",
+  "login.metaGoogle": "Sign in to your Civiscope citizen dashboard with Google.",
+  "login.kicker": "Citizen sign-in",
+  "login.title": "Sign in to Civiscope",
+  "login.lead":
+    "Access your citizen dashboard, explore investigations, respond to open evidence requests, and inspect your private receipts.",
+  "login.newPrompt": "New to Civiscope?",
+  "login.closedPrompt": "Registration is closed right now.",
+  "login.createAccount": "Create a citizen account",
+  "login.browse": "Browse public dossiers",
+  "login.invalidEmail": "Enter a valid email address.",
+  "login.enterPassword": "Enter your password.",
+  "login.remember": "Keep me signed in on this device (leave unchecked on shared computers)",
+  "login.googleOnly":
+    "Civiscope signs you in with your Google Account. Use the same Google Account you registered with.",
+  "login.openingGoogle": "Opening Google sign-in...",
+  "login.continueGoogle": "Continue with Google",
+  "login.cantSignIn": "Can't sign in to your Google Account?",
+  "login.googleFastest": "Google sign-in is the fastest option: no verification email is needed.",
+  "login.orEmail": "or sign in with email",
+  "login.email": "Email address",
+  "login.emailPlaceholder": "Enter your email address",
+  "login.password": "Password",
+  "login.forgot": "Forgot password?",
+  "login.signingIn": "Signing in...",
+  "login.signInEmail": "Sign in with email",
+  "register.metaTitle": "Create citizen account",
+  "register.metaPassword": "Create a Civiscope citizen account with Google or email and password.",
+  "register.metaGoogle": "Create a Civiscope citizen account with Google.",
+  "register.kicker": "Citizen registration",
+  "register.title": "Create your citizen account",
+  "register.closedTitle": "Registration is closed",
+  "register.leadClosed":
+    "New citizen accounts can't be created right now. Public investigations stay readable without an account.",
+  "register.leadPassword":
+    "Once your email is verified and registration is completed, you receive an opaque citizen handle and can participate in investigations.",
+  "register.leadGoogle":
+    "Continue with Google and accept the terms to receive an opaque citizen handle and participate in investigations.",
+  "register.alreadyPrompt": "Already have a citizen account?",
+  "recover.kicker": "Account recovery",
+  "recover.metaPassword": "Reset your Civiscope citizen password or resend your email verification link.",
+  "recover.metaGoogle": "Recover access to the Google Account you use for Civiscope.",
+  "recover.googleTitle": "Can't sign in?",
+  "recover.googleLead":
+    "Civiscope uses Google sign-in, so your password and recovery options are managed in your Google Account.",
+  "recover.googlePrompt": "Back in your Google Account?",
+  "recover.passwordTitle": "Password recovery & email verification",
+  "recover.passwordLead":
+    "Request a password reset link or resend your verification email. Responses stay neutral so account existence cannot be enumerated.",
+  "recover.passwordPrompt": "Remembered your password?",
+  "recover.backToSignIn": "Back to sign in",
+  "action.kicker": "Account action",
+  "action.metaPassword": "Verify your Civiscope email address or complete a password reset.",
+  "action.metaGoogle": "Civiscope account email links are not in use.",
+  "action.passwordTitle": "Email verification & password reset",
+  "action.googleTitle": "Account email link",
+  "action.passwordLead":
+    "One-time account codes are processed directly on Civiscope and removed from the browser URL immediately.",
+  "action.googleLead":
+    "One-time account codes are removed from the browser URL immediately and are not processed while Civiscope uses Google sign-in only.",
+  "action.passwordPrompt": "Need another link?",
+  "action.passwordLink": "Go to account recovery",
+  "action.googleLink": "Google Account recovery",
+
+  // Citizen API errors
+  "citizenError.default": "The platform could not complete this request. Try again shortly.",
+  "citizenError.session": "Your session ended. Sign in again.",
+  "citizenError.limitRetry": "Admission limit reached. Try again in {seconds} seconds.",
+  "citizenError.limit": "Admission limit reached. Check your remaining quota and try again later.",
+  "citizenError.verify": "Verify your email address first, then refresh your session.",
+  "citizenError.registration": "Complete your citizen registration before using this feature.",
+  "citizenError.closed":
+    "Registration is closed right now, so Civiscope can't create new citizen accounts. Public investigations stay readable without an account.",
+  "citizenError.methods":
+    "Your sign-in methods need operator review. Please contact us; do not link accounts manually.",
+  "citizenError.suspended":
+    "This account is currently suspended. You can still inspect your account status or sign out everywhere.",
+  "citizenError.accountClosed": "This Civiscope account is closed.",
+  "citizenError.closureOperator":
+    "Operator-enrolled and administrator accounts must be closed by the platform operator.",
+  "citizenError.recent": "Please confirm your sign-in again to complete this action.",
+  "citizenError.admin": "Administrator permissions are required for this view.",
+  "citizenError.adminManaged": "Administrator accounts can only be modified by the infrastructure operator.",
+  "citizenError.paused": "This action is currently paused by administrators.",
+  "citizenError.selfReview": "You cannot reject a relationship supported by your own submitted evidence.",
+  "citizenError.attribution": "Attribution for this relationship could not be verified yet. Try later or flag it.",
+  "citizenError.correctionAuthor": "Only the correction author or a moderator can perform this action.",
+  "citizenError.commentAuthor": "Only the author of a comment can retract it.",
+  "citizenError.readOnly":
+    "The platform is currently in read-only mode. Writes and admin actions are temporarily disabled.",
+  "citizenError.terms": "The terms version has been updated. Review and accept the current terms to register.",
+  "citizenError.locked": "This investigation is locked and currently read-only.",
+  "citizenError.requestClosed": "This evidence request is no longer open. Reload the list to see current requests.",
+  "citizenError.correctionActive":
+    "Withdraw the active correction first before resolving this dispute as overturned.",
+  "citizenError.superseded":
+    "This moderation action was already superseded by a later action and cannot be automatically reversed. Review the action history before resolving the dispute.",
+  "citizenError.resolved":
+    "This moderation request has already been resolved. Reload the queue to see the latest state.",
+  "citizenError.lifted": "This account restriction has already been lifted.",
+  "citizenError.machineOnly": "Only machine-inferred relationships can be rejected.",
+  "citizenError.outsideProfile": "That URL is outside the selected collection's allowed source profile.",
+  "citizenError.followLimit": "You have reached the maximum of 200 followed investigations.",
+  "citizenError.mismatch": "The selected moderation request does not match this target.",
+  "citizenError.withdrawal":
+    "Withdrawal corrections are final and cannot be disputed. You can still flag abusive or misleading text.",
+  "citizenError.unavailable": "Backend citizen API is currently unavailable.",
+  "citizenError.noAccess": "You do not have access to this action",
+  "citizenError.notFound": "Resource not found",
+  "citizenError.conflict": "The submission conflicts with saved work. Check the latest information and try again.",
+  "citizenError.fields": "Check the submitted fields and try again.",
+  "citizenError.submissionLimit": "Submission limit reached",
+
+  // Register form
+  "register.confirmTerms": "Confirm the citizen terms before creating an account.",
+  "register.mismatch": "Password confirmation does not match.",
+  "register.linkSent": "Verification link sent.",
+  "register.notVerified": "Your email is not verified yet. Open the verification link first, then try again.",
+  "register.resent": "A new verification email has been sent.",
+  "register.verifyTitle": "Verify your email address",
+  "register.verifyBadge": "Verification required",
+  "register.verifyBodyBefore": "Open the verification link sent to",
+  "register.verifyBodyAfter": "Finish registration in your dashboard or return here after verifying.",
+  "register.checking": "Checking verification...",
+  "register.verified": "I have verified my email",
+  "register.sending": "Sending...",
+  "register.resend": "Resend verification email",
+  "register.noAccounts": "No new accounts right now",
+  "register.closedBadge": "Registration closed",
+  "register.stillSignIn": "If you already have a citizen account, you can still sign in.",
+  "register.googleRecommended": "Continue with Google (recommended)",
+  "register.confirmPassword": "Confirm password",
+  "register.creating": "Creating account...",
+  "register.handleBefore": "Civiscope gives you a public handle",
+  "register.handleAfter": "at registration. Your email address is never shown to other participants.",
+  "register.googleOnly": "Accounts are created with Google sign-in. Civiscope doesn't keep a password for you.",
+  "register.language": "Preferred language (set at registration)",
+  "register.termsBefore": "I accept the Civiscope citizen participation terms",
+  "register.termsAfter":
+    ": links I send are checked before anything is collected, my corrections can be disputed and reviewed, and my account has no administrator rights.",
+  "register.orEmail": "or register with email & password",
+
+  // Recovery
+  "recover.google.title": "Recover your Google Account",
+  "recover.google.badge": "Google sign-in",
+  "recover.google.body":
+    "Civiscope signs you in with Google and doesn't keep a password for you, so there is nothing to reset here. If you can't sign in to your Google Account, recover it with Google first, then come back and select",
+  "recover.google.wrongAccount":
+    "Signed in with the wrong account? Sign out and pick the Google Account you registered with. Civiscope will never ask for your Google password.",
+  "recover.google.open": "Open Google Account recovery",
+  "recover.form.freshSent": "A fresh verification email has been sent to your address.",
+  "recover.form.tabs": "Recovery action",
+  "recover.form.resetTab": "Reset password",
+  "recover.form.verifyTab": "Resend verification",
+  "recover.form.checkEmail": "Check your email",
+  "recover.form.neutral": "If an account exists for this address, we sent a link",
+  "recover.form.useLink":
+    "Use the link in your email, then sign in with your new password. Google-only accounts manage passwords through Google.",
+  "recover.form.resetTitle": "Reset your password",
+  "recover.form.resetBody":
+    "Enter the email address associated with your citizen account. Google-only accounts manage passwords through Google.",
+  "recover.form.sendReset": "Send password reset link",
+  "recover.form.verifyTitle": "Resend email verification",
+  "recover.form.alreadyBefore": "Your signed-in address",
+  "recover.form.alreadyAfter": "is already verified.",
+  "recover.form.openDashboard": "Open citizen dashboard",
+  "recover.form.unverified": "(unverified). Send a new verification link below.",
+  "recover.form.signInFirst":
+    "Sign in with your email and password first so we can send a new verification link for your account.",
+  "recover.form.signInToResend": "Sign in to resend verification",
+
+  // Account action
+  "action.missingCode":
+    "This account action link is missing a valid code. Request a new email from account recovery.",
+  "action.unsupported": "Unsupported account action link.",
+  "action.checking": "Checking account link",
+  "action.validating": "Validating your one-time action code.",
+  "action.linksOff": "Email links are not in use",
+  "action.linksOffBody":
+    "Civiscope signs you in with Google and doesn't send account emails right now, so this link was not used. Sign in with your Google Account to continue.",
+  "action.verifiedTitle": "Email address verified",
+  "action.verifiedBadge": "Verified",
+  "action.verifiedBody":
+    "Your email address is now verified. Open your dashboard to complete citizen registration if needed.",
+  "action.updatedTitle": "Password updated",
+  "action.savedBadge": "Saved",
+  "action.updatedBody": "Your password has been updated. Sign in with your new password to continue.",
+  "action.chooseTitle": "Choose a new password",
+  "action.resetBadge": "Password reset",
+  "action.settingFor": "Setting a new password for",
+  "action.newPassword": "New password",
+  "action.confirmNew": "Confirm new password",
+  "action.saving": "Saving password...",
+  "action.save": "Save new password",
+  "action.failedTitle": "Link could not be used",
+  "action.invalidBadge": "Invalid or expired",
+  "action.requestNew": "Request a new link",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;
