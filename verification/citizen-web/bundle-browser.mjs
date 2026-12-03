@@ -131,7 +131,7 @@ try {
   }
 
   for (const [entry, expected] of controls) {
-    const bundle = await open(entry, 1, "overview");
+    const bundle = await open(entry, 1, "connections");
     const graph = page.locator('[data-section="evidence-graph"]');
     const failures = bundle.run_result.acquisitions.filter((item) => item.fetch_status !== "fetched");
     const descriptions = [];
