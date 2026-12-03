@@ -28,6 +28,7 @@ from civiscope_api.acquisition.web_search import (
     SEARCH_POLICY_VERSION,
     LocalProviderQuota,
     PublicSearchSource,
+    SearchCredentialsUnavailable,
     build_search_providers,
 )
 from civiscope_api.claim_comparison.projection import compare_requests
@@ -111,8 +112,15 @@ async def acquire(
     ):
         raise ValueError("investigation_id must be 1 to 64 ASCII letters, digits, '-' or '_'")
     link_source = PublicLinkSource.for_seed(seed_url)
+    providers = ()
     if search_provider and not single_page and (search_allowance is None or search_allowance > 0):
-        providers = build_search_providers(search_provider)
+        try:
+            providers = build_search_providers(search_provider)
+        except SearchCredentialsUnavailable:
+            if search_allowance is None:
+                raise
+            # The gateway reservation stays debited. Collect through the ordinary link policy.
+    if providers:
         allowance = (
             min(MAX_CLAIM_QUERIES, search_allowance)
             if search_allowance is not None

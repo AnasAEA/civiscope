@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+from collections.abc import Coroutine
+from enum import Enum, auto
 from math import inf
 from time import monotonic
 
@@ -12,6 +14,29 @@ from civiscope_api.acquisition.network import public_boundary
 
 DNS_ENDPOINT = "https://1.1.1.1/dns-query"
 MAX_DNS_BYTES = 65_536
+
+
+class _State(Enum):
+    OPEN = auto()
+    CLOSING = auto()
+    CLOSED = auto()
+
+
+async def _finish_cleanup(cleanup: asyncio.Future) -> None:
+    # Each shield can be cancelled by its caller. The cleanup itself must finish.
+    cancellation = None
+    while not cleanup.done():
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError as error:
+            cancellation = error
+        except Exception:
+            break
+    if cancellation is not None:
+        if not cleanup.cancelled():
+            cleanup.exception()
+        raise cancellation
+    cleanup.result()
 
 
 class PublicDnsLookup:
@@ -33,24 +58,41 @@ class PublicDnsLookup:
         self._inflight: dict[str, asyncio.Task[list[str]]] = {}
         self._completed: dict[str, tuple[float, list[str]]] = {}
         self._active_tasks: set[asyncio.Task[list[str]]] = set()
+        self._state = _State.OPEN
+        self._close_task: asyncio.Task[None] | None = None
 
     @property
     def requests_made(self) -> int:
         return self.dispatch.sent
 
     async def close(self) -> None:
-        pending = [task for task in list(self._active_tasks) if not task.done()]
-        for task in pending:
-            task.cancel()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-        self._inflight.clear()
-        self._active_tasks.clear()
-        if self._session is not None:
-            await self._session.close()
+        if self._close_task is None:
+            self._state = _State.CLOSING
+            self._close_task = asyncio.create_task(self._close())
+        await _finish_cleanup(self._close_task)
+
+    async def _close(self) -> None:
+        try:
+            tasks = tuple(self._active_tasks)
+            for task in tasks:
+                if not task.done() and not task.cancelling():
+                    task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            self._inflight.clear()
+            self._completed.clear()
+            if self._session is not None:
+                await self._session.close()
+        finally:
             self._session = None
+            self._state = _State.CLOSED
+
+    def _require_open(self) -> None:
+        if self._state is not _State.OPEN:
+            raise OSError("public DNS lookup is closing or closed")
 
     async def __aenter__(self) -> "PublicDnsLookup":
+        self._require_open()
         return self
 
     async def __aexit__(self, *_: object) -> None:
@@ -70,6 +112,7 @@ class PublicDnsLookup:
                 self._inflight.pop(key, None)
 
     async def __call__(self, host: str, port: int) -> list[str]:
+        self._require_open()
         deadline = self.dispatch.deadline
         assert deadline is not None
         now = self._monotonic()
@@ -87,11 +130,15 @@ class PublicDnsLookup:
             self._completed.pop(key, None)
         task = self._inflight.get(key)
         if task is None or task.done():
-            task = asyncio.create_task(self._run_cached_lookup(key, host, total))
+            task = self._start_lookup(self._run_cached_lookup(key, host, total))
             self._inflight[key] = task
-            self._active_tasks.add(task)
-            task.add_done_callback(self._on_task_done)
         return list(await asyncio.shield(task))
+
+    def _start_lookup(self, query: Coroutine[None, None, list[str]]) -> asyncio.Task[list[str]]:
+        task = asyncio.create_task(query)
+        self._active_tasks.add(task)
+        task.add_done_callback(self._on_task_done)
+        return task
 
     def _on_task_done(self, task: asyncio.Task[list[str]]) -> None:
         self._active_tasks.discard(task)
@@ -147,11 +194,26 @@ class PublicDnsLookup:
             for task in tasks:
                 if not task.done() and not task.cancelling():
                     task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await _finish_cleanup(asyncio.gather(*tasks, return_exceptions=True))
             raise
         return ipv4 + ipv6
 
     async def lookup(self, host: str, timeout: float) -> list[str]:
+        self._require_open()
+        # A cache miss already runs inside an owned task.
+        if asyncio.current_task() in self._active_tasks:
+            return await self._lookup(host, timeout)
+        task = self._start_lookup(self._lookup(host, timeout))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.done():
+                if not task.cancelling():
+                    task.cancel()
+                await _finish_cleanup(asyncio.gather(task, return_exceptions=True))
+            raise
+
+    async def _lookup(self, host: str, timeout: float) -> list[str]:
         # Use the fixed public resolver with normal TLS and socket destination checks. The collector
         # validates every address it returns as usual, including the entire AAAA answer.
         if self._reuse_session:

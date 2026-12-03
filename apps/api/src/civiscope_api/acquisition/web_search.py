@@ -489,11 +489,13 @@ def _read_secret(env_vars: tuple[str, ...], file_env_var: str) -> SecretStr | No
             return SecretStr(raw)
     file_path = os.environ.get(file_env_var, "").strip()
     if file_path:
-        path = Path(file_path)
-        if path.is_file():
-            raw = path.read_text(encoding="utf-8").strip()
-            if raw:
-                return SecretStr(raw)
+        try:
+            path = Path(file_path)
+            raw = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+        except (OSError, ValueError):
+            return None
+        if raw:
+            return SecretStr(raw)
     return None
 
 
@@ -722,6 +724,10 @@ def _candidates_from_items(
     return found
 
 
+class SearchCredentialsUnavailable(ValueError):
+    pass
+
+
 def build_search_providers(provider_name: str) -> tuple[SearchProvider, ...]:
     """Instantiate an opt-in search provider profile from env vars or mounted secret files."""
     name = provider_name.strip().lower()
@@ -741,7 +747,9 @@ def build_search_providers(provider_name: str) -> tuple[SearchProvider, ...]:
     if name == "tavily":
         key = _read_secret(("TAVILY_API_KEY",), "TAVILY_API_KEY_FILE")
         if key is None:
-            raise ValueError("TAVILY_API_KEY or TAVILY_API_KEY_FILE is required for tavily search")
+            raise SearchCredentialsUnavailable(
+                "TAVILY_API_KEY or TAVILY_API_KEY_FILE is required for tavily search"
+            )
         return (TavilySearchProvider(api_key=key),)
     raise ValueError(f"unsupported search provider profile: {provider_name}")
 

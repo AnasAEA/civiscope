@@ -5,10 +5,10 @@ Hosted search integration reconciled directly onto the serving gateway lineage (
 public indexing, citizen identity, visibility controls, owner publication actions, contributions,
 immutable V1/V2 history, `#169` reindex repair, and stage-165 callback/token-audience handling).
 
-- **Collector optimization dependency (`#173` pinned at `ade152d523c7d70ea77ec716861a2104b4802585`):**
+- **Collector optimization dependency (`#173` pinned at `ed171333c9647724ce9cfce60779182dc2e550cd`):**
   preserves the publisher Crawl-delay floor, rechecks `Retry-After` before dispatch, and applies
-  DNS cache TTL only to completed lookups. Each lookup drains its A and AAAA tasks before returning
-  an error or cancellation, and context exit drains any orphaned lookups before closing the session.
+  DNS cache TTL only to completed lookups. Closure stops admission immediately, drains every lookup
+  and record task, and closes the shared session before reporting caller cancellation.
   Enable with `LIVE_COLLECTOR_OPTIMIZED=1` (default off). M3/M4/M5 remain excluded.
 - **Included:** Tavily Basic (`PublicSearchSource`, policy `public-link-demo` version `2-search`),
   reserved front search slots, bilingual/legal query generation (preventing Unicode accent clipping
@@ -140,12 +140,25 @@ of the three fetched DART documents shows:
   12 prior Basic calls were billed at 1 credit/call with delayed rollup); immediately after this
   2-query run `/usage` still reported `12` (`14` cumulative actual requests sent, `paygo_usage=0`).
 
-## Exact opt-in deployment configuration (for operator B1 after authorization)
+## Search activation and rollback (for B2 after authorization)
 
 Do not deploy or enable paid usage without explicit authorization. Existing `deploy/google-cloud/live/cloud.sh`
 gross billing gates (`€35` live-project alert, `€62.50` combined alert / `€75` gross ceiling,
 December 5 18:00 UTC cutoff) and stage-165 `LIVE_GATEWAY_ORIGIN` callback/token-audience alignment
 remain unchanged.
+
+Before enabling search, pin a gateway, collector and analyzer combination that accepts Format-1
+`public-link-demo` policy `2-search`. A provider failure after dispatch can still produce that policy.
+Verify publication with a successful search capture and a post-dispatch fallback, then replay each V1
+after a hyperlink-only V2 contribution. Check stage-165 callbacks, public indexing, private isolation,
+and exact citations and request bindings in the redesigned citizen frontend. The accepted #162
+checkpoint and the serving analyzer from `e62c999` require the analyzer compatibility change for
+these captures.
+
+Prepare the same compatible analyzer image digest in both profiles. Validate the deterministic
+profile (`CLAIM_COMPARISON_PROFILE=deterministic`) against the same search and mixed-history cases
+before activation. Record the verified image digest and the private analyzer revision for rollback.
+The legacy-only `e62c999` rollback digest in earlier release metadata applies to legacy captures.
 
 1. **Create and scope the Tavily API secret in the dedicated live project only (`live-collector` only):**
    ```bash
@@ -159,8 +172,9 @@ remain unchanged.
    `live-tavily-api-key`, and do **not** grant `live-collector` any Firestore IAM.
 2. **Mount the secret read-only on `civiscope-live-collect` only (preserving stage-165 callback origin):**
    - `--set-secrets=/var/run/secrets/tavily-api-key=live-tavily-api-key:1`
-   - `--set-env-vars="LIVE_GATEWAY_ORIGIN=$gateway_url,TAVILY_API_KEY_FILE=/var/run/secrets/tavily-api-key,LIVE_COLLECTOR_OPTIMIZED=1"`
-     (omit `LIVE_COLLECTOR_OPTIMIZED=1` to keep baseline collector pacing; default is off).
+   - Set `LIVE_GATEWAY_ORIGIN=$gateway_url` and `TAVILY_API_KEY_FILE=/var/run/secrets/tavily-api-key`.
+     Missing, empty or unreadable Tavily credentials use ordinary hyperlink-only acquisition. Any
+     gateway reservation already attempted stays subject to the existing quota accounting.
    - If staging behind a tagged gateway revision, point `LIVE_GATEWAY_ORIGIN` to the exact tagged
      gateway URL (`https://TAG---GATEWAY_HOST`) so the collector's identity token audience and
      callback hit the same serving revision (per `#169`).
@@ -172,5 +186,11 @@ remain unchanged.
      (`100` seed investigations × `2` Basic queries, well within the 1,000-credit free Researcher
      tier; paid usage disabled; automatic fallback to hyperlink-only once exhausted or if Firestore
      is unavailable).
-4. **Rollback to hyperlink-only:** unset `LIVE_SEARCH_PROVIDER` on `civiscope-live-gateway` (no
-   image rebuild required).
+4. **Enable optimized collection independently:** set `LIVE_COLLECTOR_OPTIMIZED=1` on
+   `civiscope-live-collect` after collector acceptance. `LIVE_SEARCH_PROVIDER` and
+   `LIVE_COLLECTOR_OPTIMIZED` both default off.
+5. **Rollback search:** unset `LIVE_SEARCH_PROVIDER` on `civiscope-live-gateway` to stop new search
+   grants. Published `2-search` captures and in-flight grants still need the compatible analyzer.
+   If the semantic profile must roll back, route to the validated compatible deterministic revision.
+   Replay a published search V1 and a mixed V1/V2 history there. Keep original captures, quota
+   reservations, publication IDs, and versioned citations.
