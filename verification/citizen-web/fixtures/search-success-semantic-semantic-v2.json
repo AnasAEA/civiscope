@@ -1,0 +1,1060 @@
+{
+  "format": 1,
+  "run_result": {
+    "contract_version": "0.2.0-draft",
+    "request": {
+      "run_id": "run-9d1ee41674314e92b98b6eb2e823df31",
+      "investigation_id": "demo-c18389b854014cc0abd9ae07690f60af",
+      "seed_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+      "source_policy": {
+        "policy_id": "public-link-demo",
+        "version": "2-search"
+      },
+      "max_depth": 2,
+      "budget": {
+        "max_page_fetches": 5,
+        "max_discovery_requests": 1,
+        "max_elapsed_seconds": 22.0,
+        "max_response_bytes": 1000000,
+        "max_concurrency": 3,
+        "max_retries_per_url": 0
+      }
+    },
+    "connector": "public",
+    "status": "complete",
+    "stop_reason": "frontier_exhausted",
+    "started_at": "2026-12-03T09:14:53.107269Z",
+    "finished_at": "2026-12-03T09:14:53.122528Z",
+    "acquisitions": [
+      {
+        "requested_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "final_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "fetch_status": "fetched",
+        "discovery_method": "seed",
+        "discovery_parent_url": null,
+        "depth": 0,
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2-search"
+        },
+        "response": {
+          "http_status": 200,
+          "content_type": "text/html",
+          "content_encoding": null,
+          "body_bytes": 544,
+          "redirect_chain": [],
+          "etag": null,
+          "last_modified": null,
+          "attempts": 1
+        },
+        "extraction_status": "extracted",
+        "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "title": "River nitrate",
+        "excerpt": "River nitrate\nSynthetic test page.\nThe laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.\nLab results.",
+        "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+        "collected_at": "2026-12-03T09:14:53.107806Z",
+        "declared_published_at": null,
+        "outgoing_links": [
+          {
+            "url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+            "anchor_text": "Lab results",
+            "span": {
+              "start": 114,
+              "end": 125
+            },
+            "in_policy": true
+          }
+        ],
+        "failure": null
+      },
+      {
+        "requested_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+        "final_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+        "fetch_status": "fetched",
+        "discovery_method": "search_index",
+        "discovery_parent_url": "https://api.tavily.com/search",
+        "depth": 1,
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2-search"
+        },
+        "response": {
+          "http_status": 200,
+          "content_type": "text/html",
+          "content_encoding": null,
+          "body_bytes": 473,
+          "redirect_chain": [],
+          "etag": null,
+          "last_modified": null,
+          "attempts": 1
+        },
+        "extraction_status": "extracted",
+        "artifact_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "title": "River nitrate monitoring",
+        "excerpt": "River nitrate monitoring\nSynthetic test page.\nIndependent monitoring recorded 31 micrograms of nitrate on July 2, 2026.",
+        "content_digest": "sha256:be0d9ed740ba24380ce68306ac19e418e6b249551298d504f06949eb272cad5f",
+        "collected_at": "2026-12-03T09:14:53.111975Z",
+        "declared_published_at": null,
+        "outgoing_links": [],
+        "failure": null
+      },
+      {
+        "requested_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "final_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "fetch_status": "fetched",
+        "discovery_method": "hyperlink",
+        "discovery_parent_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "depth": 1,
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2-search"
+        },
+        "response": {
+          "http_status": 200,
+          "content_type": "text/html",
+          "content_encoding": null,
+          "body_bytes": 446,
+          "redirect_chain": [],
+          "etag": null,
+          "last_modified": null,
+          "attempts": 1
+        },
+        "extraction_status": "extracted",
+        "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+        "title": "Laboratory nitrate results",
+        "excerpt": "Laboratory nitrate results\nSynthetic test page.\nThe lab recorded 29 micrograms of nitrate.",
+        "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+        "collected_at": "2026-12-03T09:14:53.112020Z",
+        "declared_published_at": null,
+        "outgoing_links": [],
+        "failure": null
+      },
+      {
+        "requested_url": "https://records.civiscope-demo.org/articles/nitrate",
+        "final_url": "https://records.civiscope-demo.org/articles/nitrate",
+        "fetch_status": "fetched",
+        "discovery_method": "seed",
+        "discovery_parent_url": null,
+        "depth": 0,
+        "connector": "public",
+        "source_policy": {
+          "policy_id": "public-link-demo",
+          "version": "2"
+        },
+        "response": {
+          "http_status": 200,
+          "content_type": "text/html",
+          "content_encoding": null,
+          "body_bytes": 162,
+          "redirect_chain": [],
+          "etag": null,
+          "last_modified": null,
+          "attempts": 1
+        },
+        "extraction_status": "extracted",
+        "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "title": "Lab river monitoring",
+        "excerpt": "The public lab recorded 48 micrograms of nitrate in the river on July 2, 2026.",
+        "content_digest": "sha256:debe26ad418ec2eb44ecaa270ae4f507650bfb58813b14e8877c3db605b41e00",
+        "collected_at": "2026-12-03T09:14:53.122162Z",
+        "declared_published_at": null,
+        "outgoing_links": [],
+        "failure": null
+      }
+    ],
+    "artifacts": [
+      {
+        "artifact_id": "art_1d4ad93da4563d0309e740893ebe2563",
+        "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "source_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "provenance": {
+          "run_id": "run-d56143678a9d4219bcd98ec900157b04",
+          "requested_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+          "collected_at": "2026-12-03T09:14:53.107806Z",
+          "connector": "public",
+          "source_policy": {
+            "policy_id": "public-link-demo",
+            "version": "2-search"
+          },
+          "discovery_method": "seed"
+        },
+        "title": "River nitrate",
+        "language": "en",
+        "text": "River nitrate\nSynthetic test page.\nThe laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.\nLab results.",
+        "passages": [
+          {
+            "start": 0,
+            "end": 13,
+            "passage_id": "p0000"
+          },
+          {
+            "start": 14,
+            "end": 34,
+            "passage_id": "p0001"
+          },
+          {
+            "start": 35,
+            "end": 113,
+            "passage_id": "p0002"
+          },
+          {
+            "start": 114,
+            "end": 126,
+            "passage_id": "p0003"
+          }
+        ],
+        "extraction": {
+          "name": "civiscope-html-text",
+          "version": "1"
+        },
+        "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+        "text_digest": "sha256:2e02bf0d82370c80e8e59097cf112a8336eeb25a1477013f6cb81be8b8d82364",
+        "declared_published_at": null
+      },
+      {
+        "artifact_id": "art_d8adcdd3c49afc2d1912a8d77aa1e36f",
+        "version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "source_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+        "provenance": {
+          "run_id": "run-d56143678a9d4219bcd98ec900157b04",
+          "requested_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+          "collected_at": "2026-12-03T09:14:53.111975Z",
+          "connector": "public",
+          "source_policy": {
+            "policy_id": "public-link-demo",
+            "version": "2-search"
+          },
+          "discovery_method": "search_index"
+        },
+        "title": "River nitrate monitoring",
+        "language": "en",
+        "text": "River nitrate monitoring\nSynthetic test page.\nIndependent monitoring recorded 31 micrograms of nitrate on July 2, 2026.",
+        "passages": [
+          {
+            "start": 0,
+            "end": 24,
+            "passage_id": "p0000"
+          },
+          {
+            "start": 25,
+            "end": 45,
+            "passage_id": "p0001"
+          },
+          {
+            "start": 46,
+            "end": 119,
+            "passage_id": "p0002"
+          }
+        ],
+        "extraction": {
+          "name": "civiscope-html-text",
+          "version": "1"
+        },
+        "content_digest": "sha256:be0d9ed740ba24380ce68306ac19e418e6b249551298d504f06949eb272cad5f",
+        "text_digest": "sha256:8d4c298f3f8516df97413899394f12813ff5a9236203bc4452f57944e44003c2",
+        "declared_published_at": null
+      },
+      {
+        "artifact_id": "art_c18dab221c63cd792447d007673ce664",
+        "version_id": "av_9a639ef552006b49589526e06c225faa",
+        "source_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "provenance": {
+          "run_id": "run-d56143678a9d4219bcd98ec900157b04",
+          "requested_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+          "collected_at": "2026-12-03T09:14:53.112020Z",
+          "connector": "public",
+          "source_policy": {
+            "policy_id": "public-link-demo",
+            "version": "2-search"
+          },
+          "discovery_method": "hyperlink"
+        },
+        "title": "Laboratory nitrate results",
+        "language": "en",
+        "text": "Laboratory nitrate results\nSynthetic test page.\nThe lab recorded 29 micrograms of nitrate.",
+        "passages": [
+          {
+            "start": 0,
+            "end": 26,
+            "passage_id": "p0000"
+          },
+          {
+            "start": 27,
+            "end": 47,
+            "passage_id": "p0001"
+          },
+          {
+            "start": 48,
+            "end": 90,
+            "passage_id": "p0002"
+          }
+        ],
+        "extraction": {
+          "name": "civiscope-html-text",
+          "version": "1"
+        },
+        "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+        "text_digest": "sha256:c24e3475e960fa33652cb01951f58edd28d4bdb3e752353926129f519aba6006",
+        "declared_published_at": null
+      },
+      {
+        "artifact_id": "art_0fa91b26a91df14ecc699745ffaa3f45",
+        "version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "source_url": "https://records.civiscope-demo.org/articles/nitrate",
+        "provenance": {
+          "run_id": "run-958ca79b82234037817841fb2e8edf0e",
+          "requested_url": "https://records.civiscope-demo.org/articles/nitrate",
+          "collected_at": "2026-12-03T09:14:53.122162Z",
+          "connector": "public",
+          "source_policy": {
+            "policy_id": "public-link-demo",
+            "version": "2"
+          },
+          "discovery_method": "seed"
+        },
+        "title": "Lab river monitoring",
+        "language": "en",
+        "text": "The public lab recorded 48 micrograms of nitrate in the river on July 2, 2026.",
+        "passages": [
+          {
+            "start": 0,
+            "end": 78,
+            "passage_id": "p0000"
+          }
+        ],
+        "extraction": {
+          "name": "civiscope-html-text",
+          "version": "1"
+        },
+        "content_digest": "sha256:debe26ad418ec2eb44ecaa270ae4f507650bfb58813b14e8877c3db605b41e00",
+        "text_digest": "sha256:4a99a610ebc02e5bc2ce8791781765258d26ba60d85a670d4fef769a8c2d8ac8",
+        "declared_published_at": null
+      }
+    ],
+    "passage_structure": [
+      {
+        "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "content_digest": "sha256:db9ae82855d65b6995d8a8301291f4ed708a4bf948b2d072563fdd65fbfcb3f8",
+        "meta_version": "1",
+        "passages": [
+          {
+            "block_tag": "h1",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.9167
+          }
+        ]
+      },
+      {
+        "version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "content_digest": "sha256:be0d9ed740ba24380ce68306ac19e418e6b249551298d504f06949eb272cad5f",
+        "meta_version": "1",
+        "passages": [
+          {
+            "block_tag": "h1",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          }
+        ]
+      },
+      {
+        "version_id": "av_9a639ef552006b49589526e06c225faa",
+        "content_digest": "sha256:51ffb523df529dc9a64c13582d310eaee46b5569e63cf236e0e040e8954f5050",
+        "meta_version": "1",
+        "passages": [
+          {
+            "block_tag": "h1",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          },
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          }
+        ]
+      },
+      {
+        "version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "content_digest": "sha256:debe26ad418ec2eb44ecaa270ae4f507650bfb58813b14e8877c3db605b41e00",
+        "meta_version": "1",
+        "passages": [
+          {
+            "block_tag": "p",
+            "in_header": false,
+            "in_chrome_container": false,
+            "css_chrome_match": false,
+            "link_density": 0.0
+          }
+        ]
+      }
+    ],
+    "discovery_trace": [],
+    "relationships": [
+      {
+        "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "target_version_id": "av_9a639ef552006b49589526e06c225faa",
+        "relationship_type": "explicit_hyperlink",
+        "supporting_spans": [
+          {
+            "start": 114,
+            "end": 125,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "Lab results"
+          }
+        ],
+        "method": {
+          "name": "civiscope-link-extractor",
+          "version": "1"
+        },
+        "limitations": [],
+        "basis": "observed"
+      }
+    ],
+    "budget": {
+      "page_fetch_attempts": 4,
+      "discovery_requests": 1,
+      "retries": 0,
+      "robots_requests": 4,
+      "http_requests": 9,
+      "bytes_received": 1840,
+      "elapsed_seconds": 0.006
+    },
+    "coverage_limitations": [
+      {
+        "code": "bounded_scope",
+        "detail": "Policy public-link-demo (2-search) admitted 3 exact document URL(s) across 3 HTTPS origin(s), to depth 2. Admission follows relevant links and is not an exhaustive search."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://bulletin.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://laboratory.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://www.gov.uk: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "Claim-driven search (tavily) ran 1 query(ies), traced 1 candidate hit(s), and fetched 1 original page(s)."
+      },
+      {
+        "code": "missing_dates",
+        "detail": "3 document(s) declare no publication date and 0 declare one that is not an exact instant."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "HTTP total includes 0 DNS-over-HTTPS request(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "Policy public-link-demo (2) admitted 1 exact document URL(s) across 1 HTTPS origin(s), to depth 0. Admission follows relevant links and is not an exhaustive search."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://records.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "missing_dates",
+        "detail": "1 document(s) declare no publication date and 0 declare one that is not an exact instant."
+      }
+    ]
+  },
+  "machine_version": {
+    "generated_by": "machine",
+    "machine_version_id": "mv_04d7501c180843cbb49fd8bda435180e",
+    "investigation_id": "demo-c18389b854014cc0abd9ae07690f60af",
+    "run_id": "run-9d1ee41674314e92b98b6eb2e823df31",
+    "created_at": "2026-12-03T09:34:12.724799Z",
+    "run_status": "complete",
+    "stop_reason": "frontier_exhausted",
+    "artifacts": [
+      {
+        "artifact_id": "art_1d4ad93da4563d0309e740893ebe2563",
+        "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "source_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "text_digest": "sha256:2e02bf0d82370c80e8e59097cf112a8336eeb25a1477013f6cb81be8b8d82364"
+      },
+      {
+        "artifact_id": "art_d8adcdd3c49afc2d1912a8d77aa1e36f",
+        "version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "source_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+        "text_digest": "sha256:8d4c298f3f8516df97413899394f12813ff5a9236203bc4452f57944e44003c2"
+      },
+      {
+        "artifact_id": "art_c18dab221c63cd792447d007673ce664",
+        "version_id": "av_9a639ef552006b49589526e06c225faa",
+        "source_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "text_digest": "sha256:c24e3475e960fa33652cb01951f58edd28d4bdb3e752353926129f519aba6006"
+      },
+      {
+        "artifact_id": "art_0fa91b26a91df14ecc699745ffaa3f45",
+        "version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "source_url": "https://records.civiscope-demo.org/articles/nitrate",
+        "text_digest": "sha256:4a99a610ebc02e5bc2ce8791781765258d26ba60d85a670d4fef769a8c2d8ac8"
+      }
+    ],
+    "relationships": [
+      {
+        "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "target_version_id": "av_9a639ef552006b49589526e06c225faa",
+        "relationship_type": "explicit_hyperlink",
+        "supporting_spans": [
+          {
+            "start": 114,
+            "end": 125,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "Lab results"
+          }
+        ],
+        "method": {
+          "name": "civiscope-link-extractor",
+          "version": "1"
+        },
+        "limitations": [],
+        "basis": "observed"
+      },
+      {
+        "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "target_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "relationship_type": "topical_similarity",
+        "supporting_spans": [
+          {
+            "start": 35,
+            "end": 113,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026."
+          },
+          {
+            "start": 0,
+            "end": 78,
+            "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+            "quote": "The public lab recorded 48 micrograms of nitrate in the river on July 2, 2026."
+          }
+        ],
+        "method": {
+          "name": "bm25s-lucene",
+          "version": "1.0-k1.2-b0.75-c1200-o200-tall"
+        },
+        "limitations": [
+          "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, paraphrase, or date/place changes."
+        ],
+        "basis": "machine_inferred",
+        "score": 4.316526,
+        "score_semantics": "lexical_bm25"
+      },
+      {
+        "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "target_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "relationship_type": "topical_similarity",
+        "supporting_spans": [
+          {
+            "start": 35,
+            "end": 113,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026."
+          },
+          {
+            "start": 46,
+            "end": 119,
+            "artifact_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+            "quote": "Independent monitoring recorded 31 micrograms of nitrate on July 2, 2026."
+          }
+        ],
+        "method": {
+          "name": "bm25s-lucene",
+          "version": "1.0-k1.2-b0.75-c1200-o200-tall"
+        },
+        "limitations": [
+          "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, paraphrase, or date/place changes."
+        ],
+        "basis": "machine_inferred",
+        "score": 2.494995,
+        "score_semantics": "lexical_bm25"
+      },
+      {
+        "source_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "target_version_id": "av_9a639ef552006b49589526e06c225faa",
+        "relationship_type": "topical_similarity",
+        "supporting_spans": [
+          {
+            "start": 35,
+            "end": 113,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026."
+          },
+          {
+            "start": 48,
+            "end": 90,
+            "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+            "quote": "The lab recorded 29 micrograms of nitrate."
+          }
+        ],
+        "method": {
+          "name": "bm25s-lucene",
+          "version": "1.0-k1.2-b0.75-c1200-o200-tall"
+        },
+        "limitations": [
+          "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, paraphrase, or date/place changes."
+        ],
+        "basis": "machine_inferred",
+        "score": 2.083383,
+        "score_semantics": "lexical_bm25"
+      }
+    ],
+    "chronology": [
+      {
+        "version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+        "source_url": "https://bulletin.civiscope-demo.org/articles/nitrate",
+        "title": "River nitrate",
+        "declared_published_at": null,
+        "collected_at": "2026-12-03T09:14:53.107806Z"
+      },
+      {
+        "version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+        "source_url": "https://www.gov.uk/government/news/river-nitrate-monitoring",
+        "title": "River nitrate monitoring",
+        "declared_published_at": null,
+        "collected_at": "2026-12-03T09:14:53.111975Z"
+      },
+      {
+        "version_id": "av_9a639ef552006b49589526e06c225faa",
+        "source_url": "https://laboratory.civiscope-demo.org/articles/nitrate",
+        "title": "Laboratory nitrate results",
+        "declared_published_at": null,
+        "collected_at": "2026-12-03T09:14:53.112020Z"
+      },
+      {
+        "version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+        "source_url": "https://records.civiscope-demo.org/articles/nitrate",
+        "title": "Lab river monitoring",
+        "declared_published_at": null,
+        "collected_at": "2026-12-03T09:14:53.122162Z"
+      }
+    ],
+    "methods": [
+      {
+        "name": "bm25s-lucene",
+        "version": "1.0-k1.2-b0.75-c1200-o200-tall"
+      },
+      {
+        "name": "civiscope-html-text",
+        "version": "1"
+      },
+      {
+        "name": "civiscope-link-extractor",
+        "version": "1"
+      }
+    ],
+    "coverage_limitations": [
+      {
+        "code": "bounded_scope",
+        "detail": "Policy public-link-demo (2-search) admitted 3 exact document URL(s) across 3 HTTPS origin(s), to depth 2. Admission follows relevant links and is not an exhaustive search."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://bulletin.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://laboratory.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://www.gov.uk: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "Claim-driven search (tavily) ran 1 query(ies), traced 1 candidate hit(s), and fetched 1 original page(s)."
+      },
+      {
+        "code": "missing_dates",
+        "detail": "3 document(s) declare no publication date and 0 declare one that is not an exact instant."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "HTTP total includes 0 DNS-over-HTTPS request(s)."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "Policy public-link-demo (2) admitted 1 exact document URL(s) across 1 HTTPS origin(s), to depth 0. Admission follows relevant links and is not an exhaustive search."
+      },
+      {
+        "code": "bounded_scope",
+        "detail": "https://records.civiscope-demo.org: 1 admitted URL(s), 1 fetched URL(s)."
+      },
+      {
+        "code": "missing_dates",
+        "detail": "1 document(s) declare no publication date and 0 declare one that is not an exact instant."
+      }
+    ],
+    "analysis_limitations": [
+      "Suggested relationships come from an automatic method. They indicate material worth reading together, not agreement, coordination, origin or truth.",
+      "Lexical overlap (bm25s Lucene BM25) only; does not distinguish negation, paraphrase, or date/place changes.",
+      "BM25 scores are unnormalised lexical match strengths against the submitted page. They are comparable only within one run, are not probabilities, and say nothing about agreement."
+    ],
+    "suppressed_by_correction": [],
+    "changes": {
+      "previous_version_id": "mv_58e1c9a4c6dc0849826850807403a025",
+      "added_artifact_versions": [
+        "av_d83433d82b75138e6b7ac14c649e55c2"
+      ],
+      "removed_artifact_versions": [],
+      "added_relationships": [
+        "rel_1d7524c6f42f2228822dd77fac19fccb"
+      ],
+      "removed_relationships": [],
+      "changed_relationships": [
+        "rel_2827d0a2713e975e4064f5d91fce3759",
+        "rel_bc4c40add4fe3dc40462c0a79ee995e6"
+      ],
+      "other_changes": [
+        "chronology",
+        "coverage_limitations"
+      ]
+    }
+  },
+  "version_record_id": "2d8f4300-42be-5e0b-bbb0-e2e5af4b5e62",
+  "evidence_requests": {
+    "contract": "evidence-request-1",
+    "generated_by": "machine",
+    "rules": {
+      "name": "civiscope-evidence-rules",
+      "version": "4"
+    },
+    "investigation_id": "demo-c18389b854014cc0abd9ae07690f60af",
+    "machine_version_id": "mv_04d7501c180843cbb49fd8bda435180e",
+    "version_record_id": "2d8f4300-42be-5e0b-bbb0-e2e5af4b5e62",
+    "state": "available",
+    "unavailable_reason": null,
+    "incomplete": [],
+    "requests": [
+      {
+        "request_id": "erq_6829ad2154aaed3b2c6d078b426dd20f",
+        "kind": "insufficient_independent_corroboration",
+        "type_label": "Independent corroboration",
+        "title": "Find an independently sourced account",
+        "reason": "None of the 3 other stored pages is established as independent of the reported page: 0 have a recorded shared-text relationship with it, 1 is linked to or from it, 0 are on the same site. 2 have no observed connection to it, which does not establish independence.",
+        "action": "Submit an account based on its own records, measurements or reporting.",
+        "target": null,
+        "references": [
+          {
+            "role": "reported_page",
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "label": "Reported page",
+            "span": null,
+            "declared_published_at": null,
+            "connections": []
+          },
+          {
+            "role": "connected_page",
+            "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+            "label": "laboratory.civiscope-demo.org",
+            "span": null,
+            "declared_published_at": null,
+            "connections": [
+              "linked_from_report"
+            ]
+          },
+          {
+            "role": "unconnected_page",
+            "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+            "label": "records.civiscope-demo.org",
+            "span": null,
+            "declared_published_at": null,
+            "connections": []
+          },
+          {
+            "role": "unconnected_page",
+            "artifact_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+            "label": "www.gov.uk",
+            "span": null,
+            "declared_published_at": null,
+            "connections": []
+          }
+        ],
+        "attempts": [],
+        "limitation_codes": [],
+        "gap": {
+          "state": "open",
+          "rule": "needs_review",
+          "detail": "No automatic rule can establish that a source is independent. The request stays open until a person reviews it."
+        },
+        "candidate": {
+          "state": "received",
+          "items": [
+            {
+              "basis": "addressed",
+              "collection": "stored",
+              "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+              "label": "records.civiscope-demo.org"
+            }
+          ]
+        }
+      },
+      {
+        "request_id": "erq_9373481d70d5e8a21b929668fc31f973",
+        "kind": "claim_primary_evidence",
+        "type_label": "Primary evidence for a claim",
+        "title": "Find the source of this figure",
+        "reason": "The stored passages share terms with this claim and can help locate the original record.",
+        "action": "Submit the original report, dataset or measurement record that gives the figure and its scope.",
+        "target": null,
+        "references": [
+          {
+            "role": "claim_passage",
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "label": "Reported page",
+            "span": {
+              "start": 35,
+              "end": 113
+            },
+            "declared_published_at": null,
+            "connections": [],
+            "quote": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026."
+          },
+          {
+            "role": "related_passage",
+            "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+            "label": "laboratory.civiscope-demo.org",
+            "span": {
+              "start": 0,
+              "end": 26
+            },
+            "declared_published_at": null,
+            "connections": [
+              "linked_from_report"
+            ]
+          },
+          {
+            "role": "related_passage",
+            "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+            "label": "records.civiscope-demo.org",
+            "span": {
+              "start": 0,
+              "end": 78
+            },
+            "declared_published_at": null,
+            "connections": []
+          },
+          {
+            "role": "related_passage",
+            "artifact_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+            "label": "www.gov.uk",
+            "span": {
+              "start": 46,
+              "end": 119
+            },
+            "declared_published_at": null,
+            "connections": []
+          }
+        ],
+        "attempts": [],
+        "limitation_codes": [],
+        "gap": {
+          "state": "open",
+          "rule": "needs_review",
+          "detail": "Someone needs to check whether a primary record addresses the claim."
+        },
+        "candidate": {
+          "state": "none",
+          "items": []
+        }
+      }
+    ],
+    "applied_revision": 2,
+    "comparison": {
+      "contract": "evidence-request-1",
+      "investigation_id": "demo-c18389b854014cc0abd9ae07690f60af",
+      "previous_machine_version_id": "mv_58e1c9a4c6dc0849826850807403a025",
+      "current_machine_version_id": "mv_04d7501c180843cbb49fd8bda435180e",
+      "comparable": true,
+      "transitions": [
+        {
+          "request_id": "erq_6829ad2154aaed3b2c6d078b426dd20f",
+          "kind": "insufficient_independent_corroboration",
+          "change": "candidate_received",
+          "previous_gap": "open",
+          "current_gap": "open",
+          "new_candidates": [
+            {
+              "basis": "addressed",
+              "collection": "stored",
+              "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+              "label": "records.civiscope-demo.org"
+            }
+          ],
+          "detail": "Candidate evidence was received. The gap is still open: receiving a source does not resolve it."
+        },
+        {
+          "request_id": "erq_9373481d70d5e8a21b929668fc31f973",
+          "kind": "claim_primary_evidence",
+          "change": "evidence_changed",
+          "previous_gap": "open",
+          "current_gap": "open",
+          "new_candidates": [],
+          "detail": "The supporting evidence changed. The gap state did not."
+        }
+      ]
+    }
+  },
+  "claim_comparisons": {
+    "contract": "claim-comparison-1",
+    "version_record_id": "2d8f4300-42be-5e0b-bbb0-e2e5af4b5e62",
+    "method": {
+      "name": "civiscope-semantic-claim-comparison",
+      "version": "4-41e331db858b"
+    },
+    "comparisons": [
+      {
+        "claim": {
+          "claim_id": "erq_9373481d70d5e8a21b929668fc31f973",
+          "text": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026.",
+          "request_id": "erq_9373481d70d5e8a21b929668fc31f973",
+          "span": {
+            "start": 35,
+            "end": 113,
+            "artifact_version_id": "av_a45ad384de68c6320068c5b3af33ab6b",
+            "quote": "The laboratory measured 48 micrograms of nitrate in the river on July 2, 2026."
+          }
+        },
+        "status": "supports",
+        "reason": "matching_scope_and_assertion",
+        "evidence": [
+          {
+            "relationship": "supports",
+            "reason": "semantic_entailment",
+            "detail": "The cited passage states this claim with the same figures, dates and names.",
+            "span": {
+              "start": 0,
+              "end": 78,
+              "artifact_version_id": "av_d83433d82b75138e6b7ac14c649e55c2",
+              "quote": "The public lab recorded 48 micrograms of nitrate in the river on July 2, 2026."
+            },
+            "uncertainty": null,
+            "source_independence": "unknown"
+          },
+          {
+            "relationship": "insufficient",
+            "reason": "below_contradiction_threshold",
+            "detail": "The verifier did not find a clear conflict in this passage.",
+            "span": {
+              "start": 46,
+              "end": 119,
+              "artifact_version_id": "av_e843c0028ea89843f3c65d2c78d59201",
+              "quote": "Independent monitoring recorded 31 micrograms of nitrate on July 2, 2026."
+            },
+            "uncertainty": "No finding is drawn from this passage.",
+            "source_independence": "unknown"
+          },
+          {
+            "relationship": "insufficient",
+            "reason": "below_contradiction_threshold",
+            "detail": "The verifier did not find a clear conflict in this passage.",
+            "span": {
+              "start": 48,
+              "end": 90,
+              "artifact_version_id": "av_9a639ef552006b49589526e06c225faa",
+              "quote": "The lab recorded 29 micrograms of nitrate."
+            },
+            "uncertainty": "No finding is drawn from this passage.",
+            "source_independence": "unknown"
+          }
+        ]
+      }
+    ]
+  },
+  "review_spans": [],
+  "source_overlap": [],
+  "analysis_seconds": 2.1115,
+  "comparison_profile": {
+    "requested": "semantic",
+    "used": "semantic",
+    "models": [
+      {
+        "repository": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "file": "model.int8.onnx"
+      },
+      {
+        "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+        "file": "model.int8.onnx"
+      },
+      {
+        "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+        "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+        "file": "model.onnx"
+      }
+    ],
+    "bundle_fingerprint": "b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a",
+    "pool": {
+      "artifacts": 3,
+      "contributed_artifacts": 1,
+      "windows": 3,
+      "windows_dropped": 0,
+      "artifacts_cut": []
+    },
+    "windows_unread": 0,
+    "runtime": {
+      "machine": "arm64",
+      "cpu": "arm"
+    },
+    "seconds": 2.11
+  }
+}
