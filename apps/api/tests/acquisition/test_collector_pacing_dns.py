@@ -41,8 +41,10 @@ class _RecordSession:
         self.pending_at_close = None
         self.close_calls = 0
         self.close_started = asyncio.Event()
+        self.close_finished = asyncio.Event()
         self.finish_close = asyncio.Event()
         self.finish_close.set()
+        self.close_task = None
 
     async def __aenter__(self):
         return self
@@ -73,9 +75,11 @@ class _RecordSession:
 
     async def close(self):
         self.close_calls += 1
+        self.close_task = asyncio.current_task()
         self.pending_at_close = [record for record, task in self.tasks.items() if not task.done()]
         self.close_started.set()
         await self.finish_close.wait()
+        self.close_finished.set()
 
 
 @pytest.mark.parametrize("fail_record, pending_record", [(1, 28), (28, 1)], ids=["A", "AAAA"])
@@ -231,6 +235,133 @@ def test_pilot_dns_close_owns_all_lookup_modes(monkeypatch, reuse_session, cache
             await dns.lookup("example.org", 4)
         with pytest.raises(OSError, match="closing or closed"):
             await dns.__aenter__()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("reuse_session", [False, True])
+@pytest.mark.parametrize("cache_hosts", [False, True])
+def test_pilot_dns_context_joins_session_close_after_records_finish(
+    monkeypatch, reuse_session, cache_hosts
+):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession()
+    session.finish_close.clear()
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self, timeout=None: session)
+
+    async def exercise():
+        dns = PublicDnsLookup(1e12, reuse_session=reuse_session, cache_hosts=cache_hosts)
+        exit_context = asyncio.Event()
+        leaving_context = asyncio.Event()
+
+        async def own_context():
+            async with dns:
+                await exit_context.wait()
+                leaving_context.set()
+
+        async with asyncio.timeout(2):
+            owner = asyncio.create_task(own_context())
+            waiter = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            for respond in session.respond.values():
+                respond.set()
+            try:
+                if reuse_session:
+                    assert await waiter == list(session.addresses.values())
+                    exit_context.set()
+                await session.close_started.wait()
+                assert session.pending_at_close == []
+                assert all(not task.cancelled() for task in session.tasks.values())
+                exit_context.set()
+                await leaving_context.wait()
+                second = asyncio.create_task(dns.close())
+                for _ in range(2):
+                    owner.cancel()
+                    await asyncio.sleep(0)
+                assert not owner.done()
+                assert not second.done()
+            finally:
+                exit_context.set()
+                session.finish_close.set()
+            with pytest.raises(asyncio.CancelledError):
+                await owner
+            assert session.close_finished.is_set()
+            await second
+            if not reuse_session:
+                with pytest.raises(asyncio.CancelledError):
+                    await waiter
+        assert session.close_calls == 1
+        assert session.close_task.done()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("fail_record", [None, 1], ids=["answer", "query-failure"])
+@pytest.mark.parametrize("cancel", [False, True], ids=["uncancelled", "cancelled"])
+def test_pilot_dns_direct_lookup_waits_for_owned_session_close(monkeypatch, fail_record, cancel):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession(fail_record)
+    session.finish_close.clear()
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self, timeout=None: session)
+
+    async def exercise():
+        async with asyncio.timeout(2), PublicDnsLookup(1e12) as dns:
+            waiter = asyncio.create_task(dns.lookup("example.org", 4))
+            await session.started.wait()
+            for respond in session.respond.values():
+                respond.set()
+            try:
+                await session.close_started.wait()
+                assert session.pending_at_close == []
+                if cancel:
+                    for _ in range(2):
+                        waiter.cancel()
+                        await asyncio.sleep(0)
+                assert not waiter.done()
+            finally:
+                session.finish_close.set()
+            if cancel:
+                with pytest.raises(asyncio.CancelledError):
+                    await waiter
+            elif fail_record is not None:
+                with pytest.raises(OSError, match="public DNS lookup failed"):
+                    await waiter
+            else:
+                assert await waiter == list(session.addresses.values())
+            assert session.close_finished.is_set()
+        assert session.close_calls == 1
+        assert session.close_task.done()
+
+    asyncio.run(exercise())
+
+
+def test_pilot_dns_cancelled_cache_waiter_leaves_single_flight_running(monkeypatch):
+    PublicDnsLookup = _load_pilot_dns()
+    session = _RecordSession()
+    session.finish_close.clear()
+    monkeypatch.setattr(PublicDnsLookup, "_new_session", lambda self, timeout=None: session)
+
+    async def exercise():
+        async with asyncio.timeout(2), PublicDnsLookup(1e12, cache_hosts=True) as dns:
+            first = asyncio.create_task(dns("example.org", 443))
+            await session.started.wait()
+            for respond in session.respond.values():
+                respond.set()
+            await session.close_started.wait()
+            second = asyncio.create_task(dns("EXAMPLE.ORG.", 443))
+            try:
+                first.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first
+                assert not second.done()
+                assert not session.close_finished.is_set()
+            finally:
+                session.finish_close.set()
+            assert await second == list(session.addresses.values())
+            assert await dns("example.org", 443) == list(session.addresses.values())
+        assert session.close_calls == 1
+        assert session.close_finished.is_set()
+        assert session.close_task.done()
 
     asyncio.run(exercise())
 

@@ -5,10 +5,10 @@ Hosted search integration reconciled directly onto the serving gateway lineage (
 public indexing, citizen identity, visibility controls, owner publication actions, contributions,
 immutable V1/V2 history, `#169` reindex repair, and stage-165 callback/token-audience handling).
 
-- **Collector optimization dependency (`#173` pinned at `ed171333c9647724ce9cfce60779182dc2e550cd`):**
+- **Collector optimization dependency (`#173` pinned at `8833b68c85842208a85a6ef464eac1dda4d54d43`):**
   preserves the publisher Crawl-delay floor, rechecks `Retry-After` before dispatch, and applies
   DNS cache TTL only to completed lookups. Closure stops admission immediately, drains every lookup
-  and record task, and closes the shared session before reporting caller cancellation.
+  and record task, and waits for shared and per-lookup sessions to close before reporting cancellation.
   Enable with `LIVE_COLLECTOR_OPTIMIZED=1` (default off). M3/M4/M5 remain excluded.
 - **Included:** Tavily Basic (`PublicSearchSource`, policy `public-link-demo` version `2-search`),
   reserved front search slots, bilingual/legal query generation (preventing Unicode accent clipping
