@@ -1,0 +1,3 @@
+The `search-*.json` files are G2's offline reader bundles from the #183 stub-collector inputs. The document passages are synthetic. They cover successful search, an index-provider failure, semantic comparison and deterministic fallback across V1 and mixed-policy V2.
+
+The `modified-183-*` bundles come from deliberately modified stub captures that passed the #183 analyzer. They add failed document attempts so the reader can distinguish search discovery from a recorded outgoing hyperlink. The browser test clears selected fields after analysis for the unknown and older-reader controls. The accepted source checkout supplies its own redacted legacy production fixtures to the 14-check suite.
