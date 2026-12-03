@@ -697,7 +697,7 @@ try {
     await page.getByRole("status").filter({ hasText: REGISTRATION_CLOSED }).first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Complete registration" }).count(), 0);
     assert.equal(await page.locator('input[type="checkbox"]').count(), 0, "No terms form while registration is closed");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.locator("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
     await page.getByText("New citizen registrations are closed right now.").waitFor();
     await page.getByText(/Sign in with Google to access citizen participation/).waitFor();
@@ -714,7 +714,7 @@ try {
     await page.getByRole("status").filter({ hasText: GOOGLE_UNVERIFIED }).waitFor();
     assert.doesNotMatch(await page.locator("main").innerText(), /inbox|verification link/i);
     authStub.state.googleVerified = true;
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.locator("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
 
     await page.goto(`${WEB_URL}/register`);
@@ -1082,7 +1082,7 @@ try {
     await page.waitForURL("**/dashboard");
     await page.getByRole("heading", { name: "No Civiscope account for this sign-in" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Complete registration" }).count(), 0);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.locator("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "Sign in to open your citizen dashboard" }).waitFor();
     await assertNoCreateInvitation(page, "/dashboard gate (mirror on, writes off)");
 

@@ -4,15 +4,25 @@ Each backend has a local stand-in with the same methods, used by the tests and t
 rehearsal. Nothing here needs a key file: on Cloud Run the tokens come from the metadata server.
 """
 
+import asyncio
 import base64
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from random import uniform
 from time import time
 from typing import Literal, Protocol
 from urllib.parse import quote
 
 import aiohttp
+
+from civiscope_api.acquisition.web_search import (
+    DEFAULT_GLOBAL_DAILY_QUOTA,
+    DEFAULT_GLOBAL_TOTAL_QUOTA,
+    MAX_CLAIM_QUERIES,
+)
 
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default"
 STORAGE = "https://storage.googleapis.com"
@@ -331,3 +341,103 @@ class CloudRunJobs:
 
     async def cancel(self, name: str) -> None:
         await self._call("POST", f"{RUN}/{name}:cancel", {})
+
+
+SEARCH_QUOTA_DOC = "search-quota.json"
+
+
+def _parse_quota_state(raw: bytes | None) -> tuple[int, dict[str, int]]:
+    if raw is None:
+        return 0, {}
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("quota state must be a JSON object")
+    total = data.get("total", 0)
+    daily_raw = data.get("daily", {})
+    if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+        raise ValueError("quota total must be a non-negative integer")
+    if not isinstance(daily_raw, dict):
+        raise ValueError("quota daily map must be a JSON object")
+    daily: dict[str, int] = {}
+    for day, count in daily_raw.items():
+        if (
+            not isinstance(day, str)
+            or isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 0
+        ):
+            raise ValueError("quota daily entry must map day string to non-negative integer")
+        daily[day] = count
+    return total, daily
+
+
+class HostedSearchQuota:
+    """Distributed search quota backed by Firestore transactional preconditions.
+
+    Reuses the existing Store / FirestoreStore contract (updateTime / exists=false atomic commit)
+    so independent Cloud Run instances and restarts share one global daily + lifetime budget.
+    Fails closed on any backend, parse, or contention error so search degrades to hyperlink-only
+    acquisition rather than running uncounted.
+    """
+
+    def __init__(
+        self,
+        store: Store,
+        *,
+        document: str = SEARCH_QUOTA_DOC,
+        max_per_investigation: int = MAX_CLAIM_QUERIES,
+        max_global_daily: int = DEFAULT_GLOBAL_DAILY_QUOTA,
+        max_global_total: int = DEFAULT_GLOBAL_TOTAL_QUOTA,
+        max_retries: int = 8,
+        retry_backoff: float = 0.02,
+        today_fn: Callable[[], str] | None = None,
+    ) -> None:
+        self.store = store
+        self.document = document
+        self.max_per_investigation = max_per_investigation
+        self.max_global_daily = max_global_daily
+        self.max_global_total = max_global_total
+        self.max_retries = max(1, max_retries)
+        self.retry_backoff = max(0.0, retry_backoff)
+        self._today = today_fn or (lambda: datetime.now(UTC).strftime("%Y-%m-%d"))
+
+    async def reserve(self, count: int = 1) -> str | None:
+        """Atomically debit `count` provider requests. Returns a denial reason or None."""
+        if count <= 0:
+            return "invalid search quota debit count"
+        if count > self.max_per_investigation:
+            return "per-investigation search quota reached"
+        today = self._today()
+        for attempt in range(self.max_retries):
+            try:
+                raw, generation = await self.store.read(self.document)
+            except Exception as error:
+                return f"hosted search quota unavailable ({type(error).__name__})"
+            try:
+                total, daily = _parse_quota_state(raw)
+            except (UnicodeDecodeError, ValueError):
+                return "hosted search quota state invalid"
+            if total + count > self.max_global_total:
+                return "global lifetime search quota exhausted"
+            if daily.get(today, 0) + count > self.max_global_daily:
+                return "global daily search quota exhausted"
+            daily[today] = daily.get(today, 0) + count
+            payload = json.dumps({"total": total + count, "daily": daily}, sort_keys=True).encode(
+                "utf-8"
+            )
+            try:
+                await self.store.write(self.document, payload, generation=generation)
+                return None
+            except FileExistsError:
+                if attempt + 1 < self.max_retries and self.retry_backoff > 0:
+                    await asyncio.sleep(uniform(self.retry_backoff * 0.5, self.retry_backoff * 1.5))
+                continue
+            except Exception as error:
+                return f"hosted search quota unavailable ({type(error).__name__})"
+        return "hosted search quota contention limit reached"
+
+    async def try_consume(self, investigation_used: int) -> str | None:
+        """SearchQuota protocol adapter for per-query debiting."""
+        if investigation_used >= self.max_per_investigation:
+            return "per-investigation search quota reached"
+        return await self.reserve(1)

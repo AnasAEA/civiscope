@@ -1,0 +1,3674 @@
+{
+ "models": [
+  {
+   "name": "encoder-e5-small",
+   "repository": "intfloat/multilingual-e5-small",
+   "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "reranker-minilm-l6",
+   "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+   "weights": "model.int8.onnx"
+  },
+  {
+   "name": "verifier-deberta-base-fever",
+   "repository": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+   "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+   "weights": "model.onnx"
+  }
+ ],
+ "precision": {
+  "verifier": "fp32",
+  "retrieval": "int8"
+ },
+ "threads": 4,
+ "policy": {
+  "support": 0.98,
+  "contradiction": 1.01
+ },
+ "load_seconds": 8.362,
+ "investigations": [
+  {
+   "name": "hsts-analysis",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 4,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 1,
+     "claims_unlabeled": 2,
+     "decisive_gold": 3,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 1,
+     "non_contradiction_labeled": 1,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       59,
+       196
+      ],
+      "request_id": "erq_1e70950136f21a8ca2e150e1f768d7b9",
+      "text": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers since July 2015.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       3503,
+       3534
+      ],
+      "request_id": "erq_372bdb8ec3176e94b2d9ea682f23b04f",
+      "text": "To disable HSTS, set max-age=0.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       1247,
+       1377
+      ],
+      "request_id": "erq_bc9f3749e2899145877081d14f994b63",
+      "text": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must be present.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 2,
+     "claims_unlabeled": 8,
+     "decisive_gold": 3,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 1,
+     "non_contradiction_labeled": 2,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       59,
+       196
+      ],
+      "request_id": "erq_1e70950136f21a8ca2e150e1f768d7b9",
+      "text": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers since July 2015.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       3503,
+       3534
+      ],
+      "request_id": "erq_372bdb8ec3176e94b2d9ea682f23b04f",
+      "text": "To disable HSTS, set max-age=0.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       1247,
+       1377
+      ],
+      "request_id": "erq_bc9f3749e2899145877081d14f994b63",
+      "text": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must be present.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       715,
+       908
+      ],
+      "request_id": null,
+      "text": "Strict-Transport-Security: max-age=<expire-time> Strict-Transport-Security: max-age=<expire-time>; includeSubDomains Strict-Transport-Security: max-age=<expire-",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       6412,
+       6474
+      ],
+      "request_id": null,
+      "text": "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       1193,
+       1246
+      ],
+      "request_id": null,
+      "text": "See Preloading Strict Transport Security for details.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       8178,
+       8374
+      ],
+      "request_id": null,
+      "text": "In the following example, max-age is set to 2 years, and is suffixed with preload, which is necessary for inclusion in all major web browsers' HSTS preload list",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       2335,
+       2395
+      ],
+      "request_id": null,
+      "text": "If the URL specifies port 80, the browser changes it to 443.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       2744,
+       2841
+      ],
+      "request_id": null,
+      "text": "Note: The host must send the Strict-Transport-Security header over HTTPS only, not insecure HTTP.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_77042f9d6a10b065b594032c4a35c40c",
+       1390,
+       1495
+      ],
+      "request_id": null,
+      "text": "The Strict-Transport-Security header informs the browser that all connections to the host must use HTTPS.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 19,
+      "dense": 12,
+      "fused": 14,
+      "reranked": 5
+     }
+    ],
+    "seconds": [
+     15.091,
+     14.532,
+     14.522
+    ],
+    "readings": [
+     {
+      "entailment": 0.0011,
+      "neutral": 0.0156,
+      "contradiction": 0.9833,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers",
+      "premise": "Internet Explorer 11 on Windows 8.1 and Windows 7 with KB3058515 installed (Released as a Windows Update in June 2015)[28]"
+     },
+     {
+      "entailment": 0.0029,
+      "neutral": 0.5929,
+      "contradiction": 0.4042,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers",
+      "premise": "\u2191 \"Internet Explorer Web Platform Status and Roadmap\". Archived from the original on 29 June 2015."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9978,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers",
+      "premise": "BlackBerry 10 Browser and WebView since BlackBerry OS 10.3.3."
+     },
+     {
+      "entailment": 0.0043,
+      "neutral": 0.9923,
+      "contradiction": 0.0035,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This feature is well established and works across many devices and browser versions. It\u2019s been available across browsers",
+      "premise": "Chromium and Google Chrome since version 4.0.211.0[24][25]"
+     },
+     {
+      "entailment": 0.0127,
+      "neutral": 0.9401,
+      "contradiction": 0.0472,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "To disable HSTS, set max-age=0.",
+      "premise": "A server implements an HSTS policy by supplying a header over an HTTPS connection (HSTS headers over HTTP are ignored).[1] For example, a server could send a header such that future requests to the do"
+     },
+     {
+      "entailment": 0.0045,
+      "neutral": 0.9138,
+      "contradiction": 0.0817,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "To disable HSTS, set max-age=0.",
+      "premise": "The header's presence indicates the server's desire to be an HSTS host, and the max-age states for how many seconds the browser should remember this."
+     },
+     {
+      "entailment": 0.0195,
+      "neutral": 0.7757,
+      "contradiction": 0.2049,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "To disable HSTS, set max-age=0.",
+      "premise": "The initial request remains unprotected from active attacks if it uses an insecure protocol such as plain HTTP or if the URI for the initial request was obtained over an insecure channel.[2]: \u00a714.6 Th"
+     },
+     {
+      "entailment": 0.0018,
+      "neutral": 0.9929,
+      "contradiction": 0.0053,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "To disable HSTS, set max-age=0.",
+      "premise": "It's important to let users control the data sites set on their computers, and we wouldn't implement HSTS without letting them purge or disable the HSTS data."
+     },
+     {
+      "entailment": 0.2519,
+      "neutral": 0.6019,
+      "contradiction": 0.1463,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must b",
+      "premise": "Strict-Transport-Security: max-age=16070400; includeSubDomains"
+     },
+     {
+      "entailment": 0.0358,
+      "neutral": 0.936,
+      "contradiction": 0.0281,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must b",
+      "premise": "A server implements an HSTS policy by supplying a header over an HTTPS connection (HSTS headers over HTTP are ignored).[1] For example, a server could send a header such that future requests to the do"
+     },
+     {
+      "entailment": 0.0587,
+      "neutral": 0.2627,
+      "contradiction": 0.6786,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must b",
+      "premise": "Strict-Transport-Security: max-age=60000; includeSubdomains"
+     },
+     {
+      "entailment": 0.0162,
+      "neutral": 0.1605,
+      "contradiction": 0.8233,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "When using preload, the max-age directive must be at least 31536000 (1 year), and the includeSubDomains directive must b",
+      "premise": "Strict-Transport-Security: max-age=60000"
+     },
+     {
+      "entailment": 0.0199,
+      "neutral": 0.9642,
+      "contradiction": 0.0159,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Strict-Transport-Security: max-age=<expire-time> Strict-Transport-Security: max-age=<expire-time>; includeSubDomains Str",
+      "premise": "Strict-Transport-Security: max-age=16070400; includeSubDomains"
+     },
+     {
+      "entailment": 0.0164,
+      "neutral": 0.971,
+      "contradiction": 0.0126,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Strict-Transport-Security: max-age=<expire-time> Strict-Transport-Security: max-age=<expire-time>; includeSubDomains Str",
+      "premise": "Strict-Transport-Security: max-age=60000"
+     },
+     {
+      "entailment": 0.0208,
+      "neutral": 0.9618,
+      "contradiction": 0.0174,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Strict-Transport-Security: max-age=<expire-time> Strict-Transport-Security: max-age=<expire-time>; includeSubDomains Str",
+      "premise": "Strict-Transport-Security: max-age=60000; includeSubdomains"
+     },
+     {
+      "entailment": 0.0184,
+      "neutral": 0.9735,
+      "contradiction": 0.0081,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Strict-Transport-Security: max-age=<expire-time> Strict-Transport-Security: max-age=<expire-time>; includeSubDomains Str",
+      "premise": "A server implements an HSTS policy by supplying a header over an HTTPS connection (HSTS headers over HTTP are ignored).[1] For example, a server could send a header such that future requests to the do"
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.0017,
+      "contradiction": 0.9966,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+      "premise": "Strict-Transport-Security: max-age=16070400; includeSubDomains"
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.0017,
+      "contradiction": 0.9972,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+      "premise": "Strict-Transport-Security: max-age=60000; includeSubdomains"
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.003,
+      "contradiction": 0.9962,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+      "premise": "Strict-Transport-Security: max-age=60000"
+     },
+     {
+      "entailment": 0.005,
+      "neutral": 0.0518,
+      "contradiction": 0.9432,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "See Preloading Strict Transport Security for details.",
+      "premise": "HTTP Strict Transport Security (HSTS)."
+     },
+     {
+      "entailment": 0.0039,
+      "neutral": 0.0462,
+      "contradiction": 0.9499,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "See Preloading Strict Transport Security for details.",
+      "premise": "HTTP Strict Transport Security"
+     },
+     {
+      "entailment": 0.0112,
+      "neutral": 0.9282,
+      "contradiction": 0.0606,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "See Preloading Strict Transport Security for details.",
+      "premise": "\"HTTP Strict Transport Security comes to Internet Explorer\"."
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.0026,
+      "contradiction": 0.9972,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "See Preloading Strict Transport Security for details.",
+      "premise": "Settings page for HTTPS Strict Transport Security within Chromium 45, showing the status of the security policy for the domain \"en.wikipedia.org\"."
+     },
+     {
+      "entailment": 0.0118,
+      "neutral": 0.0203,
+      "contradiction": 0.9679,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "In the following example, max-age is set to 2 years, and is suffixed with preload, which is necessary for inclusion in a",
+      "premise": "A server implements an HSTS policy by supplying a header over an HTTPS connection (HSTS headers over HTTP are ignored).[1] For example, a server could send a header such that future requests to the do"
+     },
+     {
+      "entailment": 0.1127,
+      "neutral": 0.0766,
+      "contradiction": 0.8107,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "In the following example, max-age is set to 2 years, and is suffixed with preload, which is necessary for inclusion in a",
+      "premise": "Strict-Transport-Security: max-age=60000; includeSubdomains"
+     },
+     {
+      "entailment": 0.0002,
+      "neutral": 0.0026,
+      "contradiction": 0.9972,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "In the following example, max-age is set to 2 years, and is suffixed with preload, which is necessary for inclusion in a",
+      "premise": "The header's presence indicates the server's desire to be an HSTS host, and the max-age states for how many seconds the browser should remember this."
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.9964,
+      "contradiction": 0.0019,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In the following example, max-age is set to 2 years, and is suffixed with preload, which is necessary for inclusion in a",
+      "premise": "Google Chrome, Mozilla Firefox, and Internet Explorer/Microsoft Edge address this limitation by implementing a \"HSTS preloaded list\", which is a list that contains known sites supporting HSTS.[19][14]"
+     },
+     {
+      "entailment": 0.0187,
+      "neutral": 0.9709,
+      "contradiction": 0.0104,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "If the URL specifies port 80, the browser changes it to 443.",
+      "premise": "@achillean: The Strict-Transport-Security HTTP header is not honored by browsers when it's served over an insecure connection (e.g., port 80 without SSL). It's ignored for many reasons such as the fac"
+     },
+     {
+      "entailment": 0.0117,
+      "neutral": 0.9675,
+      "contradiction": 0.0208,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "If the URL specifies port 80, the browser changes it to 443.",
+      "premise": "Maybe repeating the same search on Shodan on port 443 (with HTTPS) would find more results?"
+     },
+     {
+      "entailment": 0.0128,
+      "neutral": 0.9729,
+      "contradiction": 0.0143,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "If the URL specifies port 80, the browser changes it to 443.",
+      "premise": "When the browser sees this, it will remember, for the given number of seconds, that the current domain should only be contacted over HTTPS. In the future, if the user types http:// or omits the scheme"
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.9943,
+      "contradiction": 0.0037,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "If the URL specifies port 80, the browser changes it to 443.",
+      "premise": "If a domain is on this list, the browser skips the initial request and encrypts all communication immediately.[3] Additional domains can be registered at no cost.[4]"
+     },
+     {
+      "entailment": 0.8064,
+      "neutral": 0.1847,
+      "contradiction": 0.0089,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Note: The host must send the Strict-Transport-Security header over HTTPS only, not insecure HTTP.",
+      "premise": "@achillean: The Strict-Transport-Security HTTP header is not honored by browsers when it's served over an insecure connection (e.g., port 80 without SSL). It's ignored for many reasons such as the fac"
+     },
+     {
+      "entailment": 0.1053,
+      "neutral": 0.8934,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Note: The host must send the Strict-Transport-Security header over HTTPS only, not insecure HTTP.",
+      "premise": "Over an HTTPS connection, the server provides the Strict-Transport-Security header indicating it wants to be an HSTS host. It looks something like this:"
+     },
+     {
+      "entailment": 0.9189,
+      "neutral": 0.0706,
+      "contradiction": 0.0105,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Note: The host must send the Strict-Transport-Security header over HTTPS only, not insecure HTTP.",
+      "premise": "A server implements an HSTS policy by supplying a header over an HTTPS connection (HSTS headers over HTTP are ignored).[1] For example, a server could send a header such that future requests to the do"
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.0049,
+      "contradiction": 0.9945,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Note: The host must send the Strict-Transport-Security header over HTTPS only, not insecure HTTP.",
+      "premise": "https://www.mozilla.org and https://www.google.com both send the strict-transport-security header. (It is in the HTTP layer, not in TLS)."
+     },
+     {
+      "entailment": 0.0106,
+      "neutral": 0.9792,
+      "contradiction": 0.0102,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Strict-Transport-Security header informs the browser that all connections to the host must use HTTPS.",
+      "premise": "@achillean: The Strict-Transport-Security HTTP header is not honored by browsers when it's served over an insecure connection (e.g., port 80 without SSL). It's ignored for many reasons such as the fac"
+     },
+     {
+      "entailment": 0.057,
+      "neutral": 0.9333,
+      "contradiction": 0.0097,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Strict-Transport-Security header informs the browser that all connections to the host must use HTTPS.",
+      "premise": "Over an HTTPS connection, the server provides the Strict-Transport-Security header indicating it wants to be an HSTS host. It looks something like this:"
+     },
+     {
+      "entailment": 0.1541,
+      "neutral": 0.8424,
+      "contradiction": 0.0035,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Strict-Transport-Security header informs the browser that all connections to the host must use HTTPS.",
+      "premise": "HTTP Strict Transport Security (HSTS) is a policy mechanism that helps to protect websites against man-in-the-middle attacks such as protocol downgrade attacks[1] and cookie hijacking. It allows web s"
+     },
+     {
+      "entailment": 0.316,
+      "neutral": 0.6798,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Strict-Transport-Security header informs the browser that all connections to the host must use HTTPS.",
+      "premise": "HTTP Strict Transport Security allows a site to request that it always be contacted over HTTPS. HSTS is supported in Google Chrome, Firefox, Safari, Opera, Edge and IE (caniuse.com has a compatibility"
+     }
+    ]
+   }
+  },
+  {
+   "name": "noaa",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 1,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       227,
+       418
+      ],
+      "request_id": "erq_2a2eb0ea5870c7ef42894cff68bf7b65",
+      "text": "NCBO seasonal summaries include analysis of observations from CBIBS buoys, satellites, and other data sources to determine how Bay conditions compared with the ",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       852,
+       960
+      ],
+      "request_id": "erq_50b7eec51e5bea5d1ff86d351ee2e8a0",
+      "text": "Blue crabs generally emerge from the burrows where they spend the winter when water temperatures reach 50\u00b0F.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       1023,
+       1177
+      ],
+      "request_id": "erq_f4ddcf5a184632ca8835331c047c278b",
+      "text": "Also, warmer temperatures may push the start of striped bass spawning earlier, because they typically begin spawning in the spring when waters reach 60\u00b0F.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 3,
+     "claims_unlabeled": 7,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       227,
+       418
+      ],
+      "request_id": "erq_2a2eb0ea5870c7ef42894cff68bf7b65",
+      "text": "NCBO seasonal summaries include analysis of observations from CBIBS buoys, satellites, and other data sources to determine how Bay conditions compared with the ",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       852,
+       960
+      ],
+      "request_id": "erq_50b7eec51e5bea5d1ff86d351ee2e8a0",
+      "text": "Blue crabs generally emerge from the burrows where they spend the winter when water temperatures reach 50\u00b0F.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       1023,
+       1177
+      ],
+      "request_id": "erq_f4ddcf5a184632ca8835331c047c278b",
+      "text": "Also, warmer temperatures may push the start of striped bass spawning earlier, because they typically begin spawning in the spring when waters reach 60\u00b0F.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       3898,
+       4090
+      ],
+      "request_id": null,
+      "text": "Portions of the Potomac and Choptank rivers that are used for spawning were below 6mg/L by April 22, and part of the main Bay that includes the blue crab sanctu",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       2053,
+       2138
+      ],
+      "request_id": null,
+      "text": "Oysters grow best in brackish to moderately salty water with a salinity of 10\u201328 PSU.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       2570,
+       2668
+      ],
+      "request_id": null,
+      "text": "Tidewater Virginia had the most precipitation this spring that it had had since 2007: 14.5 inches.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       1631,
+       1732
+      ],
+      "request_id": null,
+      "text": "Salinity at the Annapolis, Gooses Reef, and Potomac CBIBS buoys was below average during spring 2024.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       2669,
+       2747
+      ],
+      "request_id": null,
+      "text": "Southern Maryland had more precipitation than last year: just under 12 inches.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       1733,
+       1849
+      ],
+      "request_id": null,
+      "text": "Blue catfish, an invasive species, can tolerate waters with salinity levels below 14 practical salinity units (PSU).",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_e10c10564a453c06b5b2a339c0d7237a",
+       2208,
+       2276
+      ],
+      "request_id": null,
+      "text": "Salinity below 5 PSU for prolonged periods can cause oysters to die.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [],
+    "seconds": [
+     0.01,
+     0.008,
+     0.008
+    ],
+    "readings": []
+   }
+  },
+  {
+   "name": "pace-frozen",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 6,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 0,
+     "claims_unlabeled": 3,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 0,
+     "non_contradiction_labeled": 0,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       897,
+       1088
+      ],
+      "request_id": "erq_01a4db8ae966c2dd88309b354c3e6107",
+      "text": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Space Launch Complex 40 at Cape Canaveral ",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       2405,
+       2549
+      ],
+      "request_id": "erq_0f4ced9bf5a6e47ddf9090d92f7f3291",
+      "text": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter for Planetary Exploration.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       614,
+       709
+      ],
+      "request_id": "erq_2ee88b2a75531935ee6da0fc43a343d9",
+      "text": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 3,
+     "claims_unlabeled": 7,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 2,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": [
+      {
+       "text": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Space Launch Complex 40 at Cape Canaveral ",
+       "gold": null,
+       "status": "supports",
+       "reason": "matching_scope_and_assertion"
+      },
+      {
+       "text": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter for Planetary Exploration.",
+       "gold": null,
+       "status": "supports",
+       "reason": "matching_scope_and_assertion"
+      },
+      {
+       "text": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+       "gold": null,
+       "status": "supports",
+       "reason": "matching_scope_and_assertion"
+      }
+     ]
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       897,
+       1088
+      ],
+      "request_id": "erq_01a4db8ae966c2dd88309b354c3e6107",
+      "text": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Space Launch Complex 40 at Cape Canaveral ",
+      "gold": null,
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       2405,
+       2549
+      ],
+      "request_id": "erq_0f4ced9bf5a6e47ddf9090d92f7f3291",
+      "text": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter for Planetary Exploration.",
+      "gold": null,
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       614,
+       709
+      ],
+      "request_id": "erq_2ee88b2a75531935ee6da0fc43a343d9",
+      "text": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       185,
+       304
+      ],
+      "request_id": null,
+      "text": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+      "gold": null,
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       710,
+       882
+      ],
+      "request_id": null,
+      "text": "NASA\u2019s satellite mission to study ocean health, air quality, and the effects of a changing climate for the benefit of humanity launched successfully into orbit ",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       5325,
+       5625
+      ],
+      "request_id": null,
+      "text": "The Hyper-Angular Rainbow Polarimeter #2 was designed and built by the University of Maryland, Baltimore County, and the Spectro-polarimeter for Planetary Explo",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       11,
+       71
+      ],
+      "request_id": null,
+      "text": "NASA Launches New Climate Mission to Study Ocean, Atmosphere",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       5073,
+       5204
+      ],
+      "request_id": null,
+      "text": "NASA\u2019s Launch Services Program, based at the agency\u2019s Kennedy Space Center in Florida, managed the launch services for the mission.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       1681,
+       1852
+      ],
+      "request_id": null,
+      "text": "From hundreds of miles above Earth, the PACE mission will study the impact of tiny, often invisible things: microscopic life in water and microscopic particles ",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_b09397094ec6f42e588a30fbe8a84f1d",
+       1089,
+       1220
+      ],
+      "request_id": null,
+      "text": "NASA confirmed signal acquisition from the satellite about five minutes after launch, and the spacecraft is performing as expected.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 12,
+      "dense": 7,
+      "fused": 10,
+      "reranked": 3
+     }
+    ],
+    "seconds": [
+     13.17,
+     13.189,
+     13.143
+    ],
+    "readings": [
+     {
+      "entailment": 0.9866,
+      "neutral": 0.0126,
+      "contradiction": 0.0008,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Sp",
+      "premise": "A SpaceX Falcon 9 rocket carrying NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft launched on a SpaceX Falcon 9 rocket from Cape Canaveral Space Force Station\u2019s Space Launch Complex"
+     },
+     {
+      "entailment": 0.9967,
+      "neutral": 0.0027,
+      "contradiction": 0.0006,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Sp",
+      "premise": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) spacecraft, atop a SpaceX Falcon 9 rocket, successfully lifts off from Space Launch Complex 40 at Cape Canaveral Space Force Station in Florida "
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.9902,
+      "contradiction": 0.0029,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Sp",
+      "premise": "On February 8, 2024, at 1:33 AM EST, NASA\u2019s Plankton, Aerosol, Cloud ocean Ecosystem (PACE) mission took to the skies aboard a Falcon 9 rocket launched from Cape Canaveral Space Force Base in Florida\u2014"
+     },
+     {
+      "entailment": 0.7524,
+      "neutral": 0.2228,
+      "contradiction": 0.0248,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Known as PACE, the Plankton, Aerosol, Cloud, ocean Ecosystem satellite, launched aboard a SpaceX Falcon 9 rocket from Sp",
+      "premise": "NASA and SpaceX technicians safely encapsulate NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft in SpaceX\u2019s Falcon 9 payload fairings on Wednesday, Jan. 30, 2024, at the Astrotech Sp"
+     },
+     {
+      "entailment": 0.9954,
+      "neutral": 0.003,
+      "contradiction": 0.0016,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter fo",
+      "premise": "PACE also flies two polarimeters: the Hyper-Angular Rainbow Polarimeter #2 (HARP2) designed and built by the University of Maryland, Baltimore County (UMBC) and the Spectro-polarimeter for Planetary E"
+     },
+     {
+      "entailment": 0.6704,
+      "neutral": 0.2804,
+      "contradiction": 0.0492,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter fo",
+      "premise": "Once launched, PACE will use three instruments called the Ocean Color Instrument, Spectro-polarimeter for Planetary Exploration, and the Hyper-Angular Rainbow Polarimeter No.2 to collect data on cloud"
+     },
+     {
+      "entailment": 0.0065,
+      "neutral": 0.9864,
+      "contradiction": 0.0071,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter fo",
+      "premise": "The Spectro-polarimeter for Planetary Exploration (SPEXone) and the Hyper Angular Research Polarimeter (HARP2) will collect measurements on aerosols, small solid or liquid particles in the atmosphere,"
+     },
+     {
+      "entailment": 0.0086,
+      "neutral": 0.9882,
+      "contradiction": 0.0031,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The spacecraft also carries two polarimeter instruments, Hyper-Angular Rainbow Polarimeter #2 and Spectro-polarimeter fo",
+      "premise": "PACE carries two other instruments called polarimeters which are contributed by a consortium based in the Netherlands and University of Maryland Baltimore County."
+     },
+     {
+      "entailment": 0.006,
+      "neutral": 0.9933,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "premise": "It is early 2024 as this issue of The Earth Observer is published online (see the original PDF version of the entire issue here) and we have exciting news to share about the successful launch of a new"
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9961,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "premise": "The PACE\u2019s mission is designed to last at least three years, though the spacecraft is loaded with enough propellant to expand that timeline more than three times as long."
+     },
+     {
+      "entailment": 0.0029,
+      "neutral": 0.9958,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "premise": "As with many missions, the PACE launch is the culmination of years of development and would not have become reality without the dedicated efforts of many individuals who have worked hard to reach this"
+     },
+     {
+      "entailment": 0.0044,
+      "neutral": 0.9949,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Editor\u2019s note: This release was updated Feb. 12, 2024, to correct the PACE mission\u2019s full name.",
+      "premise": "NASA, SpaceX, and PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) mission managers met today, Thursday, Feb. 1, to conduct a Flight Readiness Review at the agency\u2019s Kennedy Space Center in Florida. D"
+     },
+     {
+      "entailment": 0.9971,
+      "neutral": 0.0024,
+      "contradiction": 0.0005,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+      "premise": "A SpaceX Falcon 9 rocket carrying NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft launched on a SpaceX Falcon 9 rocket from Cape Canaveral Space Force Station\u2019s Space Launch Complex"
+     },
+     {
+      "entailment": 0.0178,
+      "neutral": 0.9801,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+      "premise": "On February 8, 2024, at 1:33 AM EST, NASA\u2019s Plankton, Aerosol, Cloud ocean Ecosystem (PACE) mission took to the skies aboard a Falcon 9 rocket launched from Cape Canaveral Space Force Base in Florida\u2014"
+     },
+     {
+      "entailment": 0.9958,
+      "neutral": 0.0034,
+      "contradiction": 0.0008,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+      "premise": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) spacecraft, atop a SpaceX Falcon 9 rocket, successfully lifts off from Space Launch Complex 40 at Cape Canaveral Space Force Station in Florida "
+     },
+     {
+      "entailment": 0.5789,
+      "neutral": 0.4048,
+      "contradiction": 0.0164,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) satellite launched aboard a SpaceX Falcon 9 rocket at 1:33 a.m.",
+      "premise": "As NASA and SpaceX teams continue to work toward liftoff of the agency\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) mission aboard a Falcon 9 rocket scheduled for 1:33 a.m."
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.9981,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s satellite mission to study ocean health, air quality, and the effects of a changing climate for the benefit of hu",
+      "premise": "PACE will contribute to NASA\u2019s more than 20 years of global satellite observations of ocean biology and key measurements related to air quality and climate."
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.9975,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s satellite mission to study ocean health, air quality, and the effects of a changing climate for the benefit of hu",
+      "premise": "Information collected throughout PACE\u2019s mission will benefit society in the areas of ocean health, harmful algal bloom monitoring, ecological forecasting, and air quality. PACE also will contribute ne"
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9981,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s satellite mission to study ocean health, air quality, and the effects of a changing climate for the benefit of hu",
+      "premise": "PACE is NASA\u2019s newest Earth-observing satellite that will help increase our understanding of Earth\u2019s oceans, atmosphere, and climate by delivering hyperspectral observations of microscopic marine orga"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9991,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s satellite mission to study ocean health, air quality, and the effects of a changing climate for the benefit of hu",
+      "premise": "NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft has successfully made contact with ground stations back on Earth providing teams with early readings of its overall status, health, o"
+     },
+     {
+      "entailment": 0.8989,
+      "neutral": 0.0249,
+      "contradiction": 0.0761,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "The Hyper-Angular Rainbow Polarimeter #2 was designed and built by the University of Maryland, Baltimore County, and the",
+      "premise": "PACE also flies two polarimeters: the Hyper-Angular Rainbow Polarimeter #2 (HARP2) designed and built by the University of Maryland, Baltimore County (UMBC) and the Spectro-polarimeter for Planetary E"
+     },
+     {
+      "entailment": 0.0027,
+      "neutral": 0.2993,
+      "contradiction": 0.698,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The Hyper-Angular Rainbow Polarimeter #2 was designed and built by the University of Maryland, Baltimore County, and the",
+      "premise": "The Spectro-polarimeter for Planetary Exploration (SPEXone) and the Hyper Angular Research Polarimeter (HARP2) will collect measurements on aerosols, small solid or liquid particles in the atmosphere,"
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.9409,
+      "contradiction": 0.0578,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Hyper-Angular Rainbow Polarimeter #2 was designed and built by the University of Maryland, Baltimore County, and the",
+      "premise": "Once launched, PACE will use three instruments called the Ocean Color Instrument, Spectro-polarimeter for Planetary Exploration, and the Hyper-Angular Rainbow Polarimeter No.2 to collect data on cloud"
+     },
+     {
+      "entailment": 0.0055,
+      "neutral": 0.9917,
+      "contradiction": 0.0028,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Hyper-Angular Rainbow Polarimeter #2 was designed and built by the University of Maryland, Baltimore County, and the",
+      "premise": "PACE carries two other instruments called polarimeters which are contributed by a consortium based in the Netherlands and University of Maryland Baltimore County."
+     },
+     {
+      "entailment": 0.1947,
+      "neutral": 0.7942,
+      "contradiction": 0.0111,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA Launches New Climate Mission to Study Ocean, Atmosphere",
+      "premise": "PACE is NASA\u2019s newest Earth-observing satellite that will help increase our understanding of Earth\u2019s oceans, atmosphere, and climate by delivering hyperspectral observations of microscopic marine orga"
+     },
+     {
+      "entailment": 0.4448,
+      "neutral": 0.5275,
+      "contradiction": 0.0276,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA Launches New Climate Mission to Study Ocean, Atmosphere",
+      "premise": "It is early 2024 as this issue of The Earth Observer is published online (see the original PDF version of the entire issue here) and we have exciting news to share about the successful launch of a new"
+     },
+     {
+      "entailment": 0.2447,
+      "neutral": 0.6782,
+      "contradiction": 0.077,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA Launches New Climate Mission to Study Ocean, Atmosphere",
+      "premise": "As NASA and SpaceX teams continue to work toward liftoff of the agency\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) mission aboard a Falcon 9 rocket scheduled for 1:33 a.m."
+     },
+     {
+      "entailment": 0.0157,
+      "neutral": 0.9811,
+      "contradiction": 0.0032,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA Launches New Climate Mission to Study Ocean, Atmosphere",
+      "premise": "Launched to the International Space Station in 2022, EMIT is an imaging spectrometer developed by NASA/Jet Propulsion Laboratory (JPL). The mission collected billions of measurements and mapped key mi"
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9983,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s Launch Services Program, based at the agency\u2019s Kennedy Space Center in Florida, managed the launch services for t",
+      "premise": "NASA, SpaceX, and PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) mission managers met today, Thursday, Feb. 1, to conduct a Flight Readiness Review at the agency\u2019s Kennedy Space Center in Florida. D"
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9974,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s Launch Services Program, based at the agency\u2019s Kennedy Space Center in Florida, managed the launch services for t",
+      "premise": "NASA and SpaceX technicians safely encapsulate NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft in SpaceX\u2019s Falcon 9 payload fairings on Wednesday, Jan. 30, 2024, at the Astrotech Sp"
+     },
+     {
+      "entailment": 0.0014,
+      "neutral": 0.996,
+      "contradiction": 0.0026,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s Launch Services Program, based at the agency\u2019s Kennedy Space Center in Florida, managed the launch services for t",
+      "premise": "NASA and SpaceX technicians safely encapsulate NASA\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) spacecraft in SpaceX\u2019s Falcon 9 payload fairings on Tuesday, Jan. 30, 2024, at the Astrotech Spac"
+     },
+     {
+      "entailment": 0.0141,
+      "neutral": 0.9846,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA\u2019s Launch Services Program, based at the agency\u2019s Kennedy Space Center in Florida, managed the launch services for t",
+      "premise": "NASA\u2019s Earth Science Mission Launches Into Space Coast Sky"
+     },
+     {
+      "entailment": 0.0202,
+      "neutral": 0.9768,
+      "contradiction": 0.003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "From hundreds of miles above Earth, the PACE mission will study the impact of tiny, often invisible things: microscopic ",
+      "premise": "PACE will operate in a sun-synchronous, polar orbit about 420 miles above the Earth\u2019s surface."
+     },
+     {
+      "entailment": 0.4354,
+      "neutral": 0.5433,
+      "contradiction": 0.0214,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "From hundreds of miles above Earth, the PACE mission will study the impact of tiny, often invisible things: microscopic ",
+      "premise": "PACE is NASA\u2019s newest Earth-observing satellite that will help increase our understanding of Earth\u2019s oceans, atmosphere, and climate by delivering hyperspectral observations of microscopic marine orga"
+     },
+     {
+      "entailment": 0.6979,
+      "neutral": 0.2612,
+      "contradiction": 0.0409,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "From hundreds of miles above Earth, the PACE mission will study the impact of tiny, often invisible things: microscopic ",
+      "premise": "Measuring the color and amount of light will help scientists better understand the types and locations of microscopic algae, which are vital to the health of Earth\u2019s oceans and its marine life. PACE w"
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.1552,
+      "contradiction": 0.8379,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "From hundreds of miles above Earth, the PACE mission will study the impact of tiny, often invisible things: microscopic ",
+      "premise": "Information collected throughout PACE\u2019s mission will benefit society in the areas of ocean health, harmful algal bloom monitoring, ecological forecasting, and air quality."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9991,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA confirmed signal acquisition from the satellite about five minutes after launch, and the spacecraft is performing a",
+      "premise": "Signal Acquired: NASA\u2019s PACE Spacecraft Begins Its Science Mission"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.999,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA confirmed signal acquisition from the satellite about five minutes after launch, and the spacecraft is performing a",
+      "premise": "NASA\u2019s Plankton, Aerosol, Cloud, ocean Ecosystem (PACE) spacecraft, atop a SpaceX Falcon 9 rocket, successfully lifts off from Space Launch Complex 40 at Cape Canaveral Space Force Station in Florida "
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9968,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "NASA confirmed signal acquisition from the satellite about five minutes after launch, and the spacecraft is performing a",
+      "premise": "As NASA and SpaceX teams continue to work toward liftoff of the agency\u2019s PACE (Plankton, Aerosol, Cloud, ocean Ecosystem) mission aboard a Falcon 9 rocket scheduled for 1:33 a.m. EST, here\u2019s a look at"
+     }
+    ]
+   }
+  },
+  {
+   "name": "quake-v2",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 5,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 2,
+     "claims_unlabeled": 1,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 2,
+     "non_contradiction_labeled": 2,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       169,
+       263
+      ],
+      "request_id": "erq_22a369a3bf399f5bbc1c631432963245",
+      "text": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       428,
+       549
+      ],
+      "request_id": "erq_370b526e15646cfe3347d06d6b632dc5",
+      "text": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       283,
+       427
+      ],
+      "request_id": "erq_4cec3eefee485be115dc3d19f3df1a64",
+      "text": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the eastern coast of Taiwan.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 4,
+     "claims_unlabeled": 6,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 4,
+     "non_contradiction_labeled": 4,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       169,
+       263
+      ],
+      "request_id": "erq_22a369a3bf399f5bbc1c631432963245",
+      "text": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       428,
+       549
+      ],
+      "request_id": "erq_370b526e15646cfe3347d06d6b632dc5",
+      "text": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       283,
+       427
+      ],
+      "request_id": "erq_4cec3eefee485be115dc3d19f3df1a64",
+      "text": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the eastern coast of Taiwan.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       3568,
+       3767
+      ],
+      "request_id": null,
+      "text": "Nearly 25 years ago, in September 1999: a magnitude 7.7 earthquake that was centered 59 km west of this week\u2019s quake, it was known as the Chi-Chi earthquake and",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       3433,
+       3567
+      ],
+      "request_id": null,
+      "text": "In the last 50 years, 6 other earthquakes of this magnitude or greater occurred within 155 miles, or 250 kilometers, of the epicenter.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       3822,
+       3912
+      ],
+      "request_id": null,
+      "text": "In 2018, a magnitude 6.4 earthquake caused 17 fatalities and damaged buildings in Hualien.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       127,
+       168
+      ],
+      "request_id": null,
+      "text": "By Office of Communications April 3, 2024",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       51,
+       126
+      ],
+      "request_id": null,
+      "text": "Mainshock near Hualien City was the area\u2019s strongest earthquake in 25 years",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       3913,
+       4041
+      ],
+      "request_id": null,
+      "text": "The largest recorded quake occurred in 1920 when a magnitude 8.2 earthquake occurred immediately east of this week\u2019s earthquake.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_387c566a2918a09d9f46fbba10fdae29",
+       1141,
+       1290
+      ],
+      "request_id": null,
+      "text": "Earthquakes of magnitude 7 or larger are not unusual in eastern Taiwan, where several faults and a plate boundary can produce these damaging tremors.",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [],
+    "seconds": [
+     4.494,
+     4.669,
+     4.561
+    ],
+    "readings": [
+     {
+      "entailment": 0.0041,
+      "neutral": 0.9936,
+      "contradiction": 0.0023,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0028,
+      "neutral": 0.9947,
+      "contradiction": 0.0025,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0029,
+      "neutral": 0.9935,
+      "contradiction": 0.0036,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0072,
+      "neutral": 0.9885,
+      "contradiction": 0.0043,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Magnitude 7.4 and magnitude 6.4 earthquakes struck near Hualien City, Taiwan on April 3, 2024.",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0056,
+      "neutral": 0.9937,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9967,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9983,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0018,
+      "neutral": 0.9975,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "It was followed by a sequence of strong aftershocks, including a magnitude 6.4 aftershock 13 minutes after the mainshock",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0242,
+      "neutral": 0.974,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the ",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0724,
+      "neutral": 0.9224,
+      "contradiction": 0.0051,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the ",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.1335,
+      "neutral": 0.8591,
+      "contradiction": 0.0074,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the ",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.1093,
+      "neutral": 0.8845,
+      "contradiction": 0.0062,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "On April 3 at 7:58 AM local time, a magnitude 7.4 earthquake occurred 11 miles (18 kilometers) from Hualien City on the ",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0384,
+      "neutral": 0.9534,
+      "contradiction": 0.0082,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Nearly 25 years ago, in September 1999: a magnitude 7.7 earthquake that was centered 59 km west of this week\u2019s quake, it",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0365,
+      "neutral": 0.9579,
+      "contradiction": 0.0056,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Nearly 25 years ago, in September 1999: a magnitude 7.7 earthquake that was centered 59 km west of this week\u2019s quake, it",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0428,
+      "neutral": 0.9426,
+      "contradiction": 0.0146,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Nearly 25 years ago, in September 1999: a magnitude 7.7 earthquake that was centered 59 km west of this week\u2019s quake, it",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0292,
+      "neutral": 0.9606,
+      "contradiction": 0.0102,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Nearly 25 years ago, in September 1999: a magnitude 7.7 earthquake that was centered 59 km west of this week\u2019s quake, it",
+      "premise": "Or, try our Real-time Notifications, Feeds, and Web Services."
+     },
+     {
+      "entailment": 0.0148,
+      "neutral": 0.9828,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In the last 50 years, 6 other earthquakes of this magnitude or greater occurred within 155 miles, or 250 kilometers, of ",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0033,
+      "neutral": 0.9953,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In the last 50 years, 6 other earthquakes of this magnitude or greater occurred within 155 miles, or 250 kilometers, of ",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.9974,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In the last 50 years, 6 other earthquakes of this magnitude or greater occurred within 155 miles, or 250 kilometers, of ",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0045,
+      "neutral": 0.9939,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In the last 50 years, 6 other earthquakes of this magnitude or greater occurred within 155 miles, or 250 kilometers, of ",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0163,
+      "neutral": 0.9825,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2018, a magnitude 6.4 earthquake caused 17 fatalities and damaged buildings in Hualien.",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.043,
+      "neutral": 0.954,
+      "contradiction": 0.003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2018, a magnitude 6.4 earthquake caused 17 fatalities and damaged buildings in Hualien.",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0591,
+      "neutral": 0.9375,
+      "contradiction": 0.0034,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2018, a magnitude 6.4 earthquake caused 17 fatalities and damaged buildings in Hualien.",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0228,
+      "neutral": 0.9757,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "In 2018, a magnitude 6.4 earthquake caused 17 fatalities and damaged buildings in Hualien.",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0434,
+      "neutral": 0.6467,
+      "contradiction": 0.3099,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "By Office of Communications April 3, 2024",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0119,
+      "neutral": 0.9715,
+      "contradiction": 0.0167,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "By Office of Communications April 3, 2024",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0335,
+      "neutral": 0.9244,
+      "contradiction": 0.0421,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "By Office of Communications April 3, 2024",
+      "premise": "ML \u2265 5.5, Largest Intensity \u2265 4"
+     },
+     {
+      "entailment": 0.0373,
+      "neutral": 0.9191,
+      "contradiction": 0.0436,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "By Office of Communications April 3, 2024",
+      "premise": "ML \u2265 6.0, Largest Intensity \u2265 5-"
+     },
+     {
+      "entailment": 0.0046,
+      "neutral": 0.9934,
+      "contradiction": 0.002,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Mainshock near Hualien City was the area\u2019s strongest earthquake in 25 years",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0054,
+      "neutral": 0.9921,
+      "contradiction": 0.0025,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Mainshock near Hualien City was the area\u2019s strongest earthquake in 25 years",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0111,
+      "neutral": 0.9871,
+      "contradiction": 0.0019,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Mainshock near Hualien City was the area\u2019s strongest earthquake in 25 years",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0069,
+      "neutral": 0.9914,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Mainshock near Hualien City was the area\u2019s strongest earthquake in 25 years",
+      "premise": "Information on Disaster Risk Reduction"
+     },
+     {
+      "entailment": 0.0063,
+      "neutral": 0.9913,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The largest recorded quake occurred in 1920 when a magnitude 8.2 earthquake occurred immediately east of this week\u2019s ear",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0102,
+      "neutral": 0.9844,
+      "contradiction": 0.0055,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The largest recorded quake occurred in 1920 when a magnitude 8.2 earthquake occurred immediately east of this week\u2019s ear",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.0146,
+      "neutral": 0.9561,
+      "contradiction": 0.0293,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The largest recorded quake occurred in 1920 when a magnitude 8.2 earthquake occurred immediately east of this week\u2019s ear",
+      "premise": "ML \u2265 6.5, Largest Intensity \u2265 6-"
+     },
+     {
+      "entailment": 0.0072,
+      "neutral": 0.9882,
+      "contradiction": 0.0046,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The largest recorded quake occurred in 1920 when a magnitude 8.2 earthquake occurred immediately east of this week\u2019s ear",
+      "premise": "ML \u2265 5.5, Largest Intensity \u2265 4"
+     },
+     {
+      "entailment": 0.0048,
+      "neutral": 0.9943,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Earthquakes of magnitude 7 or larger are not unusual in eastern Taiwan, where several faults and a plate boundary can pr",
+      "premise": "The Earthquake Event Page application supports most recent browsers, view supported browsers."
+     },
+     {
+      "entailment": 0.0024,
+      "neutral": 0.9968,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Earthquakes of magnitude 7 or larger are not unusual in eastern Taiwan, where several faults and a plate boundary can pr",
+      "premise": "Weather, Climate & Earthquake Information"
+     },
+     {
+      "entailment": 0.0018,
+      "neutral": 0.9975,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Earthquakes of magnitude 7 or larger are not unusual in eastern Taiwan, where several faults and a plate boundary can pr",
+      "premise": "119 120 121 122 123 21 22 23 24 25 26"
+     },
+     {
+      "entailment": 0.003,
+      "neutral": 0.9953,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Earthquakes of magnitude 7 or larger are not unusual in eastern Taiwan, where several faults and a plate boundary can pr",
+      "premise": "ML \u2265 6.0, Largest Intensity \u2265 5-"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rail",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 4,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 2,
+     "claims_unlabeled": 1,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 2,
+     "non_contradiction_labeled": 2,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       465,
+       645
+      ],
+      "request_id": "erq_08f1835bd78231465831699837185ff5",
+      "text": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of Rail and Road announced today; the highes",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       989,
+       1122
+      ],
+      "request_id": "erq_2cff415b2bcb67dc7aab8014a0f5259e",
+      "text": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 and March 2026.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       646,
+       823
+      ],
+      "request_id": "erq_a23c67771b79e8716d4f73d701d99500",
+      "text": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is also up 6% on the 1.73 billion journeys re",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 4,
+     "claims_unlabeled": 6,
+     "decisive_gold": 0,
+     "decisive_gold_extracted": 0,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 4,
+     "non_contradiction_labeled": 4,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       465,
+       645
+      ],
+      "request_id": "erq_08f1835bd78231465831699837185ff5",
+      "text": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of Rail and Road announced today; the highes",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       989,
+       1122
+      ],
+      "request_id": "erq_2cff415b2bcb67dc7aab8014a0f5259e",
+      "text": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 and March 2026.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       646,
+       823
+      ],
+      "request_id": "erq_a23c67771b79e8716d4f73d701d99500",
+      "text": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is also up 6% on the 1.73 billion journeys re",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       1313,
+       1543
+      ],
+      "request_id": null,
+      "text": "Season ticket journeys, often used by commuters, have continued to increase since the pandemic, with 234 million journeys made, a 4% increase on the previous ye",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       1544,
+       1645
+      ],
+      "request_id": null,
+      "text": "Off peak journeys have also risen in the latest year from 799 million to 844 million \u2013 a 6% increase.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       1646,
+       1755
+      ],
+      "request_id": null,
+      "text": "However, the total fare revenue of \u00a312.32 billion still lags behind the pre-pandemic total of \u00a313.39 billion.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       1123,
+       1312
+      ],
+      "request_id": null,
+      "text": "Passenger journeys on the Elizabeth line increased substantially since the central section opened in 2022, with stations on the new section of the line amongst ",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       15,
+       85
+      ],
+      "request_id": null,
+      "text": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       2492,
+       2678
+      ],
+      "request_id": null,
+      "text": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor of performance and efficiency for England",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_464683fdc32413366a39ed24ce2e1e84",
+       122,
+       260
+      ],
+      "request_id": null,
+      "text": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released today by ORR shows",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [],
+    "seconds": [
+     8.112,
+     8.254,
+     8.155
+    ],
+    "readings": [
+     {
+      "entailment": 0.0027,
+      "neutral": 0.9371,
+      "contradiction": 0.0602,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of R",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9778,
+      "contradiction": 0.0207,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of R",
+      "premise": "There were 17.5 billion passenger kilometres travelled in total in Great Britain in the latest quarter."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9977,
+      "contradiction": 0.0017,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of R",
+      "premise": "Quarterly statistics reporting the volume of passenger journeys, kilometres and revenue on the mainline network in Great Britain."
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9827,
+      "contradiction": 0.0163,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passengers made 1.83 billion journeys on Great Britain\u2019s rail network between April 2025 and March 2026, the Office of R",
+      "premise": "For the Time to 3 punctuality measure, the percentage of recorded station stops arrived at within three minutes in Great Britain was 85.0% in the latest quarter (1 April to 30 June 2026)."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9975,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 an",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9964,
+      "contradiction": 0.0027,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 an",
+      "premise": "This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previous year."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9931,
+      "contradiction": 0.0063,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 an",
+      "premise": "For the Time to 3 punctuality measure, the percentage of recorded station stops arrived at within three minutes in Great Britain was 85.0% in the latest quarter (1 April to 30 June 2026)."
+     },
+     {
+      "entailment": 0.013,
+      "neutral": 0.844,
+      "contradiction": 0.143,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Elizabeth line has continued to play a major role in the increase, with 257.4 million journeys between April 2025 an",
+      "premise": "Date next published: 10 Dec 2026"
+     },
+     {
+      "entailment": 0.0061,
+      "neutral": 0.7901,
+      "contradiction": 0.2037,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is al",
+      "premise": "This is a 2% increase on the 451 million journeys in the same quarter in the previous year (April to June 2025)."
+     },
+     {
+      "entailment": 0.0022,
+      "neutral": 0.0484,
+      "contradiction": 0.9494,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is al",
+      "premise": "This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previous year."
+     },
+     {
+      "entailment": 0.0047,
+      "neutral": 0.8183,
+      "contradiction": 0.177,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is al",
+      "premise": "Total passenger revenue was \u00a33.2 billion in the latest quarter, a 1% decrease compared with the same quarter in the previous year (when adjusted for inflation)."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9942,
+      "contradiction": 0.0042,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The latest annual figure exceeds the recent high of 1.75 billion recorded in the year April 2018 to March 2019 and is al",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026)."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9966,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Season ticket journeys, often used by commuters, have continued to increase since the pandemic, with 234 million journey",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0053,
+      "neutral": 0.994,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Season ticket journeys, often used by commuters, have continued to increase since the pandemic, with 234 million journey",
+      "premise": "Table 1220: Passenger journeys"
+     },
+     {
+      "entailment": 0.0031,
+      "neutral": 0.9949,
+      "contradiction": 0.0021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Season ticket journeys, often used by commuters, have continued to increase since the pandemic, with 234 million journey",
+      "premise": "This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previous year."
+     },
+     {
+      "entailment": 0.0028,
+      "neutral": 0.9966,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Season ticket journeys, often used by commuters, have continued to increase since the pandemic, with 234 million journey",
+      "premise": "Long-running time series on passenger journeys (Table 1220) and passenger kilometres (Table 1230) are updated annually."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.9967,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Off peak journeys have also risen in the latest year from 799 million to 844 million \u2013 a 6% increase.",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9984,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Off peak journeys have also risen in the latest year from 799 million to 844 million \u2013 a 6% increase.",
+      "premise": "There were 17.5 billion passenger kilometres travelled in total in Great Britain in the latest quarter. This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previo"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9961,
+      "contradiction": 0.0032,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Off peak journeys have also risen in the latest year from 799 million to 844 million \u2013 a 6% increase.",
+      "premise": "Total passenger revenue was \u00a33.2 billion in the latest quarter, a 1% decrease compared with the same quarter in the previous year (when adjusted for inflation)."
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.9983,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Off peak journeys have also risen in the latest year from 799 million to 844 million \u2013 a 6% increase.",
+      "premise": "Table 1220: Passenger journeys"
+     },
+     {
+      "entailment": 0.0058,
+      "neutral": 0.9887,
+      "contradiction": 0.0055,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "However, the total fare revenue of \u00a312.32 billion still lags behind the pre-pandemic total of \u00a313.39 billion.",
+      "premise": "Total passenger revenue was \u00a33.2 billion in the latest quarter, a 1% decrease compared with the same quarter in the previous year (when adjusted for inflation)."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9984,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "However, the total fare revenue of \u00a312.32 billion still lags behind the pre-pandemic total of \u00a313.39 billion.",
+      "premise": "Quarterly statistics reporting the volume of passenger journeys, kilometres and revenue on the mainline network in Great Britain."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9979,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "However, the total fare revenue of \u00a312.32 billion still lags behind the pre-pandemic total of \u00a313.39 billion.",
+      "premise": "Data and reports that include previous statistical releases on Passenger rail usage can be found on the National Archives."
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9969,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "However, the total fare revenue of \u00a312.32 billion still lags behind the pre-pandemic total of \u00a313.39 billion.",
+      "premise": "This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previous year."
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.997,
+      "contradiction": 0.001,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passenger journeys on the Elizabeth line increased substantially since the central section opened in 2022, with stations",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9985,
+      "contradiction": 0.0006,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passenger journeys on the Elizabeth line increased substantially since the central section opened in 2022, with stations",
+      "premise": "Table 1220: Passenger journeys"
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9982,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passenger journeys on the Elizabeth line increased substantially since the central section opened in 2022, with stations",
+      "premise": "There were 17.5 billion passenger kilometres travelled in total in Great Britain in the latest quarter. This is a 2% increase compared with the 17.1 billion travelled in the same quarter in the previo"
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9985,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Passenger journeys on the Elizabeth line increased substantially since the central section opened in 2022, with stations",
+      "premise": "Quarterly statistics reporting the volume of passenger journeys, kilometres and revenue on the mainline network in Great Britain."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9982,
+      "contradiction": 0.0013,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.9971,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
+      "premise": "Quarterly statistics reporting the volume of passenger journeys, kilometres and revenue on the mainline network in Great Britain. Long-running time series on passenger journeys (Table 1220) and passen"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9981,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
+      "premise": "There were 17.5 billion passenger kilometres travelled in total in Great Britain in the latest quarter."
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9979,
+      "contradiction": 0.0012,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "ORR says most journeys made on Great Britain\u2019s rail network since 1920",
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
+     },
+     {
+      "entailment": 0.0164,
+      "neutral": 0.9567,
+      "contradiction": 0.0269,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor o",
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
+     },
+     {
+      "entailment": 0.002,
+      "neutral": 0.0564,
+      "contradiction": 0.9417,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor o",
+      "premise": "Our statistical practice is regulated by the Office for Statistics Regulation (OSR)."
+     },
+     {
+      "entailment": 0.011,
+      "neutral": 0.9681,
+      "contradiction": 0.0209,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor o",
+      "premise": "Data and reports that include previous statistical releases on Passenger and freight rail performance can be found on the National Archives."
+     },
+     {
+      "entailment": 0.0221,
+      "neutral": 0.9601,
+      "contradiction": 0.0178,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Office of Rail and Road (ORR) is the independent economic and safety regulator for Britain\u2019s railways, and monitor o",
+      "premise": "Infrastructure and environment"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9968,
+      "contradiction": 0.0023,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released ",
+      "premise": "A total of 461 million journeys were made by rail passengers in Great Britain in the latest quarter (April to June 2026). This is a 2% increase on the 451 million journeys in the same quarter in the p"
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.9934,
+      "contradiction": 0.0062,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released ",
+      "premise": "Quarterly statistics reporting the volume of passenger journeys, kilometres and revenue on the mainline network in Great Britain. Long-running time series on passenger journeys (Table 1220) and passen"
+     },
+     {
+      "entailment": 0.0004,
+      "neutral": 0.9988,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released ",
+      "premise": "There were 17.5 billion passenger kilometres travelled in total in Great Britain in the latest quarter."
+     },
+     {
+      "entailment": 0.0025,
+      "neutral": 0.9956,
+      "contradiction": 0.0019,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Journeys on Great Britain\u2019s rail network reached their highest level in more than a hundred years, annual data released ",
+      "premise": "If you have any questions or feedback on these statistics, please contact [email removed]"
+     }
+    ]
+   }
+  },
+  {
+   "name": "govuk-vapes-run",
+   "domain": "a2-public",
+   "gold_source": "a2-2026-12-02",
+   "artifacts_published": 5,
+   "claim_requests": 3,
+   "baseline": {
+    "summary": {
+     "claims_output": 3,
+     "claims_labeled": 3,
+     "claims_unlabeled": 0,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 2,
+     "non_contradiction_labeled": 3,
+     "decisions_on_ambiguous_or_unlabeled": []
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       986,
+       1244
+      ],
+      "request_id": "erq_15fd67fcd6d561929b629fd2344c8456",
+      "text": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use devices fell from 30% in 2024 to 24% in",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "no_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       1394,
+       1557
+      ],
+      "request_id": "erq_4d92c38cf18a2eb7e1d6b638ea59877a",
+      "text": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first instance, and all products will be seiz",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       422,
+       562
+      ],
+      "request_id": "erq_c5697658ab261b4c998324a71d8b7b74",
+      "text": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz on sale and supply.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ]
+   },
+   "semantic": {
+    "summary": {
+     "claims_output": 10,
+     "claims_labeled": 4,
+     "claims_unlabeled": 6,
+     "decisive_gold": 1,
+     "decisive_gold_extracted": 1,
+     "decisions": 0,
+     "correct_grounded": 0,
+     "correct_label_only": 0,
+     "false_supports": 0,
+     "false_contradictions": 0,
+     "non_support_labeled": 3,
+     "non_contradiction_labeled": 4,
+     "decisions_on_ambiguous_or_unlabeled": [
+      {
+       "text": "Single-use vapes banned from 1 June 2025",
+       "gold": null,
+       "status": "supports",
+       "reason": "matching_scope_and_assertion"
+      }
+     ]
+    },
+    "rows": [
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       986,
+       1244
+      ],
+      "request_id": "erq_15fd67fcd6d561929b629fd2344c8456",
+      "text": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use devices fell from 30% in 2024 to 24% in",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       1394,
+       1557
+      ],
+      "request_id": "erq_4d92c38cf18a2eb7e1d6b638ea59877a",
+      "text": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first instance, and all products will be seiz",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       422,
+       562
+      ],
+      "request_id": "erq_c5697658ab261b4c998324a71d8b7b74",
+      "text": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz on sale and supply.",
+      "gold": "supports",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       14,
+       54
+      ],
+      "request_id": null,
+      "text": "Single-use vapes banned from 1 June 2025",
+      "gold": null,
+      "status": "supports",
+      "reason": "matching_scope_and_assertion",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       2820,
+       2954
+      ],
+      "request_id": null,
+      "text": "This includes producing clear guidance on the devices they cannot sell or supply, as well as how to deplete their stock before 1 June.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       55,
+       209
+      ],
+      "request_id": null,
+      "text": "Under the Government\u2019s Plan for Change, move will stop the flood of litter on to nation\u2019s streets and protect young people from getting hooked on nicotine",
+      "gold": "insufficient",
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       5075,
+       5221
+      ],
+      "request_id": null,
+      "text": "The ban complements the Government\u2019s world-leading Tobacco and Vapes Bill, which will further tackle youth vaping and safeguard children\u2019s health.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       3192,
+       3410
+      ],
+      "request_id": null,
+      "text": "We have been working with Trading Standards officers across the country to ensure they know what to look for once the ban comes into force, and support robust e",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       1841,
+       1890
+      ],
+      "request_id": null,
+      "text": "The Government calls time on these nasty devices.",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     },
+     {
+      "claim": [
+       "av_73d4ec6f1b0cf93d44e40df2a455af5a",
+       385,
+       421
+      ],
+      "request_id": null,
+      "text": "Discarded single-use vape in a field",
+      "gold": null,
+      "status": "abstains",
+      "reason": "insufficient_evidence",
+      "grounded": false
+     }
+    ],
+    "retrieval": [
+     {
+      "label": "supports",
+      "bm25": 1,
+      "dense": 2,
+      "fused": 1,
+      "reranked": 1
+     }
+    ],
+    "seconds": [
+     9.55,
+     9.585,
+     9.484
+    ],
+    "readings": [
+     {
+      "entailment": 0.001,
+      "neutral": 0.978,
+      "contradiction": 0.021,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use",
+      "premise": "Read about why the UK has banned single-use vapes."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.9763,
+      "contradiction": 0.0226,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use",
+      "premise": "Last year, Material Focus estimated that almost five million single-use vapes were either littered or thrown away in general waste every week in the UK."
+     },
+     {
+      "entailment": 0.0017,
+      "neutral": 0.8745,
+      "contradiction": 0.1238,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use",
+      "premise": "Single-use vapes seemed to appear almost overnight a few years ago. The use of a few popular brands then skyrocketed, particularly among younger people."
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9853,
+      "contradiction": 0.0138,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "New data from charity Action on Smoking and Health shows the number of vapers in Great Britain who mainly use single-use",
+      "premise": "The ban applies to all businesses and organisations that sell or supply single-use vapes in the UK."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9965,
+      "contradiction": 0.0032,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first",
+      "premise": "In the first instance, Trading Standards will apply civil sanctions (non-criminal penalties)."
+     },
+     {
+      "entailment": 0.0022,
+      "neutral": 0.9961,
+      "contradiction": 0.0016,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first",
+      "premise": "Enforcement officers can issue a fixed penalty notice instead of criminal prosecution. The fixed penalty amount is \u00a3200 for a first offence."
+     },
+     {
+      "entailment": 0.0016,
+      "neutral": 0.9944,
+      "contradiction": 0.004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first",
+      "premise": "a fixed fine of \u00a3200 or a variable fine of more than \u00a3200"
+     },
+     {
+      "entailment": 0.0049,
+      "neutral": 0.8049,
+      "contradiction": 0.1902,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "As part of tough enforcement measures, any rogue traders breaking the rules will be hit with a fine of \u00a3200 in the first",
+      "premise": "If you fail to comply with an enforcement requirement without a reasonable excuse, you\u2019ll be subject on summary conviction to a fine of up to level 5 (currently \u00a35,000) on the standard scale."
+     },
+     {
+      "entailment": 0.0048,
+      "neutral": 0.97,
+      "contradiction": 0.0253,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz",
+      "premise": "On 1 June 2025, it will become illegal for businesses to sell or supply all single-use vapes. These include all \u2018disposable\u2019 vapes which are not refillable and use a battery which cannot be recharged."
+     },
+     {
+      "entailment": 0.0038,
+      "neutral": 0.5416,
+      "contradiction": 0.4546,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz",
+      "premise": "This includes any single-use vapes returned by customers after the ban began on 1 June 2025."
+     },
+     {
+      "entailment": 0.0027,
+      "neutral": 0.9966,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz",
+      "premise": "The ban applies to all businesses and organisations that sell or supply single-use vapes in the UK. This includes:"
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.998,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes will be banned from the shelves of all shops from tomorrow (Sunday 1 June) thanks to a government blitz",
+      "premise": "Read about why the UK has banned single-use vapes."
+     },
+     {
+      "entailment": 0.9915,
+      "neutral": 0.0077,
+      "contradiction": 0.0009,
+      "decision": "supports",
+      "reason": "semantic_entailment",
+      "claim": "Single-use vapes banned from 1 June 2025",
+      "premise": "On 1 June 2025, it will become illegal for businesses to sell or supply all single-use vapes. These include all \u2018disposable\u2019 vapes which are not refillable and use a battery which cannot be recharged."
+     },
+     {
+      "entailment": 0.9508,
+      "neutral": 0.037,
+      "contradiction": 0.0122,
+      "decision": "insufficient",
+      "reason": "below_support_threshold",
+      "claim": "Single-use vapes banned from 1 June 2025",
+      "premise": "This includes any single-use vapes returned by customers after the ban began on 1 June 2025."
+     },
+     {
+      "entailment": 0.0437,
+      "neutral": 0.9138,
+      "contradiction": 0.0425,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes banned from 1 June 2025",
+      "premise": "Businesses that sell vapes should stop buying new stock of single-use vapes and sell all existing stock before 1 June 2025. If a vape is reusable, you\u2019ll still be able sell or supply it."
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.997,
+      "contradiction": 0.0024,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Single-use vapes banned from 1 June 2025",
+      "premise": "Single-use vapes ban: information for businesses"
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9967,
+      "contradiction": 0.0018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This includes producing clear guidance on the devices they cannot sell or supply, as well as how to deplete their stock ",
+      "premise": "The ban will come into force on the same day across England, Wales, Scotland and Northern Ireland."
+     },
+     {
+      "entailment": 0.0013,
+      "neutral": 0.9977,
+      "contradiction": 0.0009,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This includes producing clear guidance on the devices they cannot sell or supply, as well as how to deplete their stock ",
+      "premise": "The ban applies to all businesses and organisations that sell or supply single-use vapes in the UK. This includes:"
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.993,
+      "contradiction": 0.0044,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This includes producing clear guidance on the devices they cannot sell or supply, as well as how to deplete their stock ",
+      "premise": "This includes any single-use vapes returned by customers after the ban began on 1 June 2025."
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9973,
+      "contradiction": 0.0015,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "This includes producing clear guidance on the devices they cannot sell or supply, as well as how to deplete their stock ",
+      "premise": "Local authorities in Wales lead on enforcing the ban."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.999,
+      "contradiction": 0.0005,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Under the Government\u2019s Plan for Change, move will stop the flood of litter on to nation\u2019s streets and protect young peop",
+      "premise": "It will prevent them from being thrown into bins with general waste, and littering of reusable alternatives will be reduced."
+     },
+     {
+      "entailment": 0.0003,
+      "neutral": 0.9989,
+      "contradiction": 0.0008,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Under the Government\u2019s Plan for Change, move will stop the flood of litter on to nation\u2019s streets and protect young peop",
+      "premise": "The same products soon began to litter our high streets and green spaces."
+     },
+     {
+      "entailment": 0.0011,
+      "neutral": 0.935,
+      "contradiction": 0.0639,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Under the Government\u2019s Plan for Change, move will stop the flood of litter on to nation\u2019s streets and protect young peop",
+      "premise": "New taskforce will strengthen oversight of flood and drought resilience and champion the voices of communities."
+     },
+     {
+      "entailment": 0.0015,
+      "neutral": 0.9911,
+      "contradiction": 0.0074,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Under the Government\u2019s Plan for Change, move will stop the flood of litter on to nation\u2019s streets and protect young peop",
+      "premise": "The long-term health impacts of vaping are still emerging, but most vapes contain nicotine which carries the risk of harm and addiction, especially for young people whose brains are still developing."
+     },
+     {
+      "entailment": 0.0007,
+      "neutral": 0.9991,
+      "contradiction": 0.0002,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The ban complements the Government\u2019s world-leading Tobacco and Vapes Bill, which will further tackle youth vaping and sa",
+      "premise": "The ban will also help curb the rise in youth vaping. Over half of children who use vapes report that \u2018disposable\u2019 models are their product of choice."
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9992,
+      "contradiction": 0.0002,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The ban complements the Government\u2019s world-leading Tobacco and Vapes Bill, which will further tackle youth vaping and sa",
+      "premise": "The ban applies to all businesses and organisations that sell or supply single-use vapes in the UK."
+     },
+     {
+      "entailment": 0.0006,
+      "neutral": 0.999,
+      "contradiction": 0.0004,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The ban complements the Government\u2019s world-leading Tobacco and Vapes Bill, which will further tackle youth vaping and sa",
+      "premise": "Single-use vapes ban: information for businesses"
+     },
+     {
+      "entailment": 0.0005,
+      "neutral": 0.9992,
+      "contradiction": 0.0003,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The ban complements the Government\u2019s world-leading Tobacco and Vapes Bill, which will further tackle youth vaping and sa",
+      "premise": "Read about why the UK has banned single-use vapes."
+     },
+     {
+      "entailment": 0.0026,
+      "neutral": 0.9955,
+      "contradiction": 0.0019,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "We have been working with Trading Standards officers across the country to ensure they know what to look for once the ba",
+      "premise": "Each local authority\u2019s Trading Standards leads on enforcing the ban within their area. Contact your local Trading Standards service if you:"
+     },
+     {
+      "entailment": 0.0019,
+      "neutral": 0.9946,
+      "contradiction": 0.0036,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "We have been working with Trading Standards officers across the country to ensure they know what to look for once the ba",
+      "premise": "Local authorities in Wales lead on enforcing the ban. Contact your local authority or Trading Standards service if you:"
+     },
+     {
+      "entailment": 0.0022,
+      "neutral": 0.9967,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "We have been working with Trading Standards officers across the country to ensure they know what to look for once the ba",
+      "premise": "Trading Standards can seize any single-use vapes they find."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.9981,
+      "contradiction": 0.0011,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "We have been working with Trading Standards officers across the country to ensure they know what to look for once the ba",
+      "premise": "In the first instance, Trading Standards will apply civil sanctions (non-criminal penalties)."
+     },
+     {
+      "entailment": 0.0476,
+      "neutral": 0.9343,
+      "contradiction": 0.018,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government calls time on these nasty devices.",
+      "premise": "Government\u2019s first ever joint regulator report leaves nowhere to hide for water companies."
+     },
+     {
+      "entailment": 0.001,
+      "neutral": 0.997,
+      "contradiction": 0.002,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government calls time on these nasty devices.",
+      "premise": "Single-use vapes: why it\u2019s time to ditch them for good"
+     },
+     {
+      "entailment": 0.0012,
+      "neutral": 0.9777,
+      "contradiction": 0.0211,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government calls time on these nasty devices.",
+      "premise": "These vapes may take a few days to finish, but their environmental harms stick around for a very, very long time."
+     },
+     {
+      "entailment": 0.151,
+      "neutral": 0.8218,
+      "contradiction": 0.0272,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "The Government calls time on these nasty devices.",
+      "premise": "Several government agencies work together to regulate and enforce the regulations on vapes."
+     },
+     {
+      "entailment": 0.0023,
+      "neutral": 0.9963,
+      "contradiction": 0.0014,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Discarded single-use vape in a field",
+      "premise": "This is extremely wasteful of the valuable resources contained in these vapes, such as cobalt and copper. In 2022, the same group found that more than 40 tonnes of lithium were discarded in single-use"
+     },
+     {
+      "entailment": 0.0009,
+      "neutral": 0.9984,
+      "contradiction": 0.0007,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Discarded single-use vape in a field",
+      "premise": "Multiple discarded single-use vapes."
+     },
+     {
+      "entailment": 0.0008,
+      "neutral": 0.0015,
+      "contradiction": 0.9977,
+      "decision": "insufficient",
+      "reason": "below_contradiction_threshold",
+      "claim": "Discarded single-use vape in a field",
+      "premise": "Single-use vape discarded on a street. Credit: Defra."
+     },
+     {
+      "entailment": 0.0208,
+      "neutral": 0.9702,
+      "contradiction": 0.0089,
+      "decision": "insufficient",
+      "reason": "not_addressed",
+      "claim": "Discarded single-use vape in a field",
+      "premise": "Whether littered or thrown in a bin and sent to landfill, single-use vapes also release substances like lead and mercury into our soil, rivers and streams. This damages ecosystems and habitats."
+     }
+    ]
+   }
+  }
+ ],
+ "sweep": [
+  {
+   "support": 0.6,
+   "contradiction": 0.6,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.7,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.8,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.9,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.95,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 0.98,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.6,
+   "contradiction": 1.01,
+   "coverage": 0.05,
+   "selective_accuracy_label_only": 0.0,
+   "decisions": 1,
+   "false_supports": 1,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.7,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.8,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.85,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.9,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.95,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.6,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.7,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.8,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.9,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.95,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 0.98,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  },
+  {
+   "support": 0.98,
+   "contradiction": 1.01,
+   "coverage": 0.0,
+   "selective_accuracy_label_only": null,
+   "decisions": 0,
+   "false_supports": 0,
+   "false_contradictions": 0
+  }
+ ],
+ "latency": {
+  "first_call_seconds": 15.091,
+  "warm_p50": 8.869,
+  "warm_p95": 14.522,
+  "peak_rss_mib": 1917.0
+ },
+ "baseline_totals": {
+  "claims_output": 18,
+  "claims_labeled": 11,
+  "claims_unlabeled": 7,
+  "decisive_gold": 5,
+  "decisive_gold_extracted": 1,
+  "decisions": 0,
+  "correct_grounded": 0,
+  "correct_label_only": 0,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 10,
+  "non_contradiction_labeled": 11
+ },
+ "semantic_totals": {
+  "claims_output": 60,
+  "claims_labeled": 20,
+  "claims_unlabeled": 40,
+  "decisive_gold": 5,
+  "decisive_gold_extracted": 3,
+  "decisions": 0,
+  "correct_grounded": 0,
+  "correct_label_only": 0,
+  "false_supports": 0,
+  "false_contradictions": 0,
+  "non_support_labeled": 17,
+  "non_contradiction_labeled": 20
+ }
+}

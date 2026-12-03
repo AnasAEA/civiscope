@@ -6,6 +6,7 @@ import {
   catalogToDiscoveryRequests,
   catalogToPublicInvestigations,
 } from "../../lib/citizen-prototype";
+import { unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { CitizenDashboard } from "./citizen-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export default async function DashboardPage() {
         config={toCitizenClientConfig(runtime)}
         catalogRequests={catalogRequests}
         catalogInvestigations={catalogInvestigations}
+        unifiedLiveEnabled={unifiedLiveEnabled()}
       />
     </main>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 function inviteErrorMessage(code: string | null | undefined, status: number): string {
   const labels: Record<string, string> = {
@@ -26,17 +26,31 @@ export function LiveInviteForm({
   version: number | null;
   initialInvalid?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(
     initialInvalid ? "That invitation code is invalid or expired. Check the code and try again." : ""
   );
 
+  useEffect(() => {
+    if (initialInvalid) {
+      inputRef.current?.focus();
+    }
+  }, [initialInvalid]);
+
+  function showError(message: string) {
+    setError(message);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = invite.trim();
     if (!trimmed) {
-      setError("Enter your invitation code to continue.");
+      showError("Enter your invitation code to continue.");
       return;
     }
     setBusy(true);
@@ -58,7 +72,7 @@ export function LiveInviteForm({
       if (response.redirected && response.url) {
         const dest = new URL(response.url, window.location.origin);
         if (dest.searchParams.get("access") === "invalid") {
-          setError("That invitation code is invalid or expired. Check the code and try again.");
+          showError("That invitation code is invalid or expired. Check the code and try again.");
           return;
         }
         window.location.assign(dest.pathname + dest.search);
@@ -67,7 +81,7 @@ export function LiveInviteForm({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { detail?: string };
-        setError(inviteErrorMessage(typeof body.detail === "string" ? body.detail : null, response.status));
+        showError(inviteErrorMessage(typeof body.detail === "string" ? body.detail : null, response.status));
         return;
       }
 
@@ -78,7 +92,7 @@ export function LiveInviteForm({
       const qs = destParams.toString();
       window.location.assign(qs ? `/live-demo?${qs}` : "/live-demo");
     } catch {
-      setError("Could not reach the hosted sign-in service. Check your connection and try again.");
+      showError("Could not reach the hosted sign-in service. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -87,7 +101,7 @@ export function LiveInviteForm({
   return (
     <>
       {error ? (
-        <p role="alert" className="live-alert">
+        <p id="live-invite-error" role="alert" className="live-alert">
           {error}
         </p>
       ) : null}
@@ -102,12 +116,15 @@ export function LiveInviteForm({
         </label>
         <div className="live-url-row">
           <input
+            ref={inputRef}
             className="live-input"
             id="live-invite"
             name="invite"
             type="password"
             value={invite}
-            disabled={busy}
+            readOnly={busy}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "live-invite-error" : undefined}
             onChange={(event) => setInvite(event.target.value)}
             autoComplete="off"
             maxLength={120}

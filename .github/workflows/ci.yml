@@ -187,3 +187,50 @@ jobs:
           cache-dependency-glob: apps/api/uv.lock
       - run: make setup
       - run: make smoke
+
+  edge-router:
+    name: Edge router tests and AMD64 image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Go vet and race-enabled tests
+        working-directory: deploy/google-cloud/edge
+        run: |
+          go version
+          go vet ./...
+          go test -v -race ./...
+      - name: Build and verify native Linux AMD64 OCI image
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends skopeo
+          mkdir -p edge-images
+          docker buildx create --name edge-release --driver docker-container --use
+          source_commit="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse HEAD^{tree})"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.revision=$source_commit" \
+            --label "org.civiscope.source.tree=$source_tree" \
+            --file deploy/google-cloud/edge/Dockerfile \
+            --tag civiscope-edge-router \
+            --output "type=oci,dest=edge-images/civiscope-edge-router.tar" \
+            deploy/google-cloud/edge
+          digest="$(skopeo inspect --format '{{.Digest}}' oci-archive:edge-images/civiscope-edge-router.tar)"
+          skopeo copy oci-archive:edge-images/civiscope-edge-router.tar docker-daemon:civiscope-edge-router:release
+          test "$(docker inspect --format '{{.Architecture}}' civiscope-edge-router:release)" = amd64
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' civiscope-edge-router:release)" = "$source_commit"
+          jq -n --arg commit "$source_commit" --arg tree "$source_tree" \
+            --arg run "$GITHUB_RUN_ID" --arg digest "$digest" \
+            '{source_commit:$commit, source_tree:$tree, run:$run, image:{manifest_digest:$digest, archive:"civiscope-edge-router.tar", platform:"linux/amd64"}}' \
+            > edge-images/release.json
+          (cd edge-images && sha256sum civiscope-edge-router.tar release.json > SHA256SUMS)
+          cat edge-images/release.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: civiscope-edge-router-amd64-${{ github.sha }}
+          path: edge-images/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0

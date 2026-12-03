@@ -129,7 +129,7 @@
   @media (min-width: 1024px) { :root { --gutter: 32px; } }
 
   *, ::before, ::after { border-color: var(--color-border); }
-  html { background: var(--color-bg); color-scheme: light; scroll-padding-top: calc(var(--header-h) + 24px); }
+  html { background: var(--color-bg); color-scheme: light; scroll-padding-top: calc(var(--header-h) + 24px); overflow-x: clip; }
   body {
     background: var(--color-bg);
     color: var(--color-fg);
@@ -461,6 +461,14 @@
   .claim-comparison-claim { @apply m-0 text-[15px] text-fg; }
   .claim-comparison-list { @apply grid gap-2.5 pl-0 list-none sm:gap-3; }
   .claim-comparison-item { @apply grid gap-2 rounded-lg border bg-card p-2.5 sm:p-3; overflow-wrap: break-word; }
+  .claim-comparison-item--rule { @apply border-l-[3px] border-l-accent-strong; }
+  .claim-comparison-item--model { @apply border-dashed border-suggest/80 bg-muted/45; }
+  .claim-comparison-item--abstention { @apply border-line bg-muted/30; }
+  .claim-comparison-fallback { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-warn/40 bg-warn/5 p-3; }
+  .claim-comparison-profile-bar { @apply mb-3.5 grid min-w-0 gap-1.5 rounded-lg border border-dashed border-suggest/60 bg-muted/40 p-3; }
+  .claim-comparison-panel .cs-badge, .claim-comparison-profile-bar .cs-badge, .claim-comparison-fallback .cs-badge { @apply max-w-full whitespace-normal break-words; }
+  .comparison-models-disclosure summary { @apply cursor-pointer text-[13px] font-medium text-fg-2; }
+  .comparison-models-list { @apply mt-1.5 grid list-disc gap-1 pl-4 text-[12.5px] text-fg-2; }
   .other-requests-disclosure { @apply mt-4 rounded-xl border bg-muted/30 p-3.5 sm:p-4; }
   .other-requests-summary { @apply flex min-h-11 cursor-pointer items-center font-display text-[17px] font-medium text-fg-2; }
   .other-requests-disclosure[open] .other-requests-summary { @apply mb-3; }
@@ -493,6 +501,9 @@
   .dossier-section h3, .demo-section h3 { @apply text-[17px] font-semibold text-fg; }
   .dossier-trust-badges { @apply flex flex-wrap items-center gap-2; }
   .meta-badge { @apply inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-medium text-slate-700 ring-1 ring-inset ring-slate-300/70; }
+  .meta-badge-live { @apply bg-emerald-50 text-emerald-900 ring-emerald-400/50; }
+  .meta-badge-cached { @apply bg-sky-50 text-sky-900 ring-sky-400/50; }
+  .meta-badge-replay { @apply bg-amber-50 text-amber-900 ring-amber-400/50; }
   .meta-badge-fixture { @apply bg-amber-50 text-amber-900 ring-amber-400/50; }
   .dossier-card-list, .dossier-chronology-list { @apply grid grid-cols-[minmax(0,1fr)] gap-4 pl-0 list-none; }
   .dossier-card, .reader-header-card { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-xs sm:p-5; overflow-wrap: anywhere; }

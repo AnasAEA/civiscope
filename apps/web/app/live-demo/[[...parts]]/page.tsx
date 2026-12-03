@@ -2,10 +2,17 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { BrandLogo } from "@/app/brand-logo";
+import type { LiveFirebaseClientConfig } from "@/components/live-google-auth";
 import { LiveInviteForm } from "@/components/live-invite-form";
 import { LiveArtifact, LivePublicWeb } from "@/components/live-public-web";
 
-import { liveConfig, liveCookie, liveOpen, liveParticipant } from "@/lib/live-hosted-session";
+import {
+  liveConfig,
+  liveCookie,
+  liveFirebaseClientConfig,
+  liveOpen,
+  liveParticipant,
+} from "@/lib/live-hosted-session";
 
 const PUBLIC_WEB_ORIGIN = "https://civiscope-citizen-web-667190067067.europe-west9.run.app";
 
@@ -21,6 +28,14 @@ function jobParam(value: string | string[] | undefined) {
   return typeof value === "string" && /^[a-f0-9]{32}$/.test(value) ? value : null;
 }
 
+function viewParam(value: string | string[] | undefined): "directory" | "start" | "portal" | null {
+  return value === "directory" || value === "start" || value === "portal" ? value : null;
+}
+
+function requestIdParam(value: string | string[] | undefined): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value) ? value : null;
+}
+
 export default async function LiveDemoPage({
   params,
   searchParams,
@@ -29,12 +44,19 @@ export default async function LiveDemoPage({
   const config = liveConfig();
   const version = positiveInt(query.v);
   const requestedJob = jobParam(query.job);
+  const requestedView = viewParam(query.view);
+  const requestedContribute = requestIdParam(query.contribute);
   const hosted = process.env.NEXT_PUBLIC_DEMO_RUNNER_ORIGIN === "/api/live";
   let participant: string | null = null;
+  let firebaseAuth: LiveFirebaseClientConfig | null = null;
+  let openParticipation = false;
+
   if (hosted) {
     if (!config || !liveOpen(config.stop)) notFound();
     participant = liveParticipant((await cookies()).get(liveCookie)?.value, config.inviteKey, "session");
-    if (!participant) {
+    firebaseAuth = liveFirebaseClientConfig();
+    openParticipation = firebaseAuth !== null;
+    if (!participant && !openParticipation) {
       return (
         <main className="live-page-root" id="main" tabIndex={-1}>
           <section className="live-hero live-hero--compact" aria-labelledby="live-invite-title">
@@ -76,7 +98,16 @@ export default async function LiveDemoPage({
   if (parts.length === 0) {
     return (
       <main id="main" tabIndex={-1}>
-        <LivePublicWeb initialJobId={requestedJob} initialVersion={version} participant={participant} />
+        <LivePublicWeb
+          initialJobId={requestedJob}
+          initialVersion={version}
+          participant={participant}
+          openParticipation={openParticipation}
+          firebaseAuth={firebaseAuth}
+          initialView={requestedView}
+          initialContributeRequestId={requestedContribute}
+          initialInvalidInvite={query.access === "invalid"}
+        />
       </main>
     );
   }

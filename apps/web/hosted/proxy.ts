@@ -2,12 +2,24 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { syntheticCsp, syntheticSecurity } from "./lib/synthetic-security";
+import { EDGE_AUTH_HEADER, edgeOriginPolicy, isTrustedCanonicalHost } from "./lib/unified-live-session";
 
 export function proxy(request: NextRequest) {
   const policy = syntheticSecurity();
   if (!policy) return NextResponse.next();
-  if (process.env.HOSTED_NONCE_BUILD !== "true" || policy === "invalid" ||
-      request.headers.get("host") !== policy.host) {
+  if (process.env.HOSTED_NONCE_BUILD !== "true" || policy === "invalid") {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  const edgePolicy = edgeOriginPolicy(`https://${policy.host}`);
+  if (
+    !edgePolicy ||
+    !isTrustedCanonicalHost(
+      request.headers.get("host"),
+      request.headers.get("x-forwarded-host"),
+      request.headers.get(EDGE_AUTH_HEADER),
+      edgePolicy
+    )
+  ) {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 

@@ -6,15 +6,10 @@ import { fontVariables } from "@/app/fonts";
 import { WorkspaceNavigation } from "../components/primary-navigation";
 import { SiteFooter } from "../components/site/site-footer";
 import { SiteHeader } from "../components/site/site-header";
-import { citizenConfig } from "../lib/citizen-config";
+import { citizenConfig, toCitizenClientConfig } from "../lib/citizen-config";
+import { unifiedLiveEnabled } from "../lib/unified-live-server";
 import { workspaceConfig } from "../lib/workspace-config";
 import "./styles.css";
-
-const NAV_ITEMS = [
-  { label: "Investigations", href: "/cases" },
-  { label: "Method", href: "/method" },
-  { label: "About", href: "/mission" },
-] as const;
 
 const READ_LINKS = [
   { label: "Investigations", href: "/cases" },
@@ -38,9 +33,18 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const hasWorkspace = workspaceConfig() !== null;
   const citizen = citizenConfig();
   const hasCitizen = citizen !== null;
+  const hasLive = unifiedLiveEnabled();
+  const navItems = [
+    { label: "Investigations", href: "/cases" },
+    ...(hasLive ? [{ label: "Start investigation", href: "/investigations/new" }] : []),
+    ...(hasCitizen ? [{ label: "Citizen Portal", href: "/dashboard" }] : []),
+    { label: "Method", href: "/method" },
+    { label: "About", href: "/mission" },
+  ];
   const citizenLinks = citizen
     ? [
-        { label: "Citizen dashboard", href: "/dashboard" },
+        ...(hasLive ? [{ label: "Start investigation", href: "/investigations/new" }] : []),
+        { label: "Citizen Portal", href: "/dashboard" },
         ...(citizen.registration ? [{ label: "Create account", href: "/register" }] : []),
         { label: "Sign in", href: "/login" },
       ]
@@ -57,9 +61,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
         </a>
         <WorkspaceNavigation enabled={hasWorkspace} disabled={hasCitizen}>
           <SiteHeader
-            items={NAV_ITEMS}
-            secondary={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
-            cta={hasCitizen ? { label: "Trace a link", href: "/dashboard" } : undefined}
+            items={navItems}
+            cta={hasCitizen ? { label: "Sign in", href: "/login" } : undefined}
+            citizenConfig={citizen ? toCitizenClientConfig(citizen) : null}
           />
           <div className="flex-1">{children}</div>
           <SiteFooter

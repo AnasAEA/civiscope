@@ -54,6 +54,7 @@ import type {
 } from "../../lib/citizen-prototype";
 import { collectionLabel } from "../../lib/workspace-client";
 import { CitizenDossierView } from "./citizen-dossier-view";
+import { CitizenLiveHistoryPanel } from "./citizen-live-history-panel";
 import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 
 type DashboardSection =
@@ -86,10 +87,12 @@ export function CitizenDashboard({
   config,
   catalogRequests,
   catalogInvestigations,
+  unifiedLiveEnabled = false,
 }: {
   config: CitizenClientConfig;
   catalogRequests: DiscoveryEvidenceRequest[];
   catalogInvestigations: PublicCitizenInvestigation[];
+  unifiedLiveEnabled?: boolean;
 }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -110,6 +113,7 @@ export function CitizenDashboard({
   const [myModerationRequests, setMyModerationRequests] = useState<MyModerationRequestItem[]>([]);
   const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [onlyOpenRequests, setOnlyOpenRequests] = useState(false);
+  const [onlyMine, setOnlyMine] = useState(false);
   const [listError, setListError] = useState("");
 
   // Create investigation form
@@ -727,16 +731,41 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="dashboard-gate-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Citizen platform</p>
+            <p className="hosted-kicker">Citizen Portal</p>
             <h1 id="dashboard-gate-title">Sign in to open your citizen dashboard</h1>
           </div>
           {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
         </div>
         <p className="hosted-subnote">
-          Public catalog investigations remain readable without an account. Sign in with{" "}
-          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation,
-          follows, private receipts, and account controls.
+          Public investigations remain readable without an account. Sign in with{" "}
+          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation:
         </p>
+        <div className="grid gap-3 sm:grid-cols-2" data-section="portal-capabilities">
+          <div className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-[15px] font-semibold text-fg">Explore investigations needing evidence</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
+              Filter active investigations by open evidence requests and see which claims still lack primary sources.
+            </p>
+          </div>
+          <div className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-[15px] font-semibold text-fg">Follow &amp; start investigations</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
+              Follow ongoing cases or submit an article from approved collections to assemble a dated dossier.
+            </p>
+          </div>
+          <div className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-[15px] font-semibold text-fg">Contribute sources &amp; track receipts</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
+              Submit primary documents for open evidence gaps and monitor private collection receipts as new versions publish.
+            </p>
+          </div>
+          <div className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-[15px] font-semibold text-fg">Review corrections &amp; activity</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
+              Inspect version history, challenge model suggestions with reasons, and review your recent processing status.
+            </p>
+          </div>
+        </div>
         {config.registrationOpen ? null : (
           <p className="hosted-subnote">New citizen registrations are closed right now.</p>
         )}
@@ -759,13 +788,18 @@ export function CitizenDashboard({
           <Link href="/login" className="button-primary">
             Sign in
           </Link>
+          {unifiedLiveEnabled ? (
+            <Link href="/investigations/new" className="button-secondary">
+              Start investigation
+            </Link>
+          ) : null}
           {config.registrationOpen ? (
             <Link href="/register" className="button-secondary">
               Create citizen account
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Browse public dossiers
+            Explore public investigations
           </Link>
         </div>
       </section>
@@ -930,12 +964,20 @@ export function CitizenDashboard({
   const accountWritesOpen = backendAvailable && !isReadOnly && config.writes;
   const provider = primarySignInProvider(user);
 
+  const needsEvidenceCount = investigations.filter((inv) => inv.open_requests > 0).length;
+  const myInvestigationsCount = me
+    ? investigations.filter((inv) => inv.created_by.handle === me.handle).length
+    : 0;
+  const displayedInvestigations = onlyMine && me
+    ? investigations.filter((inv) => inv.created_by.handle === me.handle)
+    : investigations;
+
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
     { id: "explore", label: "Explore investigations", count: investigations.length || catalogInvestigations.length },
     { id: "create", label: "Create investigation" },
     { id: "reviews", label: "Reviews & corrections" },
-    { id: "requests", label: "Evidence requests", count: catalogRequests.length },
+    { id: "requests", label: "Contribute & requests", count: needsEvidenceCount || catalogRequests.length },
     { id: "activity", label: "Activity & follows", count: activity.length },
     { id: "settings", label: "Account & sessions" },
   ];
@@ -973,6 +1015,11 @@ export function CitizenDashboard({
           {me?.account_type === "administrator" ? (
             <Link href="/admin" className="button-secondary">
               Administrator console
+            </Link>
+          ) : null}
+          {unifiedLiveEnabled ? (
+            <Link href="/investigations/new" className="button-secondary">
+              Start investigation
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
@@ -1016,6 +1063,70 @@ export function CitizenDashboard({
 
               {me ? (
                 <>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-section="portal-summary-cards">
+                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
+                      <p className="text-[13px] font-medium text-muted-foreground">Needs evidence</p>
+                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">{needsEvidenceCount}</p>
+                      <button
+                        type="button"
+                        className="link mt-1 w-fit text-left text-[14px] font-medium"
+                        onClick={() => {
+                          setOnlyOpenRequests(true);
+                          setOnlyFollowing(false);
+                          setOnlyMine(false);
+                          setSection("explore");
+                        }}
+                      >
+                        Explore open requests
+                      </button>
+                    </div>
+                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
+                      <p className="text-[13px] font-medium text-muted-foreground">My &amp; followed cases</p>
+                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
+                        {myInvestigationsCount + follows.length}
+                      </p>
+                      <button
+                        type="button"
+                        className="link mt-1 w-fit text-left text-[14px] font-medium"
+                        onClick={() => {
+                          setOnlyOpenRequests(false);
+                          setOnlyFollowing(true);
+                          setOnlyMine(false);
+                          setSection("explore");
+                        }}
+                      >
+                        View followed cases
+                      </button>
+                    </div>
+                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
+                      <p className="text-[13px] font-medium text-muted-foreground">Contributions today</p>
+                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
+                        {me.limits.contributions.used}
+                      </p>
+                      <button
+                        type="button"
+                        className="link mt-1 w-fit text-left text-[14px] font-medium"
+                        onClick={() => setSection("requests")}
+                      >
+                        Contribute evidence
+                      </button>
+                    </div>
+                    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
+                      <p className="text-[13px] font-medium text-muted-foreground">Recent activity</p>
+                      <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">{activity.length}</p>
+                      <button
+                        type="button"
+                        className="link mt-1 w-fit text-left text-[14px] font-medium"
+                        onClick={() => {
+                          setSection("activity");
+                          void loadLists();
+                        }}
+                      >
+                        Open activity &amp; receipts
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid gap-x-10 gap-y-6 rounded-xl border bg-card p-5 shadow-sm sm:grid-cols-2 md:p-6">
                     {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
                       const bucket = me.limits[key];
@@ -1033,6 +1144,12 @@ export function CitizenDashboard({
                     })}
                   </div>
 
+                  <CitizenLiveHistoryPanel
+                    config={config}
+                    user={user}
+                    enabled={unifiedLiveEnabled}
+                  />
+
                   <section className="hosted-panel citizen-card">
                     <h3>Ways to take part</h3>
                     {(() => {
@@ -1049,11 +1166,18 @@ export function CitizenDashboard({
                   </section>
                 </>
               ) : (
-                <StatePanel
-                  kind="empty"
-                  title="Waiting for the citizen service"
-                  description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
-                />
+                <>
+                  <CitizenLiveHistoryPanel
+                    config={config}
+                    user={user}
+                    enabled={unifiedLiveEnabled}
+                  />
+                  <StatePanel
+                    kind="empty"
+                    title="Waiting for the citizen service"
+                    description="You are signed in. As soon as the citizen service answers, your handle, daily allowance and the platform status appear here."
+                  />
+                </>
               )}
             </section>
           ) : null}
@@ -1066,6 +1190,15 @@ export function CitizenDashboard({
                   <label className="auth-checkbox-row">
                     <input
                       type="checkbox"
+                      checked={onlyOpenRequests}
+                      disabled={!backendAvailable}
+                      onChange={(event) => setOnlyOpenRequests(event.target.checked)}
+                    />
+                    <span>Needs evidence</span>
+                  </label>
+                  <label className="auth-checkbox-row">
+                    <input
+                      type="checkbox"
                       checked={onlyFollowing}
                       disabled={!backendAvailable}
                       onChange={(event) => setOnlyFollowing(event.target.checked)}
@@ -1075,25 +1208,28 @@ export function CitizenDashboard({
                   <label className="auth-checkbox-row">
                     <input
                       type="checkbox"
-                      checked={onlyOpenRequests}
+                      checked={onlyMine}
                       disabled={!backendAvailable}
-                      onChange={(event) => setOnlyOpenRequests(event.target.checked)}
+                      onChange={(event) => setOnlyMine(event.target.checked)}
                     />
-                    <span>Open requests</span>
+                    <span>My investigations</span>
                   </label>
                 </div>
               </div>
               {listError ? <p role="alert" className="form-alert">{listError}</p> : null}
 
               {backendAvailable ? (
-                investigations.length ? (
+                displayedInvestigations.length ? (
                   <ul className="published-list">
-                    {investigations.map((inv) => (
+                    {displayedInvestigations.map((inv) => (
                       <li key={inv.investigation_id} className="hosted-panel citizen-card">
                         <div className="citizen-card-head">
                           <div className="citizen-hero-badges">
                             <StatusBadge label={collectionLabel(inv.collection_id)} tone="info" />
                             {inv.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
+                            {inv.open_requests > 0 ? (
+                              <StatusBadge label={`${inv.open_requests} open requests`} tone="warn" />
+                            ) : null}
                             {inv.locked ? <StatusBadge label="Locked" tone="warn" /> : null}
                           </div>
                           <time dateTime={inv.created_at}>{formatUtc(inv.created_at)}</time>
@@ -1105,6 +1241,19 @@ export function CitizenDashboard({
                           &middot; {inv.open_requests} open requests
                         </p>
                         <div className="workspace-toolbar">
+                          {canWrite && me?.controls.contributions && !inv.locked && inv.open_requests > 0 ? (
+                            <button
+                              type="button"
+                              className="button-primary"
+                              onClick={() => {
+                                setContribInvId(inv.investigation_id);
+                                setContribReqId("");
+                                setSection("requests");
+                              }}
+                            >
+                              Contribute evidence
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="button-secondary"
@@ -1716,9 +1865,36 @@ export function CitizenDashboard({
                   />
                 </div>
                 <p className="hosted-subnote">
-                  In open citizen mode, contributions do not require an invitation header.
+                  Submit a primary document or independent public report for an open evidence gap. Civiscope saves a
+                  dated copy of the page, links it as candidate evidence, and publishes a new version while preserving
+                  earlier versions. Receiving or incorporating a source never verifies a claim automatically —{" "}
+                  <strong>Candidate received</strong> and <strong>Gap open</strong> remain visible together for human
+                  review, and you can track collection status in your private receipts.
                 </p>
                 <form className="auth-form" onSubmit={handleAddContribution} noValidate>
+                  {investigations.length > 0 ? (
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="contrib-inv-select">
+                        Choose an investigation
+                      </label>
+                      <select
+                        id="contrib-inv-select"
+                        className="field-input"
+                        disabled={!canWrite || !me?.controls.contributions}
+                        value={investigations.some((i) => i.investigation_id === contribInvId) ? contribInvId : ""}
+                        onChange={(event) => {
+                          if (event.target.value) setContribInvId(event.target.value);
+                        }}
+                      >
+                        <option value="">Select from active investigations…</option>
+                        {investigations.map((inv) => (
+                          <option key={inv.investigation_id} value={inv.investigation_id}>
+                            {inv.title} ({inv.open_requests} open requests)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-inv-id">
                       Investigation ID

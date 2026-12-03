@@ -7,6 +7,7 @@ import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import { plural, type EvidenceRequest } from "../../lib/case-view";
+import { unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { workspaceConfig } from "../../lib/workspace-config";
 
 type Kind = EvidenceRequest["kind"];
@@ -86,7 +87,8 @@ export function RequestList({ investigation, version, evidenceHref }: {
   evidenceHref: (source: string) => string;
 }) {
   const fictional = investigation.material === "fictional";
-  const invitations = !fictional && workspaceConfig()?.publicRequests;
+  const unifiedLive = unifiedLiveEnabled();
+  const invitations = !unifiedLive && !fictional && workspaceConfig()?.publicRequests;
   const byId = new Map(version.sources.map((source) => [source.id, source]));
 
   return (
@@ -98,18 +100,20 @@ export function RequestList({ investigation, version, evidenceHref }: {
           <p className="font-medium">Evidence requests are unavailable for this publication.</p>
           <p className="max-w-[75ch] text-[15px] leading-relaxed text-fg-2">
             When a case publishes calls for missing evidence, each gap appears here: an original document, a page that
-            could not be saved, a date to check, or a source outside the original publisher. Sending a page needs an
-            invitation, and a page that is sent never settles a question on its own.
+            could not be saved, a date to check, or a source outside the original publisher.{" "}
+            {unifiedLive
+              ? "You can browse live investigations that are open to contributions in the directory."
+              : "Sending a page needs an invitation, and a page that is sent never settles a question on its own."}
           </p>
         </Card>
       ) : version.requests.items.length === 0 ? (
         <Card className="mt-7 px-6 py-6"><p className="font-medium">No evidence requests were approved for this version.</p></Card>
       ) : (
         <>
-          <p className="mt-3 max-w-[75ch] text-[15px] text-fg-2">
+          <p className="mt-3 max-w-[75ch] text-[15px] leading-relaxed text-fg-2">
             {fictional
               ? "These requests and the pages sent in reply belong to the fictional demonstration."
-              : "Each request names a gap in the published evidence. Contributions are by invitation."}
+              : "Each request names a specific evidence gap. When a submitted source is collected, Civiscope saves a dated copy and links it as candidate evidence in a new version — receiving a source never verifies a claim automatically."}
           </p>
           <ol className="mt-7 grid gap-5">
             {version.requests.items.map((request, index) => {
@@ -133,7 +137,14 @@ export function RequestList({ investigation, version, evidenceHref }: {
                         <p className="mt-5 text-[14px] font-medium">What would help</p>
                         <p className="mt-1 max-w-[66ch] text-[15.5px] leading-relaxed">{copy.helps}</p>
                         {invitations && ref && request.gap === "open" ? (
-                          <Link href={`/workspace/contribute/${ref}`} className="link mt-5 inline-block text-[15px] font-medium">I have an invitation</Link>
+                          <div className="mt-5">
+                            <Link
+                              href={`/workspace/contribute/${ref}`}
+                              className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 py-2 text-[15px] font-medium text-accent-ink transition-colors hover:bg-mark sm:min-h-10"
+                            >
+                              Submit a primary source (invitation required)
+                            </Link>
+                          </div>
                         ) : null}
                       </div>
                       <div className="grid content-start gap-5 lg:border-l lg:pl-8">

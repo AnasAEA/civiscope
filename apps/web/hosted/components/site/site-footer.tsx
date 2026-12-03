@@ -39,9 +39,9 @@ export function SiteFooter({ columns }: { columns: Column[] }) {
       <div className="border-t border-line">
         <div className="frame grid gap-3 py-8 text-[13px] leading-relaxed text-fg-3 md:grid-cols-12 md:gap-8">
           <p className="md:col-span-6 lg:col-span-5">
-            <span className="text-fg-2">Image credits.</span> Video: International Space Station (&ldquo;Ocean Moon Glint
-            and City Night Lights&rdquo;, public domain), courtesy of the Earth Science and Remote Sensing Unit, NASA
-            Johnson Space Center. Earth maps: NASA Earth Observatory. NASA does not endorse Civiscope.
+            <span className="text-fg-2">Image credits.</span> Video: &ldquo;Ocean Moon Glint and City Night
+            Lights&rdquo;, time-lapse by NASA astronaut Jack Fischer from the International Space Station (NASA, public
+            domain). Earth maps: NASA Earth Observatory. NASA does not endorse Civiscope.
           </p>
           <p className="md:col-span-6 lg:col-span-7">
             Photos from Unsplash: Bank Phrom, Spencer Liao, Taylor Vick, Scott Rodgerson, Ebru Doğan, T. Selin Erkan,

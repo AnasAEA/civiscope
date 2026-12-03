@@ -156,6 +156,33 @@ deploy/google-cloud/live/cloud.sh deploy
 deploy/google-cloud/live/cloud.sh schedule-cutoff
 ```
 
+### Staging a gateway behind a revision tag
+
+The collector does not answer the gateway that started it. It posts every capture to its own
+`LIVE_GATEWAY_ORIGIN`, which `cloud.sh deploy` sets to the gateway's untagged URL. If a new
+gateway is staged with `--no-traffic --tag` and a web service talks to the tag URL, jobs start
+on the new revision but finish on whichever revision serves untagged traffic. On 2026-12-02
+that left public investigations from the #165 stage out of the public directory, because
+the older revision finishing them had no public index.
+
+So before sending real users to a tagged gateway, either point the collector at the same tag
+or route the untagged traffic to it:
+
+```bash
+gcloud run jobs update civiscope-live-collect --project "$LIVE_PROJECT" --region europe-west9 \
+  --update-env-vars "LIVE_GATEWAY_ORIGIN=https://TAG---GATEWAY_HOST"
+```
+
+Then check that the web service's `LIVE_GATEWAY_ORIGIN` and the collector's serve the same
+image. Public jobs that an older revision finished can be listed again from their stored
+bundles, without changing their visibility. This is a dry run unless `--apply` is given:
+
+```bash
+cd apps/api
+uv run python evaluation/public_web_reindex.py --project "$LIVE_PROJECT" \
+  --bucket "$LIVE_PROJECT-live-state" JOB_ID...
+```
+
 ## Private cloud verification
 
 - Record the deployed revision, immutable image reference, principal and resource configuration
