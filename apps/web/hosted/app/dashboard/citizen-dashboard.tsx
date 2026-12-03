@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { EvidenceRequestCard } from "@/components/evidence-request-card";
 import { StatePanel } from "@/components/ui/state-panel";
@@ -24,8 +24,6 @@ import {
   createIdempotencyKey,
   formatCorrectionAction,
   investigationLockDisputableAction,
-  mapCitizenApiError,
-  REGISTRATION_CLOSED_MESSAGE,
   resolveCitizenLocale,
   submitCorrectionModerationRequest,
   submitModerationActionDispute,
@@ -65,7 +63,9 @@ import {
   fetchPublicInvestigations,
   updateLiveVisibility,
 } from "../../lib/live-api-client";
+import { citizenErrorText, errorText } from "../../lib/live-i18n";
 import { collectionLabel } from "../../lib/workspace-client";
+import { useI18n } from "@/lib/i18n/react";
 import { CitizenDossierView } from "./citizen-dossier-view";
 import { CitizenReceiptsPanel } from "./citizen-receipts-panel";
 import { PortalContributionCard } from "./portal-contribution-card";
@@ -90,13 +90,13 @@ type AccountLoadState =
   | { kind: "backend_unavailable"; message: string }
   | { kind: "ready"; me: CitizenMe };
 
-const LIMIT_LABELS: Record<keyof CitizenMe["limits"], string> = {
-  investigations: "New investigations (24h)",
-  contributions: "Evidence contributions (24h)",
-  corrections: "Citizen corrections (24h)",
-  comments: "Comments (24h)",
-  moderation_requests: "Flags & disputes (24h)",
-};
+const LIMIT_LABELS = {
+  investigations: "portal.limit.investigations",
+  contributions: "portal.limit.contributions",
+  corrections: "portal.limit.corrections",
+  comments: "portal.limit.comments",
+  moderation_requests: "portal.limit.moderation",
+} as const satisfies Record<keyof CitizenMe["limits"], string>;
 
 export function CitizenDashboard({
   config,
@@ -109,13 +109,20 @@ export function CitizenDashboard({
   catalogInvestigations: PublicCitizenInvestigation[];
   unifiedLiveEnabled?: boolean;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // Handlers and loaders read the current language through a ref, so switching language does not reload data.
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  }, [tr]);
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [accountState, setAccountState] = useState<AccountLoadState>({ kind: "loading" });
   const [section, setSection] = useState<DashboardSection>("overview");
 
   // Registration completion state
-  const [regLocale, setRegLocale] = useState<CitizenLocale>("en");
+  const [regLocale, setRegLocale] = useState<CitizenLocale>(tr.locale);
   const [regAccepted, setRegAccepted] = useState(false);
   const [regBusy, setRegBusy] = useState(false);
   const [regError, setRegError] = useState("");
@@ -238,7 +245,7 @@ export function CitizenDashboard({
     if (!config.apiConfigured) {
       setAccountState({
         kind: "backend_unavailable",
-        message: "You are signed in, but the citizen service is not connected on this site yet.",
+        message: trRef.current.t("portal.err.notConnected"),
       });
       return;
     }
@@ -265,19 +272,19 @@ export function CitizenDashboard({
         }
         if (err.status === 403 && err.detail === "Account closed") {
           await signOutCitizen(config).catch(() => {});
-          setAccountState({ kind: "closed", message: mapCitizenApiError(err) });
+          setAccountState({ kind: "closed", message: citizenErrorText(trRef.current, err) });
           return;
         }
         if (err.status === 403 && err.detail === "Sign-in methods need review") {
-          setAccountState({ kind: "needs_review", message: mapCitizenApiError(err) });
+          setAccountState({ kind: "needs_review", message: citizenErrorText(trRef.current, err) });
           return;
         }
-        setAccountState({ kind: "backend_unavailable", message: mapCitizenApiError(err) });
+        setAccountState({ kind: "backend_unavailable", message: citizenErrorText(trRef.current, err) });
         return;
       }
       setAccountState({
         kind: "backend_unavailable",
-        message: "The citizen service is unavailable right now.",
+        message: trRef.current.t("portal.err.unavailable"),
       });
     }
   }, [api, config, user]);
@@ -313,7 +320,7 @@ export function CitizenDashboard({
       setMyModerationRequests(modReqPage.items);
       setReceiptRefreshToken((n) => n + 1);
     } catch (err) {
-      setListError(mapCitizenApiError(err));
+      setListError(citizenErrorText(trRef.current, err));
     }
   }, [accountState, api, onlyFollowing, onlyOpenRequests]);
 
@@ -326,7 +333,7 @@ export function CitizenDashboard({
       token = await citizenIdToken(config, user);
       void syncUnifiedLiveSession(token);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not authenticate with the live investigation service.";
+      const msg = err instanceof Error && trRef.current.locale === "en" ? err.message : trRef.current.t("portal.err.liveAuth");
       setLivePublicStatus("error");
       setLiveMineStatus("error");
       setLivePublicError(msg);
@@ -347,9 +354,7 @@ export function CitizenDashboard({
     } else {
       setLivePublicStatus("error");
       setLivePublicError(
-        pubRes.reason instanceof Error
-          ? pubRes.reason.message
-          : "Could not load live public investigations.",
+        errorText(trRef.current, pubRes.reason, "portal.err.livePublic"),
       );
     }
 
@@ -364,14 +369,14 @@ export function CitizenDashboard({
       const reason = mineRes.status === "rejected" ? mineRes.reason : contribRes.status === "rejected" ? contribRes.reason : null;
       setLiveMineStatus("error");
       setLiveMineError(
-        reason instanceof Error ? reason.message : "Could not load your live investigations and contributions.",
+        errorText(trRef.current, reason, "portal.err.liveMine"),
       );
     }
   }, [config, unifiedLiveEnabled, user]);
 
   const handleUpdateLiveVisibility = useCallback(
     async (jobId: string, nextVisibility: LiveVisibility) => {
-      if (!user) throw new Error("Sign in to update investigation visibility.");
+      if (!user) throw new Error(trRef.current.t("portal.err.signInVisibility"));
       const token = await citizenIdToken(config, user);
       await updateLiveVisibility(jobId, nextVisibility, token);
       await loadLiveDirectory();
@@ -410,14 +415,14 @@ export function CitizenDashboard({
       if (!emailVerified) {
         setVerifyNotice(
           config.passwordAuthEnabled
-            ? "Email is still unverified. Open the link from your inbox, then check again."
+            ? trRef.current.t("portal.err.stillUnverified")
             : GOOGLE_UNVERIFIED_MESSAGE,
         );
         return;
       }
       await loadAccount();
     } catch (err) {
-      setRegError(mapFirebaseAuthError(err));
+      setRegError(mapFirebaseAuthError(err, trRef.current));
     }
   }
 
@@ -427,9 +432,9 @@ export function CitizenDashboard({
     setRegError("");
     try {
       await resendCitizenVerification(user);
-      setVerifyNotice("Verification email sent.");
+      setVerifyNotice(trRef.current.t("portal.notice.verificationSent"));
     } catch (err) {
-      setRegError(mapFirebaseAuthError(err));
+      setRegError(mapFirebaseAuthError(err, trRef.current));
     }
   }
 
@@ -438,7 +443,7 @@ export function CitizenDashboard({
     if (!api) return;
     setRegError("");
     if (!regAccepted) {
-      setRegError("Accept the current terms version to complete registration.");
+      setRegError(trRef.current.t("portal.err.acceptTerms"));
       return;
     }
     setRegBusy(true);
@@ -446,7 +451,7 @@ export function CitizenDashboard({
       await api.register({ terms_version: config.termsVersion, locale: regLocale });
       await loadAccount();
     } catch (err) {
-      setRegError(mapCitizenApiError(err));
+      setRegError(citizenErrorText(trRef.current, err));
     } finally {
       setRegBusy(false);
     }
@@ -463,7 +468,7 @@ export function CitizenDashboard({
       }
       await loadLists();
     } catch (err) {
-      setListError(mapCitizenApiError(err));
+      setListError(citizenErrorText(trRef.current, err));
     }
   }
 
@@ -473,7 +478,7 @@ export function CitizenDashboard({
     setContribError("");
     setContribResult("");
     if (!contribInvId.trim() || !/^https?:\/\//i.test(contribUrl.trim())) {
-      setContribError("Select an investigation ID and enter a valid source URL.");
+      setContribError(trRef.current.t("portal.err.selectInvestigation"));
       return;
     }
     setContribBusy(true);
@@ -483,13 +488,13 @@ export function CitizenDashboard({
         evidence_request_id: contribReqId.trim() || null,
         note: contribNote.trim() || undefined,
       });
-      setContribResult(`Contribution accepted (receipt ${res.receipt_id}, revision ${res.accepted_revision}).`);
+      setContribResult(trRef.current.t("portal.notice.contributionAccepted", { receipt: res.receipt_id, revision: res.accepted_revision }));
       setContribUrl("");
       setContribNote("");
       await loadAccount();
       await loadLists();
     } catch (err) {
-      setContribError(mapCitizenApiError(err));
+      setContribError(citizenErrorText(trRef.current, err));
     } finally {
       setContribBusy(false);
     }
@@ -516,7 +521,7 @@ export function CitizenDashboard({
       setInspectedInvestigation(null);
       setCorrections([]);
       setComments([]);
-      setInspectError(mapCitizenApiError(err));
+      setInspectError(citizenErrorText(trRef.current, err));
     } finally {
       setInspectBusy(false);
     }
@@ -602,7 +607,7 @@ export function CitizenDashboard({
     if (!api || !activeCorrLifecycle || !inspectedInvestigation?.current_version?.machine_version_id) return;
     const reason = corrLifeReason.trim();
     if (!reason) {
-      setCorrLifeError("Enter a reason for this update.");
+      setCorrLifeError(trRef.current.t("portal.err.reason"));
       return;
     }
     setCorrLifeBusy(true);
@@ -623,13 +628,15 @@ export function CitizenDashboard({
       setActiveCorrLifecycle(null);
       setCorrLifeReason("");
       setDisputeNotice(
-        `Correction ${target.action === "withdraw" ? "withdrawn" : "superseded"} (${res.correction.correction_id.slice(0, 8)}).`,
+        trRef.current.t(target.action === "withdraw" ? "portal.notice.withdrawn" : "portal.notice.superseded", {
+          id: res.correction.correction_id.slice(0, 8),
+        }),
       );
       await loadAccount();
       await loadLists();
       await inspectInvestigationById(target.correction.investigation_id);
     } catch (err) {
-      setCorrLifeError(mapCitizenApiError(err));
+      setCorrLifeError(citizenErrorText(trRef.current, err));
     } finally {
       setCorrLifeBusy(false);
     }
@@ -642,12 +649,12 @@ export function CitizenDashboard({
     setRetractBusyId(commentId);
     try {
       await api.retractComment(commentId);
-      setCommentFeedback("Comment retracted.");
+      setCommentFeedback(trRef.current.t("portal.notice.retracted"));
       const comm = await api.listComments(inspectInvId.trim(), { limit: 20 });
       setComments(comm.items);
       await loadLists();
     } catch (err) {
-      setInspectError(mapCitizenApiError(err));
+      setInspectError(citizenErrorText(trRef.current, err));
     } finally {
       setRetractBusyId(null);
     }
@@ -705,11 +712,11 @@ export function CitizenDashboard({
         body: commentBody.trim(),
       });
       setCommentBody("");
-      setCommentFeedback("Comment posted.");
+      setCommentFeedback(trRef.current.t("portal.notice.posted"));
       const comm = await api.listComments(inspectInvId.trim(), { limit: 20 });
       setComments(comm.items);
     } catch (err) {
-      setInspectError(mapCitizenApiError(err));
+      setInspectError(citizenErrorText(trRef.current, err));
     }
   }
 
@@ -720,9 +727,9 @@ export function CitizenDashboard({
     try {
       await api.revokeSessions();
       await signOutCitizen(config);
-      setSessionNotice("All sessions have been revoked. Sign in again to continue.");
+      setSessionNotice(trRef.current.t("portal.notice.revoked"));
     } catch (err) {
-      setSessionNotice(mapCitizenApiError(err));
+      setSessionNotice(citizenErrorText(trRef.current, err));
     } finally {
       setSessionBusy(false);
     }
@@ -749,7 +756,7 @@ export function CitizenDashboard({
       setClosePassword("");
       setCloseNotice(outcome.message);
     } catch (err) {
-      setCloseError(err instanceof CitizenApiError ? mapCitizenApiError(err) : mapFirebaseAuthError(err));
+      setCloseError(err instanceof CitizenApiError ? citizenErrorText(trRef.current, err) : mapFirebaseAuthError(err, trRef.current));
     } finally {
       setCloseBusy(false);
     }
@@ -759,8 +766,8 @@ export function CitizenDashboard({
     return (
       <StatePanel
         kind="loading"
-        title="Loading citizen dashboard"
-        description="Checking your Firebase authentication session."
+        title={t("portal.loading")}
+        description={t("portal.loadingSession")}
       />
     );
   }
@@ -770,43 +777,34 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="dashboard-gate-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Citizen Portal</p>
-            <h1 id="dashboard-gate-title">Sign in to open your citizen dashboard</h1>
+            <p className="hosted-kicker">{t("nav.citizenPortal")}</p>
+            <h1 id="dashboard-gate-title">{t("portal.gate.title")}</h1>
           </div>
-          {config.mode === "emulator" ? <StatusBadge label="Auth emulator" tone="info" /> : null}
+          {config.mode === "emulator" ? <StatusBadge label={t("portal.gate.emulator")} tone="info" /> : null}
         </div>
         <p className="hosted-subnote">
-          Public investigations remain readable without an account. Sign in with{" "}
-          {config.passwordAuthEnabled ? "Google or email and password" : "Google"} to access citizen participation:
+          {t(config.passwordAuthEnabled ? "portal.gate.leadPassword" : "portal.gate.leadGoogle")}
         </p>
         <div className="grid gap-3 sm:grid-cols-2" data-section="portal-capabilities">
           <div className="rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-[15px] font-semibold text-fg">Explore investigations needing evidence</h2>
-            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Filter active investigations by open evidence requests and see which claims still lack primary sources.
-            </p>
+            <h2 className="text-[15px] font-semibold text-fg">{t("portal.cap.explore.title")}</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">{t("portal.cap.explore.body")}</p>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-[15px] font-semibold text-fg">Follow &amp; start investigations</h2>
-            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Follow ongoing cases or start a public-web investigation from an article URL.
-            </p>
+            <h2 className="text-[15px] font-semibold text-fg">{t("portal.cap.follow.title")}</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">{t("portal.cap.follow.body")}</p>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-[15px] font-semibold text-fg">Contribute sources &amp; track receipts</h2>
-            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Submit primary documents for open evidence gaps and monitor private collection receipts as new versions publish.
-            </p>
+            <h2 className="text-[15px] font-semibold text-fg">{t("portal.cap.contribute.title")}</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">{t("portal.cap.contribute.body")}</p>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-[15px] font-semibold text-fg">Review corrections &amp; activity</h2>
-            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">
-              Inspect version history, challenge model suggestions with reasons, and review your recent processing status.
-            </p>
+            <h2 className="text-[15px] font-semibold text-fg">{t("portal.cap.review.title")}</h2>
+            <p className="mt-1 text-[14px] leading-relaxed text-fg-2">{t("portal.cap.review.body")}</p>
           </div>
         </div>
         {config.registrationOpen ? null : (
-          <p className="hosted-subnote">New citizen registrations are closed right now.</p>
+          <p className="hosted-subnote">{t("portal.gate.closed")}</p>
         )}
         {closeNotice ? (
           <p role="status" className="hosted-panel">
@@ -825,20 +823,20 @@ export function CitizenDashboard({
         ) : null}
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
-            Sign in
+            {t("nav.signIn")}
           </Link>
           {unifiedLiveEnabled ? (
             <Link href="/investigations/new" className="button-secondary">
-              Start investigation
+              {t("nav.startInvestigation")}
             </Link>
           ) : null}
           {config.registrationOpen ? (
             <Link href="/register" className="button-secondary">
-              Create citizen account
+              {t("login.createAccount")}
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Explore public investigations
+            {t("live.explorePublic")}
           </Link>
         </div>
       </section>
@@ -849,8 +847,8 @@ export function CitizenDashboard({
     return (
       <StatePanel
         kind="loading"
-        title="Loading citizen account"
-        description="Fetching your account profile, quotas, and platform controls."
+        title={t("portal.loadingAccount")}
+        description={t("portal.loadingAccountBody")}
       />
     );
   }
@@ -860,36 +858,28 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="verify-gate-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Email verification required</p>
-            <h1 id="verify-gate-title">Verify your email address to continue</h1>
+            <p className="hosted-kicker">{t("register.verifyBadge")}</p>
+            <h1 id="verify-gate-title">{t("portal.verify.title")}</h1>
           </div>
-          <StatusBadge label="Unverified" tone="warn" />
+          <StatusBadge label={t("portal.verify.badge")} tone="warn" />
         </div>
-        {config.passwordAuthEnabled ? (
-          <p className="hosted-subnote">
-            Signed in as <code>{user.email}</code>. Open the verification link sent to your inbox, then refresh your
-            session below.
-          </p>
-        ) : (
-          <p className="hosted-subnote">
-            Signed in as <code>{user.email}</code>, but your Google Account reports this address as unverified.
-            Civiscope doesn&apos;t send verification emails, so verify the address in your Google Account, then check
-            again.
-          </p>
-        )}
+        <p className="hosted-subnote">
+          {t("submit.form.signedInAs")} <code>{user.email}</code>
+          {t(config.passwordAuthEnabled ? "portal.verify.password" : "portal.verify.google")}
+        </p>
         {verifyNotice ? <p role="status" className="hosted-subnote">{verifyNotice}</p> : null}
         {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
         <div className="workspace-toolbar">
           <button type="button" className="button-primary" onClick={handleRefreshVerification}>
-            {config.passwordAuthEnabled ? "I have verified my email" : "Check again"}
+            {t(config.passwordAuthEnabled ? "register.verified" : "submit.form.checkAgain")}
           </button>
           {config.passwordAuthEnabled ? (
             <button type="button" className="button-secondary" onClick={handleResendVerification}>
-              Resend verification email
+              {t("register.resend")}
             </button>
           ) : null}
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
-            Sign out
+            {t("nav.signOut")}
           </button>
         </div>
       </section>
@@ -903,24 +893,23 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="registration-closed-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Registration closed</p>
-            <h1 id="registration-closed-title">No Civiscope account for this sign-in</h1>
+            <p className="hosted-kicker">{t("register.closedBadge")}</p>
+            <h1 id="registration-closed-title">{t("portal.noAccount.title")}</h1>
           </div>
-          <StatusBadge label="Registration closed" tone="warn" />
+          <StatusBadge label={t("register.closedBadge")} tone="warn" />
         </div>
         <p role="status" className="hosted-subnote">
-          {REGISTRATION_CLOSED_MESSAGE}
+          {t("citizenError.closed")}
         </p>
         <p className="hosted-subnote">
-          Signed in as <code>{user.email}</code>. If you registered with another account, sign out and sign in with
-          that one.
+          {t("submit.form.signedInAs")} <code>{user.email}</code>. {t("portal.noAccount.other")}
         </p>
         <div className="workspace-toolbar">
           <button type="button" className="button-primary" onClick={() => void signOutCitizen(config)}>
-            Sign out
+            {t("nav.signOut")}
           </button>
           <Link href="/cases" className="button-secondary">
-            Browse public dossiers
+            {t("login.browse")}
           </Link>
         </div>
       </section>
@@ -932,19 +921,18 @@ export function CitizenDashboard({
       <section className="hosted-panel citizen-card" aria-labelledby="complete-reg-title">
         <div className="citizen-card-head">
           <div>
-            <p className="hosted-kicker">Finish registration</p>
-            <h1 id="complete-reg-title">Complete your Civiscope citizen registration</h1>
+            <p className="hosted-kicker">{t("portal.finish.kicker")}</p>
+            <h1 id="complete-reg-title">{t("portal.finish.title")}</h1>
           </div>
-          <StatusBadge label="Verified email" tone="ok" />
+          <StatusBadge label={t("portal.finish.badge")} tone="ok" />
         </div>
         <p className="hosted-subnote">
-          Your email (<code>{user.email}</code>) is verified. Choose your preferred language and accept the current
-          terms to receive your citizen handle.
+          {t("portal.finish.before")} (<code>{user.email}</code>) {t("portal.finish.after")}
         </p>
         <form className="auth-form" onSubmit={handleCompleteRegistration} noValidate>
           <div className="field-group">
             <label className="field-label" htmlFor="dash-reg-locale">
-              Preferred language (set at registration)
+              {t("register.language")}
             </label>
             <select
               id="dash-reg-locale"
@@ -962,15 +950,15 @@ export function CitizenDashboard({
               checked={regAccepted}
               onChange={(event) => setRegAccepted(event.target.checked)}
             />
-            <span>I accept the Civiscope citizen participation terms (<code>{config.termsVersion}</code>).</span>
+            <span>{t("register.termsBefore")} (<code>{config.termsVersion}</code>).</span>
           </label>
           {regError ? <p role="alert" className="form-alert">{regError}</p> : null}
           <div className="workspace-toolbar">
             <button type="submit" className="button-primary" disabled={regBusy}>
-              {regBusy ? "Registering..." : "Complete registration"}
+              {t(regBusy ? "portal.finish.registering" : "portal.finish.complete")}
             </button>
             <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
-              Sign out
+              {t("nav.signOut")}
             </button>
           </div>
         </form>
@@ -982,12 +970,12 @@ export function CitizenDashboard({
     return (
       <section className="hosted-panel citizen-card">
         <div className="citizen-card-head">
-          <h1>Account action required</h1>
-          <StatusBadge label="Blocked" tone="danger" />
+          <h1>{t("portal.blocked.title")}</h1>
+          <StatusBadge label={t("portal.blocked.badge")} tone="danger" />
         </div>
         <p role="alert">{accountState.message}</p>
         <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
-          Sign out
+          {t("nav.signOut")}
         </button>
       </section>
     );
@@ -1044,27 +1032,27 @@ export function CitizenDashboard({
       : nonSyntheticInvestigations;
 
   const NAV_ITEMS: { id: DashboardSection; label: string; count?: number; group: string }[] = [
-    { id: "overview", label: "Overview", group: "Participate" },
+    { id: "overview", label: t("caseHeader.tab.overview"), group: t("portal.nav.participate") },
     {
       id: "explore",
-      label: "Explore investigations",
+      label: t("home.exploreInvestigations"),
       count: exploreTotalCount || catalogInvestigations.length,
-      group: "Participate",
+      group: t("portal.nav.participate"),
     },
     {
       id: "requests",
-      label: "Contribute & requests",
+      label: t("portal.nav.requests"),
       count: needsEvidenceCount || catalogRequests.length,
-      group: "Participate",
+      group: t("portal.nav.participate"),
     },
-    { id: "reviews", label: "Reviews & corrections", group: "History & account" },
+    { id: "reviews", label: t("portal.nav.reviews"), group: t("portal.nav.history") },
     {
       id: "activity",
-      label: "Activity & follows",
+      label: t("portal.nav.activity"),
       count: (unifiedLiveEnabled ? myLiveContributions.length : 0) + activity.length,
-      group: "History & account",
+      group: t("portal.nav.history"),
     },
-    { id: "settings", label: "Account & sessions", group: "History & account" },
+    { id: "settings", label: t("portal.nav.settings"), group: t("portal.nav.history") },
   ];
 
   const activeLiveExploreStatus = onlyMine ? liveMineStatus : livePublicStatus;
@@ -1072,11 +1060,11 @@ export function CitizenDashboard({
 
   return (
     <DashboardShell
-      eyebrow="Citizen portal"
-      tablistLabel="Citizen dashboard sections"
+      eyebrow={t("nav.citizenPortal")}
+      tablistLabel={t("portal.nav.label")}
       sections={NAV_ITEMS}
       active={section}
-      primaryAction={unifiedLiveEnabled ? { href: "/investigations/new", label: "Start investigation" } : undefined}
+      primaryAction={unifiedLiveEnabled ? { href: "/investigations/new", label: t("nav.startInvestigation") } : undefined}
       onSelect={(id) => {
         setSection(id as DashboardSection);
         if (id === "activity" || id === "explore") void loadLists();
@@ -1087,63 +1075,60 @@ export function CitizenDashboard({
     >
       <header className="citizen-hero portal-welcome">
         <div className="citizen-hero-identity">
-          <p className="hosted-kicker">Citizen portal</p>
-          <h1>{me ? `@${me.handle}` : user.email ?? "Signed-in citizen"}</h1>
-          <p className="portal-welcome-lead">
-            Discover public investigations that need primary sources, follow your own dossiers, and check contribution outcomes.
-          </p>
+          <p className="hosted-kicker">{t("nav.citizenPortal")}</p>
+          <h1>{me ? `@${me.handle}` : user.email ?? t("portal.hero.signedIn")}</h1>
+          <p className="portal-welcome-lead">{t("portal.hero.lead")}</p>
           <p className="citizen-hero-meta">
-            {!user.emailVerified ? <StatusBadge label="Email not verified" tone="warn" /> : null}
+            {!user.emailVerified ? <StatusBadge label={t("portal.hero.notVerified")} tone="warn" /> : null}
             {me ? (
               <>
-                {me.status === "suspended" ? <StatusBadge label="Suspended" tone="danger" /> : null}
-                {me.access_mode === "read_only" ? <StatusBadge label="Read-only mode" tone="warn" /> : null}
+                {me.status === "suspended" ? <StatusBadge label={t("portal.hero.suspended")} tone="danger" /> : null}
+                {me.access_mode === "read_only" ? <StatusBadge label={t("portal.hero.readOnly")} tone="warn" /> : null}
               </>
             ) : (
-              <StatusBadge label="Citizen service unavailable" tone="warn" />
+              <StatusBadge label={t("portal.hero.unavailable")} tone="warn" />
             )}
-            {config.mode === "emulator" ? <span>Local sign-in emulator</span> : null}
+            {config.mode === "emulator" ? <span>{t("portal.hero.emulator")}</span> : null}
           </p>
         </div>
         <div className="citizen-hero-actions">
           {unifiedLiveEnabled ? (
             <Link href="/investigations/new" className="button-primary">
-              Start investigation
+              {t("nav.startInvestigation")}
             </Link>
           ) : null}
           {me?.account_type === "administrator" ? (
             <Link href="/admin" className="button-secondary">
-              Administrator console
+              {t("portal.hero.admin")}
             </Link>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Published cases
+            {t("home.cases.title")}
           </Link>
           <button type="button" className="button-secondary" onClick={() => void signOutCitizen(config)}>
-            Sign out
+            {t("nav.signOut")}
           </button>
         </div>
       </header>
 
       {accountState.kind === "backend_unavailable" ? (
         <div className="hosted-banner-note" role="status">
-          <strong>You are signed in, but the citizen service is unavailable:</strong>{" "}
-          {accountState.message} Reading still works; actions that change a case stay off until the service is back.
+          <strong>{t("portal.banner.unavailable")}</strong>{" "}
+          {accountState.message} {t("portal.banner.unavailableBody")}
         </div>
       ) : null}
 
       {isSuspended && me?.restriction ? (
         <div className="hosted-banner-note" role="alert">
-          <strong>Account suspended:</strong> Reason <code>{me.restriction.reason_code}</code>.
-          {me.restriction.ends_at ? ` Ends at ${formatUtc(me.restriction.ends_at)}.` : " No end date set."} You can
-          still inspect your account state and revoke sessions under Account &amp; sessions.
+          <strong>{t("portal.banner.suspended")}</strong> {t("portal.banner.reason")} <code>{me.restriction.reason_code}</code>.
+          {me.restriction.ends_at ? ` ${t("portal.banner.endsAt", { date: formatUtc(me.restriction.ends_at) })}` : ` ${t("portal.banner.noEnd")}`}{" "}
+          {t("portal.banner.suspendedBody")}
         </div>
       ) : null}
 
       {isReadOnly ? (
         <div className="hosted-banner-note" role="status">
-          <strong>Hosted access is read-only:</strong> Investigation reads and activity remain available; creating
-          investigations, contributions, corrections, and comments is temporarily disabled.
+          <strong>{t("portal.banner.readOnly")}</strong> {t("portal.banner.readOnlyBody")}
         </div>
       ) : null}
 
@@ -1196,16 +1181,16 @@ export function CitizenDashboard({
             <section className="citizen-stack" aria-labelledby="explore-heading">
               <div className="portal-section-head">
                 <div>
-                  <h2 id="explore-heading">Explore investigations</h2>
+                  <h2 id="explore-heading">{t("home.exploreInvestigations")}</h2>
                   <p className="hosted-subnote">
-                    {onlyMine
-                      ? "Showing investigations you own or contributed to, including private drafts."
+                    {t(onlyMine
+                      ? "portal.explore.mine"
                       : onlyOpenRequests
-                        ? "Showing public investigations with open evidence requests."
-                        : "Discover public investigations across Civiscope, or filter to open evidence gaps and your own dossiers."}
+                        ? "portal.explore.open"
+                        : "portal.explore.all")}
                   </p>
                 </div>
-                <div className="portal-filter-chips" role="group" aria-label="Filter investigations">
+                <div className="portal-filter-chips" role="group" aria-label={t("feed.filterLabel")}>
                   <label className={`portal-filter-chip ${onlyOpenRequests ? "portal-filter-chip--active" : ""}`}>
                     <input
                       type="checkbox"
@@ -1213,7 +1198,7 @@ export function CitizenDashboard({
                       disabled={!backendAvailable && !unifiedLiveEnabled}
                       onChange={(event) => setOnlyOpenRequests(event.target.checked)}
                     />
-                    <span>Needs evidence</span>
+                    <span>{t("cases.filter.needsEvidence")}</span>
                   </label>
                   <label className={`portal-filter-chip ${onlyFollowing ? "portal-filter-chip--active" : ""}`}>
                     <input
@@ -1222,7 +1207,7 @@ export function CitizenDashboard({
                       disabled={!backendAvailable}
                       onChange={(event) => setOnlyFollowing(event.target.checked)}
                     />
-                    <span>Following only</span>
+                    <span>{t("portal.explore.following")}</span>
                   </label>
                   <label className={`portal-filter-chip ${onlyMine ? "portal-filter-chip--active" : ""}`}>
                     <input
@@ -1231,7 +1216,7 @@ export function CitizenDashboard({
                       disabled={!backendAvailable && !unifiedLiveEnabled}
                       onChange={(event) => setOnlyMine(event.target.checked)}
                     />
-                    <span>My investigations</span>
+                    <span>{t("portal.explore.my")}</span>
                   </label>
                 </div>
               </div>
@@ -1239,10 +1224,10 @@ export function CitizenDashboard({
               {unifiedLiveEnabled && activeLiveExploreStatus === "error" ? (
                 <div className="portal-error-box" role="alert">
                   <p>
-                    <strong>Live investigations are temporarily unavailable:</strong> {activeLiveExploreError}
+                    <strong>{t("portal.explore.liveDown")}</strong> {activeLiveExploreError}
                   </p>
                   <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                    Retry
+                    {t("error.retry")}
                   </button>
                 </div>
               ) : null}
@@ -1250,7 +1235,7 @@ export function CitizenDashboard({
               {unifiedLiveEnabled && activeLiveExploreStatus === "loading" && displayedLiveInvestigations.length === 0 ? (
                 <div className="portal-loading-row" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  <span>Loading live investigations...</span>
+                  <span>{t("feed.loadingLive")}</span>
                 </div>
               ) : null}
 
@@ -1276,19 +1261,19 @@ export function CitizenDashboard({
                         <div className="citizen-card-head">
                           <div className="citizen-hero-badges">
                             <StatusBadge label={collectionLabel(inv.collection_id)} tone="info" />
-                            {inv.work === "synthetic" ? <StatusBadge label="Synthetic" tone="inferred" /> : null}
+                            {inv.work === "synthetic" ? <StatusBadge label={t("portal.inv.synthetic")} tone="inferred" /> : null}
                             {inv.open_requests > 0 ? (
-                              <StatusBadge label={`${inv.open_requests} open requests`} tone="warn" />
+                              <StatusBadge label={tr.plural("cases.openRequests", inv.open_requests)} tone="warn" />
                             ) : null}
-                            {inv.locked ? <StatusBadge label="Locked" tone="warn" /> : null}
+                            {inv.locked ? <StatusBadge label={t("portal.inv.locked")} tone="warn" /> : null}
                           </div>
                           <time dateTime={inv.created_at}>{formatUtc(inv.created_at)}</time>
                         </div>
                         <h3>{inv.title}</h3>
                         <p className="hosted-subnote">
-                          Created by @{inv.created_by.handle} &middot;{" "}
-                          {inv.current_version ? `Version ${inv.current_version.sequence}` : "Collecting first version"}{" "}
-                          &middot; {inv.open_requests} open requests
+                          {t("portal.inv.createdBy", { handle: inv.created_by.handle })} &middot;{" "}
+                          {inv.current_version ? t("live.version", { version: inv.current_version.sequence }) : t("portal.inv.collectingFirst")}{" "}
+                          &middot; {tr.plural("cases.openRequests", inv.open_requests)}
                         </p>
                         <div className="workspace-toolbar">
                           {canWrite && me?.controls.contributions && !inv.locked && inv.open_requests > 0 ? (
@@ -1301,7 +1286,7 @@ export function CitizenDashboard({
                                 setSection("requests");
                               }}
                             >
-                              Contribute evidence
+                              {t("feed.contribute")}
                             </button>
                           ) : null}
                           <button
@@ -1310,7 +1295,7 @@ export function CitizenDashboard({
                             disabled={!canWrite}
                             onClick={() => void handleToggleFollow(inv)}
                           >
-                            {inv.following ? "Unfollow" : "Follow"}
+                            {t(inv.following ? "portal.inv.unfollow" : "portal.inv.follow")}
                           </button>
                           <button
                             type="button"
@@ -1321,7 +1306,7 @@ export function CitizenDashboard({
                               void inspectInvestigationById(inv.investigation_id);
                             }}
                           >
-                            Inspect corrections &amp; comments
+                            {t("portal.inv.inspect")}
                           </button>
                         </div>
                       </li>
@@ -1331,13 +1316,13 @@ export function CitizenDashboard({
                   <div className="space-y-4">
                     <StatePanel
                       kind="empty"
-                      title="No investigations match these filters"
-                      description="Adjust the filters above or start a new public-web investigation."
+                      title={t("portal.explore.noMatch")}
+                      description={t("portal.explore.noMatchBody")}
                     />
                     {unifiedLiveEnabled ? (
                       <div className="workspace-toolbar">
                         <Link href="/investigations/new" className="button-primary">
-                          Start investigation
+                          {t("nav.startInvestigation")}
                         </Link>
                       </div>
                     ) : null}
@@ -1348,30 +1333,30 @@ export function CitizenDashboard({
                   <div className="space-y-4">
                     <StatePanel
                       kind="empty"
-                      title="No investigations match these filters"
-                      description="Adjust the filters above or start a new public-web investigation."
+                      title={t("portal.explore.noMatch")}
+                      description={t("portal.explore.noMatchBody")}
                     />
                     <div className="workspace-toolbar">
                       <Link href="/investigations/new" className="button-primary">
-                        Start investigation
+                        {t("nav.startInvestigation")}
                       </Link>
                     </div>
                   </div>
                 ) : (
                 <section className="citizen-stack">
                   <p className="hosted-subnote">
-                    Showing reviewed public catalog dossiers (read-only) while the citizen backend API is unavailable.
+                    {t("portal.explore.catalogFallback")}
                   </p>
                   <ul className="published-list">
                     {catalogInvestigations.map((item) => (
                       <li key={item.id} className="hosted-panel citizen-card">
                         <div className="citizen-card-head">
                           <strong>{item.title}</strong>
-                          <StatusBadge label="Public catalog" tone="observed" />
+                          <StatusBadge label={t("portal.explore.publicCatalog")} tone="observed" />
                         </div>
                         <p className="hosted-subnote">{item.question}</p>
                         <Link href={`/cases/${item.slug}`} className="button-secondary">
-                          Open public dossier
+                          {t("portal.explore.openDossier")}
                         </Link>
                       </li>
                     ))}
@@ -1386,25 +1371,22 @@ export function CitizenDashboard({
             <section className="citizen-stack" aria-labelledby="reviews-heading">
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
-                  <h2 id="reviews-heading">Citizen corrections &amp; comments</h2>
-                  <StatusBadge label="Open to dispute" tone="inferred" />
+                  <h2 id="reviews-heading">{t("portal.reviews.title")}</h2>
+                  <StatusBadge label={t("portal.reviews.badge")} tone="inferred" />
                 </div>
-                <p className="hosted-subnote">
-                  Every citizen correction is signed with a handle, shown next to the model suggestion it corrects and its
-                  reason, and can be disputed or withdrawn. A correction is never presented as a verdict.
-                </p>
+                <p className="hosted-subnote">{t("portal.reviews.intro")}</p>
                 <form className="citizen-filter-bar" onSubmit={handleInspectInvestigation}>
                   <input
                     type="text"
                     className="field-input"
-                    aria-label="Investigation ID"
-                    placeholder="Investigation ID"
+                    aria-label={t("portal.reviews.idLabel")}
+                    placeholder={t("portal.reviews.idLabel")}
                     disabled={!backendAvailable}
                     value={inspectInvId}
                     onChange={(event) => setInspectInvId(event.target.value)}
                   />
                   <button type="submit" className="button-secondary" disabled={!backendAvailable || inspectBusy}>
-                    {inspectBusy ? "Loading..." : "Load corrections & comments"}
+                    {t(inspectBusy ? "portal.loadingShort" : "portal.reviews.load")}
                   </button>
                 </form>
                 {inspectError ? <p role="alert" className="form-alert">{inspectError}</p> : null}
@@ -1414,27 +1396,25 @@ export function CitizenDashboard({
               </div>
 
               {inspectedInvestigation ? (
-                <section className="hosted-panel citizen-card" aria-label="Investigation moderation status">
+                <section className="hosted-panel citizen-card" aria-label={t("portal.reviews.statusLabel")}>
                   <div className="citizen-card-head">
-                    <h3>{inspectedInvestigation.title ?? `Investigation ${inspectedInvestigation.investigation_id.slice(0, 8)}`}</h3>
+                    <h3>{inspectedInvestigation.title ?? t("portal.reviews.untitled", { id: inspectedInvestigation.investigation_id.slice(0, 8) })}</h3>
                     <div className="citizen-hero-badges">
                       {inspectedInvestigation.locked ? (
-                        <StatusBadge label="Locked" tone="warn" />
+                        <StatusBadge label={t("portal.inv.locked")} tone="warn" />
                       ) : (
-                        <StatusBadge label="Open" tone="ok" />
+                        <StatusBadge label={t("home.bento.open")} tone="ok" />
                       )}
                       {inspectedInvestigation.current_version ? (
-                        <StatusBadge label={`Version ${inspectedInvestigation.current_version.sequence}`} tone="neutral" />
+                        <StatusBadge label={t("live.version", { version: inspectedInvestigation.current_version.sequence })} tone="neutral" />
                       ) : null}
                     </div>
                   </div>
                   <p className="hosted-subnote">
                     {inspectedInvestigation.created_by
-                      ? `Created by @${inspectedInvestigation.created_by.handle}`
-                      : "Investigation details loaded"}
-                    {inspectedInvestigation.locked
-                      ? " · Citizen writes are paused while this investigation is locked."
-                      : ""}
+                      ? t("portal.inv.createdBy", { handle: inspectedInvestigation.created_by.handle })
+                      : t("portal.reviews.loaded")}
+                    {inspectedInvestigation.locked ? ` · ${t("portal.reviews.lockedPaused")}` : ""}
                   </p>
                   {(() => {
                     const lockDisputable = investigationLockDisputableAction(inspectedInvestigation);
@@ -1451,14 +1431,14 @@ export function CitizenDashboard({
                             disabled={!canWrite || disputeBusy}
                             onClick={() => openModerationDispute(lockDisputable)}
                           >
-                            Dispute lock decision
+                            {t("portal.reviews.disputeLock")}
                           </button>
                         </div>
                         {isOpen ? (
                           <form className="auth-form" onSubmit={handleSubmitModerationDispute}>
                             <div className="field-group">
                               <label className="field-label" htmlFor="inv-dispute-reason">
-                                Dispute reason
+                                {t("portal.mod.1")}
                               </label>
                               <select
                                 id="inv-dispute-reason"
@@ -1470,17 +1450,17 @@ export function CitizenDashboard({
                                   setDisputeKey(createIdempotencyKey("dsp"));
                                 }}
                               >
-                                <option value="other">Other</option>
-                                <option value="misleading">Misleading</option>
-                                <option value="wrong_correction">Wrong correction</option>
-                                <option value="spam">Spam</option>
-                                <option value="abuse">Abuse</option>
-                                <option value="personal_data">Personal data</option>
+                                <option value="other">{t("portal.mod.2")}</option>
+                                <option value="misleading">{t("portal.mod.3")}</option>
+                                <option value="wrong_correction">{t("portal.mod.4")}</option>
+                                <option value="spam">{t("portal.mod.5")}</option>
+                                <option value="abuse">{t("portal.mod.6")}</option>
+                                <option value="personal_data">{t("portal.mod.7")}</option>
                               </select>
                             </div>
                             <div className="field-group">
                               <label className="field-label" htmlFor="inv-dispute-note">
-                                Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                                {t("portal.mod.explanation")} <span className="optional">{t("portal.mod.8")}</span>
                               </label>
                               <textarea
                                 id="inv-dispute-note"
@@ -1498,7 +1478,7 @@ export function CitizenDashboard({
                             {disputeError ? <p role="alert" className="form-alert">{disputeError}</p> : null}
                             <div className="workspace-toolbar">
                               <button type="submit" className="button-primary" disabled={disputeBusy}>
-                                {disputeBusy ? "Submitting..." : "Submit dispute"}
+                                {disputeBusy ? t("portal.mod.9") : t("portal.mod.10")}
                               </button>
                               <button
                                 type="button"
@@ -1506,7 +1486,7 @@ export function CitizenDashboard({
                                 disabled={disputeBusy}
                                 onClick={closeModerationDispute}
                               >
-                                Cancel
+                                {t("portal.mod.cancel")}
                               </button>
                             </div>
                           </form>
@@ -1541,8 +1521,8 @@ export function CitizenDashboard({
                   {corrections.map((item) => {
                     const authorityBadge: { label: string; tone: BadgeTone } =
                       item.authority === "admin_upheld"
-                        ? { label: "Kept after review", tone: "info" }
-                        : { label: "Citizen correction", tone: "inferred" };
+                        ? { label: t("portal.mod.11"), tone: "info" }
+                        : { label: t("portal.mod.12"), tone: "inferred" };
                     const modOptions = correctionModerationOptions(item);
                     const isCorrFormOpen = activeCorrectionReq?.correctionId === item.correction_id;
                     const canModifyOwnCorrection = Boolean(
@@ -1562,17 +1542,17 @@ export function CitizenDashboard({
                           <div className="citizen-hero-badges">
                             <StatusBadge {...authorityBadge} />
                             <StatusBadge label={formatCorrectionAction(item.action)} tone="neutral" />
-                            {item.disputed ? <StatusBadge label="Disputed" tone="warn" /> : null}
-                            <StatusBadge label={item.active ? "Active" : "Inactive"} tone={item.active ? "ok" : "neutral"} />
+                            {item.disputed ? <StatusBadge label={t("portal.mod.13")} tone="warn" /> : null}
+                            <StatusBadge label={item.active ? t("portal.mod.14") : t("portal.mod.15")} tone={item.active ? "ok" : "neutral"} />
                           </div>
                           <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
                         </div>
                         <p>
-                          <strong>Model suggestion:</strong> <code>{item.relationship_id}</code> (version{" "}
+                          <strong>{t("portal.mod.16")}</strong> <code>{item.relationship_id}</code> ({t("portal.mod.version")}{" "}
                           <code>{item.target_version_record_id.slice(0, 8)}</code>)
                         </p>
                         <p>
-                          <strong>Reason:</strong> {item.reason}
+                          <strong>{t("portal.mod.17")}</strong> {item.reason}
                         </p>
                         <p className="hosted-subnote">Submitted by @{item.author.handle}</p>
                         <div className="workspace-toolbar">
@@ -1589,7 +1569,7 @@ export function CitizenDashboard({
                                   setCorrLifeError("");
                                 }}
                               >
-                                Withdraw correction
+                                {t("portal.mod.18")}
                               </button>
                               <button
                                 type="button"
@@ -1602,7 +1582,7 @@ export function CitizenDashboard({
                                   setCorrLifeError("");
                                 }}
                               >
-                                Supersede correction
+                                {t("portal.mod.19")}
                               </button>
                             </>
                           ) : null}
@@ -1613,7 +1593,7 @@ export function CitizenDashboard({
                               disabled={!canWrite || corrReqBusy}
                               onClick={() => openCorrectionModerationRequest(item, "dispute")}
                             >
-                              Dispute correction
+                              {t("portal.mod.20")}
                             </button>
                           ) : null}
                           {modOptions.canFlag ? (
@@ -1623,7 +1603,7 @@ export function CitizenDashboard({
                               disabled={!canWrite || corrReqBusy}
                               onClick={() => openCorrectionModerationRequest(item, "flag")}
                             >
-                              Flag correction
+                              {t("portal.mod.21")}
                             </button>
                           ) : null}
                         </div>
@@ -1631,7 +1611,7 @@ export function CitizenDashboard({
                           <form className="auth-form" onSubmit={handleSubmitCorrectionModerationRequest}>
                             <div className="field-group">
                               <label className="field-label" htmlFor={`corr-mod-reason-${item.correction_id}`}>
-                                {activeCorrectionReq.kind === "dispute" ? "Dispute reason" : "Flag reason"}
+                                {activeCorrectionReq.kind === "dispute" ? t("portal.mod.1") : t("portal.mod.22")}
                               </label>
                               <select
                                 id={`corr-mod-reason-${item.correction_id}`}
@@ -1643,17 +1623,17 @@ export function CitizenDashboard({
                                   setCorrReqKey(createIdempotencyKey("mod"));
                                 }}
                               >
-                                <option value="wrong_correction">Wrong correction</option>
-                                <option value="misleading">Misleading</option>
-                                <option value="spam">Spam</option>
-                                <option value="abuse">Abuse</option>
-                                <option value="personal_data">Personal data</option>
-                                <option value="other">Other</option>
+                                <option value="wrong_correction">{t("portal.mod.4")}</option>
+                                <option value="misleading">{t("portal.mod.3")}</option>
+                                <option value="spam">{t("portal.mod.5")}</option>
+                                <option value="abuse">{t("portal.mod.6")}</option>
+                                <option value="personal_data">{t("portal.mod.7")}</option>
+                                <option value="other">{t("portal.mod.2")}</option>
                               </select>
                             </div>
                             <div className="field-group">
                               <label className="field-label" htmlFor={`corr-mod-note-${item.correction_id}`}>
-                                Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                                {t("portal.mod.explanation")} <span className="optional">{t("portal.mod.8")}</span>
                               </label>
                               <textarea
                                 id={`corr-mod-note-${item.correction_id}`}
@@ -1672,10 +1652,10 @@ export function CitizenDashboard({
                             <div className="workspace-toolbar">
                               <button type="submit" className="button-primary" disabled={corrReqBusy}>
                                 {corrReqBusy
-                                  ? "Submitting..."
+                                  ? t("portal.mod.9")
                                   : activeCorrectionReq.kind === "dispute"
-                                    ? "Submit dispute"
-                                    : "Submit flag"}
+                                    ? t("portal.mod.10")
+                                    : t("portal.mod.23")}
                               </button>
                               <button
                                 type="button"
@@ -1683,7 +1663,7 @@ export function CitizenDashboard({
                                 disabled={corrReqBusy}
                                 onClick={closeCorrectionModerationRequest}
                               >
-                                Cancel
+                                {t("portal.mod.cancel")}
                               </button>
                             </div>
                           </form>
@@ -1693,8 +1673,8 @@ export function CitizenDashboard({
                             <div className="field-group">
                               <label className="field-label" htmlFor={`corr-life-reason-${item.correction_id}`}>
                                 {activeCorrLifecycle.action === "withdraw"
-                                  ? "Withdrawal reason"
-                                  : "Updated correction reason"}
+                                  ? t("portal.mod.24")
+                                  : t("portal.mod.25")}
                               </label>
                               <textarea
                                 id={`corr-life-reason-${item.correction_id}`}
@@ -1713,10 +1693,10 @@ export function CitizenDashboard({
                             <div className="workspace-toolbar">
                               <button type="submit" className="button-primary" disabled={corrLifeBusy}>
                                 {corrLifeBusy
-                                  ? "Submitting..."
+                                  ? t("portal.mod.9")
                                   : activeCorrLifecycle.action === "withdraw"
-                                    ? "Confirm withdrawal"
-                                    : "Submit supersession"}
+                                    ? t("portal.mod.26")
+                                    : t("portal.mod.27")}
                               </button>
                               <button
                                 type="button"
@@ -1727,7 +1707,7 @@ export function CitizenDashboard({
                                   setCorrLifeError("");
                                 }}
                               >
-                                Cancel
+                                {t("portal.mod.cancel")}
                               </button>
                             </div>
                           </form>
@@ -1756,7 +1736,7 @@ export function CitizenDashboard({
                             <span>@{comment.author.handle}</span>
                             <time dateTime={comment.created_at}>{formatUtc(comment.created_at)}</time>
                           </div>
-                          <p>{comment.state === "retracted" ? "Comment retracted by author." : comment.body}</p>
+                          <p>{comment.state === "retracted" ? t("portal.mod.28") : comment.body}</p>
                           {canRetract ? (
                             <div className="workspace-toolbar">
                               <button
@@ -1765,7 +1745,7 @@ export function CitizenDashboard({
                                 disabled={retractBusyId === comment.comment_id}
                                 onClick={() => void handleRetractComment(comment.comment_id)}
                               >
-                                {retractBusyId === comment.comment_id ? "Retracting..." : "Retract comment"}
+                                {retractBusyId === comment.comment_id ? t("portal.mod.29") : t("portal.mod.30")}
                               </button>
                             </div>
                           ) : null}
@@ -1776,7 +1756,7 @@ export function CitizenDashboard({
                   <form className="auth-form" onSubmit={handlePostComment}>
                     <div className="field-group">
                       <label className="field-label" htmlFor="comment-version-id">
-                        Target version ID
+                        {t("portal.mod.31")}
                       </label>
                       <input
                         id="comment-version-id"
@@ -1789,7 +1769,7 @@ export function CitizenDashboard({
                     </div>
                     <div className="field-group">
                       <label className="field-label" htmlFor="comment-stance">
-                        Stance
+                        {t("portal.mod.stance")}
                       </label>
                       <select
                         id="comment-stance"
@@ -1800,15 +1780,15 @@ export function CitizenDashboard({
                           setCommentStance(event.target.value as "supports" | "disputes" | "context" | "question")
                         }
                       >
-                        <option value="context">Context</option>
-                        <option value="supports">Supports</option>
-                        <option value="disputes">Disputes</option>
-                        <option value="question">Question</option>
+                        <option value="context">{t("portal.mod.33")}</option>
+                        <option value="supports">{t("portal.mod.34")}</option>
+                        <option value="disputes">{t("portal.mod.35")}</option>
+                        <option value="question">{t("portal.mod.36")}</option>
                       </select>
                     </div>
                     <div className="field-group">
                       <label className="field-label" htmlFor="comment-body">
-                        Comment (plain text, up to 2 links)
+                        {t("portal.mod.37")}
                       </label>
                       <textarea
                         id="comment-body"
@@ -1826,7 +1806,7 @@ export function CitizenDashboard({
                       className="button-secondary"
                       disabled={!canWrite || !me?.controls.comments}
                     >
-                      Post comment
+                      {t("portal.mod.38")}
                     </button>
                   </form>
                 </section>
@@ -1840,22 +1820,20 @@ export function CitizenDashboard({
                 <div className="portal-section-block" data-section="portal-live-requests">
                   <div className="portal-section-head">
                     <div>
-                      <h2 id="requests-heading">Open evidence requests</h2>
+                      <h2 id="requests-heading">{t("portal.r.1")}</h2>
                       <p className="hosted-subnote">
-                        These public investigations are open to citizen contributions. Pick an investigation to inspect its exact claim passages and submit a primary public source.
+                        {t("portal.r.2")}
                       </p>
                     </div>
                     <StatusBadge
                       label={
                         livePublicStatus === "error"
-                          ? "Unavailable"
+                          ? t("portal.r.3")
                           : livePublicStatus === "loading"
-                            ? "Loading"
+                            ? t("portal.r.4")
                             : liveOpenInvestigations.length > 0
-                              ? `${countOpenRequests(liveOpenInvestigations)} open ${
-                                  countOpenRequests(liveOpenInvestigations) === 1 ? "request" : "requests"
-                                }`
-                              : "No open requests"
+                              ? tr.plural("cases.openRequests", countOpenRequests(liveOpenInvestigations))
+                              : t("portal.r.5")
                       }
                       tone={
                         livePublicStatus === "error"
@@ -1867,33 +1845,33 @@ export function CitizenDashboard({
                     />
                   </div>
 
-                  <ol className="portal-how-steps" aria-label="How evidence contributions work">
+                  <ol className="portal-how-steps" aria-label={t("portal.r.6")}>
                     <li>
-                      <strong>1. Check what is missing</strong>
-                      <span>Each open investigation flags specific unverified claims and missing primary records.</span>
+                      <strong>{t("portal.r.7")}</strong>
+                      <span>{t("portal.r.8")}</span>
                     </li>
                     <li>
-                      <strong>2. Submit a direct public source</strong>
-                      <span>Link to an official report, dataset, or public record directly from the investigation page.</span>
+                      <strong>{t("portal.r.9")}</strong>
+                      <span>{t("portal.r.10")}</span>
                     </li>
                     <li>
-                      <strong>3. Track the archived version</strong>
-                      <span>Civiscope saves a dated copy and publishes a new version while preserving earlier versions for review.</span>
+                      <strong>{t("portal.r.11")}</strong>
+                      <span>{t("portal.r.12")}</span>
                     </li>
                   </ol>
 
                   {livePublicStatus === "loading" ? (
                     <div className="portal-loading-row" role="status">
                       <span className="spinner" aria-hidden="true" />
-                      <span>Loading open evidence requests...</span>
+                      <span>{t("portal.r.13")}</span>
                     </div>
                   ) : livePublicStatus === "error" ? (
                     <div className="portal-error-box" role="alert">
                       <p>
-                        <strong>Open evidence requests are temporarily unavailable:</strong> {livePublicError}
+                        <strong>{t("portal.r.14")}</strong> {livePublicError}
                       </p>
                       <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                        Retry
+                        {t("error.retry")}
                       </button>
                     </div>
                   ) : liveOpenInvestigations.length > 0 ? (
@@ -1908,15 +1886,15 @@ export function CitizenDashboard({
                     <div className="space-y-4">
                       <StatePanel
                         kind="empty"
-                        title="No open public evidence requests right now"
-                        description="There are currently no public investigations waiting for citizen sources. You can start a new investigation or browse published dossiers."
+                        title={t("portal.r.15")}
+                        description={t("portal.r.16")}
                       />
                       <div className="workspace-toolbar">
                         <Link href="/investigations/new" className="button-primary">
-                          Start investigation
+                          {t("nav.startInvestigation")}
                         </Link>
                         <Link href="/cases" className="button-secondary">
-                          Published cases
+                          {t("portal.r.17")}
                         </Link>
                       </div>
                     </div>
@@ -1928,25 +1906,23 @@ export function CitizenDashboard({
               <div className="hosted-panel citizen-card">
                 <div className="citizen-card-head">
                   <h2 id={unifiedLiveEnabled ? "legacy-requests-heading" : "requests-heading"}>
-                    {unifiedLiveEnabled ? "Historical dossier contributions" : "Contribute evidence"}
+                    {unifiedLiveEnabled ? t("portal.r.18") : t("portal.r.19")}
                   </h2>
                   <StatusBadge
-                    label={canWrite && me?.controls.contributions ? "Open contributions" : "Unavailable"}
+                    label={canWrite && me?.controls.contributions ? t("portal.r.20") : t("portal.r.3")}
                     tone={canWrite && me?.controls.contributions ? "info" : "warn"}
                   />
                 </div>
                 <p className="hosted-subnote">
-                  Submit a primary document or independent public report for an open evidence gap. Civiscope saves a
-                  dated copy of the page, links it as candidate evidence, and publishes a new version while preserving
-                  earlier versions. Receiving or incorporating a source never verifies a claim automatically —{" "}
-                  <strong>Candidate received</strong> and <strong>Gap open</strong> remain visible together for human
-                  review, and you can track collection status in your private receipts.
+                  {t("portal.r.contribIntro")}{" "}
+                  <strong>{t("portal.r.23")}</strong> {t("portal.r.24")} <strong>{t("portal.r.25")}</strong>{" "}
+                  {t("portal.r.contribIntroEnd")}
                 </p>
                 <form className="auth-form" onSubmit={handleAddContribution} noValidate>
                   {nonSyntheticInvestigations.length > 0 ? (
                     <div className="field-group">
                       <label className="field-label" htmlFor="contrib-inv-select">
-                        Choose an investigation
+                        {t("portal.r.27")}
                       </label>
                       <select
                         id="contrib-inv-select"
@@ -1957,10 +1933,10 @@ export function CitizenDashboard({
                           if (event.target.value) setContribInvId(event.target.value);
                         }}
                       >
-                        <option value="">Select from active investigations…</option>
+                        <option value="">{t("portal.r.28")}</option>
                         {nonSyntheticInvestigations.map((inv) => (
                           <option key={inv.investigation_id} value={inv.investigation_id}>
-                            {inv.title} ({inv.open_requests} open requests)
+                            {inv.title} ({tr.plural("cases.openRequests", inv.open_requests)})
                           </option>
                         ))}
                       </select>
@@ -1968,7 +1944,7 @@ export function CitizenDashboard({
                   ) : null}
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-inv-id">
-                      Investigation ID
+                      {t("portal.r.29")}
                     </label>
                     <input
                       id="contrib-inv-id"
@@ -1981,7 +1957,7 @@ export function CitizenDashboard({
                   </div>
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-req-id">
-                      Evidence request ID <span className="optional">(optional, erq_...)</span>
+                      Evidence request ID <span className="optional">{t("portal.r.30")}</span>
                     </label>
                     <input
                       id="contrib-req-id"
@@ -1994,13 +1970,13 @@ export function CitizenDashboard({
                   </div>
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-url">
-                      Source URL
+                      {t("portal.r.31")}
                     </label>
                     <input
                       id="contrib-url"
                       type="url"
                       className="field-input"
-                      placeholder="https://..."
+                      placeholder={t("portal.r.32")}
                       disabled={!canWrite || !me?.controls.contributions}
                       value={contribUrl}
                       onChange={(event) => setContribUrl(event.target.value)}
@@ -2008,7 +1984,7 @@ export function CitizenDashboard({
                   </div>
                   <div className="field-group">
                     <label className="field-label" htmlFor="contrib-note">
-                      Private note <span className="optional">(owner only)</span>
+                      Private note <span className="optional">{t("portal.r.33")}</span>
                     </label>
                     <textarea
                       id="contrib-note"
@@ -2026,7 +2002,7 @@ export function CitizenDashboard({
                     className="button-primary"
                     disabled={!canWrite || !me?.controls.contributions || contribBusy}
                   >
-                    {contribBusy ? "Submitting..." : "Submit evidence contribution"}
+                    {contribBusy ? t("portal.r.34") : t("portal.r.35")}
                   </button>
                 </form>
               </div>
@@ -2034,7 +2010,7 @@ export function CitizenDashboard({
 
               {catalogRequests.length ? (
                 <div className="citizen-stack">
-                  <h3>Public catalog evidence requests (read-only reference)</h3>
+                  <h3>{t("portal.r.36")}</h3>
                   {catalogRequests.map((req) => (
                     <EvidenceRequestCard
                       key={req.id}
@@ -2044,7 +2020,7 @@ export function CitizenDashboard({
                       requestId={req.id}
                     >
                       <p className="hosted-subnote">
-                        <strong>Dossier:</strong> {req.investigationTitle}
+                        <strong>{t("portal.r.37")}</strong> {req.investigationTitle}
                       </p>
                       <p>{req.whyNeeded}</p>
                     </EvidenceRequestCard>
@@ -2060,27 +2036,27 @@ export function CitizenDashboard({
                 <section className="portal-section-block" aria-labelledby="activity-live-contrib-heading">
                   <div className="portal-section-head">
                     <div>
-                      <h2 id="activity-live-contrib-heading">My live contributions &amp; outcomes</h2>
+                      <h2 id="activity-live-contrib-heading">{t("portal.r.38")}</h2>
                       <p className="hosted-subnote">
-                        Primary sources you submitted to live investigations, with archival status and resulting versions.
+                        {t("portal.r.39")}
                       </p>
                     </div>
                     <button type="button" className="button-secondary" onClick={() => setSection("requests")}>
-                      Browse evidence requests
+                      {t("portal.r.40")}
                     </button>
                   </div>
                   {liveMineStatus === "loading" ? (
                     <div className="portal-loading-row" role="status">
                       <span className="spinner" aria-hidden="true" />
-                      <span>Loading your contributions...</span>
+                      <span>{t("portal.r.41")}</span>
                     </div>
                   ) : liveMineStatus === "error" ? (
                     <div className="portal-error-box" role="alert">
                       <p>
-                        <strong>Your contributions could not be loaded:</strong> {liveMineError}
+                        <strong>{t("portal.r.42")}</strong> {liveMineError}
                       </p>
                       <button type="button" className="button-secondary" onClick={() => void loadLiveDirectory()}>
-                        Retry
+                        {t("error.retry")}
                       </button>
                     </div>
                   ) : myLiveContributions.length > 0 ? (
@@ -2095,14 +2071,14 @@ export function CitizenDashboard({
                       ))}
                     </ul>
                   ) : (
-                    <p className="hosted-subnote">You have not submitted any live evidence contributions yet.</p>
+                    <p className="hosted-subnote">{t("portal.r.43")}</p>
                   )}
                 </section>
               ) : null}
 
               <section className="citizen-grid-2" aria-labelledby="activity-heading">
               <div className="hosted-panel citizen-card">
-                <h2 id="activity-heading">Your activity</h2>
+                <h2 id="activity-heading">{t("portal.r.44")}</h2>
                 {disputeNotice && section === "activity" ? (
                   <p role="status" className="hosted-subnote">{disputeNotice}</p>
                 ) : null}
@@ -2121,7 +2097,7 @@ export function CitizenDashboard({
                             {item.state ? <StatusBadge label={item.state} tone="neutral" /> : null}
                             <time dateTime={item.created_at}>{formatUtc(item.created_at)}</time>
                           </div>
-                          <strong>{item.title ?? `Hidden ${item.kind}`}</strong>
+                          <strong>{item.title ?? t("portal.r.hidden", { kind: item.kind })}</strong>
                           {item.receipt_id ? (
                             <p className="hosted-subnote">
                               Receipt <code>{item.receipt_id}</code>{" "}
@@ -2130,7 +2106,7 @@ export function CitizenDashboard({
                                 className="button-secondary"
                                 onClick={() => setOpenedReceiptId(item.receipt_id)}
                               >
-                                View receipt
+                                {t("portal.r.45")}
                               </button>
                             </p>
                           ) : null}
@@ -2144,15 +2120,15 @@ export function CitizenDashboard({
                                   onClick={() => openModerationDispute(disputable)}
                                 >
                                   {disputable.decisionKind === "lock"
-                                    ? "Dispute lock decision"
-                                    : "Dispute hide decision"}
+                                    ? t("portal.r.46")
+                                    : t("portal.r.47")}
                                 </button>
                               </div>
                               {isOpen ? (
                                 <form className="auth-form" onSubmit={handleSubmitModerationDispute}>
                                   <div className="field-group">
                                     <label className="field-label" htmlFor={`act-dispute-reason-${item.id}`}>
-                                      Dispute reason
+                                      {t("portal.r.48")}
                                     </label>
                                     <select
                                       id={`act-dispute-reason-${item.id}`}
@@ -2164,17 +2140,17 @@ export function CitizenDashboard({
                                         setDisputeKey(createIdempotencyKey("dsp"));
                                       }}
                                     >
-                                      <option value="other">Other</option>
-                                      <option value="misleading">Misleading</option>
-                                      <option value="wrong_correction">Wrong correction</option>
-                                      <option value="spam">Spam</option>
-                                      <option value="abuse">Abuse</option>
-                                      <option value="personal_data">Personal data</option>
+                                      <option value="other">{t("portal.r.49")}</option>
+                                      <option value="misleading">{t("portal.r.50")}</option>
+                                      <option value="wrong_correction">{t("portal.r.51")}</option>
+                                      <option value="spam">{t("portal.r.52")}</option>
+                                      <option value="abuse">{t("portal.r.53")}</option>
+                                      <option value="personal_data">{t("portal.r.54")}</option>
                                     </select>
                                   </div>
                                   <div className="field-group">
                                     <label className="field-label" htmlFor={`act-dispute-note-${item.id}`}>
-                                      Explanation <span className="optional">(optional, max 1,000 chars)</span>
+                                      Explanation <span className="optional">{t("portal.r.55")}</span>
                                     </label>
                                     <textarea
                                       id={`act-dispute-note-${item.id}`}
@@ -2192,7 +2168,7 @@ export function CitizenDashboard({
                                   {disputeError ? <p role="alert" className="form-alert">{disputeError}</p> : null}
                                   <div className="workspace-toolbar">
                                     <button type="submit" className="button-primary" disabled={disputeBusy}>
-                                      {disputeBusy ? "Submitting..." : "Submit dispute"}
+                                      {disputeBusy ? t("portal.r.34") : t("portal.r.56")}
                                     </button>
                                     <button
                                       type="button"
@@ -2200,7 +2176,7 @@ export function CitizenDashboard({
                                       disabled={disputeBusy}
                                       onClick={closeModerationDispute}
                                     >
-                                      Cancel
+                                      {t("portal.mod.cancel")}
                                     </button>
                                   </div>
                                 </form>
@@ -2213,13 +2189,13 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No activity recorded yet." : "Unavailable while the citizen service is offline."}
+                    {backendAvailable ? t("portal.r.57") : t("portal.r.58")}
                   </p>
                 )}
               </div>
 
               <div className="hosted-panel citizen-card">
-                <h2>Followed investigations</h2>
+                <h2>{t("portal.r.59")}</h2>
                 {follows.length ? (
                   <ul className="citizen-activity-list">
                     {follows.map((item) => (
@@ -2231,11 +2207,11 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "You are not following any investigations yet." : "Unavailable while the citizen service is offline."}
+                    {backendAvailable ? t("portal.r.60") : t("portal.r.58")}
                   </p>
                 )}
 
-                <h3>Your moderation requests</h3>
+                <h3>{t("portal.r.61")}</h3>
                 {myModerationRequests.length ? (
                   <ul className="citizen-activity-list">
                     {myModerationRequests.map((req) => (
@@ -2263,7 +2239,7 @@ export function CitizenDashboard({
                   </ul>
                 ) : (
                   <p className="hosted-subnote">
-                    {backendAvailable ? "No moderation requests filed yet." : "Unavailable while the citizen service is offline."}
+                    {backendAvailable ? t("portal.r.62") : t("portal.r.58")}
                   </p>
                 )}
               </div>
@@ -2289,11 +2265,11 @@ export function CitizenDashboard({
               {me ? (
                 <section className="hosted-panel citizen-card" aria-labelledby="allowance-heading">
                   <div className="citizen-card-head">
-                    <h2 id="allowance-heading">Daily participation allowance &amp; platform status</h2>
-                    <StatusBadge label="Connected" tone="ok" />
+                    <h2 id="allowance-heading">{t("portal.r.63")}</h2>
+                    <StatusBadge label={t("portal.r.64")} tone="ok" />
                   </div>
                   <p className="hosted-subnote">
-                    Rolling 24-hour limits protect archival infrastructure and keep public review sustainable.
+                    {t("portal.r.65")}
                   </p>
                   <div className="grid gap-x-10 gap-y-6 pt-2 sm:grid-cols-2">
                     {(Object.keys(LIMIT_LABELS) as (keyof CitizenMe["limits"])[]).map((key, index) => {
@@ -2302,21 +2278,21 @@ export function CitizenDashboard({
                       return (
                         <Meter
                           key={key}
-                          label={LIMIT_LABELS[key]}
+                          label={t(LIMIT_LABELS[key])}
                           used={bucket.used}
                           limit={bucket.limit}
                           tint={tints[index % tints.length]}
                           note={
                             bucket.resets_at
-                              ? `Resets ${formatUtc(bucket.resets_at)}`
-                              : "Nothing used in the last 24 hours"
+                              ? t("portal.r.resets", { date: formatUtc(bucket.resets_at) })
+                              : t("portal.r.66")
                           }
                         />
                       );
                     })}
                   </div>
                   <div className="border-t border-line pt-4">
-                    <h3 className="text-[15px] font-semibold text-fg">Platform features</h3>
+                    <h3 className="text-[15px] font-semibold text-fg">{t("portal.r.67")}</h3>
                     {(() => {
                       const controls = Object.entries(me.controls) as [string, boolean][];
                       const paused = controls.filter(([, enabled]) => !enabled).map(([key]) => key);
@@ -2326,7 +2302,7 @@ export function CitizenDashboard({
                         </p>
                       ) : (
                         <p className="hosted-subnote mt-1">
-                          <StatusBadge label="Paused by operators" tone="warn" />{" "}
+                          <StatusBadge label={t("portal.r.68")} tone="warn" />{" "}
                           {paused.map((key) => key.replace("_", " ")).join(", ")}. Everything else is open.
                         </p>
                       );
@@ -2338,54 +2314,54 @@ export function CitizenDashboard({
               <div className="citizen-grid-2">
               <section className="hosted-panel citizen-card" aria-labelledby="account-info-heading">
                 <div className="citizen-card-head">
-                  <h2 id="account-info-heading">Account details</h2>
-                  <StatusBadge label="Read-only profile" tone="neutral" />
+                  <h2 id="account-info-heading">{t("portal.r.69")}</h2>
+                  <StatusBadge label={t("portal.r.70")} tone="neutral" />
                 </div>
                 <dl className="citizen-kv">
                   <div>
-                    <dt>Email (private)</dt>
-                    <dd>{user.email ?? "Unknown"}</dd>
+                    <dt>{t("portal.r.71")}</dt>
+                    <dd>{user.email ?? t("portal.r.72")}</dd>
                   </div>
                   <div>
-                    <dt>Sign-in method</dt>
+                    <dt>{t("portal.r.73")}</dt>
                     <dd>{provider}</dd>
                   </div>
                   <div>
-                    <dt>Citizen handle</dt>
-                    <dd>{me ? `@${me.handle}` : "Pending backend"}</dd>
+                    <dt>{t("portal.r.74")}</dt>
+                    <dd>{me ? `@${me.handle}` : t("portal.r.75")}</dd>
                   </div>
                   <div>
-                    <dt>Trust tier</dt>
-                    <dd>{me ? me.trust : "Pending backend"}</dd>
+                    <dt>{t("portal.r.76")}</dt>
+                    <dd>{me ? me.trust : t("portal.r.75")}</dd>
                   </div>
                   <div>
-                    <dt>Preferred language</dt>
+                    <dt>{t("portal.r.77")}</dt>
                     <dd>
-                      {me ? resolveCitizenLocale(me.locale) : "Pending backend"} (
+                      {me ? resolveCitizenLocale(me.locale) : t("portal.r.75")} (
                       {me && me.locale === null ? "default" : "set at registration"}; editing is P1)
                     </dd>
                   </div>
                   <div>
-                    <dt>Account type</dt>
-                    <dd>{me ? me.account_type : "Pending backend"}</dd>
+                    <dt>{t("portal.r.78")}</dt>
+                    <dd>{me ? me.account_type : t("portal.r.75")}</dd>
                   </div>
                 </dl>
                 <p className="hosted-subnote">
-                  In-app notifications (<code>/me/notifications</code>) and profile editing (<code>/me/profile</code>)
-                  are scheduled for P1.
+                  {t("portal.r.notifBefore")} (<code>/me/notifications</code>{t("portal.r.80")}<code>/me/profile</code>){" "}
+                  {t("portal.r.82")}
                 </p>
               </section>
 
               <section className="hosted-panel citizen-card" aria-labelledby="sessions-close-heading">
                 <div className="citizen-card-head">
-                  <h2 id="sessions-close-heading">Sessions &amp; account closure</h2>
-                  <StatusBadge label="Real lifecycle" tone="observed" />
+                  <h2 id="sessions-close-heading">{t("portal.r.83")}</h2>
+                  <StatusBadge label={t("portal.r.84")} tone="observed" />
                 </div>
 
                 <div className="workspace-toolbar">
                   {config.passwordAuthEnabled ? (
                     <Link href="/recover" className="button-secondary">
-                      Reset password
+                      {t("portal.r.85")}
                     </Link>
                   ) : null}
                   {accountWritesOpen ? (
@@ -2395,7 +2371,7 @@ export function CitizenDashboard({
                       disabled={sessionBusy}
                       onClick={handleRevokeSessions}
                     >
-                      {sessionBusy ? "Revoking sessions..." : "Sign out everywhere"}
+                      {sessionBusy ? t("portal.r.86") : t("portal.r.87")}
                     </button>
                   ) : null}
                 </div>
@@ -2407,22 +2383,20 @@ export function CitizenDashboard({
 
                 {accountWritesOpen ? null : (
                   <p role="status" className="hosted-subnote">
-                    Civiscope is read-only right now, so signing out your other devices and closing your account
-                    are unavailable. The Sign out button at the top of the page ends the session in this browser.
+                    {t("portal.r.readOnlyClose")}
                   </p>
                 )}
 
                 {accountWritesOpen ? (
                   <form className="auth-form" onSubmit={handleCloseAccount} noValidate>
-                    <h3>Close citizen account</h3>
+                    <h3>{t("portal.r.90")}</h3>
                     <p className="hosted-subnote">
-                      Closing asks you to sign in again, deletes your sign-in account and signs you out. Your handle and past
-                      contributions stay on the record, so what a case says remains traceable.
+                      {t("portal.r.closeBody")}
                     </p>
                     {provider === "password" ? (
                       <div className="field-group">
                         <label className="field-label" htmlFor="close-password">
-                          Current password (for recent sign-in check)
+                          {t("portal.r.93")}
                         </label>
                         <input
                           id="close-password"
@@ -2437,7 +2411,7 @@ export function CitizenDashboard({
                     ) : null}
                     <div className="field-group">
                       <label className="field-label" htmlFor="close-confirm">
-                        Type <code>close</code> to confirm
+                        {t("portal.r.typeBefore")} <code>close</code> {t("portal.r.typeAfter")}
                       </label>
                       <input
                         id="close-confirm"
@@ -2461,7 +2435,7 @@ export function CitizenDashboard({
                         closeBusy
                       }
                     >
-                      {closeBusy ? "Closing account..." : "Reauthenticate & close account"}
+                      {closeBusy ? t("portal.r.95") : t("portal.r.96")}
                     </button>
                   </form>
                 ) : null}
