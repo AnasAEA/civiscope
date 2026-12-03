@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
 
 export type NavItem = { label: string; href: string };
@@ -50,7 +51,8 @@ export function WorkspaceNavigation({
 }
 
 export function WorkspaceFooterLink({ className }: { className?: string }) {
-  return useContext(WorkspaceNavigationContext) ? <Link href="/workspace" className={className}>Workspace</Link> : null;
+  const { t } = useI18n();
+  return useContext(WorkspaceNavigationContext) ? <Link href="/workspace" className={className}>{t("nav.workspace")}</Link> : null;
 }
 
 function isActive(pathname: string, href: string) {
@@ -70,10 +72,11 @@ export function PrimaryNavigation({
   mobileActions?: readonly NavItem[];
 }) {
   const hasWorkspace = useContext(WorkspaceNavigationContext);
+  const { t } = useI18n();
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const links = hasWorkspace ? [...items, { label: "Workspace", href: "/workspace" }] : items;
+  const links = hasWorkspace ? [...items, { label: t("nav.workspace"), href: "/workspace" }] : items;
 
   return (
     <div
@@ -98,11 +101,11 @@ export function PrimaryNavigation({
         onClick={() => setOpen(!open)}
       >
         {open ? <X aria-hidden className="size-4" /> : <Menu aria-hidden className="size-4" />}
-        Menu
+        {t("nav.menu")}
       </button>
       <nav
         id="hosted-primary-navigation"
-        aria-label="Primary"
+        aria-label={t("nav.primary")}
         data-open={open}
         className={cn(
           "md:flex md:items-center md:gap-7",
