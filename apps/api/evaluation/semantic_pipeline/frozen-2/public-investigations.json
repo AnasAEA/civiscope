@@ -1,0 +1,808 @@
+{
+ "protocol": "a4-public-investigations-2",
+ "frozen_before_semantic_runs": true,
+ "investigations": {
+  "crime-sinclair": {
+   "domain": "crime statistics (US)",
+   "seed_url": "https://wjla.com/news/nation-world/fact-check-team-crime-is-falling-sharply-but-the-decline-began-before-trump-returned-law-enforcement",
+   "capture": {
+    "file": "captures/crime-sinclair.json",
+    "sha256": "918cd9afdb4e91816c8b2ed22eef27bf46b2efcc33690a9e6335330d7bec30df"
+   },
+   "contributions": [
+    {
+     "file": "captures/contrib/komo-factcheck-copy.json",
+     "sha256": "f48aaec1437043aa68798b5f7e9bd32e0b4bc558ed8bb13da4f1cf15a0034206"
+    }
+   ],
+   "default_label": null,
+   "claims": [
+    {
+     "start": 857,
+     "end": 1004,
+     "quote": "Violent crime in the United States fell by 9.3% in 2025, the largest one-year decline since the FBI began estimating national crime trends in 1936.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 397,
+       "end": 479,
+       "quote": "Following the May announcement that violent crime decreased 9.3% from 2024 to 2025"
+      },
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 284,
+       "end": 395,
+       "quote": "2024 to 2025 marked the largest year-to-year decline in violent crime rates since FBI estimations began in 1936"
+      },
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 1868,
+       "end": 1930,
+       "quote": "which also showed overall violent crime dropped 9.3% last year"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1005,
+     "end": 1095,
+     "quote": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "18.1% is the fall in offenses, not in the rate"
+    },
+    {
+     "start": 1348,
+     "end": 1438,
+     "quote": "The murder rate fell even more sharply, dropping 18.1% to 4.1 killings per 100,000 people.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "photo caption repeats it"
+    },
+    {
+     "start": 1096,
+     "end": 1189,
+     "quote": "That rate is tied with 1955 and 1956 for the lowest murder rate in the FBI's national series.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 918,
+       "end": 1024,
+       "quote": "The 2025 murder rate of 4.1 per 100,000 inhabitants is tied with 1955 and 1956 for the lowest murder rate."
+      },
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 3774,
+       "end": 3872,
+       "quote": "That rate is tied with 1955 and 1956, according to Friday's report, as the lowest rate since 1900."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1439,
+     "end": 1532,
+     "quote": "That rate is tied with 1955 and 1956 for the lowest murder rate in the FBI's national series.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 918,
+       "end": 1024,
+       "quote": "The 2025 murder rate of 4.1 per 100,000 inhabitants is tied with 1955 and 1956 for the lowest murder rate."
+      },
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 3774,
+       "end": 3872,
+       "quote": "That rate is tied with 1955 and 1956, according to Friday's report, as the lowest rate since 1900."
+      }
+     ],
+     "note": "photo caption repeats it"
+    },
+    {
+     "start": 1190,
+     "end": 1347,
+     "quote": "Those numbers have become a talking point for Republicans crediting President Donald Trump's administration and its law-enforcement policies for the decline.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "AP: many Republicans tout the drop"
+    },
+    {
+     "start": 1540,
+     "end": 1662,
+     "quote": "But the timeline matters: the decline in violent crime and homicide began before Trump returned to office in January 2025.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 1932,
+       "end": 2009,
+       "quote": "Experts note that national violent crime rates have been declining since 2022"
+      },
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 12309,
+       "end": 12335,
+       "quote": "saw declines begin in 2022"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1696,
+     "end": 1816,
+     "quote": "The FBI's latest data show violent crime fell from a rate of 362.9 offenses per 100,000 people in 2024 to 327.6 in 2025.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "no captured page gives the rates"
+    },
+    {
+     "start": 1999,
+     "end": 2116,
+     "quote": "Homicides increased sharply during the pandemic in 2020, remained elevated in 2021, and then began declining in 2022.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "2020 and 2022 are in AP and CCJ, 2021 is not"
+    },
+    {
+     "start": 2117,
+     "end": 2257,
+     "quote": "The Council on Criminal Justice found that homicides in its sample of large U.S. cities fell 17% from 2023 to 2024, before the 2025 decline.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "the captured CCJ report's 17% is 2019 to 2024 for high-homicide cities; neither label is right"
+    },
+    {
+     "start": 2258,
+     "end": 2353,
+     "quote": "In 2025, homicides in the cities providing data to CCJ fell another 21% from the previous year.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 1357,
+       "end": 1475,
+       "quote": "the rate of reported homicides was 21% lower in 2025 than in 2024 in the 35 study cities providing data for that crime"
+      },
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 9873,
+       "end": 9944,
+       "quote": "The average reported homicide rate last year was 21% lower than in 2024"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 2354,
+     "end": 2468,
+     "quote": "That means the 2025 numbers represent a continuation — and acceleration — of a trend that was already in progress.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "interpretive"
+    },
+    {
+     "start": 2529,
+     "end": 2608,
+     "quote": "According to the FBI, murder and non-negligent manslaughter fell 18.1% in 2025.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 696,
+       "end": 771,
+       "quote": "Murder and nonnegligent manslaughter offenses decreased an estimated 18.1%."
+      },
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 3873,
+       "end": 3965,
+       "quote": "The report showed murder and nonnegligent manslaughter decreased 18.1% between 2024 and 2025"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 2609,
+     "end": 2685,
+     "quote": "Robbery declined 18.5%, rape fell 7.6% and aggravated assault declined 7.2%.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 772,
+       "end": 814,
+       "quote": "Rape offenses decreased an estimated 7.6%."
+      },
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 815,
+       "end": 870,
+       "quote": "Aggravated assault figures decreased an estimated 7.2%."
+      },
+      {
+       "source_url": "https://www.fbi.gov/news/press-releases/fbi-releases-2025-reported-crimes-in-the-nation-statistics",
+       "start": 871,
+       "end": 917,
+       "quote": "Robbery offenses decreased an estimated 18.5%."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 2686,
+     "end": 2733,
+     "quote": "Property crime also fell by an estimated 12.4%.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://gmg-wdiv-prod.cdn.arcpublishing.com/news/politics/2026/08/14/homicides-dropped-181-in-2025-to-the-lowest-rate-since-1956-fbi-says/",
+       "start": 3967,
+       "end": 4036,
+       "quote": "while overall property crime declined by 12.4% during the same period"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 2734,
+     "end": 2828,
+     "quote": "Motor vehicle theft declined 22.7%, while burglary fell 15.8% and larceny-theft declined 9.8%.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "only motor vehicle theft ('almost 23%') is in the captured pages"
+    },
+    {
+     "start": 2829,
+     "end": 2919,
+     "quote": "The Council on Criminal Justice found similar declines in its analysis of 40 large cities.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "vague comparison"
+    },
+    {
+     "start": 2920,
+     "end": 3069,
+     "quote": "But not every category moved in the same direction: Drug offenses increased 7% in the cities studied, while sexual assault was essentially unchanged.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 1222,
+       "end": 1316,
+       "quote": "Drug crimes were the only offense category that increased (+7%); sexual assault remained even."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 3150,
+     "end": 3238,
+     "quote": "Researchers have not identified one definitive explanation for the recent drop in crime.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 14557,
+       "end": 14615,
+       "quote": "identifying decisive factors with certainty is challenging"
+      },
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 32188,
+       "end": 32299,
+       "quote": "Without rigorous evidence, it is not possible to confidently pinpoint the factors fueling the drop in homicide."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 3239,
+     "end": 3476,
+     "quote": "The Council on Criminal Justice says possible influences include changes in criminal justice policy and practice, shifts in people's routines and social behavior, economic conditions, technology use and local violence-prevention efforts.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 14782,
+       "end": 15052,
+       "quote": "researchers and practitioners have pointed to a range of possible influences, including changes in criminal justice policy and practice, shifts in people’s routine activities and social behavior, economic conditions, technology use, and local violence prevention efforts"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 3477,
+     "end": 3616,
+     "quote": "The organization cautions that identifying which factors are decisive is difficult because multiple changes are happening at the same time.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://counciloncj.org/crime-trends-in-u-s-cities-year-end-2025-update/",
+       "start": 14435,
+       "end": 14616,
+       "quote": "Multiple developments could explain the rapid rise and subsequent fall of homicide rates over the past several years, but identifying decisive factors with certainty is challenging."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 3617,
+     "end": 3841,
+     "quote": "Adam Gelb, president and CEO of the Council on Criminal Justice, told The Associated Press that homicide rates are falling in cities with very different public-safety strategies, economic conditions and political leadership.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "reported speech; AP confirms the quote, not the content"
+    },
+    {
+     "start": 3842,
+     "end": 3964,
+     "quote": "He said that makes it difficult to assign credit to one leader, party, policy or program before the evidence is available.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "reported speech"
+    },
+    {
+     "start": 4035,
+     "end": 4170,
+     "quote": "It means the national data alone cannot establish how much of the decline can be attributed to any particular administration or policy.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "interpretive"
+    },
+    {
+     "start": 243,
+     "end": 438,
+     "quote": "U.S. President Donald Trump shows crime statistics as he delivers remarks during a press conference in the James S. Brady Press Briefing Room of the White House August 11, 2025 in Washington, DC.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "photo caption"
+    },
+    {
+     "start": 4522,
+     "end": 4659,
+     "quote": "Metro Transit Police arrested and charged an 18-year-old Maryland man after a juvenile was shot on a train near the Benning Road station.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "sidebar"
+    },
+    {
+     "start": 5004,
+     "end": 5093,
+     "quote": "Fairfax County police officers are at the scene of a single-vehicle crash in Centreville.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "sidebar"
+    }
+   ]
+  },
+  "emissions-gbaf": {
+   "domain": "greenhouse gas emissions (UK)",
+   "seed_url": "https://www.globalbankingandfinance.com/britains-greenhouse-gas-emissions-fell-2-2025/",
+   "capture": {
+    "file": "captures/emissions-gbaf.json",
+    "sha256": "c7e97ead97e37211871c9067d432e81aa31c928b014a196b90b37ee7d259f608"
+   },
+   "contributions": [
+    {
+     "file": "captures/contrib/desnz-provisional-2025.json",
+     "sha256": "425440dc36506bcbe925ad10528de6e696d081a9e25ada790d3fe9270111e622"
+    },
+    {
+     "file": "captures/contrib/arynews-reuters-copy.json",
+     "sha256": "a37abe873a55bcb71ee433097b134ff9c48c5dba2ef6084cd12136f29e628f34"
+    }
+   ],
+   "default_label": null,
+   "claims": [
+    {
+     "start": 426,
+     "end": 591,
+     "quote": "LONDON, April 2 (Reuters) - Britain's greenhouse gas emissions fell by 2% last year, provisional government data showed on Thursday, as emissions from industry fell.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      },
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1847,
+       "end": 2011,
+       "quote": "Industry sector emissions decreased by 12% (5 MtCO2e), largely due to blast furnace closures in the iron and steel industry and decreased gas use across industries."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 635,
+     "end": 795,
+     "quote": "Britain has a target to reach net zero emissions by 2050, which will require a huge increase in renewable electricity and a switch to cleaner electric vehicles.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 830,
+     "end": 1025,
+     "quote": "Total greenhouse gas emissions were estimated at 367 million metric tons of carbon dioxide equivalent in 2025, down 7 million tons from 2024, the Department for Energy Security and Net Zero said.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1111,
+     "end": 1278,
+     "quote": "The industrial sector saw the largest drop, with emissions down 12% due to blast furnace closures in the iron and steel sectors which led to lower gas use, DESNZ said.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1847,
+       "end": 2011,
+       "quote": "Industry sector emissions decreased by 12% (5 MtCO2e), largely due to blast furnace closures in the iron and steel industry and decreased gas use across industries."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1333,
+     "end": 1488,
+     "quote": "Last year also saw the first year there was no coal-fired power generation in Britain in more than 140 years after the last plant closed in September 2024.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "DESNZ gives zero coal emissions and the September 2024 closure, not the 140 years"
+    },
+    {
+     "start": 1489,
+     "end": 1531,
+     "quote": "Electricity sector emissions were down 1%.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 2429,
+       "end": 2497,
+       "quote": "Emissions from the electricity supply sector fell by 1% (0.3 MtCO2e)"
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1583,
+     "end": 1677,
+     "quote": "Emissions in the transport sector however rose 2% due to an increase in petrol and diesel use.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 2012,
+       "end": 2141,
+       "quote": "Domestic transport sector emissions increased by 2% (3 MtCO2e), largely due to increased petrol and diesel use in road transport."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1745,
+     "end": 1835,
+     "quote": "The data means Britain's greenhouse gas emissions have fallen around 54% from 1990 levels.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      },
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 3294,
+       "end": 3344,
+       "quote": "Between 1990 and 2025, emissions decreased by 54%."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1861,
+     "end": 1976,
+     "quote": "As part of efforts to meet the net zero goal, Britain set an interim target to cut greenhouse gases by 81% by 2035.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "DESNZ mentions a 2035 target but not 81%"
+    },
+    {
+     "start": 2167,
+     "end": 2328,
+     "quote": "The 2% reduction in 2025 brings emissions down to approximately 367 MtCO₂e, improving on the 371 MtCO₂e reported in 2024’s provisional figures (carbonbrief.org).",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "371 is the earlier provisional 2024 estimate; contradiction would be wrong"
+    },
+    {
+     "start": 2329,
+     "end": 2548,
+     "quote": "Carbon Brief’s independent analysis suggests an even larger 2.4% decline to 364 MtCO₂e—the lowest since 1872—highlighting steep cuts in coal and gas use, aided by record temperatures and higher prices (carbonbrief.org).",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "Carbon Brief returned 403"
+    },
+    {
+     "start": 2549,
+     "end": 2696,
+     "quote": "The UK’s emissions are now about 54% below 1990 levels, underscoring its leadership in decoupling economic growth from emissions (carbonbrief.org).",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "figure supported, framing is opinion"
+    },
+    {
+     "start": 2879,
+     "end": 2975,
+     "quote": "Britain's greenhouse gas emissions fell by 2% in 2025, according to provisional government data.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      }
+     ],
+     "note": "FAQ"
+    },
+    {
+     "start": 3045,
+     "end": 3166,
+     "quote": "Total greenhouse gas emissions in the UK for 2025 were estimated at 367 million metric tons of carbon dioxide equivalent.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      }
+     ],
+     "note": "FAQ"
+    },
+    {
+     "start": 3231,
+     "end": 3303,
+     "quote": "The reduction was primarily driven by a fall in emissions from industry.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1847,
+       "end": 2011,
+       "quote": "Industry sector emissions decreased by 12% (5 MtCO2e), largely due to blast furnace closures in the iron and steel industry and decreased gas use across industries."
+      },
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1691,
+       "end": 1846,
+       "quote": "Decreased blast furnace use in the industry sector and decreased coal use in the electricity supply sector caused the largest emissions reductions in 2025."
+      }
+     ],
+     "note": "FAQ"
+    },
+    {
+     "start": 3361,
+     "end": 3426,
+     "quote": "Greenhouse gas emissions fell by 7 million tons compared to 2024.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release",
+       "start": 1417,
+       "end": 1637,
+       "quote": "In 2025, total UK net territorial greenhouse gas emissions are provisionally estimated to be 367 million tonnes of carbon dioxide equivalent (MtCO2e), a decrease of 2% (7 MtCO2e) from 2024 and 54% (424 MtCO2e) from 1990."
+      }
+     ],
+     "note": "FAQ"
+    },
+    {
+     "start": 4009,
+     "end": 4074,
+     "quote": "Volvo Cars September-November sales volumes down 17% year-on-year",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "related-articles list"
+    },
+    {
+     "start": 3867,
+     "end": 3944,
+     "quote": "SAP considers at least 10,000 job cuts in AI restructuring, Bloomberg reports",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "related-articles list"
+    }
+   ]
+  },
+  "nhs-lbc": {
+   "domain": "hospital waiting times (England)",
+   "seed_url": "https://www.lbc.co.uk/article/nhs-waiting-list-hits-737million-despite-record-treatment-levels-5HjdjZs_2/",
+   "capture": {
+    "file": "captures/nhs-lbc.json",
+    "sha256": "9ff0d31bf7893958fb5264ae737c54dfc3ed121fbd92a729fc91be61059c6844"
+   },
+   "contributions": [
+    {
+     "file": "captures/contrib/bma-backlog.json",
+     "sha256": "9c7c46bdc2e1030f73e28ed8f7379ffda8bfce763c18fbef26fff2bd4dc93e49"
+    },
+    {
+     "file": "captures/contrib/nhs-govuk-aug26.json",
+     "sha256": "a554d51a36eec364b387e20a24673fae277794c05f136985b0d806ed63aaa597"
+    }
+   ],
+   "default_label": null,
+   "claims": [
+    {
+     "start": 0,
+     "end": 114,
+     "quote": "NHS waiting list hits 7.37million despite record treatment levels as ‘corridor care’ soars and winter crisis looms",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "headline; August figure, BMA gives September"
+    },
+    {
+     "start": 748,
+     "end": 902,
+     "quote": "An estimated 7.37 million treatments were waiting to be carried out at the end of August, relating to 6.24 million patients, according to new NHS figures.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "BMA gives September (7.38 million); contradiction would be wrong"
+    },
+    {
+     "start": 903,
+     "end": 988,
+     "quote": "This is up from 7.33 million treatments and 6.21 million patients at the end of July.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 115,
+     "end": 236,
+     "quote": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "subtitle"
+    },
+    {
+     "start": 989,
+     "end": 1110,
+     "quote": "The numbers are the highest since October 2025, when the list stood at 7.40 million treatments and 6.24 million patients.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 1367,
+     "end": 1520,
+     "quote": "An estimated 113,339 people had been waiting more than a year to start routine treatment at the end of August, up from 111,379 people at the end of July.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA: around 113,000 the previous month"
+    },
+    {
+     "start": 1521,
+     "end": 1662,
+     "quote": "The Government has pledged that 92% of patients in England will begin treatment within 18 weeks by the end of the current Parliament in 2029.",
+     "label": "supports",
+     "evidence": [
+      {
+       "source_url": "https://www.bma.org.uk/advice-and-support/nhs-delivery-and-workforce/pressures/nhs-backlog-data-analysis",
+       "start": 2942,
+       "end": 3079,
+       "quote": "The Government has prioritised reducing elective care waiting lists and pledged to restore the 92% constitutional standard by March 2029."
+      }
+     ],
+     "note": ""
+    },
+    {
+     "start": 1663,
+     "end": 1719,
+     "quote": "Currently, around 65% are treated within this timeframe.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "BMA's 65% is a target for March 2026, not current performance"
+    },
+    {
+     "start": 1720,
+     "end": 1891,
+     "quote": "NHS England said a record 4.7 million (4,738,824) planned treatments, procedures and appointments occurred across June, July and August – more than in any previous summer.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 3653,
+     "end": 3780,
+     "quote": "The new data found that 74.4% of patients in England were seen within four hours in A&Es last month, down from 75.0% in August.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA gives 74.4% for September, not August"
+    },
+    {
+     "start": 3781,
+     "end": 3996,
+     "quote": "The number of people waiting more than 12 hours in A&E departments in England from a decision to admit to actually being admitted – so-called “corridor care” – stood at 50,582 in September, up from 44,951 in August.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA: approximately 51,000 in September"
+    },
+    {
+     "start": 3997,
+     "end": 4147,
+     "quote": "The number waiting at least four hours from the decision to admit to admission also rose, standing at 129,199 in September, up from 118,550 in August.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": ""
+    },
+    {
+     "start": 4148,
+     "end": 4314,
+     "quote": "An average of 3,310 patients in England received corridor care each day in September, with 2,549 in A&E departments and 761 in other hospital areas, NHS figures show.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA gives 2,549 for September and 760 for August; contradiction would be wrong"
+    },
+    {
+     "start": 4315,
+     "end": 4435,
+     "quote": "This is up from an average of 2,865 per day in August, made up of 2,297 in emergency departments and 568 in other areas.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA's August figure for other areas (760) is garbled; contradiction would be wrong"
+    },
+    {
+     "start": 4436,
+     "end": 4578,
+     "quote": "NHS England said September was the busiest ever for patients attending A&E ( with 2.44m attendances), while ambulance callouts were also high.",
+     "label": "ambiguous",
+     "evidence": [],
+     "note": "BMA gives 2.44 million for September, not the record"
+    },
+    {
+     "start": 2871,
+     "end": 2983,
+     "quote": "Health Secretary, Yvette Cooper said: “Our NHS is dealing with summer pressures now as well as winter pressures.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "quote"
+    },
+    {
+     "start": 4750,
+     "end": 4868,
+     "quote": "NHS waiting lists have continued to rise, with more than 120,000 added since the start of this year through to August.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "inside a quote"
+    },
+    {
+     "start": 296,
+     "end": 405,
+     "quote": "Enjoy your favourite LBC shows with ad-free Catch Up, weekly competition entries and an exclusive newsletter.",
+     "label": "insufficient",
+     "evidence": [],
+     "note": "page furniture"
+    }
+   ]
+  }
+ }
+}

@@ -32,10 +32,7 @@ from civiscope_api.acquisition.web_search import (
     build_search_providers,
 )
 from civiscope_api.claim_comparison.projection import compare_requests
-from civiscope_api.claim_comparison.semantic import (
-    comparator_from_env,
-    semantic_compare_requests,
-)
+from civiscope_api.claim_comparison.semantic import semantic_profile
 from civiscope_api.contracts import (
     AcquisitionBudget,
     AcquisitionRequest,
@@ -63,6 +60,8 @@ from civiscope_api.gaps.rules import AddressedContribution
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
+# When the command started, so the semantic deadline covers reading the input and publishing too.
+_COMMAND_STARTED: float | None = None
 
 
 def govuk_index_source(link_source: PublicLinkSource) -> CrossDomainSource:
@@ -280,42 +279,23 @@ def _bundle_from_publication(
     requests_output = publication.evidence_requests
     artifacts = {artifact.version_id: artifact for artifact in run.artifacts}
     comparisons = None
-    profile = {"requested": "deterministic", "used": None}
+    profile: dict = {"requested": "deterministic", "used": None}
     if version is not None and requests_output is not None and record_id is not None:
         # A's bounded comparison (#140) over the claim requests above, read against the
         # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
         published = {ref.version_id: artifacts[ref.version_id] for ref in version.artifacts}
         response = requests_output.model_dump(mode="json")
-        try:
-            comparator = comparator_from_env()
-        except Exception as error:  # missing or damaged models: keep the rules comparison
-            comparator = None
-            profile = {
-                "requested": "semantic",
-                "used": None,
-                "fallback": f"{type(error).__name__}: {error}"[:200],
-            }
-        if comparator is not None:
-            profile["requested"] = "semantic"
-            try:
-                comparisons = semantic_compare_requests(
-                    comparator,
-                    run,
-                    response,
-                    version_record_id=record_id,
-                    machine_version_id=version.machine_version_id,
-                    artifacts=published,
-                )
-            except Exception as error:  # the bundle must still be produced
-                comparator = None
-                profile["fallback"] = f"{type(error).__name__}: {error}"[:200]
-            else:
-                profile["used"] = "semantic"
-                profile["models"] = [
-                    {"repository": r.repository, "revision": r.revision, "file": r.weights}
-                    for r in comparator.models.records
-                ]
-        if comparator is None:
+        origin = _COMMAND_STARTED or monotonic() - (perf_counter() - started)
+        # Never raises: any problem leaves comparisons None and says why in the profile.
+        comparisons, profile = semantic_profile(
+            run,
+            response,
+            version_record_id=record_id,
+            machine_version_id=version.machine_version_id,
+            artifacts=published,
+            started=origin,
+        )
+        if comparisons is None:
             comparisons = compare_requests(
                 response,
                 version_record_id=record_id,
@@ -438,6 +418,8 @@ def _disable_network_sockets() -> None:
 
 
 def main() -> None:
+    global _COMMAND_STARTED
+    _COMMAND_STARTED = monotonic()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-input-bytes", type=int, default=MAX_BUNDLE_BYTES)
     commands = parser.add_subparsers(dest="command", required=True)

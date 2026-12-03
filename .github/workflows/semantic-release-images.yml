@@ -2,7 +2,7 @@ name: Semantic release images
 
 on:
   push:
-    branches: ["integration/semantic-release-*", "integration/final-release-*"]
+    branches: ["integration/semantic-release-*", "integration/final-release-*", "integration/semantic-reconciliation-*"]
 
 permissions:
   contents: read
@@ -76,6 +76,14 @@ jobs:
             docker run --rm --network none --entrypoint cat civiscope-semantic-analyzer:release \
               "/srv/models/$model/provenance.json" > "images/model-provenance/$model.json"
           done
+          model_manifest=apps/api/evaluation/semantic_pipeline/model-bundle.json
+          docker run --rm --network none --entrypoint cat civiscope-semantic-analyzer:release \
+            /srv/models/model-bundle.json > images/model-provenance/model-bundle.json
+          cmp "$model_manifest" images/model-provenance/model-bundle.json
+          fingerprint="$(jq -er .fingerprint "$model_manifest")"
+          jq --arg fingerprint "$fingerprint" '.semantic_bundle_fingerprint = $fingerprint' \
+            images/release.json > images/release.tmp
+          mv images/release.tmp images/release.json
           (cd images && sha256sum ./*.tar release.json model-provenance/*.json > SHA256SUMS)
           cat images/release.json
       - name: Check analyzer isolation and deterministic rollback
@@ -86,22 +94,31 @@ jobs:
           if (( cpus > 4 )); then cpus=4; fi
           docker run --rm --network none --cpus "$cpus" --memory 8g --entrypoint python "$image" -c '
           import importlib.util
+          import json
           import os
+          from pathlib import Path
           from public_web_live import ANALYSIS_TIMEOUT, analyzer_from_env
-          from civiscope_api.claim_comparison.semantic import comparator_from_env
-          assert ANALYSIS_TIMEOUT == 45 and analyzer_from_env()
+          from civiscope_api.claim_comparison.semantic import DEFAULT_DEADLINE_SECONDS, comparator_from_env
+          assert DEFAULT_DEADLINE_SECONDS == 33 and ANALYSIS_TIMEOUT == 45 and analyzer_from_env()
           assert os.getuid() == 65532
           assert all(importlib.util.find_spec(n) is None for n in ("torch", "transformers"))
           comparator = comparator_from_env()
-          assert comparator is not None and len(comparator.models.records) == 3
+          assert len(comparator.models.records) == 3
+          manifest = json.loads(Path("/srv/models/model-bundle.json").read_text())
+          assert comparator.models.fingerprint == manifest["fingerprint"]
           result = comparator.models.verifier.nli(["The bridge opened in 1932."], ["The bridge opened in 1932."])
-          assert result.shape == (1, 3)
+          assert result.shape == (1, 3) and int(result[0].argmax()) == 0
           '
           docker run --rm --network none --cpus "$cpus" --memory 8g \
             --env CLAIM_COMPARISON_PROFILE=deterministic --env SEMANTIC_MODEL_DIR=/missing \
             --entrypoint python "$image" -c '
-          from civiscope_api.claim_comparison.semantic import comparator_from_env
-          assert comparator_from_env() is None
+          from time import monotonic
+          from civiscope_api.claim_comparison.semantic import semantic_profile
+
+          comparisons, profile = semantic_profile(
+              None, {}, version_record_id="", machine_version_id="", artifacts={}, started=monotonic()
+          )
+          assert comparisons is None and profile == {"requested": "deterministic", "used": None}
           '
       - if: startsWith(github.ref_name, 'integration/semantic-release-')
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
