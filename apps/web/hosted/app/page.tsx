@@ -1,4 +1,4 @@
-import { Archive, ArrowRight, CircleHelp, FileText, GitCompareArrows, Link2, ListOrdered, Users } from "lucide-react";
+import { ArrowRight, CircleHelp, FileText, Link2, ListOrdered, ScanSearch, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/primitives/badge";
@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EVIDENCE_REQUEST_LABELS } from "@/lib/evidence-requests";
 import { CaseGrid, materialLabel, NoCases } from "../components/case/case-index";
 import { StatedDates, TwoDates } from "../components/case/overview-sections";
+import { HomeJourney, StageChip, type HomeStage } from "../components/site/home-journey";
 import { Photo, PhotoLayer } from "../components/site/media";
 import { ProductTour } from "../components/site/product-tour";
 import { Ticker } from "../components/site/ticker";
@@ -23,18 +24,35 @@ export const dynamic = "force-dynamic";
 
 const EDGE = "right-[max(var(--gutter),calc((100%_-_var(--container))/2))]";
 
-const STAGES = [
-  { Icon: Link2, title: "1. Explore investigations", body: "Browse published cases, filter by open evidence requests, and see which claims still lack primary sources." },
-  { Icon: Archive, title: "2. Inspect saved pages", body: "Read exact dated copies of each page. Links and repeated passages are observed; model suggestions stay separate." },
-  { Icon: Users, title: "3. Contribute primary sources", body: "Submit an official document or independent report for an open gap. Receiving a source never verifies a claim automatically." },
-  { Icon: GitCompareArrows, title: "4. Track every version", body: "Each accepted contribution publishes a new version while earlier versions, citations, and limitations remain readable." },
+const STAGES: { stage: HomeStage; Icon: LucideIcon; title: string; body: string; gain: string }[] = [
+  {
+    stage: "Understand",
+    Icon: Link2,
+    title: "Start from the article",
+    body: "Paste the public link your group is discussing and, if you like, the question the group wants settled. Civiscope saves a dated copy of the article and of the pages it links to, and compares the article's claims with them.",
+    gain: "A record of what the article said on the day you checked, even if it changes later.",
+  },
+  {
+    stage: "Verify",
+    Icon: ScanSearch,
+    title: "Inspect the evidence yourself",
+    body: "Every finding opens the saved page at the exact passage. Links and repeated paragraphs are marked as observed, model suggestions are labelled and kept apart, and nothing is scored.",
+    gain: "Something your members can read and check, instead of a verdict to take on trust.",
+  },
+  {
+    stage: "Contribute",
+    Icon: Users,
+    title: "Resolve open questions together",
+    body: "What the saved pages cannot answer becomes an evidence request. Open the investigation to contributions and any signed-in citizen can send the primary source that is missing.",
+    gain: "A new version each time a source is added, with every earlier version still readable.",
+  },
 ];
 
-const AUDIENCES = [
-  ["Journalists.", "Before quoting a report, see whether its key paragraph already appears elsewhere under another date, and point readers to the saved copy you looked at."],
-  ["Citizens.", "When an alarming article lands in a group chat, see which pages repeat it word for word and which give a different account."],
-  ["Moderators.", "When a forum fills with posts about one story, see whether they rest on several sources or on one paragraph copied many times."],
-  ["Researchers.", "Study how a story moves across sites and languages. Every case keeps its saved pages, stated dates and connections, so you can cite what you studied."],
+const COMMUNITIES = [
+  ["Neighbourhood groups.", "When a post about a closure, roadworks or a local incident takes over the chat, show members what it rests on before it spreads further."],
+  ["Student associations.", "Before relaying a story about fees, housing or campus rules to every member, check which parts have a source you can open."],
+  ["Civic associations.", "Bring an investigation to the meeting instead of a forwarded link, with the saved pages and the open questions in one place."],
+  ["Local discussion groups.", "When the same story is posted again and again, point to one investigation that shows what is known and what is still missing."],
 ];
 
 /** Small previews of the four kinds of material in a case, drawn from the featured case itself. */
@@ -149,6 +167,17 @@ export default async function Home() {
     ? `${liveOrigin}/live-demo`
     : null;
   const sourceHref = (source: string) => evidenceHref(demo!.slug, version!.number, source);
+  // Starting is the main action wherever /investigations/new is served. Builds without it keep
+  // reading as the main action and never link to a form they cannot open.
+  const browse = { href: "/cases", label: "Browse investigations" };
+  const primary = unifiedLive ? { href: "/investigations/new", label: "Start an investigation" } : browse;
+  const secondary = unifiedLive
+    ? browse
+    : citizen
+      ? { href: "/dashboard", label: "Open Citizen Portal" }
+      : demo
+        ? { href: caseHref(demo.slug), label: "Open the demo case" }
+        : null;
 
   return (
     <main id="main" tabIndex={-1}>
@@ -165,26 +194,20 @@ export default async function Home() {
           <div aria-hidden className="absolute inset-x-0 top-0 h-44 bg-linear-to-b from-black/70 to-transparent" />
         </VideoBackdrop>
         <div className="frame relative z-10 pb-[clamp(72px,11vh,124px)] pt-28 sm:pt-36">
-          <div className="max-w-[min(100%,700px)]">
-            <h1 id="hero-title" className="rise text-display text-white">Trace a story across the pages that pick it up.</h1>
-            <p className="rise rise-1 mt-6 max-w-[50ch] text-lead text-white/90">
-              Explore dated copies of news pages, inspect what links or repeats them, and contribute primary sources where evidence is still missing.
+          <div className="max-w-[min(100%,720px)]">
+            <p className="rise text-[13px] font-semibold tracking-[0.12em] text-white/85 uppercase">For the people a group turns to</p>
+            <h1 id="hero-title" className="rise mt-4 text-display text-white">Before your group shares a story, see what it rests on.</h1>
+            <p className="rise rise-1 mt-6 max-w-[54ch] text-lead text-white/90">
+              Start from the link to a public article. Civiscope saves the pages it relies on, compares its claims with them,
+              and turns what is still missing into evidence requests the people in your group can help answer.
             </p>
-            <div className="rise rise-2 mt-8 flex flex-wrap gap-3">
+            <div className="rise rise-2 mt-8 flex flex-wrap gap-3" data-section="hero-actions">
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
-                <Link href="/cases">Explore investigations</Link>
+                <Link href={primary.href}>{primary.label} <ArrowRight aria-hidden /></Link>
               </Button>
-              {unifiedLive ? (
+              {secondary ? (
                 <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
-                  <Link href="/investigations/new">Start investigation</Link>
-                </Button>
-              ) : citizen ? (
-                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
-                  <Link href="/dashboard">Open Citizen Portal</Link>
-                </Button>
-              ) : demo ? (
-                <Button asChild size="lg" variant="outline" className="min-h-11 border-white/45 bg-black/35 text-white backdrop-blur-md hover:bg-black/55 hover:text-white">
-                  <Link href={caseHref(demo.slug)}>Open the demo case</Link>
+                  <Link href={secondary.href}>{secondary.label}</Link>
                 </Button>
               ) : null}
             </div>
@@ -199,6 +222,8 @@ export default async function Home() {
                 </a>{" "}
                 <span className="text-white/85">(isolated live preview).</span>
               </p>
+            ) : unifiedLive ? (
+              <p className="rise rise-3 mt-5 text-[14px] text-white/85">Reading investigations needs no account. You sign in to start one or to add a source.</p>
             ) : demo?.material === "fictional" ? (
               <p className="rise rise-3 mt-5 text-[14px] text-white/85">The demo case uses fictional websites, labelled on every page.</p>
             ) : null}
@@ -236,6 +261,79 @@ export default async function Home() {
         </section>
       ) : null}
 
+      <section aria-labelledby="stages-title" data-section="home-stages">
+        <div className="relative h-[clamp(320px,36vw,500px)] overflow-hidden bg-black">
+          <PhotoLayer name="printingPress" position="object-[50%_60%]" />
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.82)_0%,rgb(8_9_11/0.35)_55%,rgb(8_9_11/0.1)_100%)]" />
+          <div className="frame absolute inset-x-0 bottom-0 pb-12">
+            <h2 id="stages-title" className="text-h1 text-white">Understand, verify, contribute</h2>
+            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From a link someone posted to an answer your group can check for itself.</p>
+          </div>
+        </div>
+        <div className="frame section-y-sm">
+          <ol className="grid gap-4 lg:grid-cols-3">
+            {STAGES.map(({ stage, Icon, title, body, gain }, index) => (
+              <li key={stage} className="flex" data-stage={stage.toLowerCase()}>
+                <Card className="w-full gap-4 px-6 py-6">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="inline-flex size-10 items-center justify-center rounded-lg bg-band text-accent-deep"><Icon aria-hidden className="size-5" /></span>
+                    <StageChip stage={stage} />
+                  </span>
+                  <h3 className="text-[18px] font-semibold leading-snug tracking-[-0.01em]">
+                    <span className="sr-only">{index + 1}. {stage}: </span>
+                    {title}
+                  </h3>
+                  <p className="text-[15.5px] leading-relaxed text-fg-2">{body}</p>
+                  <p className="mt-auto border-t border-line pt-4 text-[15px] leading-relaxed">
+                    <span className="font-medium">You get: </span>
+                    <span className="text-fg-2">{gain}</span>
+                  </p>
+                </Card>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <p className="max-w-[72ch] text-[15.5px] leading-relaxed text-fg-2" data-section="home-limits">
+              Civiscope does not decide what is true, rate sites or answer questions on its own. It starts from one public
+              article, shows what the saved pages say, and leaves the judgement to the people reading.
+            </p>
+            <Link href="/method" className="link inline-flex shrink-0 items-center gap-1.5 text-[16px] font-medium">Read the full method <ArrowRight aria-hidden className="size-4" /></Link>
+          </div>
+        </div>
+      </section>
+
+      <HomeJourney />
+
+      <section aria-labelledby="who-title" className="border-b border-line">
+        <div className="frame section-y">
+          <div className="grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-8">
+            <div className="lg:col-span-4">
+              <Photo name="laptopDesk" aspect="aspect-[16/9] lg:aspect-[4/5]" position="object-[50%_45%]" decorative />
+            </div>
+            <div className="lg:col-span-7 lg:col-start-6">
+              <h2 id="who-title" className="text-h2">Who it is for</h2>
+              <p className="mt-5 text-lead text-fg-2">People responsible for what gets shared in a community that already exists.</p>
+              <dl className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
+                {COMMUNITIES.map(([title, body]) => (
+                  <div key={title} className="border-t border-line pt-5">
+                    <dt className="text-[18px] font-medium tracking-[-0.015em]">{title}</dt>
+                    <dd className="mt-2 text-[16px] leading-relaxed text-fg-2">{body}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-10 rounded-xl border bg-band/50 px-6 py-5" data-section="home-contributors">
+                <h3 className="text-[18px] font-medium tracking-[-0.015em]">And the citizens who know where the evidence is</h3>
+                <p className="mt-2 text-[16px] leading-relaxed text-fg-2">
+                  If you follow council meetings, read official reports or know a field well, open investigations tell you
+                  exactly which document is missing. Send its public link and it joins the record for everyone.
+                </p>
+                <Link href="/cases" className="link mt-3 inline-flex items-center gap-1.5 text-[15.5px] font-medium">Find investigations that need evidence <ArrowRight aria-hidden className="size-4" /></Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {demo && version ? (
         <section aria-labelledby="demo-title" className="border-b border-line">
           <div className="frame section-y">
@@ -266,8 +364,8 @@ export default async function Home() {
         <section aria-labelledby="gives-title" className="band-paper">
           <div className="frame section-y">
             <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
-              <h2 id="gives-title" className="text-h2 lg:col-span-6">What one link gives you</h2>
-              <p className="text-lead text-fg-2 lg:col-span-6">A case is a public page anyone can read without an account. It holds four kinds of material, and no score or verdict.</p>
+              <h2 id="gives-title" className="text-h2 lg:col-span-6">What your group can check</h2>
+              <p className="text-lead text-fg-2 lg:col-span-6">An investigation is a page anyone can read without an account once it is public. It holds four kinds of material, and no score or verdict.</p>
             </div>
             <Bento investigation={demo} version={version} />
           </div>
@@ -279,10 +377,10 @@ export default async function Home() {
           <div className="frame section-y">
             <div className="mx-auto max-w-[680px] text-center">
               <Badge variant="secondary">Product tour</Badge>
-              <h2 id="tour-title" className="mt-5 text-h2">Watch a case come together</h2>
+              <h2 id="tour-title" className="mt-5 text-h2">Watch an investigation come together</h2>
               <p className="mt-5 text-lead text-fg-2">
-                A screen recording of the demo case: the findings, the same paragraph under two dates, how the pages
-                connect, and a saved copy opened at the highlighted passage.
+                A screen recording of the demo case, which uses fictional websites. It covers the first two stages: what
+                the case follows and what was saved, then the dates, connections and passages you can check.
               </p>
             </div>
             <div className="mx-auto mt-12 max-w-[1080px]">
@@ -291,52 +389,6 @@ export default async function Home() {
           </div>
         </section>
       ) : null}
-
-      <section aria-labelledby="built-title">
-        <div className="relative h-[clamp(320px,36vw,500px)] overflow-hidden bg-black">
-          <PhotoLayer name="printingPress" position="object-[50%_60%]" />
-          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgb(8_9_11/0.82)_0%,rgb(8_9_11/0.35)_55%,rgb(8_9_11/0.1)_100%)]" />
-          <div className="frame absolute inset-x-0 bottom-0 pb-12">
-            <h2 id="built-title" className="text-h1 text-white">How citizens participate</h2>
-            <p className="mt-4 max-w-[46ch] text-lead text-white/85">From reading a published case to contributing primary evidence across versions.</p>
-          </div>
-        </div>
-        <div className="frame section-y-sm">
-          <ol className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {STAGES.map(({ Icon, title, body }) => (
-              <li key={title} className="flex">
-                <Card className="w-full gap-4 px-6 py-6">
-                  <span className="inline-flex size-10 items-center justify-center rounded-lg bg-band text-accent-deep"><Icon aria-hidden className="size-5" /></span>
-                  <h3 className="text-[18px] font-semibold leading-snug tracking-[-0.01em]">{title}</h3>
-                  <p className="text-[15.5px] leading-relaxed text-fg-2">{body}</p>
-                </Card>
-              </li>
-            ))}
-          </ol>
-          <Link href="/method" className="link mt-10 inline-flex items-center gap-1.5 text-[16px] font-medium">Read the full method <ArrowRight aria-hidden className="size-4" /></Link>
-        </div>
-      </section>
-
-      <section aria-labelledby="who-title" className="border-t border-line">
-        <div className="frame section-y">
-          <div className="grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-8">
-            <div className="lg:col-span-4">
-              <Photo name="laptopDesk" aspect="aspect-[16/9] lg:aspect-[4/5]" position="object-[50%_45%]" decorative />
-            </div>
-            <div className="lg:col-span-7 lg:col-start-6">
-              <h2 id="who-title" className="text-h2">Who it is for</h2>
-              <dl className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
-                {AUDIENCES.map(([title, body]) => (
-                  <div key={title} className="border-t border-line pt-5">
-                    <dt className="text-[18px] font-medium tracking-[-0.015em]">{title}</dt>
-                    <dd className="mt-2 text-[16px] leading-relaxed text-fg-2">{body}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {stats ? (
         <section aria-labelledby="numbers-title" className="band-teal">
@@ -363,16 +415,16 @@ export default async function Home() {
       <section aria-labelledby="cases-title" className="border-b border-line">
         <div className="frame section-y">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-8">
-            <h2 id="cases-title" className="text-h2 lg:col-span-5">Published cases</h2>
+            <h2 id="cases-title" className="text-h2 lg:col-span-5">Investigations you can read now</h2>
             <p className="text-[16px] leading-relaxed text-fg-2 lg:col-span-6 lg:col-start-7">
-              Every case is open to read without an account. Demo cases run on fictional websites and are labelled as such on every page.
+              Every published investigation is open to read without an account. Demo cases run on fictional websites and are labelled as such on every page.
             </p>
           </div>
           {catalog === null ? (
             <Card className="mt-12 px-6 py-8"><h3 className="font-medium">Publications temporarily unavailable</h3><p className="text-[15px] text-fg-2">Please try again shortly.</p></Card>
           ) : investigations.length ? <CaseGrid items={investigations} heading="h3" className="mt-12" /> : <div className="mt-12"><NoCases /></div>}
           <div className="mt-8 flex justify-end">
-            <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">All cases <ArrowRight aria-hidden className="size-4" /></Link>
+            <Link href="/cases" className="link inline-flex items-center gap-1.5 text-[16px] font-medium">All investigations <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
         </div>
       </section>
@@ -382,19 +434,23 @@ export default async function Home() {
         <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.84)_100%)] md:bg-[linear-gradient(90deg,rgb(8_9_11/0.94)_0%,rgb(8_9_11/0.8)_40%,rgb(8_9_11/0.15)_75%,rgb(8_9_11/0)_100%)]" />
         <div className="frame py-[clamp(5rem,11vw,9rem)]">
           <div className="max-w-[600px]">
-            <h2 id="trace-title" className="text-h1 text-white">{citizen ? "Join the evidence review" : "Follow the evidence yourself"}</h2>
+            <h2 id="trace-title" className="text-h1 text-white">
+              {unifiedLive ? "Start with the link your group is talking about" : citizen ? "Join the evidence review" : "Follow the evidence yourself"}
+            </h2>
             <p className="mt-6 text-lead text-white/85">
-              {citizen
-                ? "Explore published investigations without an account, or open the Citizen Portal to follow cases, contribute primary sources, and track your private receipts."
-                : "Open any published case and read it passage by passage: the saved pages, how they connect, and what is still missing."}
+              {unifiedLive
+                ? "Paste a public article URL and, if you want, the question your group needs settled. You get a page your members can read, and a place where the people who know where the evidence is can add it."
+                : citizen
+                  ? "Read published investigations without an account, or open the Citizen Portal to follow them, contribute primary sources and track your private receipts."
+                  : "Open any published investigation and read it passage by passage: the saved pages, how they connect, and what is still missing."}
             </p>
-            <div className="mt-10 flex flex-wrap gap-3">
+            <div className="mt-10 flex flex-wrap gap-3" data-section="closing-actions">
               <Button asChild size="lg" className="min-h-11 bg-accent text-accent-ink hover:bg-mark">
-                <Link href="/cases">Explore investigations</Link>
+                <Link href={primary.href}>{primary.label}</Link>
               </Button>
               {unifiedLive ? (
                 <Button asChild size="lg" variant="outline" className="min-h-11 border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white">
-                  <Link href="/investigations/new">Start investigation</Link>
+                  <Link href={browse.href}>{browse.label}</Link>
                 </Button>
               ) : null}
               {citizen ? (

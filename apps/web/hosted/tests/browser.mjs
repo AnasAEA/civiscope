@@ -19,7 +19,7 @@ const mounted = join(directory, "catalog.json");
 const casePath = `/cases/${entry.slug}`;
 let container;
 let browser;
-const headline = "Trace a story across the pages that pick it up.";
+const headline = "Before your group shares a story, see what it rests on.";
 
 function docker(...args) {
   return execFileSync("docker", args, { encoding: "utf8", timeout: 45_000 }).trim();
@@ -114,8 +114,10 @@ try {
   // Home: hero, the featured case, published cases; no form in the reader build.
   await page.goto(origin);
   const desktopLayout = await homeLayout(page);
-  assert.equal(await page.getByRole("link", { name: "Read the cases" }).first().getAttribute("href"), "/cases");
-  assert.equal(await page.getByRole("link", { name: "Open the demo case" }).getAttribute("href"), casePath);
+  // The reader build has no start form, so browsing is the first hero action.
+  assert.equal(await page.getByRole("link", { name: "Browse investigations" }).first().getAttribute("href"), "/cases");
+  assert.equal(await page.locator('main a[href="/investigations/new"]').count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Open the demo case" }).first().getAttribute("href"), casePath);
   await page.getByRole("heading", { name: entry.title }).first().waitFor();
   await page.getByRole("link", { name: entry.title, exact: true }).waitFor();
   await page.waitForFunction(() => {

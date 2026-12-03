@@ -139,6 +139,7 @@ jobs:
       - run: node hosted/tests/public-directory-browser.mjs
         env:
           CIVISCOPE_DIRECTORY_SCREENSHOTS: ${{ runner.temp }}/public-directory
+      - run: node hosted/tests/homepage-positioning-browser.mjs
       - run: node hosted/tests/investigation-redesign-browser.mjs
       - run: node hosted/tests/investigation-submission-browser.mjs
       - run: node hosted/tests/investigation-reader-regressions-browser.mjs
