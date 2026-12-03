@@ -220,5 +220,9 @@ class PublicDnsLookup:
             if self._session is None:
                 self._session = self._new_session()
             return await self._query(self._session, host, timeout)
-        async with self._new_session(timeout) as session:
+        session = self._new_session(timeout)
+        try:
             return await self._query(session, host, timeout)
+        finally:
+            # Keep the lookup tracked until the connector has finished closing.
+            await _finish_cleanup(asyncio.create_task(session.close()))
