@@ -130,6 +130,7 @@ export function UnifiedInvestigation({
 
   // Start form state (delegated to InvestigationSubmission)
   const [submissionDraft, setSubmissionDraft] = useState<SubmissionDraft>(DEFAULT_SUBMISSION_DRAFT);
+  const [submissionStorageReady, setSubmissionStorageReady] = useState(false);
   const [startBusy, setStartBusy] = useState(false);
   const [startError, setStartError] = useState<SubmissionErrorFeedback | null>(null);
   const [submittedJob, setSubmittedJob] = useState<LiveJobSummary | null>(null);
@@ -352,6 +353,7 @@ export function UnifiedInvestigation({
         attemptRef.current = attempt;
         setRestoringAttempt(true);
       }
+      setSubmissionStorageReady(true);
     });
     return () => {
       cancelled = true;
@@ -756,12 +758,20 @@ export function UnifiedInvestigation({
   }
 
   if (mode === "start") {
+    if (!authReady || !submissionStorageReady) {
+      return (
+        <div className="mx-auto max-w-2xl space-y-3">
+          <h1 className="text-h1">Investigate a public web page</h1>
+          <p className="text-lead text-fg-2" role="status">Preparing the investigation form…</p>
+        </div>
+      );
+    }
+
     const signedInLabel = user ? user.displayName || user.email || "Google account" : null;
     return (
       <InvestigationSubmission
         draft={submissionDraft}
         onDraftChange={handleDraftChange}
-        authReady={authReady}
         signedInLabel={signedInLabel}
         googleSignInAvailable={Boolean(citizenConfig)}
         authBusy={authBusy}
@@ -772,7 +782,7 @@ export function UnifiedInvestigation({
         onSubmit={(cleanUrl) => handleStartSubmission(cleanUrl)}
         onSubmitAgain={(cleanUrl) => handleStartSubmission(cleanUrl, { force: true })}
         onCheckAgain={handleCheckAgain}
-        restoring={restoringAttempt ? (authReady && !user ? "sign_in" : "checking") : null}
+        restoring={restoringAttempt ? (user ? "checking" : "sign_in") : null}
         lastFinished={lastFinished}
         activeJob={submittedJob}
         onEditAndRetry={handleEditAndRetry}

@@ -21,7 +21,6 @@ import { GoogleMark } from "./google-mark";
 export type InvestigationSubmissionProps = {
   draft: SubmissionDraft;
   onDraftChange: (next: SubmissionDraft) => void;
-  authReady: boolean;
   signedInLabel: string | null;
   googleSignInAvailable: boolean;
   authBusy: boolean;
@@ -54,7 +53,6 @@ function isCompletedJob(job: LiveJobSummary): boolean {
 export function InvestigationSubmission({
   draft,
   onDraftChange,
-  authReady,
   signedInLabel,
   googleSignInAvailable,
   authBusy,
@@ -585,9 +583,7 @@ export function InvestigationSubmission({
         ) : null}
 
         <div className="space-y-3 border-t border-line pt-4">
-          {!authReady ? (
-            <p className="text-[13.5px] text-fg-3">Checking your sign-in status…</p>
-          ) : signedInLabel ? (
+          {signedInLabel ? (
             <p className="text-[13.5px] text-fg-2">
               Signed in as <span className="font-medium text-fg">{signedInLabel}</span>
             </p>
@@ -598,7 +594,7 @@ export function InvestigationSubmission({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            {authReady && !signedInLabel ? (
+            {!signedInLabel ? (
               googleSignInAvailable ? (
                 <button
                   type="submit"
@@ -625,7 +621,7 @@ export function InvestigationSubmission({
               <button
                 type="submit"
                 className="button-primary"
-                disabled={isBusy || !authReady}
+                disabled={isBusy}
               >
                 {submitting ? <span className="spinner" aria-hidden="true" /> : null}
                 {submitting ? "Starting investigation…" : "Start investigation"}
