@@ -276,6 +276,9 @@ class _Run:
         if outcome.ok and outcome.body is not None:
             rules = robotparser.RobotFileParser()
             rules.parse(outcome.body.decode("utf-8", errors="replace").splitlines())
+            delay = rules.crawl_delay(ROBOTS_AGENT)
+            if isinstance(delay, (int, float)) and delay > 0:
+                self.fetcher.note_crawl_delay(host_of(origin), float(delay))
             return rules
         if outcome.status is FetchStatus.ACCESS_CHECK:
             # The site is checking clients before it shows anything, robots.txt included: its

@@ -219,6 +219,24 @@ class Fetcher:
             wait = max(wait, self.interval_for(host) - (now - last))
         return max(wait, 0.0)
 
+    def note_crawl_delay(self, host: str, delay_seconds: float) -> None:
+        """Honor a publisher's robots.txt Crawl-delay without lowering existing pacing."""
+        if delay_seconds <= 0:
+            return
+        bounded = min(float(delay_seconds), MAX_HOST_INTERVAL_SECONDS)
+        current = self.interval_for(host)
+        if bounded > current:
+            self._host_interval[host] = bounded
+        now = self.monotonic()
+        last = self._host_last.get(host)
+        # Ensure the very next document request respects Crawl-delay even if robots_pacing_seconds
+        # shifted _host_last backwards when /robots.txt finished.
+        if last is not None:
+            self._host_not_before[host] = max(
+                self._host_not_before.get(host, 0.0),
+                now + bounded,
+            )
+
     def _slow_down(self, host: str, retry_after: float | None) -> None:
         """After a retryable failure: wait as asked or back off, and space later requests out."""
         self._host_slowdowns[host] += 1

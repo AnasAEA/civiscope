@@ -1,6 +1,7 @@
 """Unit and regression tests for opt-in public-web collector candidate improvements."""
 
 import asyncio
+from contextlib import suppress
 from pathlib import Path
 
 from acq_support import page, request
@@ -200,3 +201,116 @@ def test_pilot_dns_cache_deduplicates_per_host(monkeypatch):
     res = asyncio.run(exercise())
     assert calls == 1
     assert res == [["93.184.216.34"]] * 3
+
+
+def test_pilot_dns_single_flight_cancellation_and_ttl(monkeypatch):
+    import sys
+
+    eval_dir = str(Path(__file__).resolve().parents[2] / "evaluation")
+    if eval_dir not in sys.path:
+        sys.path.insert(0, eval_dir)
+    from pilot_dns import PublicDnsLookup
+
+    now = [100.0]
+    calls = 0
+    gate = asyncio.Event()
+
+    async def fake_lookup(self, host: str, timeout: float) -> list[str]:
+        nonlocal calls
+        calls += 1
+        await gate.wait()
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(PublicDnsLookup, "lookup", fake_lookup)
+    dns = PublicDnsLookup(
+        200.0,
+        reuse_session=True,
+        cache_hosts=True,
+        cache_ttl_seconds=10.0,
+        monotonic_fn=lambda: now[0],
+    )
+
+    async def exercise() -> None:
+        async with dns:
+            t1 = asyncio.create_task(dns("example.org", 443))
+            t2 = asyncio.create_task(dns("example.org", 443))
+            await asyncio.sleep(0)
+            t1.cancel()
+            with suppress(asyncio.CancelledError):
+                await t1
+            gate.set()
+            assert await t2 == ["93.184.216.34"]
+            assert calls == 1
+            # Still cached within TTL
+            now[0] = 105.0
+            assert await dns("example.org", 443) == ["93.184.216.34"]
+            assert calls == 1
+            # Expired past TTL triggers fresh lookup
+            now[0] = 111.0
+            assert await dns("example.org", 443) == ["93.184.216.34"]
+            assert calls == 2
+
+    asyncio.run(exercise())
+
+
+def test_pilot_dns_cached_private_ip_still_blocked_by_boundary(monkeypatch):
+    import sys
+
+    import pytest
+
+    from civiscope_api.acquisition.network import BlockedDestinationError
+
+    eval_dir = str(Path(__file__).resolve().parents[2] / "evaluation")
+    if eval_dir not in sys.path:
+        sys.path.insert(0, eval_dir)
+    from pilot_dns import PublicDnsLookup
+
+    async def fake_lookup(self, host: str, timeout: float) -> list[str]:
+        return ["169.254.169.254"]
+
+    monkeypatch.setattr(PublicDnsLookup, "lookup", fake_lookup)
+    dns = PublicDnsLookup(1e12, reuse_session=True, cache_hosts=True)
+    boundary = public_boundary(lookup=dns)
+
+    async def exercise() -> None:
+        async with dns:
+            for _ in range(2):
+                with pytest.raises(BlockedDestinationError):
+                    await boundary.resolver.resolve("metadata.example.org", 443)
+
+    asyncio.run(exercise())
+
+
+def test_crawl_delay_and_retry_after_override_robots_pacing():
+    clock = [100.0]
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(round(seconds, 3))
+        clock[0] += seconds
+
+    adapter = PublicLinkSource.for_seed("https://bulletin.civiscope-demo.org/articles/water")
+    fetcher = Fetcher(
+        boundary=public_boundary(),
+        policy=adapter.policy,
+        monotonic=lambda: clock[0],
+        sleep=fake_sleep,
+        robots_pacing_seconds=0.25,
+    )
+
+    async def exercise() -> None:
+        assert await fetcher._wait_turn("bulletin.civiscope-demo.org", None, is_robots=True) == "ok"
+        # Publisher declares Crawl-delay: 4 in robots.txt
+        fetcher.note_crawl_delay("bulletin.civiscope-demo.org", 4.0)
+        assert (
+            await fetcher._wait_turn("bulletin.civiscope-demo.org", None, is_robots=False) == "ok"
+        )
+        # Server answers 429 with Retry-After: 6
+        fetcher._slow_down("bulletin.civiscope-demo.org", 6.0)
+        assert (
+            await fetcher._wait_turn("bulletin.civiscope-demo.org", None, is_robots=False) == "ok"
+        )
+
+    asyncio.run(exercise())
+    # Crawl-delay: 4 forces 4.0s wait; 429 Retry-After: 6 doubles interval from 4.0s to 8.0s
+    assert sleeps == [4.0, 8.0]

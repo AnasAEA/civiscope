@@ -21,12 +21,16 @@ class PublicDnsLookup:
         *,
         reuse_session: bool = False,
         cache_hosts: bool = False,
+        cache_ttl_seconds: float = 30.0,
+        monotonic_fn=monotonic,
     ) -> None:
-        self.dispatch = HttpDispatch(deadline)
+        self.dispatch = HttpDispatch(deadline, monotonic_fn)
         self._reuse_session = reuse_session
         self._cache_hosts = cache_hosts
+        self._cache_ttl_seconds = max(0.0, cache_ttl_seconds)
+        self._monotonic = monotonic_fn
         self._session: aiohttp.ClientSession | None = None
-        self._cache: dict[str, asyncio.Future[list[str]]] = {}
+        self._cache: dict[str, tuple[float, asyncio.Future[list[str]]]] = {}
 
     @property
     def requests_made(self) -> int:
@@ -46,20 +50,28 @@ class PublicDnsLookup:
     async def __call__(self, host: str, port: int) -> list[str]:
         deadline = self.dispatch.deadline
         assert deadline is not None
-        total = min(4.0, deadline - monotonic())
+        now = self._monotonic()
+        total = min(4.0, deadline - now)
         if total <= 0:
             raise TimeoutError("collection deadline reached before DNS lookup")
         key = host.lower().rstrip(".")
         if not self._cache_hosts:
             return await self.lookup(host, total)
-        future = self._cache.get(key)
-        if future is None:
+        entry = self._cache.get(key)
+        if entry is not None and (entry[0] <= now or (entry[1].done() and entry[1].cancelled())):
+            self._cache.pop(key, None)
+            entry = None
+        if entry is None:
             future = asyncio.ensure_future(self.lookup(host, total))
-            self._cache[key] = future
+            future.add_done_callback(lambda f: f.exception() if not f.cancelled() else None)
+            expires_at = min(deadline, now + self._cache_ttl_seconds)
+            entry = (expires_at, future)
+            self._cache[key] = entry
+        _, future = entry
         try:
             return list(await asyncio.shield(future))
         except Exception:
-            if self._cache.get(key) is future:
+            if self._cache.get(key) is entry:
                 self._cache.pop(key, None)
             raise
 
