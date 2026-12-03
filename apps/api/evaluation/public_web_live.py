@@ -23,6 +23,7 @@ from public_web_cloud import (
     Executions,
     FirestoreStore,
     GcsStore,
+    HostedSearchQuota,
     MetadataStore,
     RunRejected,
     Store,
@@ -32,6 +33,11 @@ from public_web_demo import acquire, validate_capture
 
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
+from civiscope_api.acquisition.web_search import (
+    DEFAULT_GLOBAL_DAILY_QUOTA,
+    DEFAULT_GLOBAL_TOTAL_QUOTA,
+    MAX_CLAIM_QUERIES,
+)
 
 ROOT = "/v1/demo"
 STATE = "control.json"
@@ -46,6 +52,7 @@ MAX_ANALYSIS_INPUT = 24_000_000
 MAX_VERSIONS = 6
 MAX_PARTICIPANTS = 12
 MAX_STARTS_PER_HOUR = 12
+MAX_HOSTED_SEARCH_TOTAL_QUOTA = 200
 MAX_PUBLIC_INDEX = 250
 MAX_ACTOR_JOBS = 100
 MAX_ACTOR_CONTRIBUTIONS = 200
@@ -57,6 +64,7 @@ PUBLIC_VISIBILITIES = {"public_read", "public_open"}
 ACTOR = re.compile(r"[a-f0-9]{32}")
 REQUEST_ID = re.compile(r"erq_[a-f0-9]+")
 RUN_APP = re.compile(r"https://[a-z0-9][a-z0-9.-]*\.run\.app")
+SUPPORTED_SEARCH_PROVIDERS = frozenset({"tavily", "brave", "keyless-open", "openalex", "wikipedia"})
 
 
 def encode(value: dict) -> bytes:
@@ -236,6 +244,9 @@ class LiveJobs:
         *,
         metadata: MetadataStore | None = None,
         slots: int = 1,
+        search_provider: str | None = None,
+        search_quota: HostedSearchQuota | None = None,
+        search_allowance: int = MAX_CLAIM_QUERIES,
     ):
         self.store = store
         self.metadata = metadata if metadata is not None else store
@@ -244,6 +255,13 @@ class LiveJobs:
         self.analyze_bundle = analyze_bundle
         self.limit = limit
         self.stop_at = stop_at
+        if search_provider is not None and search_provider not in SUPPORTED_SEARCH_PROVIDERS:
+            raise ValueError(f"unsupported live search provider: {search_provider}")
+        if not 0 <= search_allowance <= MAX_CLAIM_QUERIES:
+            raise ValueError(f"search_allowance must be between 0 and {MAX_CLAIM_QUERIES}")
+        self.search_provider = search_provider
+        self.search_quota = search_quota
+        self.search_allowance = search_allowance
         self.remaining_requests = 0
         self.budget_exhausted = False
         self.budget_lock = asyncio.Lock()
@@ -718,10 +736,31 @@ class LiveJobs:
                 "timestamp": now,
             },
         )
+        granted_provider: str | None = None
+        granted_allowance = 0
+        # Fail closed on missing or unavailable distributed quota; hyperlink-only stays active.
+        if (
+            not existing
+            and self.search_provider
+            and self.search_allowance > 0
+            and self.search_quota is not None
+        ):
+            denied = await self.search_quota.reserve(self.search_allowance)
+            if denied is None:
+                granted_provider = self.search_provider
+                granted_allowance = self.search_allowance
+        collect_args = [
+            "collect",
+            job_id,
+            job_operation,
+            nonce,
+            url,
+            "single" if existing else "seed",
+        ]
+        if granted_provider and granted_allowance > 0:
+            collect_args.extend([granted_provider, str(granted_allowance)])
         try:
-            execution = await self.executions.start(
-                ["collect", job_id, job_operation, nonce, url, "single" if existing else "seed"]
-            )
+            execution = await self.executions.start(collect_args)
         except RunRejected:
 
             def rejected(state):
@@ -757,6 +796,8 @@ class LiveJobs:
             job = self.job(state, job_id)
             if job["operation"] == job_operation:
                 job["execution"] = execution
+                job["search_provider"] = granted_provider
+                job["search_allowance"] = granted_allowance
                 if job["phase"] == "queued":
                     job["phase"] = "collecting"
             return job
@@ -1100,6 +1141,27 @@ def service(lifespan=None) -> FastAPI:
     return app
 
 
+def _search_config_from_env() -> tuple[str | None, int, int, int]:
+    """Validate optional hosted search configuration with a hard ceiling of 200 reserved calls."""
+    search_provider = os.environ.get("LIVE_SEARCH_PROVIDER", "").strip() or None
+    if search_provider is None:
+        return None, 0, 0, 0
+    if search_provider not in SUPPORTED_SEARCH_PROVIDERS:
+        raise ValueError(f"unsupported live search provider: {search_provider}")
+    search_allowance = int(os.environ.get("LIVE_SEARCH_ALLOWANCE", str(MAX_CLAIM_QUERIES)))
+    if not 1 <= search_allowance <= MAX_CLAIM_QUERIES:
+        raise ValueError(f"LIVE_SEARCH_ALLOWANCE must be between 1 and {MAX_CLAIM_QUERIES}")
+    total_quota = int(os.environ.get("LIVE_SEARCH_TOTAL_QUOTA", str(DEFAULT_GLOBAL_TOTAL_QUOTA)))
+    if not 1 <= total_quota <= MAX_HOSTED_SEARCH_TOTAL_QUOTA:
+        raise ValueError(
+            f"LIVE_SEARCH_TOTAL_QUOTA must be between 1 and {MAX_HOSTED_SEARCH_TOTAL_QUOTA}"
+        )
+    daily_quota = int(os.environ.get("LIVE_SEARCH_DAILY_QUOTA", str(DEFAULT_GLOBAL_DAILY_QUOTA)))
+    if not 1 <= daily_quota <= total_quota:
+        raise ValueError(f"LIVE_SEARCH_DAILY_QUOTA must be between 1 and {total_quota}")
+    return search_provider, search_allowance, daily_quota, total_quota
+
+
 def gateway_from_env() -> FastAPI:
     analyzer_origin = configured_origin("LIVE_ANALYZER_ORIGIN")
     resource = os.environ["LIVE_COLLECT_JOB"]
@@ -1109,6 +1171,7 @@ def gateway_from_env() -> FastAPI:
     slots = int(os.environ["LIVE_MAX_CONCURRENT"])
     if not re.fullmatch(r"[a-f0-9]{64}", key) or not 500 <= limit <= 750 or slots != 5:
         raise ValueError("invalid live proxy key or operation limit")
+    search_provider, search_allowance, daily_quota, total_quota = _search_config_from_env()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -1133,14 +1196,29 @@ def gateway_from_env() -> FastAPI:
                         raise CloudError("analysis failed")
                     return json.loads(await response_bytes(response, MAX_BUNDLE))
 
+            metadata = FirestoreStore(session, tokens, resource.split("/")[1])
+            search_quota = (
+                HostedSearchQuota(
+                    metadata,
+                    max_per_investigation=search_allowance,
+                    max_global_daily=daily_quota,
+                    max_global_total=total_quota,
+                )
+                if search_provider is not None
+                else None
+            )
+
             app.state.live = LiveJobs(
                 GcsStore(session, tokens, os.environ["LIVE_BUCKET"]),
                 CloudRunJobs(session, tokens, resource, JOB_TIMEOUT),
                 analyze_bundle,
                 limit,
                 stop_at,
-                metadata=FirestoreStore(session, tokens, resource.split("/")[1]),
+                metadata=metadata,
                 slots=slots,
+                search_provider=search_provider,
+                search_quota=search_quota,
+                search_allowance=search_allowance,
             )
             yield
 
@@ -1187,11 +1265,57 @@ def analyzer_from_env() -> FastAPI:
     return app
 
 
-async def collect_task(job_id: str, operation: str, nonce: str, url: str, mode: str) -> None:
+def _effective_search_grant(
+    mode: str, search_provider: str | None, search_allowance: str
+) -> tuple[str | None, int]:
+    """Enforce reserved allowance and disable search on retries or duplicate task indices."""
+    if mode != "seed" or not search_provider:
+        return None, 0
+    if search_provider not in SUPPORTED_SEARCH_PROVIDERS:
+        raise ValueError(f"unsupported live search provider: {search_provider}")
+    if not search_allowance.isdecimal():
+        raise ValueError("search allowance must be a non-negative integer")
+    allowance = min(MAX_CLAIM_QUERIES, int(search_allowance))
+    if allowance <= 0:
+        return None, 0
+    # Cloud Run sets CLOUD_RUN_TASK_ATTEMPT > 0 on retries and CLOUD_RUN_TASK_INDEX > 0 on fan-out.
+    # Fail closed on retries/duplicates so a single gateway reservation can never be spent twice.
+    attempt = os.environ.get("CLOUD_RUN_TASK_ATTEMPT", "0")
+    task_index = os.environ.get("CLOUD_RUN_TASK_INDEX", "0")
+    if not attempt.isdecimal() or not task_index.isdecimal():
+        return None, 0
+    if int(attempt) > 0 or int(task_index) > 0:
+        return None, 0
+    return search_provider, allowance
+
+
+def _collect_optimized_from_env() -> bool:
+    """Explicit opt-in for #173 optimized collection (default off)."""
+    return os.environ.get("LIVE_COLLECTOR_OPTIMIZED") == "1"
+
+
+async def collect_task(
+    job_id: str,
+    operation: str,
+    nonce: str,
+    url: str,
+    mode: str,
+    search_provider: str | None = None,
+    search_allowance: str = "0",
+) -> None:
     origin = configured_origin("LIVE_GATEWAY_ORIGIN")
-    capture = await acquire(
-        checked_url(url), investigation_id=f"demo-{job_id}", single_page=mode == "single"
+    effective_provider, effective_allowance = _effective_search_grant(
+        mode, search_provider, search_allowance
     )
+    acquire_kwargs: dict[str, object] = {
+        "investigation_id": f"demo-{job_id}",
+        "single_page": mode == "single",
+        "optimized": _collect_optimized_from_env(),
+    }
+    if effective_provider is not None:
+        acquire_kwargs["search_provider"] = effective_provider
+        acquire_kwargs["search_allowance"] = effective_allowance
+    capture = await acquire(checked_url(url), **acquire_kwargs)
     data = encode(capture)
     if len(data) > MAX_CAPTURE:
         raise CloudError("collection exceeds the capture limit")
@@ -1216,6 +1340,9 @@ async def collect_task(job_id: str, operation: str, nonce: str, url: str, mode: 
 
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
-    if command != "collect" or len(args) != 5:
-        raise SystemExit("expected collect with a job, operation, nonce, seed URL and mode")
+    if command != "collect" or len(args) not in (5, 7):
+        raise SystemExit(
+            "expected collect with job, operation, nonce, seed URL, mode"
+            " [and optional search provider + allowance]"
+        )
     asyncio.run(collect_task(*args))

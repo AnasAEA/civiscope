@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pilot_dns import PublicDnsLookup
 
-from civiscope_api.acquisition.collector import collect
+from civiscope_api.acquisition.collector import AcquisitionOptions, collect
 from civiscope_api.acquisition.cross_domain import (
     CrossDomainSource,
     PublisherOrigin,
@@ -23,6 +23,14 @@ from civiscope_api.acquisition.govuk import GOVUK_INDEX
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.urls import normalize_url
+from civiscope_api.acquisition.web_search import (
+    MAX_CLAIM_QUERIES,
+    SEARCH_POLICY_VERSION,
+    LocalProviderQuota,
+    PublicSearchSource,
+    SearchCredentialsUnavailable,
+    build_search_providers,
+)
 from civiscope_api.claim_comparison.projection import compare_requests
 from civiscope_api.claim_comparison.semantic import (
     comparator_from_env,
@@ -86,10 +94,17 @@ async def acquire(
     *,
     investigation_id: str | None = None,
     single_page: bool = False,
+    search_provider: str | None = None,
+    search_allowance: int | None = None,
+    optimized: bool = False,
 ) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
         raise ValueError("enter a canonical HTTPS URL without a query string or fragment")
+    if index_profile and search_provider:
+        raise ValueError("choose either --index-profile or --search-provider, not both")
+    if search_allowance is not None and search_allowance < 0:
+        raise ValueError("search_allowance must be non-negative")
     if investigation_id is not None and (
         not investigation_id
         or len(investigation_id) > 64
@@ -97,7 +112,47 @@ async def acquire(
     ):
         raise ValueError("investigation_id must be 1 to 64 ASCII letters, digits, '-' or '_'")
     link_source = PublicLinkSource.for_seed(seed_url)
-    adapter = govuk_index_source(link_source) if index_profile else link_source
+    providers = ()
+    if search_provider and not single_page and (search_allowance is None or search_allowance > 0):
+        try:
+            providers = build_search_providers(search_provider)
+        except SearchCredentialsUnavailable:
+            if search_allowance is None:
+                raise
+            # The gateway reservation stays debited. Collect through the ordinary link policy.
+    if providers:
+        allowance = (
+            min(MAX_CLAIM_QUERIES, search_allowance)
+            if search_allowance is not None
+            else MAX_CLAIM_QUERIES
+        )
+        # Hard-cap the collector process to the exact allowance granted by the gateway.
+        job_quota = (
+            LocalProviderQuota(
+                max_per_investigation=allowance,
+                max_global_daily=allowance,
+                max_global_total=allowance,
+            )
+            if search_allowance is not None
+            else None
+        )
+        adapter = PublicSearchSource.for_seed_with_search(
+            seed_url,
+            providers,
+            max_queries=allowance,
+            quota=job_quota,
+        )
+        discovery_budget = (
+            min(allowance, len(providers) * allowance)
+            if search_allowance is not None
+            else min(4, len(providers) * 2)
+        )
+    elif index_profile:
+        adapter = govuk_index_source(link_source)
+        discovery_budget = 0 if single_page else 1
+    else:
+        adapter = link_source
+        discovery_budget = 0
     request = AcquisitionRequest(
         run_id=f"run-{uuid4().hex}",
         investigation_id=investigation_id or f"demo-{uuid4().hex}",
@@ -106,24 +161,31 @@ async def acquire(
         max_depth=0 if single_page else 2,
         budget=AcquisitionBudget(
             max_page_fetches=1 if single_page else 5,
-            max_discovery_requests=1 if index_profile and not single_page else 0,
+            max_discovery_requests=discovery_budget,
             max_elapsed_seconds=22,
             max_concurrency=3,
             max_retries_per_url=0,
             max_response_bytes=1_000_000,
         ),
     )
-    dns = PublicDnsLookup(monotonic() + request.budget.max_elapsed_seconds)
-    run = await collect(
-        request,
-        sources={adapter.policy.policy_id: adapter},
-        boundary=public_boundary(lookup=dns),
-        fetch_limits=(
-            None
-            if index_profile
-            else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
-        ),
+    dns = PublicDnsLookup(
+        monotonic() + request.budget.max_elapsed_seconds,
+        reuse_session=optimized,
+        cache_hosts=optimized,
     )
+    options = AcquisitionOptions(robots_pacing_seconds=0.25) if optimized else None
+    async with dns:
+        run = await collect(
+            request,
+            sources={adapter.policy.policy_id: adapter},
+            boundary=public_boundary(lookup=dns),
+            fetch_limits=(
+                None
+                if index_profile
+                else FetchLimits(max_redirects=2, request_timeout=8, read_timeout=4)
+            ),
+            options=options,
+        )
     run = run.model_copy(
         update={
             "budget": run.budget.model_copy(
@@ -149,7 +211,10 @@ def validate_capture(payload: dict) -> InvestigationRunResult:
         raise ValueError("the demo accepts only public-link-demo acquisitions")
     # Older versions record seed-only scope wording and leave resolver HTTP out of the total.
     link_source = PublicLinkSource.for_seed(run.request.seed_url)
-    current = [link_source.policy.ref]
+    current = [
+        link_source.policy.ref,
+        link_source.policy.ref.model_copy(update={"version": SEARCH_POLICY_VERSION}),
+    ]
     with suppress(ValueError):  # GOV.UK seeds have no index arm
         current.append(govuk_index_source(link_source).policy.ref)
     if run.request.source_policy not in current or run.connector is not ConnectorKind.PUBLIC:
