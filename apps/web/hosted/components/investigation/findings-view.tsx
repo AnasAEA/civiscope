@@ -64,18 +64,40 @@ function PassageItem({
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
   const relationshipLabel =
-    passage.relationship === "supports" ? "Supports" : passage.relationship === "contradicts" ? "Contradicts" : "Repeats";
+    passage.relationship === "supports"
+      ? "Supports"
+      : passage.relationship === "contradicts"
+        ? "Contradicts"
+        : passage.relationship === "disagrees"
+          ? "Statements disagree"
+          : "Repeats";
+  const origin =
+    passage.origin === "model"
+      ? "model_assisted"
+      : passage.origin === "rule"
+        ? "rule_derived"
+        : passage.relationship === "disagrees"
+          ? "no_finding"
+          : "repeated";
   return (
     <li
       className="space-y-2 rounded-lg border border-line bg-surface/60 p-3.5"
-      data-finding-origin={passage.origin === "model" ? "model_assisted" : passage.origin === "rule" ? "rule_derived" : "repeated"}
+      data-finding-origin={origin}
       data-relationship={passage.relationship}
       data-source-role={passage.source.role}
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <StatusBadge
           label={relationshipLabel}
-          tone={passage.relationship === "supports" ? "info" : passage.relationship === "contradicts" ? "danger" : "neutral"}
+          tone={
+            passage.relationship === "supports"
+              ? "info"
+              : passage.relationship === "contradicts"
+                ? "danger"
+                : passage.relationship === "disagrees"
+                  ? "warn"
+                  : "neutral"
+          }
         />
         {passage.origin === "model" ? <StatusBadge label="Model-assisted" tone="inferred" /> : null}
         {passage.origin === "rule" ? <StatusBadge label="Rule match" tone="observed" /> : null}
@@ -233,6 +255,8 @@ function UnsettledItem({
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Only an abstained row keeps passages that point somewhere. They stay visible, every side of them.
+  const weighed = [...claim.disagreeing, ...claim.conflicting, ...claim.supporting];
   return (
     <li
       className="space-y-3 rounded-xl border border-line bg-card p-4"
@@ -248,6 +272,17 @@ function UnsettledItem({
       <p className="text-[14px] leading-relaxed text-fg-2" data-field="interpretation">
         {claim.interpretation}
       </p>
+      {weighed.length > 0 ? (
+        <ul className="space-y-2.5" aria-label="Passages the comparison weighed" data-field="weighed-passages">
+          {weighed.map((passage, index) => (
+            <PassageItem
+              key={`${passage.span.artifact_version_id}:${passage.span.start}:${index}`}
+              passage={passage}
+              onSelectSpan={onSelectSpan}
+            />
+          ))}
+        </ul>
+      ) : null}
       {claim.repeated.length > 0 ? (
         <div className="space-y-2">
           <button

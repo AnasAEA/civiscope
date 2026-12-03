@@ -470,8 +470,7 @@ export function DossierWorkspace({
               <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
                 <li>
                   <strong>{FINDING_STANCE_LABELS.supporting}</strong> or <strong>{FINDING_STANCE_LABELS.conflicting}</strong>:
-                  a passage on another saved page supports or contradicts the claim. Both directions at once read as{" "}
-                  <strong>{FINDING_STANCE_LABELS.mixed}</strong>.
+                  the comparison found a passage on another saved page that supports or contradicts the claim.
                 </li>
                 <li>
                   <strong>Model-assisted</strong>: a language model, not an exact rule, made the match. It can be wrong, so
@@ -488,7 +487,9 @@ export function DossierWorkspace({
                 </li>
                 <li>
                   <strong>{FINDING_STANCE_LABELS.unresolved}</strong>: no passage on another saved page was close enough to
-                  support or contradict the claim. Civiscope does not rate the article as a whole.
+                  support or contradict the claim, or the comparison abstained because passages point both ways or one
+                  passage disagrees with itself. Those passages stay on the card. Civiscope does not rate the article as a
+                  whole.
                 </li>
               </ul>
               <p className="text-[13.5px] text-fg-2" data-field="coverage-summary">

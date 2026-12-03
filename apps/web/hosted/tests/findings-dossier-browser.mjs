@@ -15,7 +15,8 @@ import { chromium } from "playwright";
  * - open questions keep their request IDs, accept sources only on the latest version, and the
  *   contribute action lands in Help investigate with the request selected;
  * - version changes come from the versioned bundles and say a received source is not a verification;
- * - empty and insufficient states invent nothing; old deep links still work;
+ * - empty and insufficient states invent nothing; an abstained row is never a one-sided finding;
+ *   old deep links still work;
  * - axe and 320/390 px layouts on the new views.
  *
  * Every check runs and reports on its own, so one run lists all failures.
@@ -32,6 +33,7 @@ const JOB_DETERMINISTIC = "f1d0000000000000000000000000d371";
 const JOB_EMPTY = "f1d000000000000000000000000e0e01";
 const JOB_UNAVAILABLE = "f1d000000000000000000000000a0a01";
 const JOB_CONFLICT = "f1d00000000000000000000000c0f11c";
+const JOB_ABSTAINED = "f1d0000000000000000000000ab57a1d";
 const JOB_PRIVATE = "f1d000000000000000000000000b0b01";
 
 const CBS_URL = "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/";
@@ -43,6 +45,7 @@ const CLAIM_REQUESTS = [
 ];
 const CLAIM_SUPPORTED = ["clm_809427ac7d5a86ba2853931e9555f06b", "clm_df5a8ea0d35d46a60f8206f54db56902", REQ_SLOWED];
 const CLAIM_CONTRADICTED = "clm_4c887acb33702553b8027d9731193804";
+const CLAIM_ENERGY = "clm_809427ac7d5a86ba2853931e9555f06b";
 const VERDICT_WORDS = /\b(true|false|fake|accurate|inaccurate|misleading|verified|debunked|trustworthy)\b/i;
 
 async function loadFixture(name) {
@@ -143,6 +146,10 @@ async function axeViolations(page) {
   });
 }
 
+function quoteOf(item) {
+  return item.span.quote;
+}
+
 async function overflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -175,12 +182,26 @@ async function main() {
     source_independence: "unknown",
   });
 
+  // An abstention with a support on another page, the shape K2 derived from archived V2: the energy
+  // claim's row abstains because one of its passages holds statements that disagree. Spans unchanged.
+  const abstained = structuredClone(v2);
+  const abstainedRow = abstained.claim_comparisons.comparisons.find((row) => row.claim.claim_id === CLAIM_ENERGY);
+  abstainedRow.status = "abstains";
+  abstainedRow.reason = "conflicting_evidence";
+  const selfDisagreeing = abstainedRow.evidence.find((item) => item.relationship === "insufficient");
+  Object.assign(selfDisagreeing, {
+    reason: "conflicting_evidence",
+    detail: "Statements within this passage disagree.",
+    uncertainty: "No finding is drawn from this passage.",
+  });
+
   const summaries = {
     [JOB_CPI]: summaryFor(JOB_CPI, "CPI archived analyzer replay (#162)", [v1, v2]),
     [JOB_DETERMINISTIC]: summaryFor(JOB_DETERMINISTIC, "CPI frozen deterministic production V1", [frozen]),
     [JOB_EMPTY]: summaryFor(JOB_EMPTY, "CPI bundle without claim comparison", [empty]),
     [JOB_UNAVAILABLE]: summaryFor(JOB_UNAVAILABLE, "CPI bundle without analysis", [unavailable]),
     [JOB_CONFLICT]: summaryFor(JOB_CONFLICT, "CPI with a conflicting passage", [conflict], { visibility: "public_read", can_contribute: false }),
+    [JOB_ABSTAINED]: summaryFor(JOB_ABSTAINED, "CPI with an abstained claim", [abstained]),
   };
   const versionsByJob = {
     [JOB_CPI]: { 1: v1, 2: v2 },
@@ -188,6 +209,7 @@ async function main() {
     [JOB_EMPTY]: { 1: empty },
     [JOB_UNAVAILABLE]: { 1: unavailable },
     [JOB_CONFLICT]: { 1: conflict },
+    [JOB_ABSTAINED]: { 1: abstained },
   };
 
   const { child, origin } = await startHostedServer();
@@ -447,6 +469,50 @@ async function main() {
       assert.match(await summary.innerText(), /could not analyse this version/);
       assert.match(await page.locator('[data-section="open-questions"]').innerText(), /Evidence requests are not available for this version/);
       assert.equal(await page.locator('[data-section="open-question"]').count(), 0);
+    });
+
+    await check("An abstained claim is not settled, both sides stay readable, and it counts nowhere as support", async () => {
+      await page.goto(`${origin}/investigations/${JOB_ABSTAINED}?v=1`);
+      await summary.waitFor({ timeout: 20_000 });
+      const headline = await summary.locator('[data-field="findings-headline"]').innerText();
+      assert.match(headline, /2 claims with a supporting passage and 8 not settled \(1 where the saved passages disagree\)/);
+      assert.deepEqual(await summary.locator('[data-section="findings-counts"] dd.tabular-nums').allInnerTexts(), ["0", "2", "8"]);
+      assert.equal(await page.locator(`[data-section="findings-supporting"] [data-claim-id="${CLAIM_ENERGY}"]`).count(), 0);
+      assert.equal(await page.locator('[data-section="findings-supporting"] [data-section="claim-finding"]').count(), 2);
+      const unsettled = page.locator('[data-section="findings-unsettled"]');
+      const more = unsettled.getByRole("button", { name: /more unsettled/ });
+      if (await more.count()) await more.click();
+      const card = unsettled.locator(`[data-section="claim-finding"][data-claim-id="${CLAIM_ENERGY}"]`);
+      await card.waitFor({ timeout: 3000 });
+      assert.equal(await card.getAttribute("data-stance"), "unresolved");
+      assert.match(await card.innerText(), /Not settled by the evidence/);
+      assert.doesNotMatch(await card.innerText(), /Supporting passage found/);
+      assert.match(
+        await card.locator('[data-field="interpretation"]').innerText(),
+        /^A saved passage holds statements that disagree with each other, so the comparison left this claim unsettled\./
+      );
+      const weighed = card.locator('[data-field="weighed-passages"] > li');
+      assert.deepEqual(await weighed.evaluateAll((nodes) => nodes.map((n) => [n.dataset.relationship, n.dataset.findingOrigin])), [
+        ["disagrees", "no_finding"],
+        ["supports", "model_assisted"],
+      ]);
+      const disagreeing = weighed.nth(0);
+      assert.match(await disagreeing.innerText(), /Statements disagree/);
+      assert.match(await disagreeing.innerText(), /Statements within this passage disagree\./);
+      assert.match(await weighed.nth(1).innerText(), /Model-assisted/);
+      // Each side opens at its exact offsets in the saved copy.
+      for (const index of [0, 1]) {
+        const item = weighed.nth(index);
+        const quote = (await item.locator("blockquote").innerText()).trim().slice(1, -1);
+        await item.getByRole("button", { name: /^Read exact passage on / }).click();
+        await reader.waitFor({ timeout: 3000 });
+        assert.equal((await reader.locator("mark").allTextContents()).join(""), quote);
+        await reader.getByRole("button", { name: "Close reader" }).click();
+      }
+      assert.equal(quoteOf(selfDisagreeing), (await disagreeing.locator("blockquote").innerText()).trim().slice(1, -1));
+      assert.deepEqual(await axeViolations(page), []);
+      await card.scrollIntoViewIfNeeded();
+      if (shotsDir) await card.screenshot({ path: join(shotsDir, "abstained-finding-card-1440.png") });
     });
 
     await check("A conflicting passage is shown first and read-only investigations offer no action", async () => {
