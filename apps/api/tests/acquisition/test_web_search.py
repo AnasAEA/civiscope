@@ -3,12 +3,14 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from acq_support import page, request
 from pydantic import SecretStr
 
 from civiscope_api.acquisition.collector import collect
 from civiscope_api.acquisition.fetch import Fetcher, FetchOutcome
 from civiscope_api.acquisition.network import public_boundary
+from civiscope_api.acquisition.question_focus import QueryFocus
 from civiscope_api.acquisition.web_search import (
     BraveSearchProvider,
     OpenAlexSearchProvider,
@@ -371,17 +373,24 @@ def test_tavily_and_keyless_providers_enforce_post_flags_and_bounds(monkeypatch)
     assert {SEED, OFFICIAL, SCHOLAR} <= acquired_urls
 
 
-def test_reserved_search_capacity_prevents_hyperlinks_from_starving_search(monkeypatch):
+@pytest.mark.parametrize("focused", (False, True))
+def test_reserved_search_capacity_prevents_hyperlinks_from_starving_search(monkeypatch, focused):
     link1 = "https://bulletin.civiscope-demo.org/articles/related-1"
     link2 = "https://bulletin.civiscope-demo.org/articles/related-2"
     link3 = "https://bulletin.civiscope-demo.org/articles/related-3"
+    link4 = "https://editorial.civiscope-demo.org/articles/related-4"
+    if focused:
+        link1 = "https://updates.civiscope-demo.org/articles/related-1"
+        link2 = "https://analysis.civiscope-demo.org/articles/related-2"
+        link3 = "https://archive.civiscope-demo.org/articles/related-3"
+    fourth_link = f'<a href="{link4}">2024 global temperature update four</a>' if focused else ""
     tavily_resp = json.dumps(
         {
             "results": [
                 {
                     "url": OFFICIAL,
                     "title": "NOAA 2024 global temperature anomaly 1.55 C",
-                    "content": "Official NOAA 2024 global temperature dataset.",
+                    "content": "Official NOAA 2024 dataset. Ranking-only marker.",
                 }
             ]
         }
@@ -392,11 +401,12 @@ def test_reserved_search_capacity_prevents_hyperlinks_from_starving_search(monke
             f"<p>Global temperature in 2024 reached 1.55 °C above pre-industrial levels. "
             f'<a href="{link1}">2024 global temperature update one</a> '
             f'<a href="{link2}">2024 global temperature update two</a> '
-            f'<a href="{link3}">2024 global temperature update three</a>.</p>',
+            f'<a href="{link3}">2024 global temperature update three</a>. {fourth_link}</p>',
         ),
         link1: page("Update 1", "<p>Global temperature 2024 follow-up one.</p>"),
         link2: page("Update 2", "<p>Global temperature 2024 follow-up two.</p>"),
         link3: page("Update 3", "<p>Global temperature 2024 follow-up three.</p>"),
+        link4: page("Update 4", "<p>Global temperature 2024 follow-up four.</p>"),
         OFFICIAL: page("NOAA 2024", "<p>NOAA measured 2024 global temperature anomaly.</p>"),
     }
 
@@ -432,6 +442,9 @@ def test_reserved_search_capacity_prevents_hyperlinks_from_starving_search(monke
         (TavilySearchProvider(api_key=SecretStr("tvly-reserved-test")),),
         max_queries=1,
         reserved_search_pages=1,
+        question_focus=QueryFocus.from_question("How much did global temperature rise in 2024?")
+        if focused
+        else None,
     )
     run = asyncio.run(
         collect(
@@ -447,6 +460,8 @@ def test_reserved_search_capacity_prevents_hyperlinks_from_starving_search(monke
         )
     )
     acquired = {a.source_url for a in run.artifacts}
+    assert all(not e.hint for e in run.discovery_trace if e.method is DiscoveryMethod.SEARCH_INDEX)
+    assert "Ranking-only marker" not in run.model_dump_json()
     # Even with 3 seed hyperlinks and max_page_fetches=3, reserved search slot acquires NOAA.
     assert OFFICIAL in acquired
     assert len(acquired) == 3

@@ -349,7 +349,9 @@ class _Run:
             self.trace_dropped += 1
             return
         hint = candidate.hint
-        if self.cross_domain and candidate.method is DiscoveryMethod.SEARCH_INDEX:
+        if (
+            self.cross_domain or self.public_search
+        ) and candidate.method is DiscoveryMethod.SEARCH_INDEX:
             hint = ""
         if (stamp := candidate.index_timestamp) is not None:
             hint = f"Search index timestamp ({stamp.source_field}): {stamp.raw}"
@@ -382,7 +384,10 @@ class _Run:
             self.out_of_policy += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_OUT_OF_POLICY, None)
             return
-        score = relevance(self.vocabulary, f"{candidate.hint} {url_words(url)}")
+        hint = f"{candidate.hint} {url_words(url)}"
+        score = relevance(self.vocabulary, hint)
+        focus = self.public_links.question_focus if self.public_links else None
+        scope = focus.for_seed(self.seed).search_score(hint) if focus and self.seed else 0
         if previous is not None and score <= previous.score:
             return
         if depth > self.request.max_depth:
@@ -390,7 +395,11 @@ class _Run:
             self.depth_skipped += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_DEPTH, score)
             return
-        if candidate.method is not DiscoveryMethod.HYPERLINK and score < MIN_DISCOVERY_RELEVANCE:
+        if (
+            candidate.method is not DiscoveryMethod.HYPERLINK
+            and score < MIN_DISCOVERY_RELEVANCE
+            and not (scope >= 2 and score >= 0.08)
+        ):
             self.low_relevance += 1
             self._record(candidate, depth, FrontierDecision.SKIPPED_LOW_RELEVANCE, score)
             # A weak cross-domain search hit still leaves an in-scope hyperlink eligible.
@@ -429,7 +438,7 @@ class _Run:
         seed_publisher = self.web_source.publisher_for(self.seed.source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
-        def order(pending: _Pending) -> tuple[int, int, bool]:
+        def order(pending: _Pending) -> tuple[int, int, int, bool]:
             publisher = self.web_source.publisher_for(pending.candidate.url)
             slot = publisher_counts[publisher]
             publisher_counts[publisher] += 1
@@ -438,7 +447,15 @@ class _Run:
                 if self.public_search is not None
                 else 0
             )
-            return slot, priority, publisher == seed_publisher
+            focus = self.public_links.question_focus if self.public_links else None
+            scope = (
+                focus.for_seed(self.seed).search_score(
+                    f"{pending.candidate.hint} {url_words(pending.candidate.url)}"
+                )
+                if focus
+                else 0
+            )
+            return -scope, slot, priority, publisher == seed_publisher
 
         ordered = sorted(items, key=order)
         if (
@@ -515,7 +532,7 @@ class _Run:
             return
         if self.public_search is not None and discovered:
             additions = self.public_search.admit_search_candidates(
-                discovered, self.vocabulary, self.admitted_public_urls
+                discovered, self.vocabulary, self.admitted_public_urls, self.seed
             )
             if additions:
                 self.admitted_public_urls.update(url for url, _ in additions)
@@ -1299,10 +1316,12 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     run.close_alias(run.seed.source_url)
 
     if request.max_depth >= 1:
-        if not run.cross_domain:
+        search_first = run.cross_domain or (run.public_search and run.public_search.question_focus)
+        # Ranked search hits need access to the origin budget before seed navigation fills it.
+        if not search_first:
             run.acquisitions[-1] = run.consider_links(seed_result, 1)
         await run.discover_candidates(run.adapter.discover(run))
-        if run.cross_domain:
+        if search_first:
             run.acquisitions[-1] = run.consider_links(seed_result, 1)
     else:
         run.depth_skipped += sum(1 for link in seed_result.outgoing_links if link.in_policy)

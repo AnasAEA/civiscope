@@ -1,0 +1,409 @@
+import json
+import os
+from decimal import Decimal
+from pathlib import Path
+from time import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from test_public_web_runner import _html_page, _synthetic_capture
+
+from civiscope_api.acquisition.question_focus import QueryFocus
+from civiscope_api.acquisition.web_search import question_queries
+from civiscope_api.investigation.question_findings import metadata, normalize_amount
+
+SEED = "https://daily.civiscope-demo.org/news/awards"
+SOURCE = "https://results.civiscope-demo.org/official/awards"
+QUESTION = "Did Orion City win Men's Club of the Year at the 2027 NFA Awards?"
+QUESTION_FR = "Quel club a remporté le prix du club masculin aux NFA Awards 2027 ?"
+CONTEXT = {"question": QUESTION, "question_ref": "a" * 32}
+SEED_TITLE = "NFA Awards 2027: women’s club award goes to Orion City"
+SEED_TEXT = (
+    "<p>Orion City won Women's Club of the Year at the 2027 NFA Awards.</p>"
+    "<p>Claire Martinmercredi 2 décembre 2027 - 20:08</p>"
+    "<p>— NFA (@NFA_Official) 2 décembre 2027</p>"
+    '<p><a href="https://daily.civiscope-demo.org/tag/bourse">'
+    "La Bourse termine la journée en hausse</a></p>"
+)
+
+
+class EqualRanking:
+    def embed(self, texts):
+        # Every eligible passage ties. Scope must reject negatives before ranking.
+        return np.ones((len(texts), 2))
+
+
+@pytest.fixture
+def demo(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_demo
+    import public_web_live
+
+    if os.environ.get("QUESTION_REPLAY_REAL_E5") != "1":
+        monkeypatch.setattr(
+            public_web_demo,
+            "comparator_from_env",
+            lambda: SimpleNamespace(models=SimpleNamespace(encoder=EqualRanking())),
+        )
+    return public_web_demo, public_web_live
+
+
+def capture(monkeypatch, url, title, text, investigation_id="demo-questions", language="en"):
+    html = _html_page(title, text).replace("<html>", f'<html lang="{language}">')
+    return _synthetic_capture(monkeypatch, url, {url: html}, investigation_id)
+
+
+def read_bundle(demo, question, initial, extras=()):
+    module, live = demo
+    context = {**CONTEXT, "question": question}
+    if extras:
+        value = module.reassemble({"runs": [initial, *extras], "question_context": context})
+    else:
+        value = module.analyze({"capture": initial, "question_context": context}, [])
+    encoded = live.encode(value)
+    assert question not in encoded.decode()
+    bundle = json.loads(encoded)
+    findings = bundle["question_findings"]
+    assert findings["version_record_id"] == bundle["version_record_id"]
+    assert findings["machine_version_id"] == bundle["machine_version"]["machine_version_id"]
+    assert list(findings["actionable_request_ids"]) == [
+        row["request_id"]
+        for row in bundle["evidence_requests"]["requests"]
+        if row["gap"]["state"] == "open"
+    ]
+    artifacts = {a["version_id"]: a for a in bundle["run_result"]["artifacts"]}
+    for passage in findings["passages"]:
+        span = passage["span"]
+        assert (
+            artifacts[span["artifact_version_id"]]["text"][span["start"] : span["end"]]
+            == span["quote"]
+        )
+    return bundle, findings
+
+
+@pytest.mark.parametrize("question", (QUESTION, QUESTION_FR))
+@pytest.mark.parametrize(
+    ("language", "title", "body"),
+    (
+        (
+            "en",
+            "NFA Awards 2027 winners",
+            "<p>Northport Athletic won Men's Club of the Year at the NFA Awards 2027.</p>",
+        ),
+        (
+            "fr",
+            "Palmarès des NFA Awards 2027",
+            "<h2>Meilleur club masculin</h2><p>Le gagnant : Northport Athletic (Irlande)</p>",
+        ),
+    ),
+)
+def test_matched_award_answers(monkeypatch, demo, question, language, title, body):
+    seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    source = capture(monkeypatch, SOURCE, title, body, language=language)
+    _, result = read_bundle(demo, question, seed, [source])
+    assert result["status"] == "sufficient"
+    assert [row["role"] for row in result["passages"]] == ["answer"]
+    assert "Northport Athletic" in result["passages"][0]["span"]["quote"]
+
+
+@pytest.mark.parametrize(
+    ("title", "body", "status"),
+    (
+        (
+            "NFA Awards 2027 winners",
+            "Northport Athletic won Women's Club of the Year at the NFA Awards 2027.",
+            "insufficient",
+        ),
+        (
+            "NFA Awards 2027 winners",
+            "Northport Athletic won Men's National Team of the Year at the NFA Awards 2027.",
+            "insufficient",
+        ),
+        (
+            "NFA Awards 2027 preview",
+            "Northport Athletic won Men's Club of the Year at the 2026 NFA Awards.",
+            "insufficient",
+        ),
+        (
+            "RPL Awards 2027 winners",
+            "Northport Athletic won Men's Club of the Year at the 2027 RPL Awards.",
+            "insufficient",
+        ),
+        (
+            "NFA Awards 2027 shortlist",
+            "Northport Athletic is a finalist for Men's Club of the Year at the NFA Awards 2027.",
+            "partial",
+        ),
+        (
+            "NFA Awards 2027",
+            "— NFA (@handle) Men's Club of the Year: Northport Athletic",
+            "insufficient",
+        ),
+        (
+            "NFA Awards 2027",
+            "Northport Athletic did not win Men's Club of the Year at the NFA Awards 2027.",
+            "partial",
+        ),
+    ),
+)
+def test_nearby_award_passages_do_not_answer(monkeypatch, demo, title, body, status):
+    init = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    source = capture(monkeypatch, SOURCE, title, f"<p>{body}</p>")
+    bundle, result = read_bundle(demo, QUESTION, init, [source])
+    assert result["status"] == status
+    assert all(row["role"] == "context" for row in result["passages"])
+    assert len(result["actionable_request_ids"]) == 1
+    assert bundle["evidence_requests"]["requests"][0]["target"] is None
+
+
+def test_conflicting_award_results_show_both_citations(monkeypatch, demo):
+    init = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    first = capture(
+        monkeypatch,
+        SOURCE,
+        "NFA Awards 2027 winners",
+        "<p>Northport Athletic won Men's Club of the Year at the NFA Awards 2027.</p>",
+    )
+    second = capture(
+        monkeypatch,
+        "https://other.civiscope-demo.net/news/results",
+        "NFA Awards 2027 winners",
+        "<p>Seaview Rangers won Men's Club of the Year at the NFA Awards 2027.</p>",
+    )
+    _, result = read_bundle(demo, QUESTION, init, [first, second])
+    assert result["status"] == "conflicting"
+    assert len(result["passages"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("title", "body", "needle"),
+    (
+        (
+            "US CPI October 2027",
+            "The US Consumer Price Index rose 0.4% on a monthly basis in October 2027.",
+            "0.4%",
+        ),
+        (
+            "IPC américain, octobre 2027",
+            "L’IPC américain a augmenté de 0,4 % sur un mois en octobre 2027.",
+            "0,4 %",
+        ),
+        (
+            "US CPI October 2027",
+            "The 10 November statistics release shows US consumer prices up 0.4% month on "
+            "month and core prices up 0.3%.",
+            "0.4%",
+        ),
+        (
+            "US CPI October 2027",
+            "October's monthly inflation slowed from September, when headline inflation rose 0.6%.",
+            None,
+        ),
+        (
+            "US CPI October 2027",
+            "The US Core Consumer Price Index rose 0.4% on a monthly basis in October 2027.",
+            None,
+        ),
+        (
+            "Canada CPI October 2027",
+            "Canada’s Consumer Price Index rose 0.4% on a monthly basis in October 2027.",
+            None,
+        ),
+        (
+            "US CPI October 2027",
+            "The US Consumer Price Index rose 0.4% year over year in October 2027.",
+            None,
+        ),
+        (
+            "IPC américain, octobre 2027",
+            "L’IPC américain a ralenti avec les prix de l’essence qui ont baissé de 9,4 % "
+            "sur un mois en octobre 2027.",
+            None,
+        ),
+        (
+            "US CPI October 2027",
+            "The US Consumer Price Index rose 0.6% on a monthly basis in September 2027.",
+            None,
+        ),
+        (
+            "US CPI October 2027",
+            "US CPI October 2027: prices rose 0.4% annually, but why is the monthly rate missing?",
+            None,
+        ),
+        (
+            "US CPI October 2027",
+            "Economists expected the US Consumer Price Index "
+            "to increase 0.4% monthly in October 2027.",
+            None,
+        ),
+    ),
+)
+@pytest.mark.parametrize(
+    "question",
+    (
+        "How much did US headline CPI rise on a monthly basis in October 2027?",
+        "De combien l’IPC américain d’ensemble a-t-il augmenté sur un mois en octobre 2027 ?",
+    ),
+)
+def test_monthly_measure_is_bound_to_geography_period_and_value(
+    monkeypatch, demo, title, body, needle, question
+):
+    run = capture(monkeypatch, SEED, title, f"<p>{body}</p>")
+    _, result = read_bundle(demo, question, run)
+    if needle:
+        assert result["status"] == "sufficient"
+        assert needle in result["passages"][0]["span"]["quote"]
+    else:
+        assert result["status"] in {"partial", "insufficient"}
+        assert all(row["role"] == "context" for row in result["passages"])
+
+
+def test_question_codes_do_not_forward_free_text(monkeypatch, demo):
+    module, _ = demo
+    run = module.validate_capture(capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT))
+    question = QUESTION_FR + " Contact privateperson@example.org, case 2039, PhantomAvenue."
+    focus = QueryFocus.from_question(question)
+    argument = focus.argument()
+    assert QueryFocus.from_argument(argument) == focus
+    queries = question_queries(run.artifacts[0], focus, run.passage_structure)
+    assert len(queries) == 2
+    assert "NFA Awards 2027" in queries[0]
+    assert "masculin" in queries[0]
+    assert "men" in queries[1]
+    assert all(len(q) <= 100 and len(q.split()) <= 8 for q in queries)
+    assert not any(
+        term in " ".join((argument, *queries))
+        for term in ("privateperson", "2039", "PhantomAvenue")
+    )
+    with pytest.raises(ValueError, match="invalid question focus"):
+        QueryFocus.from_argument("1,fr,free-user-text")
+
+
+def test_french_metadata_and_numbers():
+    assert normalize_amount("0,4", "fr") == Decimal("0.4")
+    assert normalize_amount("1\u202f234,50", "fr") == normalize_amount("1,234.50", "en")
+    for line in (
+        "Claire Martinmercredi 2 décembre 2027 - 20:08",
+        "— NFA (@NFA_Official) December 2, 2027",
+        "Publié le 2 décembre 2027",
+        "Crédit photo : Conférence nationale",
+        "Lire aussi : d’autres articles",
+    ):
+        assert metadata(line)
+
+
+def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, demo):
+    module, hosted = demo
+    from public_web_cloud import Execution, MemoryStore
+
+    job_resource = "projects/example/locations/europe-west9/jobs/collect"
+    owner, guest, proxy = "1" * 32, "2" * 32, "3" * 64
+    api = "/v1/demo/jobs"
+    calls = []
+
+    class Recorder:
+        async def start(self, args):
+            calls.append(args)
+            return f"{job_resource}/executions/collect-{len(calls)}"
+
+        async def get(self, name):
+            return Execution(name, "succeeded")
+
+    async def analyzer(payload):
+        result = module.analyze(payload, []) if "capture" in payload else module.reassemble(payload)
+        return json.loads(hosted.encode(result))
+
+    state = hosted.LiveJobs(
+        MemoryStore(), Recorder(), analyzer, 4, int(time()) + 600, question_findings=True
+    )
+    app = hosted.service()
+    hosted.gateway_routes(app, lambda: state, proxy, job_resource)
+    private_text = QUESTION + " rédaction-private@example.org"
+
+    def headers(actor=None):
+        return {"X-Live-Key": proxy, **({"X-Live-Actor": actor} if actor else {})}
+
+    def callback(client, capture, version):
+        _, job_id, operation, nonce, *_ = calls[-1]
+        return client.post(
+            f"/internal/capture/{job_id}",
+            json=capture,
+            headers={
+                "X-Live-Operation": operation,
+                "X-Live-Nonce": nonce,
+                "X-Live-Execution": f"collect-{version}",
+            },
+        )
+
+    with TestClient(app) as client:
+        start = client.post(
+            api,
+            headers=headers(owner),
+            json={"mode": "live", "url": SEED, "question": private_text},
+        )
+        assert start.status_code == 202
+        start = start.json()
+        base = f"{api}/{start['id']}"
+        assert "rédaction-private@example.org" not in " ".join(calls[0])
+        assert QueryFocus.from_argument(calls[0][-1]).cues >= {"winner", "men", "club"}
+        assert client.get(base, headers=headers(guest)).status_code == 404
+        assert (
+            callback(
+                client, capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT, f"demo-{start['id']}"), 1
+            ).status_code
+            == 204
+        )
+        v1 = client.get(f"{base}/versions/1", headers=headers(owner)).json()
+        sidecar1 = v1["question_findings"]
+        assert sidecar1["status"] == "insufficient"
+        assert sidecar1["question_ref"] == start["question_context"]["question_ref"]
+        assert private_text not in json.dumps(v1, ensure_ascii=False)
+        (request_id,) = sidecar1["actionable_request_ids"]
+
+        changed = client.post(
+            f"{base}/visibility",
+            headers=headers(owner),
+            json={
+                "visibility": "public_open",
+                "question": "Updated public wording",
+            },
+        )
+        assert changed.json()["question_context"]["question"] == private_text
+        assert client.get(base, headers=headers()).json()["question_context"] is None
+        assert client.get(base, headers=headers(guest)).json()["question_context"] is None
+        sent = client.post(
+            f"{base}/contribute",
+            headers=headers(guest),
+            json={
+                "url": SOURCE,
+                "evidence_request_id": request_id,
+                "version_record_id": sidecar1["version_record_id"],
+            },
+        )
+        assert sent.status_code == 202, sent.text
+        assert calls[-1][-1] == "single"
+        result_html = "<p>Northport Athletic won Men's Club of the Year at the NFA Awards 2027.</p>"
+        assert (
+            callback(
+                client,
+                capture(
+                    monkeypatch,
+                    SOURCE,
+                    "NFA Awards 2027 results",
+                    result_html,
+                    f"demo-{start['id']}",
+                ),
+                2,
+            ).status_code
+            == 204
+        )
+        v2 = client.get(f"{base}/versions/2", headers=headers()).json()
+        sidecar2 = v2["question_findings"]
+        assert sidecar2["status"] == "sufficient"
+        assert sidecar2["question_ref"] == sidecar1["question_ref"]
+        assert sidecar2["version_record_id"] != sidecar1["version_record_id"]
+        assert sidecar2["machine_version_id"] != sidecar1["machine_version_id"]
+        assert sidecar2["actionable_request_ids"] == []
+        assert client.get(f"{base}/versions/1", headers=headers()).json() == v1

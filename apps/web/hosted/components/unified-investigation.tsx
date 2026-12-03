@@ -27,6 +27,7 @@ import {
 } from "@/lib/live-participation";
 import { parseArtifact, parseInvestigation } from "@/lib/receipt-parse";
 import { buildVersionChanges } from "../lib/citizen-findings";
+import type { CitizenLocale } from "../lib/citizen-api";
 import {
   citizenIdToken,
   mapFirebaseAuthError,
@@ -118,6 +119,7 @@ export function UnifiedInvestigation({
   initialVersion = null,
   initialContributeId = null,
   initialTab = "findings",
+  findingsLocale = "en",
   citizenConfig,
 }: {
   mode: "start" | "detail";
@@ -125,6 +127,7 @@ export function UnifiedInvestigation({
   initialVersion?: number | null;
   initialContributeId?: string | null;
   initialTab?: InvestigationTabId;
+  findingsLocale?: CitizenLocale;
   citizenConfig: CitizenClientConfig | null;
 }) {
   const [authReady, setAuthReady] = useState(!citizenConfig);
@@ -917,6 +920,15 @@ export function UnifiedInvestigation({
         })
       : null;
 
+  const questionContext = job?.question_context;
+  const citizenQuestion = questionContext?.question ?? null;
+  const legacyQuestion = questionContext === undefined && bundle?.questionFindings === undefined
+    ? job?.directory?.question : null;
+  const headerQuestion = bundle ? legacyQuestion : citizenQuestion ?? legacyQuestion;
+  const dossierBundle = bundle?.questionFindings && (
+    !citizenQuestion?.trim() || questionContext?.question_ref !== bundle.questionFindings.question_ref
+  ) ? { ...bundle, questionFindings: null } : bundle;
+
   return (
     <div className="space-y-8">
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[14px] text-fg-3">
@@ -939,8 +951,8 @@ export function UnifiedInvestigation({
           {activeVersion ? <StatusBadge label={`Version ${activeVersion}`} tone="info" /> : null}
         </div>
         <h1 className="text-h1">{job?.directory?.title ?? "Live public-web investigation"}</h1>
-        {job?.directory?.question ? (
-          <p className="max-w-[65ch] text-lead text-fg-2">{job.directory.question}</p>
+        {headerQuestion ? (
+          <p className="max-w-[65ch] text-lead text-fg-2">{headerQuestion}</p>
         ) : null}
 
         <VersionTimeline
@@ -1025,15 +1037,18 @@ export function UnifiedInvestigation({
         </p>
       ) : null}
 
-      {bundle ? (
+      {dossierBundle ? (
         <div id="evidence-requests" className="space-y-8">
           <DossierWorkspace
-            bundle={bundle}
+            bundle={dossierBundle}
+            citizenQuestion={citizenQuestion}
+            findingsLocale={findingsLocale}
             access={access}
             defaultTab={initialContributeId ? "evidence" : initialTab}
             onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
             onSelectSource={handleSelectSource}
             onContributeRequest={handleContributeClick}
+            contributionRequestId={selectedRequestId}
             contributionPanel={
               selectedRequestId ? (
                 <section
