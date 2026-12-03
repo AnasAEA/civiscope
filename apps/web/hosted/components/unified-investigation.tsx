@@ -2,8 +2,7 @@
 
 import type { User } from "firebase/auth";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ComparisonProfileNotice } from "@/components/claim-comparison-panel";
 import { EvidenceNeeded } from "@/components/evidence-needed";
@@ -39,6 +38,15 @@ import {
 } from "../lib/citizen-auth";
 import type { CitizenClientConfig } from "../lib/citizen-config";
 import {
+  classifySubmissionError,
+  clearSubmissionDraft,
+  DEFAULT_SUBMISSION_DRAFT,
+  loadSubmissionDraft,
+  saveSubmissionDraft,
+  type SubmissionDraft,
+  type SubmissionErrorFeedback,
+} from "../lib/investigation-submission";
+import {
   fetchLiveJob,
   fetchLiveJobResult,
   LiveApiError,
@@ -48,6 +56,7 @@ import {
   type LiveJobSummary,
 } from "../lib/live-api-client";
 import { GoogleMark } from "./google-mark";
+import { InvestigationSubmission } from "./investigation-submission";
 
 const PARSERS = {
   parseArtifact,
@@ -105,19 +114,17 @@ export function UnifiedInvestigation({
   initialContributeId?: string | null;
   citizenConfig: CitizenClientConfig | null;
 }) {
-  const router = useRouter();
   const [authReady, setAuthReady] = useState(!citizenConfig);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
 
-  // Start form state
-  const [seedUrl, setSeedUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [question, setQuestion] = useState("");
-  const [visibility, setVisibility] = useState<LiveVisibility>("private");
+  // Start form state (delegated to InvestigationSubmission)
+  const [submissionDraft, setSubmissionDraft] = useState<SubmissionDraft>(DEFAULT_SUBMISSION_DRAFT);
   const [startBusy, setStartBusy] = useState(false);
-  const [startError, setStartError] = useState("");
+  const [startError, setStartError] = useState<SubmissionErrorFeedback | null>(null);
+  const [submittedJob, setSubmittedJob] = useState<LiveJobSummary | null>(null);
+  const startLockRef = useRef(false);
 
   // Detail state
   const [job, setJob] = useState<LiveJobSummary | null>(null);
@@ -240,36 +247,154 @@ export function UnifiedInvestigation({
     return () => window.clearInterval(timer);
   }, [getToken, job, jobId, mode]);
 
-  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setStartError("");
-    const check = validateLiveSeedUrl(seedUrl);
+  // Restore saved submission draft in start mode after hydration
+  useEffect(() => {
+    if (mode !== "start") return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const restored = loadSubmissionDraft();
+      if (restored) {
+        setSubmissionDraft(restored);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  // Poll submitted job in start mode while active so phases reflect real backend progress
+  useEffect(() => {
+    if (mode !== "start" || !submittedJob || !isActiveJob(submittedJob)) return;
+    let cancelled = false;
+    const pollJobId = submittedJob.id;
+    const timer = window.setInterval(async () => {
+      try {
+        const token = await getToken();
+        const next = await fetchLiveJob(pollJobId, token);
+        if (cancelled) return;
+        setSubmittedJob(next);
+        if (!isActiveJob(next) && (next.state === "complete" || next.state === "partial")) {
+          clearSubmissionDraft();
+        }
+      } catch {
+        // Keep polling gracefully on transient errors
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [getToken, mode, submittedJob]);
+
+  function handleDraftChange(next: SubmissionDraft) {
+    setSubmissionDraft(next);
+    saveSubmissionDraft(next);
+    if (startError) setStartError(null);
+  }
+
+  async function handleStartSubmission(cleanUrl: string) {
+    if (startLockRef.current) return;
+    setStartError(null);
+    setAuthError("");
+
+    const check = validateLiveSeedUrl(cleanUrl);
     if (!check.ok) {
-      setStartError(check.error);
+      setStartError(
+        classifySubmissionError({
+          status: 422,
+          code: "invalid_public_url",
+          message: check.error,
+        })
+      );
       return;
     }
-    const token = await getToken();
-    if (!token) {
-      setStartError("Sign in with Google before starting an investigation.");
-      return;
-    }
-    setStartBusy(true);
+
+    startLockRef.current = true;
     try {
+      let activeUser = user;
+      if (!activeUser) {
+        if (!citizenConfig) {
+          setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+          return;
+        }
+        setAuthBusy(true);
+        try {
+          activeUser = await signInCitizenWithGoogle(citizenConfig, true);
+          setUser(activeUser);
+        } catch (err) {
+          setAuthError(mapFirebaseAuthError(err));
+          return;
+        } finally {
+          setAuthBusy(false);
+        }
+      }
+
+      if (!citizenConfig || !activeUser) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+
+      setStartBusy(true);
+      let token: string | null = null;
+      try {
+        token = await citizenIdToken(citizenConfig, activeUser);
+      } catch {
+        token = null;
+      }
+      if (!token) {
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        return;
+      }
+
       const created = await startLiveInvestigation(
         {
           url: check.url,
-          visibility,
-          title: title.trim() || undefined,
-          question: question.trim() || undefined,
+          visibility: submissionDraft.visibility,
+          title: submissionDraft.title.trim() || undefined,
+          question: submissionDraft.question.trim() || undefined,
         },
         token
       );
-      router.push(`/investigations/${created.id}`);
+      setSubmittedJob(created);
+      if (!isActiveJob(created) && (created.state === "complete" || created.state === "partial")) {
+        clearSubmissionDraft();
+      }
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : "Could not start the investigation.");
+      if (err instanceof LiveApiError) {
+        setStartError(
+          classifySubmissionError({
+            status: err.status,
+            code: err.code,
+            message: err.message,
+            retryAfter: err.retryAfter,
+          })
+        );
+      } else {
+        setStartError(
+          classifySubmissionError({
+            message: err instanceof Error ? err.message : "Could not start the investigation.",
+          })
+        );
+      }
     } finally {
       setStartBusy(false);
+      startLockRef.current = false;
     }
+  }
+
+  function handleEditAndRetry() {
+    setSubmittedJob(null);
+    setStartError(null);
+    saveSubmissionDraft(submissionDraft);
+  }
+
+  function handleStartAnother() {
+    setSubmittedJob(null);
+    setStartError(null);
+    setAuthError("");
+    setSubmissionDraft(DEFAULT_SUBMISSION_DRAFT);
+    clearSubmissionDraft();
   }
 
   async function handleVisibilityChange(nextVisibility: LiveVisibility) {
@@ -374,148 +499,24 @@ export function UnifiedInvestigation({
   }
 
   if (mode === "start") {
+    const signedInLabel = user ? user.displayName || user.email || "Google account" : null;
     return (
-      <div className="mx-auto max-w-3xl space-y-8">
-        <div>
-          <p className="hosted-kicker">Open citizen investigation</p>
-          <h1 className="text-h1 mt-2">Start a public-web investigation</h1>
-          <p className="mt-4 text-lead text-fg-2">
-            Submit a public HTTPS news or report URL. Civiscope tries to save dated copies of accessible pages,
-            maps observed links and shared passages, and surfaces open evidence requests.
-          </p>
-        </div>
-
-        {!authReady ? (
-          <div className="hosted-panel">Checking your session…</div>
-        ) : !user ? (
-          <section className="hosted-panel citizen-card space-y-4" data-section="unified-start-auth">
-            <h2 className="text-[20px] font-semibold text-fg">Sign in to start an investigation</h2>
-            <p className="text-[15px] leading-relaxed text-fg-2">
-              Use your Google account once across Civiscope. New investigations default to Private and only appear in
-              the public directory if you explicitly publish them.
-            </p>
-            {authError ? (
-              <p role="alert" className="form-alert">
-                {authError}
-              </p>
-            ) : null}
-            <div className="workspace-toolbar">
-              {citizenConfig ? (
-                <button
-                  type="button"
-                  className="button-primary inline-flex items-center gap-2"
-                  disabled={authBusy}
-                  onClick={() => void handleInlineGoogleSignIn()}
-                >
-                  <GoogleMark />
-                  {authBusy ? "Signing in…" : "Sign in with Google"}
-                </button>
-              ) : null}
-              <Link href="/login" className="button-secondary">
-                Sign-in options
-              </Link>
-              <Link href="/cases" className="button-secondary">
-                Explore public investigations
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <form onSubmit={(e) => void handleStartSubmit(e)} className="hosted-panel citizen-card space-y-6">
-            <div className="space-y-2">
-              <label htmlFor="unified-seed-url" className="block text-[14px] font-semibold text-fg">
-                Public article URL (HTTPS)
-              </label>
-              <input
-                id="unified-seed-url"
-                type="url"
-                required
-                placeholder="https://example.org/news/article-path"
-                value={seedUrl}
-                onChange={(e) => setSeedUrl(e.target.value)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2.5 text-[15px] text-fg"
-              />
-              <p className="text-[13px] text-fg-3">
-                Use a canonical public HTTPS article URL without tracking query parameters.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="unified-title" className="block text-[14px] font-semibold text-fg">
-                  Investigation title (optional)
-                </label>
-                <input
-                  id="unified-title"
-                  type="text"
-                  maxLength={160}
-                  placeholder="Short descriptive title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14px] text-fg"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="unified-question" className="block text-[14px] font-semibold text-fg">
-                  Verification question (optional)
-                </label>
-                <input
-                  id="unified-question"
-                  type="text"
-                  maxLength={280}
-                  placeholder="What claim or source needs primary evidence?"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14px] text-fg"
-                />
-              </div>
-            </div>
-
-            <fieldset className="space-y-3">
-              <legend className="text-[14px] font-semibold text-fg">Visibility</legend>
-              <div className="grid gap-3">
-                {VISIBILITY_OPTIONS.map((opt) => (
-                  <label
-                    key={opt.value}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors ${
-                      visibility === opt.value
-                        ? "border-accent-strong bg-band/40"
-                        : "border-line bg-surface hover:border-line-2"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="visibility"
-                      value={opt.value}
-                      checked={visibility === opt.value}
-                      onChange={() => setVisibility(opt.value)}
-                      className="mt-1"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-[14.5px] font-semibold text-fg">{opt.label}</span>
-                      <span className="mt-0.5 block text-[13.5px] text-fg-2">{opt.description}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            {startError ? (
-              <p role="alert" className="form-alert">
-                {startError}
-              </p>
-            ) : null}
-
-            <div className="workspace-toolbar">
-              <button type="submit" className="button-primary" disabled={startBusy}>
-                {startBusy ? "Starting investigation…" : "Start investigation"}
-              </button>
-              <Link href="/dashboard" className="button-secondary">
-                Back to Citizen Portal
-              </Link>
-            </div>
-          </form>
-        )}
-      </div>
+      <InvestigationSubmission
+        draft={submissionDraft}
+        onDraftChange={handleDraftChange}
+        authReady={authReady}
+        signedInLabel={signedInLabel}
+        googleSignInAvailable={Boolean(citizenConfig)}
+        authBusy={authBusy}
+        authError={authError || null}
+        onSignIn={handleInlineGoogleSignIn}
+        submitting={startBusy}
+        submitError={startError}
+        onSubmit={handleStartSubmission}
+        activeJob={submittedJob}
+        onEditAndRetry={handleEditAndRetry}
+        onStartAnother={handleStartAnother}
+      />
     );
   }
 
