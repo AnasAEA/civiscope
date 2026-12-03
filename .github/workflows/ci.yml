@@ -136,6 +136,15 @@ jobs:
           CIVISCOPE_SCREENSHOT_DIR: ${{ runner.temp }}/citizen-evidence
       - run: corepack pnpm test:hosted:admin-browser
       - run: corepack pnpm test:hosted:auth-modes-browser
+      - run: node hosted/tests/public-directory-browser.mjs
+        env:
+          CIVISCOPE_DIRECTORY_SCREENSHOTS: ${{ runner.temp }}/public-directory
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-directory-screenshots
+          path: ${{ runner.temp }}/public-directory/*.png
+          if-no-files-found: error
+          retention-days: 30
       # Hosted citizen mode only starts from the synthetic (nonce CSP) build, which CI didn't
       # build before. It reuses the reader build's cache and replaces it in hosted/.next.
       - run: HOSTED_READER_BUILD_PROFILE=synthetic corepack pnpm build:hosted
