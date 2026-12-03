@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Fire Drill | Civiscope</title>
+  <link rel="icon" href="civiscope-mark.svg">
+  <link rel="preload" href="fonts/Inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/GoogleSansFlex-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="flex min-h-dvh flex-col" data-chrome="app">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink">Skip to main content</a>
+
+  <div data-slot="sidebar-wrapper" class="group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar">
+    <!-- shadcn Sidebar, variant "inset", collapsible "icon": the same frame as the administrator console -->
+    <div id="sidebar" class="group peer hidden text-sidebar-foreground md:block" data-state="expanded" data-collapsible="" data-variant="inset" data-side="left" data-slot="sidebar">
+      <div data-slot="sidebar-gap" class="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=offcanvas]:w-0 group-data-[side=right]:rotate-180 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"></div>
+      <div data-slot="sidebar-container" class="fixed inset-y-0 left-0 z-10 hidden h-svh w-(--sidebar-width) p-2 transition-[left,right,width] duration-200 ease-linear group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] md:flex">
+        <div data-sidebar="sidebar" data-slot="sidebar-inner" class="flex h-full w-full flex-col bg-sidebar">
+          <div data-slot="sidebar-header" data-sidebar="header" class="flex flex-col gap-2 p-2">
+            <ul data-slot="sidebar-menu" data-sidebar="menu" class="flex w-full min-w-0 flex-col gap-1">
+              <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+                <a href="#workflow" data-size="lg" class="peer/menu-button flex h-12 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 [&>span:last-child]:truncate">
+                  <img src="civiscope-mark.svg" alt="" width="32" height="32" class="size-8 shrink-0 rounded-lg">
+                  <span class="grid leading-tight">
+                    <span class="font-semibold text-sidebar-accent-foreground">Civiscope</span>
+                    <span class="text-[13px] text-sidebar-foreground">Fire Drill</span>
+                  </span>
+                </a>
+              </li>
+            </ul>
+          </div>
+          <div data-slot="sidebar-content" data-sidebar="content" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden">
+            <div data-slot="sidebar-group" data-sidebar="group" class="relative flex w-full min-w-0 flex-col p-2">
+              <div data-slot="sidebar-group-label" data-sidebar="group-label" class="flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0">Red-team drill</div>
+              <div data-slot="sidebar-group-content" data-sidebar="group-content" class="w-full text-sm">
+                <ul id="section-nav" data-slot="sidebar-menu" data-sidebar="menu" class="flex w-full min-w-0 flex-col gap-1" role="tablist" aria-label="Fire Drill sections" aria-orientation="vertical"></ul>
+              </div>
+            </div>
+            <div data-slot="sidebar-group" data-sidebar="group" class="relative mt-auto flex w-full min-w-0 flex-col p-2">
+              <p class="px-2 pb-2 text-[13px] leading-snug text-sidebar-foreground group-data-[collapsible=icon]:hidden">Simulated attacks, scored on this computer. Nothing is published.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main id="main" tabindex="-1" data-slot="sidebar-inset" class="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">
+      <div class="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+        <button id="sidebar-trigger" type="button" data-sidebar="trigger" data-slot="sidebar-trigger" class="-ml-1 hidden size-7 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:inline-flex [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
+          <span data-icon="panel"></span><span class="sr-only">Toggle Sidebar</span>
+        </button>
+        <div data-orientation="vertical" role="none" data-slot="separator" class="mx-2 hidden shrink-0 bg-border data-[orientation=vertical]:h-4 data-[orientation=vertical]:w-px md:block"></div>
+        <p class="min-w-0 flex-1 truncate text-[15px] text-muted-foreground">Fire Drill<span id="crumb" class="text-foreground"></span></p>
+        <span id="engine-meta" class="hidden items-center gap-2 sm:flex"></span>
+      </div>
+
+      <div class="dash-content flex flex-1 flex-col gap-6 px-4 py-6 lg:px-8 lg:py-8">
+        <nav id="mobile-tabs" class="-mx-1 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none] md:hidden" role="tablist" aria-label="Fire Drill sections"></nav>
+
+        <header class="citizen-hero">
+          <div class="citizen-hero-identity">
+            <p class="hosted-kicker">Fire Drill</p>
+            <h1 class="break-normal">Red-team the claim checker</h1>
+            <p class="citizen-hero-meta">
+              <span class="cs-badge cs-badge--warn">Simulated</span>
+              <span id="run-meta">Loading the latest run</span>
+            </p>
+          </div>
+          <div class="citizen-hero-actions">
+            <label class="sr-only" for="mode">Attackers</label>
+            <select id="mode" class="field-input w-auto">
+              <option value="templates">Template attacks</option>
+              <option value="hybrid">Templates, then the model</option>
+              <option value="agent">Model only</option>
+            </select>
+            <label class="sr-only" for="budget">Model turns</label>
+            <select id="budget" class="field-input w-auto" disabled>
+              <option value="12">12 model turns</option>
+              <option value="24" selected>24 model turns</option>
+              <option value="48">48 model turns</option>
+              <option value="72">72 model turns</option>
+            </select>
+            <button id="run" type="button" class="button-primary"><span data-icon="play"></span>Run drill</button>
+            <button id="reload" type="button" class="button-secondary"><span data-icon="reload"></span>Recorded run</button>
+            <label class="button-secondary cursor-pointer"><span data-icon="upload"></span>Open summary<input id="file" type="file" accept="application/json,.json" class="sr-only"></label>
+          </div>
+        </header>
+
+        <div id="notice" class="hosted-banner-note" role="status" hidden></div>
+        <p id="error" class="form-alert" role="alert" hidden></p>
+
+        <div class="platform-content">
+          <!-- Workflow: the agent graph, live -->
+          <section id="panel-workflow" data-section="workflow" class="grid gap-6" aria-label="Agent workflow">
+            <div class="overflow-hidden rounded-xl border bg-card shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
+                <div class="flex items-center gap-3">
+                  <h2 class="font-display text-[18px] font-medium tracking-[-0.01em]">Agent graph</h2>
+                  <span id="live-pill" class="inline-flex items-center gap-2 rounded-full border bg-background px-2.5 py-0.5 text-[13px] font-medium text-fg-2">
+                    <span id="live-dot" class="live-dot hidden"></span><span id="live-label">Recorded run</span>
+                  </span>
+                </div>
+                <p id="graph-meta" class="text-[13px] text-fg-3">The model only proposes. Validity, scoring and memory stay in code.</p>
+              </div>
+              <div id="canvas" class="fd-canvas relative px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
+                <svg id="edges" class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"></svg>
+                <ol id="nodes" class="relative grid gap-x-16 gap-y-14 lg:grid-cols-3" aria-label="Steps of the agent loop"></ol>
+                <ul id="outputs" class="relative mt-16 grid gap-4 sm:grid-cols-3" aria-label="What the drill produces"></ul>
+              </div>
+            </div>
+
+            <div class="live-metrics-grid" id="metrics"></div>
+
+            <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+              <div id="inspector" class="hosted-panel citizen-card"></div>
+              <div class="hosted-panel citizen-card">
+                <div class="citizen-card-head">
+                  <h2>Blind-spot map</h2>
+                  <span id="heat-meta" class="hosted-subnote"></span>
+                </div>
+                <div id="heat" class="grid gap-1.5"></div>
+                <div class="flex flex-wrap gap-2" aria-label="Legend">
+                  <span class="cs-badge cs-badge--ok">Caught or blocked</span>
+                  <span class="cs-badge cs-badge--warn">Needs a source</span>
+                  <span class="cs-badge cs-badge--danger">Accepted</span>
+                  <span class="cs-badge cs-badge--neutral">Not attacked yet</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Results -->
+          <section id="panel-results" data-section="results" class="citizen-stack" aria-label="Results" hidden>
+            <div class="hosted-panel citizen-card">
+              <div class="citizen-card-head">
+                <h2>Results by tactic</h2>
+                <span id="coverage" class="hosted-subnote"></span>
+              </div>
+              <p class="hosted-subnote">The rules judge altered claims. The gates judge reworded evidence, with the model forced to a confident support, so the test is whether they hold when the model is wrong.</p>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr><th>Tactic</th><th>Checked by</th><th class="text-right">Seeds</th><th class="text-right">Attacks</th><th class="text-right">Caught or blocked</th><th class="text-right">Needs a source</th><th class="text-right">Accepted</th></tr></thead>
+                  <tbody id="tactics-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="hosted-panel citizen-card">
+              <div class="citizen-card-head">
+                <h2>Every cell</h2>
+                <span id="map-coverage" class="hosted-subnote"></span>
+              </div>
+              <p class="hosted-subnote">Each cell keeps the strongest attack on one seed with one tactic. Select one to open it in the inspector.</p>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr id="map-head"></tr></thead>
+                  <tbody id="map-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Root causes -->
+          <section id="panel-causes" data-section="causes" class="citizen-stack" aria-label="Root causes" hidden>
+            <p class="hosted-subnote">Findings grouped by what causes them, largest first: what a single fix would close.</p>
+            <div id="causes-list" class="citizen-stack"></div>
+          </section>
+
+          <!-- Citizen missions -->
+          <section id="panel-missions" data-section="missions" class="citizen-stack" aria-label="Citizen missions" hidden>
+            <p class="hosted-subnote">Where the stored passage cannot settle an altered claim, the checker abstains and asks citizens for the source that would.</p>
+            <ol id="missions-list" class="citizen-activity-list"></ol>
+          </section>
+
+          <!-- Workflow trace -->
+          <section id="panel-trace" data-section="trace" class="citizen-stack" aria-label="Workflow trace" hidden>
+            <p class="hosted-subnote">Every step of the last drill started here: which cell was chosen, what was proposed, what the guardrail rejected and how the checker answered.</p>
+            <ol id="trace-list" class="citizen-activity-list"></ol>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
