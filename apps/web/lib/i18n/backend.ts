@@ -70,9 +70,131 @@ export const BACKEND_TEXT_FR: Readonly<Record<string, string>> = {
     "Formulation identique seulement. Cela ne montre ni qui l’a écrit en premier, ni qu’une page a copié l’autre, ni que les éditeurs ont agi ensemble.",
   "DISCLOSED_LEXICAL_FALLBACK: Multilingual encoder unavailable or disabled offline; degraded to bm25s-lucene lexical baseline. Does not count as semantic encoder success.":
     "DISCLOSED_LEXICAL_FALLBACK : encodeur multilingue indisponible ou désactivé hors ligne ; repli sur la base lexicale bm25s-lucene. Ne compte pas comme un succès de l’encodeur sémantique.",
+
+  // gaps/rules.py: evidence request titles, actions and details
+  "Find an independently sourced account": "Trouver un compte rendu fondé sur ses propres sources",
+  "Submit an account based on its own records, measurements or reporting.":
+    "Proposez un compte rendu fondé sur ses propres registres, mesures ou reportages.",
+  "No other page is stored, so nothing confirms the reported page independently.":
+    "Aucune autre page n’est enregistrée : rien ne confirme la page signalée de façon indépendante.",
+  "Find records for the datasets in this claim": "Trouver les données sources de cette affirmation",
+  "Submit a dataset or comparison table that identifies the series, reporting period and baseline used.":
+    "Proposez un jeu de données ou un tableau comparatif qui précise la série, la période couverte et la référence utilisée.",
+  "The stored passages share terms with this claim and can help locate the original record.":
+    "Les passages enregistrés partagent des termes avec cette affirmation et peuvent aider à retrouver le document d’origine.",
+  "The search of stored passages found no distinct related passage for this claim.":
+    "La recherche dans les passages enregistrés n’a trouvé aucun autre passage lié à cette affirmation.",
+  "The requested page is now stored in this publication.": "La page demandée est désormais enregistrée dans cette publication.",
+  "The requested page is still not stored in this publication. A failed collection does not show that the page does not exist.":
+    "La page demandée n’est toujours pas enregistrée dans cette publication. Un échec de collecte ne montre pas que la page n’existe pas.",
+  "The reported page is not stored in this publication, so no other page can be compared with it.":
+    "La page signalée n’est pas enregistrée dans cette publication : aucune autre page ne peut lui être comparée.",
+  "Find a primary record for this date": "Trouver un document primaire pour cette date",
+  "Submit a dated record, official notice or archived page for the event described.":
+    "Proposez un document daté, un avis officiel ou une page archivée sur l’événement décrit.",
+  "Find the source of this figure": "Trouver la source de ce chiffre",
+  "Submit the original report, dataset or measurement record that gives the figure and its scope.":
+    "Proposez le rapport, le jeu de données ou le relevé d’origine qui donne ce chiffre et sa portée.",
+  "Check when this passage was published": "Vérifier quand ce passage a été publié",
+  "Submit a dated source or an archived capture that shows when this passage appeared.":
+    "Proposez une source datée ou une capture archivée qui montre quand ce passage est apparu.",
+  "No automatic rule can establish that a source is independent. The request stays open until a person reviews it.":
+    "Aucune règle automatique ne peut établir qu’une source est indépendante. La demande reste ouverte jusqu’à l’examen d’une personne.",
+  "The reported page could not be collected.": "La page signalée n’a pas pu être collectée.",
+  "No automatic rule decides which date is right. The request stays open until a person reviews it.":
+    "Aucune règle automatique ne décide quelle date est juste. La demande reste ouverte jusqu’à l’examen d’une personne.",
+  "Someone needs to check whether a primary record addresses the claim.":
+    "Quelqu’un doit vérifier si un document primaire traite cette affirmation.",
+  "If you can read it, submit a permitted public copy or an archived copy of the same page.":
+    "Si vous pouvez la lire, proposez une copie publique autorisée ou une copie archivée de la même page.",
+  "If you can open it, submit a permitted copy of the linked page or an archived copy of it.":
+    "Si vous pouvez l’ouvrir, proposez une copie autorisée de la page liée ou une copie archivée.",
+  "Find a readable copy of a contributed page": "Trouver une copie lisible d’une page proposée",
+
+  // claim_comparison/semantic/pipeline.py: comparison details
+  "The cited passage states this claim with the same figures, dates and names.":
+    "Le passage cité énonce cette affirmation avec les mêmes chiffres, dates et noms.",
+  "The cited passage makes an incompatible statement about the same subject.":
+    "Le passage cité fait une déclaration incompatible sur le même sujet.",
+  "The verifier did not find enough agreement to cite this passage.":
+    "Le vérificateur n’a pas trouvé assez de concordance pour citer ce passage.",
+  "The verifier did not find a clear conflict in this passage.": "Le vérificateur n’a pas trouvé de contradiction nette dans ce passage.",
+  "The passage does not cover the claim's date or period.": "Le passage ne couvre pas la date ou la période de l’affirmation.",
+  "The passage is about a different named subject.": "Le passage porte sur un autre sujet nommé.",
+  "The passage does not give the claim's figure.": "Le passage ne donne pas le chiffre de l’affirmation.",
+  "The passage gives a different figure that may measure something else.":
+    "Le passage donne un autre chiffre, qui mesure peut-être autre chose.",
+  "The claim's figure is approximate, so a nearby value is not a conflict.":
+    "Le chiffre de l’affirmation est approximatif : une valeur proche n’est pas une contradiction.",
+  "The passage is on the same topic but does not address this assertion.":
+    "Le passage traite du même sujet mais pas de cette affirmation.",
+  "The passage reports someone making this claim, which is no evidence for it.":
+    "Le passage rapporte que quelqu’un fait cette affirmation, ce qui ne la prouve pas.",
+  "The passage reports what a speaker of this story said: it confirms the quote, not the claim.":
+    "Le passage rapporte ce qu’a dit une personne citée dans cette histoire : il confirme la citation, pas l’affirmation.",
+  "The passage carries the same story as the reported page, so it is not an independent source.":
+    "Le passage reprend la même histoire que la page signalée : ce n’est pas une source indépendante.",
+  "The passage does not address this claim.": "Le passage ne traite pas cette affirmation.",
+  "The analysis time budget ran out before this passage was read.":
+    "Le temps d’analyse s’est épuisé avant la lecture de ce passage.",
+  "No finding is drawn from this passage.": "Aucun résultat n’est tiré de ce passage.",
 };
 
-/** A fixed backend sentence in the reader's language; anything unknown is returned unchanged. */
+/** gaps/rules.py WHY: why a page could not be stored. */
+const WHY_FR: Readonly<Record<string, string>> = {
+  "it requires sign-in": "elle demande une connexion",
+  "the server answered with an error": "le serveur a répondu par une erreur",
+  "it did not answer in time": "elle n’a pas répondu à temps",
+  "it could not be reached": "elle était injoignable",
+  "it was larger than the collection limit": "elle dépassait la limite de collecte",
+  "it is not a supported document type": "ce type de document n’est pas pris en charge",
+  "the site answered with an access check instead of the document": "le site a répondu par un contrôle d’accès au lieu du document",
+  "the site's robots.txt does not allow collection": "le robots.txt du site n’autorise pas la collecte",
+  "it redirected outside the source policy": "elle redirigeait hors de la politique de source",
+  "it resolved to a blocked network address": "elle pointait vers une adresse réseau bloquée",
+  "no readable text could be extracted from it": "aucun texte lisible n’a pu en être extrait",
+  "the collection's budget ran out before it was reached": "le budget de la collecte s’est épuisé avant de l’atteindre",
+  "it is beyond the collection's link-depth limit": "elle dépasse la profondeur de liens de la collecte",
+  "it is outside the source policy": "elle est hors de la politique de source",
+  "the collection did not try it": "la collecte ne l’a pas tentée",
+};
+
+const why = (because: string) => because.split("; ").map((part) => WHY_FR[part] ?? part).join(" ; ");
+const where = (text: string) => {
+  const host = /^a page on (.+)$/.exec(text)?.[1];
+  return host ? `une page sur ${host}` : text === "a contributed page" ? "une page proposée" : text;
+};
+const pages = (n: string, one: string, many: string) => `${n} ${n === "1" ? one : many}`;
+
+/** Sentences the gap rules build around a host name, a count or a list of reasons. */
+const PATTERNS: readonly [RegExp, (...groups: string[]) => string][] = [
+  [/^Find the linked page on (.+)$/, (host) => `Trouver la page liée sur ${host}`],
+  [/^Find a readable copy of (a page on .+)$/, (place) => `Trouver une copie lisible d’${where(place)}`],
+  [
+    /^(\d+) stored pages? links? to (a page on .+|a contributed page) that was not collected: (.+)\.$/,
+    (n, place, because) =>
+      `${pages(n, "page enregistrée renvoie", "pages enregistrées renvoient")} vers ${where(place)} non collectée : ${why(because)}.`,
+  ],
+  [
+    /^The collection could not store (a page on .+?|a contributed page): (.+?)\.(?: (\d+) stored pages? links? to it\.)?$/,
+    (place, because, n) =>
+      `La collecte n’a pas pu enregistrer ${where(place)} : ${why(because)}.${
+        n ? ` ${pages(n, "page enregistrée y renvoie", "pages enregistrées y renvoient")}.` : ""
+      }`,
+  ],
+];
+
+/**
+ * A backend sentence in the reader's language: an exact match, or one of the gap-rule patterns. Anything
+ * unknown, or written by a person, is returned unchanged.
+ */
 export function backendText(tr: Pick<Translator, "locale">, text: string): string {
-  return tr.locale === "fr" ? BACKEND_TEXT_FR[text] ?? text : text;
+  if (tr.locale !== "fr") return text;
+  const exact = BACKEND_TEXT_FR[text];
+  if (exact) return exact;
+  for (const [pattern, render] of PATTERNS) {
+    const match = pattern.exec(text);
+    if (match) return render(...match.slice(1).map((group) => group ?? ""));
+  }
+  return text;
 }

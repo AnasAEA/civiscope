@@ -1,3 +1,4 @@
+import type { Translator } from "@/lib/i18n/translator";
 import type { LiveVisibility, MyLiveInvestigation } from "@/lib/live-participation";
 import type { LiveJobSummary } from "./live-api-client";
 
@@ -50,24 +51,26 @@ export type SubmissionVisibilityOption = {
   summary: string;
 };
 
-export const SUBMISSION_VISIBILITY_OPTIONS: readonly SubmissionVisibilityOption[] = [
-  {
-    value: "private",
-    label: "Private",
-    badge: "Default",
-    summary: "Only you can view this investigation. You can publish it later if you choose.",
-  },
-  {
-    value: "public_read",
-    label: "Public — read only",
-    summary: "Listed in the public directory so anyone can read the saved sources and evidence.",
-  },
-  {
-    value: "public_open",
-    label: "Public — open to contributions",
-    summary: "Listed publicly and lets signed-in citizens submit primary sources for open evidence requests.",
-  },
-] as const;
+export function submissionVisibilityOptions(tr: Translator): readonly SubmissionVisibilityOption[] {
+  return [
+    {
+      value: "private",
+      label: tr.t("submit.visibility.private.label"),
+      badge: tr.t("submit.visibility.private.badge"),
+      summary: tr.t("submit.visibility.private.summary"),
+    },
+    {
+      value: "public_read",
+      label: tr.t("submit.visibility.public_read.label"),
+      summary: tr.t("submit.visibility.public_read.summary"),
+    },
+    {
+      value: "public_open",
+      label: tr.t("submit.visibility.public_open.label"),
+      summary: tr.t("submit.visibility.public_open.summary"),
+    },
+  ];
+}
 
 export type SubmissionPhaseId = LiveJobSummary["phase"];
 
@@ -80,24 +83,12 @@ export type SubmissionPhaseStep = {
 
 const PHASE_ORDER: readonly SubmissionPhaseId[] = ["queued", "collecting", "analyzing", "finished"];
 
-const PHASE_COPY: Record<SubmissionPhaseId, { label: string; description: string }> = {
-  queued: {
-    label: "Queued",
-    description: "Waiting for an available investigation slot.",
-  },
-  collecting: {
-    label: "Collecting sources",
-    description: "Saving dated copies of accessible public pages.",
-  },
-  analyzing: {
-    label: "Analyzing evidence",
-    description: "Mapping observed links, passages, and open evidence requests.",
-  },
-  finished: {
-    label: "Ready",
-    description: "Initial dossier and dated evidence record are ready to review.",
-  },
-};
+const PHASE_COPY = {
+  queued: { label: "submit.phase.queued.label", description: "submit.phase.queued.description" },
+  collecting: { label: "submit.phase.collecting.label", description: "submit.phase.collecting.description" },
+  analyzing: { label: "submit.phase.analyzing.label", description: "submit.phase.analyzing.description" },
+  finished: { label: "submit.phase.finished.label", description: "submit.phase.finished.description" },
+} as const satisfies Record<SubmissionPhaseId, { label: string; description: string }>;
 
 export type SubmissionErrorKind =
   | "auth"
@@ -157,14 +148,15 @@ function buildCleanHttpsUrl(parsed: URL): string | null {
  * Citizen-friendly URL validator aligned with validateLiveSeedUrl.
  * Explains exactly why a URL was rejected and, when safe, offers a canonical HTTPS fix.
  */
-export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
+export function diagnoseSubmissionUrl(raw: string, tr: Translator): UrlDiagnostic {
+  const { t } = tr;
   const trimmed = raw.trim();
   if (!trimmed) {
     return {
       ok: false,
       code: "empty",
-      message: "Paste a public article or report URL to begin.",
-      howToFix: "Copy the address from your browser's address bar, starting with https://.",
+      message: t("submit.url.empty.message"),
+      howToFix: t("submit.url.empty.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -174,8 +166,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "too_long",
-      message: "This web address is too long.",
-      howToFix: `Use a direct article URL under ${MAX_SUBMISSION_URL_LENGTH.toLocaleString("en-US")} characters without tracking parameters.`,
+      message: t("submit.url.tooLong.message"),
+      howToFix: t("submit.url.tooLong.fix", { max: tr.number(MAX_SUBMISSION_URL_LENGTH) }),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -191,12 +183,10 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
           return {
             ok: false,
             code: "missing_scheme",
-            message: "This web address is missing https:// at the start.",
-            howToFix: hadExtras
-              ? "Add https:// at the start and remove any ?query or #section at the end."
-              : "Add https:// at the start of the web address.",
+            message: t("submit.url.missingScheme.message"),
+            howToFix: t(hadExtras ? "submit.url.missingScheme.fixExtras" : "submit.url.missingScheme.fix"),
             suggestedUrl: cleaned,
-            suggestedLabel: hadExtras ? "Add https:// and clean URL" : "Add https://",
+            suggestedLabel: t(hadExtras ? "submit.url.missingScheme.actionExtras" : "submit.url.missingScheme.action"),
           };
         }
       } catch {
@@ -206,8 +196,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "invalid_format",
-      message: "That does not look like a complete web address.",
-      howToFix: "Enter a full public address without spaces, such as https://publisher.org/article.",
+      message: t("submit.url.incomplete.message"),
+      howToFix: t("submit.url.incomplete.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -220,8 +210,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "invalid_format",
-      message: "This web address could not be read.",
-      howToFix: "Check for typos or spaces. It should look like https://publisher.org/article.",
+      message: t("submit.url.unreadable.message"),
+      howToFix: t("submit.url.unreadable.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -233,12 +223,10 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "insecure_http",
-      message: "Only secure https:// web addresses are accepted.",
-      howToFix: hadExtras
-        ? "Change http:// to https:// and remove any ?query or #section from the end."
-        : "Change http:// to https:// at the start of the address.",
+      message: t("submit.url.http.message"),
+      howToFix: t(hadExtras ? "submit.url.http.fixExtras" : "submit.url.http.fix"),
       suggestedUrl: cleaned,
-      suggestedLabel: hadExtras ? "Switch to https:// and clean URL" : "Switch to https://",
+      suggestedLabel: t(hadExtras ? "submit.url.http.actionExtras" : "submit.url.http.action"),
     };
   }
 
@@ -246,8 +234,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "unsupported_protocol",
-      message: "Only public web pages starting with https:// can be investigated.",
-      howToFix: "Paste a normal https:// link to a public article or report.",
+      message: t("submit.url.protocol.message"),
+      howToFix: t("submit.url.protocol.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -257,8 +245,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "credentials_in_url",
-      message: "Web addresses containing a username or password are not allowed.",
-      howToFix: "Remove any login credentials before the domain name and try again.",
+      message: t("submit.url.credentials.message"),
+      howToFix: t("submit.url.credentials.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -268,8 +256,8 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     return {
       ok: false,
       code: "private_host",
-      message: "Local or private network addresses cannot be investigated.",
-      howToFix: "Paste a publicly accessible https:// article or report URL instead.",
+      message: t("submit.url.private.message"),
+      howToFix: t("submit.url.private.fix"),
       suggestedUrl: null,
       suggestedLabel: null,
     };
@@ -279,19 +267,13 @@ export function diagnoseSubmissionUrl(raw: string): UrlDiagnostic {
     const cleaned = buildCleanHttpsUrl(parsed);
     const hasQuery = Boolean(parsed.search);
     const hasHash = Boolean(parsed.hash);
-    const extraLabel =
-      hasQuery && hasHash
-        ? "query parameters (?…) and section anchor (#…)"
-        : hasQuery
-          ? "query parameters (?…)"
-          : "section anchor (#…)";
     return {
       ok: false,
       code: "query_or_fragment",
-      message: `Remove the ${extraLabel} from the end of the URL.`,
-      howToFix: "Civiscope archives the clean canonical article address without tracking parameters or page anchors.",
+      message: t(hasQuery && hasHash ? "submit.url.extras.both" : hasQuery ? "submit.url.extras.query" : "submit.url.extras.hash"),
+      howToFix: t("submit.url.extras.fix"),
       suggestedUrl: cleaned,
-      suggestedLabel: "Remove extra parameters",
+      suggestedLabel: t("submit.url.extras.action"),
     };
   }
 
@@ -359,7 +341,7 @@ export function clearSubmissionDraft(): void {
   }
 }
 
-export function buildSubmissionPhases(job: Pick<LiveJobSummary, "phase" | "state">): SubmissionPhaseStep[] {
+export function buildSubmissionPhases(job: Pick<LiveJobSummary, "phase" | "state">, tr: Translator): SubmissionPhaseStep[] {
   const activeIndex = Math.max(0, PHASE_ORDER.indexOf(job.phase));
   const terminalSuccess = job.state === "complete" || job.state === "partial";
   return PHASE_ORDER.map((id, index) => {
@@ -373,8 +355,8 @@ export function buildSubmissionPhases(job: Pick<LiveJobSummary, "phase" | "state
     }
     return {
       id,
-      label: PHASE_COPY[id].label,
-      description: PHASE_COPY[id].description,
+      label: tr.t(PHASE_COPY[id].label),
+      description: tr.t(PHASE_COPY[id].description),
       state,
     };
   });
@@ -385,19 +367,20 @@ export function classifySubmissionError(input: {
   code?: string | null;
   message?: string | null;
   retryAfter?: string | null;
-}): SubmissionErrorFeedback {
+}, tr: Translator): SubmissionErrorFeedback {
+  const { t } = tr;
   const status = input.status ?? null;
   const code = input.code ?? null;
-  const fallbackMessage = input.message?.trim() || "The investigation could not be started.";
+  const fallbackMessage = input.message?.trim() || t("submit.error.fallback");
   const retrySeconds = input.retryAfter && /^\d+$/.test(input.retryAfter) ? Number(input.retryAfter) : null;
-  const waitPhrase = retrySeconds ? `Wait about ${retrySeconds} seconds before trying again.` : "Wait a moment before trying again.";
+  const waitPhrase = retrySeconds ? tr.plural("submit.error.waitSeconds", retrySeconds) : t("submit.error.waitMoment");
 
   if (status === 401 || code === "sign_in_required") {
     return {
       kind: "auth",
-      title: "Sign in required",
-      message: "Your session needs a fresh Google sign-in before starting this investigation.",
-      recoveryHint: "Your URL and notes are still in the form. Sign in with Google to continue.",
+      title: t("submit.error.auth.title"),
+      message: t("submit.error.auth.message"),
+      recoveryHint: t("submit.error.auth.hint"),
       canRetry: false,
       requiresSignIn: true,
       focusUrl: false,
@@ -407,9 +390,9 @@ export function classifySubmissionError(input: {
   if (status === 422 || code === "invalid_public_url" || code === "invalid_visibility") {
     return {
       kind: "validation",
-      title: "Check the web address",
+      title: t("submit.error.validation.title"),
       message: fallbackMessage,
-      recoveryHint: "Edit the URL above to a clean, publicly accessible https:// article address, then submit again.",
+      recoveryHint: t("submit.error.validation.hint"),
       canRetry: false,
       requiresSignIn: false,
       focusUrl: code !== "invalid_visibility",
@@ -419,9 +402,9 @@ export function classifySubmissionError(input: {
   if (code === "live_window_closed") {
     return {
       kind: "closed",
-      title: "Live submissions are currently closed",
+      title: t("submit.error.closed.title"),
       message: fallbackMessage,
-      recoveryHint: "You can still browse existing public investigations while live submissions are paused.",
+      recoveryHint: t("submit.error.closed.hint"),
       canRetry: false,
       requiresSignIn: false,
       focusUrl: false,
@@ -441,11 +424,9 @@ export function classifySubmissionError(input: {
       code === "download_budget_exhausted";
     return {
       kind: "rate_limit",
-      title: isQuota ? "Investigation quota reached" : "Too many requests right now",
+      title: t(isQuota ? "submit.error.quota.title" : "submit.error.rate.title"),
       message: fallbackMessage,
-      recoveryHint: isQuota
-        ? "Your form input is preserved. Try again later or browse published investigations."
-        : `Your form input is preserved. ${waitPhrase}`,
+      recoveryHint: isQuota ? t("submit.error.quota.hint") : t("submit.error.rate.hint", { wait: waitPhrase }),
       canRetry: !isQuota,
       requiresSignIn: false,
       focusUrl: false,
@@ -455,9 +436,9 @@ export function classifySubmissionError(input: {
   if (status === 503 || status === 502 || status === 504 || code === "live_backend_unavailable" || code === "state_busy") {
     return {
       kind: "unavailable",
-      title: "Investigation service temporarily busy",
+      title: t("submit.error.busy.title"),
       message: fallbackMessage,
-      recoveryHint: "Your URL and notes are still here. Try submitting again in a few moments.",
+      recoveryHint: t("submit.error.busy.hint"),
       canRetry: true,
       requiresSignIn: false,
       focusUrl: false,
@@ -467,9 +448,9 @@ export function classifySubmissionError(input: {
   if (status === null && /fetch|network|timeout|abort/i.test(fallbackMessage)) {
     return {
       kind: "network",
-      title: "Connection interrupted",
-      message: "Civiscope could not be reached right now.",
-      recoveryHint: "Check your internet connection and try again. Your form input is preserved.",
+      title: t("submit.error.network.title"),
+      message: t("submit.error.network.message"),
+      recoveryHint: t("submit.error.network.hint"),
       canRetry: true,
       requiresSignIn: false,
       focusUrl: false,
@@ -478,9 +459,9 @@ export function classifySubmissionError(input: {
 
   return {
     kind: "unknown",
-    title: "Could not start the investigation",
+    title: t("submit.error.unknown.title"),
     message: fallbackMessage,
-    recoveryHint: "Your input is preserved. You can review the URL and try again.",
+    recoveryHint: t("submit.error.unknown.hint"),
     canRetry: true,
     requiresSignIn: false,
     focusUrl: false,
@@ -623,16 +604,12 @@ export function findSubmittedJob(
   return matches[0] ?? null;
 }
 
-export function unconfirmedSubmissionFeedback(reason: "not_listed" | "lookup_failed"): SubmissionErrorFeedback {
+export function unconfirmedSubmissionFeedback(reason: "not_listed" | "lookup_failed", tr: Translator): SubmissionErrorFeedback {
   return {
     kind: "unconfirmed",
-    title: "Civiscope could not confirm that your investigation started",
-    message:
-      reason === "not_listed"
-        ? "The connection dropped before Civiscope answered, and the investigation is not in your list yet."
-        : "The connection dropped before Civiscope answered, and your investigation list could not be checked either.",
-    recoveryHint:
-      "Check again in a few seconds. Only submit again if it still does not appear: if the first request is still being accepted, submitting again starts a second copy.",
+    title: tr.t("submit.error.unconfirmed.title"),
+    message: tr.t(reason === "not_listed" ? "submit.error.unconfirmed.notListed" : "submit.error.unconfirmed.lookupFailed"),
+    recoveryHint: tr.t("submit.error.unconfirmed.hint"),
     canRetry: false,
     requiresSignIn: false,
     focusUrl: false,

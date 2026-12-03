@@ -2,6 +2,7 @@
 
 import { Clock, GitCommitHorizontal } from "lucide-react";
 
+import { useI18n } from "@/lib/i18n/react";
 import { formatEpochSeconds } from "@/lib/live-participation";
 import type { LivePublishedVersion } from "../../lib/live-api-client";
 
@@ -25,24 +26,25 @@ export function VersionTimeline({
   loadingVersion?: number | null;
   onSelectVersion: (version: number) => void;
 }) {
+  const { t } = useI18n();
   if (versions.length === 0) return null;
   const pendingVersion = loadingVersion !== null && loadingVersion !== activeVersion ? loadingVersion : null;
 
   return (
     <section
-      aria-label="Investigation version history"
+      aria-label={t("timeline.label")}
       data-section="version-timeline"
       className="rounded-xl border border-line bg-surface/60 p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[13.5px] font-semibold text-fg">
           <GitCommitHorizontal aria-hidden className="size-4 text-accent-deep" />
-          <span>Version history ({versions.length})</span>
+          <span>{t("timeline.title", { count: versions.length })}</span>
         </div>
         <span className="text-[12.5px] text-fg-3" role="status">
           {pendingVersion !== null
-            ? `Loading Version ${pendingVersion}…`
-            : "Earlier versions remain preserved and readable after every contribution."}
+            ? t("timeline.loading", { version: pendingVersion })
+            : t("timeline.preserved")}
         </span>
       </div>
 
@@ -53,10 +55,10 @@ export function VersionTimeline({
           const isInitial = v.version === 1 && !v.submitted_url;
           const contributor =
             v.contributed_by === "owner"
-              ? "Investigation owner"
+              ? t("timeline.owner")
               : v.contributed_by
                 ? v.contributed_by
-                : "Citizen";
+                : t("timeline.citizen");
           return (
             <li key={v.version}>
               <button
@@ -88,12 +90,12 @@ export function VersionTimeline({
                 </div>
                 <p className="text-[13.5px] font-medium text-fg">
                   {isInitial
-                    ? "Initial public-web capture"
+                    ? t("timeline.initial")
                     : v.submitted_url
-                      ? `Source added (${hostOf(v.submitted_url)})`
-                      : "Updated analysis"}
+                      ? t("timeline.sourceAdded", { host: hostOf(v.submitted_url) })
+                      : t("timeline.updated")}
                 </p>
-                <p className="truncate text-[12.5px] text-fg-2">By {contributor}</p>
+                <p className="truncate text-[12.5px] text-fg-2">{t("timeline.by", { contributor })}</p>
               </button>
             </li>
           );

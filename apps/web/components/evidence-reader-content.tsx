@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { english } from "@/lib/i18n/english";
+import type { Translator } from "@/lib/i18n/translator";
 import type { ArtifactVersion, DeclaredField, DiscoveryMethod } from "@/lib/receipt-types";
 import {
   buildHighlightedPassages,
@@ -28,23 +30,19 @@ function isFictionalHost(url: string): boolean {
   }
 }
 
-function formatDiscoveryMethod(method: DiscoveryMethod | null): string {
-  if (method === null) {
-    return "unknown";
-  }
-  if (method === "seed") {
-    return "Submitted page (seed)";
-  }
-  if (method === "hyperlink") {
-    return "Found via link";
-  }
-  if (method === "feed") {
-    return "Found via feed";
-  }
-  if (method === "search_index") {
-    return "Found via search index";
-  }
+function formatDiscoveryMethod(tr: Translator, method: DiscoveryMethod | null): string {
+  if (method === null) return tr.t("reader.unknown");
+  if (method === "seed") return tr.t("reader.discovery.seed");
+  if (method === "hyperlink") return tr.t("dossier.discovery.hyperlink");
+  if (method === "feed") return tr.t("dossier.discovery.feed");
+  if (method === "search_index") return tr.t("reader.discovery.search");
   return method;
+}
+
+/** Where a declared date was read, in words: "page metadata" / "métadonnées de la page". */
+function fieldLabel(tr: Translator, field: string): string {
+  const kind = sourceFieldLabel(field);
+  return tr.maybe(`reader.field.${kind.replaceAll(" ", "_")}`) ?? kind;
 }
 
 function truncateCodePoints(text: string, maxCodePoints: number): string {
@@ -55,12 +53,12 @@ function truncateCodePoints(text: string, maxCodePoints: number): string {
   return `${cps.slice(0, maxCodePoints).join("")}…`;
 }
 
-function renderDeclaredDate(declared: DeclaredField) {
+function renderDeclaredDate(tr: Translator, declared: DeclaredField) {
   if (declared.kind === "none") {
-    return "No declared date in metadata";
+    return tr.t("reader.noDeclared");
   }
   if (declared.kind === "unreadable") {
-    return "The declared date could not be read.";
+    return tr.t("reader.unreadable");
   }
   const classified = classifyDeclaredDate(declared.value);
   if (classified.kind === "exact") {
@@ -68,7 +66,7 @@ function renderDeclaredDate(declared: DeclaredField) {
       <>
         <time dateTime={classified.iso}>{formatUtc(classified.iso)}</time>{" "}
         <span className="chronology-raw">
-          (“{classified.raw}” from {sourceFieldLabel(classified.sourceField)})
+          {tr.t("reader.exactFrom", { raw: classified.raw, field: fieldLabel(tr, classified.sourceField) })}
         </span>
       </>
     );
@@ -76,11 +74,11 @@ function renderDeclaredDate(declared: DeclaredField) {
   if (classified.kind === "notExact") {
     return (
       <>
-        “{classified.raw}” (no exact time, from {sourceFieldLabel(classified.sourceField)})
+        {tr.t("reader.notExactFrom", { raw: classified.raw, field: fieldLabel(tr, classified.sourceField) })}
       </>
     );
   }
-  return "No declared date in metadata";
+  return tr.t("reader.noDeclared");
 }
 
 export function EvidenceReaderContent({
@@ -89,13 +87,17 @@ export function EvidenceReaderContent({
   span,
   requested,
   provenance,
+  tr = english,
 }: {
   artifact: ArtifactVersion;
   baseReaderHref: string;
   span: SpanRange | null;
   requested: boolean;
   provenance?: EvidenceProvenance;
+  /** The reader's language. Server pages of the local app omit it and get English. */
+  tr?: Translator;
 }) {
+  const { t } = tr;
   const { blocks, highlightApplied, highlightedText } = buildHighlightedPassages(
     artifact.text,
     artifact.passages,
@@ -115,9 +117,9 @@ export function EvidenceReaderContent({
             className={provenanceBadge.className}
             data-evidence-provenance={resolvedProvenance}
           >
-            {provenanceBadge.label}
+            {tr.maybe(`provenance.${resolvedProvenance}`) ?? provenanceBadge.label}
           </span>
-          <span className="meta-badge">Stored text, shown as plain text</span>
+          <span className="meta-badge">{t("reader.plainText")}</span>
         </p>
 
         <h1>{displayTitle}</h1>
@@ -128,67 +130,67 @@ export function EvidenceReaderContent({
 
         {fictionalAddress ? (
           <p className="reader-fictional-note">
-            Fictional address: it exists only inside the collector&apos;s test server.
+            {t("reader.fictional")}
           </p>
         ) : null}
 
         <dl className="reader-provenance-grid">
           <div className="provenance-item">
-            <dt>Declared publication date</dt>
-            <dd>{renderDeclaredDate(artifact.declared)}</dd>
+            <dt>{t("reader.declared")}</dt>
+            <dd>{renderDeclaredDate(tr, artifact.declared)}</dd>
           </div>
 
           <div className="provenance-item">
-            <dt>Collected (UTC)</dt>
+            <dt>{t("reader.collected")}</dt>
             <dd>
               {artifact.provenance.collected_at !== null
                 ? formatUtc(artifact.provenance.collected_at)
-                : "unknown"}
+                : t("reader.unknown")}
             </dd>
           </div>
         </dl>
 
         <details className="metadata-disclosure">
-          <summary>More about this stored page</summary>
+          <summary>{t("reader.more")}</summary>
           <dl className="reader-provenance-grid">
             <div className="provenance-item">
-              <dt>Discovery method</dt>
-              <dd>{formatDiscoveryMethod(artifact.provenance.discovery_method)}</dd>
+              <dt>{t("reader.discoveryMethod")}</dt>
+              <dd>{formatDiscoveryMethod(tr, artifact.provenance.discovery_method)}</dd>
             </div>
 
             <div className="provenance-item provenance-item-wide">
-              <dt>Requested URL</dt>
+              <dt>{t("reader.requestedUrl")}</dt>
               <dd>
                 {artifact.provenance.requested_url !== null ? (
                   <code>{artifact.provenance.requested_url}</code>
                 ) : (
-                  "unknown"
+                  t("reader.unknown")
                 )}
               </dd>
             </div>
 
             <div className="provenance-item">
-              <dt>Source policy</dt>
+              <dt>{t("reader.policy")}</dt>
               <dd>
                 {artifact.provenance.source_policy !== null
                   ? `${artifact.provenance.source_policy.policy_id} (${artifact.provenance.source_policy.version})`
-                  : "unknown"}
+                  : t("reader.unknown")}
               </dd>
             </div>
 
             <div className="provenance-item">
-              <dt>Extraction method</dt>
+              <dt>{t("reader.extraction")}</dt>
               <dd>
                 {artifact.extraction !== null
                   ? `${artifact.extraction.name} (${artifact.extraction.version})`
-                  : "unknown"}
+                  : t("reader.unknown")}
               </dd>
             </div>
 
             <div className="provenance-item provenance-item-wide">
-              <dt>Text digest</dt>
+              <dt>{t("reader.digest")}</dt>
               <dd className="dossier-small-print">
-                {artifact.text_digest !== null ? <code>{artifact.text_digest}</code> : "unknown"}
+                {artifact.text_digest !== null ? <code>{artifact.text_digest}</code> : t("reader.unknown")}
               </dd>
             </div>
           </dl>
@@ -196,32 +198,32 @@ export function EvidenceReaderContent({
       </div>
 
       {highlightApplied && span !== null && highlightedText !== null ? (
-        <section className="highlight-banner" aria-label="Highlighted passage">
+        <section className="highlight-banner" aria-label={t("reader.highlighted")}>
           <p className="highlight-banner-text">
             <strong>
-              Highlighted passage (characters {span.start}–{span.end}):
+              {t("reader.highlightedRange", { start: span.start, end: span.end })}
             </strong>{" "}
             «{truncateCodePoints(highlightedText, 200)}»
           </p>
           <p className="highlight-banner-actions">
             <a href="#evidence-highlight" className="quote-link">
-              Jump to highlighted passage
+              {t("reader.jump")}
             </a>
             <span aria-hidden="true"> · </span>
             <Link href={baseReaderHref} className="quote-link">
-              Clear highlight
+              {t("reader.clear")}
             </Link>
           </p>
         </section>
       ) : requested ? (
         <section className="highlight-banner highlight-banner-warning" role="status">
           <p className="highlight-banner-text">
-            The requested highlight range is not valid for this page, so nothing is highlighted.
+            {t("reader.invalidRange")}
           </p>
         </section>
       ) : null}
 
-      <section className="reader-body-card" aria-label="Extracted page text">
+      <section className="reader-body-card" aria-label={t("reader.body")}>
         <div className="evidence-text" lang={langAttr}>
           {blocks.map((block, blockIdx) => (
             <p

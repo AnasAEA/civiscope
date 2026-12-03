@@ -11,15 +11,19 @@ import {
   parseSubmissionAttempt,
   parseSubmissionDraft,
   serializeSubmissionDraft,
-  SUBMISSION_VISIBILITY_OPTIONS,
+  submissionVisibilityOptions,
   unconfirmedSubmissionFeedback,
   type SubmissionAttempt,
 } from "../lib/investigation-submission.ts";
 import type { MyLiveInvestigation } from "../../lib/live-participation.ts";
+import { en } from "../../lib/i18n/en.ts";
+import { createTranslator } from "../../lib/i18n/translator.ts";
+
+const english = createTranslator("en", en);
 
 describe("diagnoseSubmissionUrl", () => {
   it("accepts canonical public HTTPS article URLs", () => {
-    const res = diagnoseSubmissionUrl("  https://www.nasa.gov/news-release/dart-impact/  ");
+    const res = diagnoseSubmissionUrl("  https://www.nasa.gov/news-release/dart-impact/  ", english);
     assert.deepEqual(res, {
       ok: true,
       url: "https://www.nasa.gov/news-release/dart-impact/",
@@ -27,7 +31,7 @@ describe("diagnoseSubmissionUrl", () => {
   });
 
   it("explains how to fix empty input", () => {
-    const res = diagnoseSubmissionUrl("   ");
+    const res = diagnoseSubmissionUrl("   ", english);
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.code, "empty");
@@ -37,7 +41,7 @@ describe("diagnoseSubmissionUrl", () => {
   });
 
   it("offers https:// fix when scheme is missing on a public host", () => {
-    const res = diagnoseSubmissionUrl("www.nasa.gov/news-release/dart?utm_source=x#top");
+    const res = diagnoseSubmissionUrl("www.nasa.gov/news-release/dart?utm_source=x#top", english);
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.code, "missing_scheme");
@@ -47,7 +51,7 @@ describe("diagnoseSubmissionUrl", () => {
   });
 
   it("offers https:// upgrade when http:// is pasted", () => {
-    const res = diagnoseSubmissionUrl("http://public.wmo.int/media/news/report");
+    const res = diagnoseSubmissionUrl("http://public.wmo.int/media/news/report", english);
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.code, "insecure_http");
@@ -57,7 +61,8 @@ describe("diagnoseSubmissionUrl", () => {
 
   it("offers clean URL when query parameters or fragments are present", () => {
     const res = diagnoseSubmissionUrl(
-      "https://public.wmo.int/media/news/report?utm_medium=social&ref=home#summary"
+      "https://public.wmo.int/media/news/report?utm_medium=social&ref=home#summary",
+      english,
     );
     assert.equal(res.ok, false);
     if (!res.ok) {
@@ -79,7 +84,7 @@ describe("diagnoseSubmissionUrl", () => {
       "http://localhost:3000/page",
     ];
     for (const url of hosts) {
-      const res = diagnoseSubmissionUrl(url);
+      const res = diagnoseSubmissionUrl(url, english);
       assert.equal(res.ok, false, `Expected rejection for ${url}`);
       if (!res.ok) {
         assert.equal(res.suggestedUrl, null, `Must not suggest fix for private host ${url}`);
@@ -88,7 +93,7 @@ describe("diagnoseSubmissionUrl", () => {
   });
 
   it("rejects credentials embedded in URLs without suggesting a fix", () => {
-    const res = diagnoseSubmissionUrl("https://user:secret" + "@" + "example.org/article");
+    const res = diagnoseSubmissionUrl("https://user:secret" + "@" + "example.org/article", english);
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.code, "credentials_in_url");
@@ -98,7 +103,7 @@ describe("diagnoseSubmissionUrl", () => {
 
   it("rejects unsupported protocols such as javascript: or ftp:", () => {
     for (const url of ["ftp://files.example.org/doc.pdf", "javascript:alert(1)"]) {
-      const res = diagnoseSubmissionUrl(url);
+      const res = diagnoseSubmissionUrl(url, english);
       assert.equal(res.ok, false);
       if (!res.ok) {
         assert.equal(res.code, "unsupported_protocol");
@@ -109,7 +114,7 @@ describe("diagnoseSubmissionUrl", () => {
 
   it("rejects overly long URLs", () => {
     const longUrl = `https://example.org/${"a".repeat(2050)}`;
-    const res = diagnoseSubmissionUrl(longUrl);
+    const res = diagnoseSubmissionUrl(longUrl, english);
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.code, "too_long");
@@ -121,8 +126,8 @@ describe("diagnoseSubmissionUrl", () => {
 describe("submission draft persistence", () => {
   it("defaults visibility to private", () => {
     assert.equal(DEFAULT_SUBMISSION_DRAFT.visibility, "private");
-    assert.equal(SUBMISSION_VISIBILITY_OPTIONS[0]?.value, "private");
-    assert.equal(SUBMISSION_VISIBILITY_OPTIONS[0]?.badge, "Default");
+    assert.equal(submissionVisibilityOptions(english)[0]?.value, "private");
+    assert.equal(submissionVisibilityOptions(english)[0]?.badge, "Default");
   });
 
   it("round-trips valid draft values and falls back to private on invalid visibility", () => {
@@ -150,7 +155,7 @@ describe("submission draft persistence", () => {
 
 describe("buildSubmissionPhases", () => {
   it("reflects real phases in order without fabricated progress percentages", () => {
-    const collecting = buildSubmissionPhases({ phase: "collecting", state: "running" });
+    const collecting = buildSubmissionPhases({ phase: "collecting", state: "running" }, english);
     assert.deepEqual(
       collecting.map((s) => [s.id, s.state]),
       [
@@ -161,14 +166,14 @@ describe("buildSubmissionPhases", () => {
       ]
     );
 
-    const completed = buildSubmissionPhases({ phase: "finished", state: "complete" });
+    const completed = buildSubmissionPhases({ phase: "finished", state: "complete" }, english);
     assert.ok(completed.every((s) => s.state === "done"));
   });
 });
 
 describe("classifySubmissionError", () => {
   it("maps 401 to sign-in recovery preserving input", () => {
-    const feedback = classifySubmissionError({ status: 401, code: "sign_in_required" });
+    const feedback = classifySubmissionError({ status: 401, code: "sign_in_required" }, english);
     assert.equal(feedback.kind, "auth");
     assert.equal(feedback.requiresSignIn, true);
     assert.equal(feedback.canRetry, false);
@@ -179,7 +184,7 @@ describe("classifySubmissionError", () => {
       status: 422,
       code: "invalid_public_url",
       message: "Enter a canonical public HTTPS article URL.",
-    });
+    }, english);
     assert.equal(feedback.kind, "validation");
     assert.equal(feedback.focusUrl, true);
   });
@@ -189,18 +194,18 @@ describe("classifySubmissionError", () => {
       status: 429,
       code: "actor_rate_limit",
       retryAfter: "45",
-    });
+    }, english);
     assert.equal(feedback.kind, "rate_limit");
     assert.equal(feedback.canRetry, true);
     assert.match(feedback.recoveryHint, /45 seconds/);
   });
 
   it("maps 503 service unavailable and live_window_closed appropriately", () => {
-    const busy = classifySubmissionError({ status: 503, code: "live_backend_unavailable" });
+    const busy = classifySubmissionError({ status: 503, code: "live_backend_unavailable" }, english);
     assert.equal(busy.kind, "unavailable");
     assert.equal(busy.canRetry, true);
 
-    const closed = classifySubmissionError({ status: 503, code: "live_window_closed" });
+    const closed = classifySubmissionError({ status: 503, code: "live_window_closed" }, english);
     assert.equal(closed.kind, "closed");
     assert.equal(closed.canRetry, false);
   });
@@ -287,7 +292,7 @@ describe("submission attempts", () => {
 
   it("never offers a blind retry when the outcome is unknown", () => {
     for (const reason of ["not_listed", "lookup_failed"] as const) {
-      const feedback = unconfirmedSubmissionFeedback(reason);
+      const feedback = unconfirmedSubmissionFeedback(reason, english);
       assert.equal(feedback.kind, "unconfirmed");
       assert.equal(feedback.canRetry, false);
       assert.match(feedback.recoveryHint, /second copy/);

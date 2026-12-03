@@ -76,3 +76,24 @@ test("known backend sentences are shown in French, and anything else is left as 
   }
   assert.equal(backendText(french, "A reviewer's own note."), "A reviewer's own note.");
 });
+
+test("gap-rule sentences built around a host, a count or reasons read as French", () => {
+  const french = { locale: "fr" as const };
+  assert.equal(backendText(french, "Find the linked page on fr.hespress.com"), "Trouver la page liée sur fr.hespress.com");
+  assert.equal(
+    backendText(french, "Find a readable copy of a page on example.org"),
+    "Trouver une copie lisible d’une page sur example.org",
+  );
+  assert.equal(
+    backendText(french, "4 stored pages link to a page on fr.hespress.com that was not collected: it is outside the source policy."),
+    "4 pages enregistrées renvoient vers une page sur fr.hespress.com non collectée : elle est hors de la politique de source.",
+  );
+  assert.equal(
+    backendText(
+      french,
+      "The collection could not store a page on fr.hespress.com: the collection's budget ran out before it was reached. 1 stored page links to it.",
+    ),
+    "La collecte n’a pas pu enregistrer une page sur fr.hespress.com : le budget de la collecte s’est épuisé avant de l’atteindre. 1 page enregistrée y renvoie.",
+  );
+  assert.equal(backendText({ locale: "en" }, "Find the linked page on fr.hespress.com"), "Find the linked page on fr.hespress.com");
+});

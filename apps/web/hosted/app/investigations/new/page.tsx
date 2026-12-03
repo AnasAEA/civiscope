@@ -2,13 +2,14 @@ import { notFound } from "next/navigation";
 
 import { UnifiedInvestigation } from "../../../components/unified-investigation";
 import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-config";
+import { getTranslator } from "../../../lib/i18n-server";
 import { unifiedLiveEnabled } from "../../../lib/unified-live-server";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Start investigation",
-  description: "Submit a public HTTPS article URL to start a dated Civiscope investigation.",
-};
+export async function generateMetadata() {
+  const { t } = await getTranslator();
+  return { title: t("nav.startInvestigation"), description: t("submit.metaDescription") };
+}
 
 export default function NewInvestigationPage() {
   if (!unifiedLiveEnabled()) notFound();

@@ -3,6 +3,7 @@
 import { AlertTriangle, Building2, FileText, GitBranch, HelpCircle } from "lucide-react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n/react";
 import type { InvestigationOverviewStats } from "../../lib/investigation-view-model";
 
 export function InvestigationOverview({
@@ -12,12 +13,14 @@ export function InvestigationOverview({
   stats: InvestigationOverviewStats;
   onJumpToTab: (tab: "overview" | "evidence" | "sources" | "connections" | "methodology") => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   return (
-    <section className="space-y-4" aria-label="Investigation overview" data-section="investigation-overview">
+    <section className="space-y-4" aria-label={t("liveOverview.label")} data-section="investigation-overview">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
-            <span className="text-[13px] font-medium">Saved pages</span>
+            <span className="text-[13px] font-medium">{t("liveOverview.savedPages")}</span>
             <FileText aria-hidden className="size-4 text-accent-deep" />
           </div>
           <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
@@ -28,13 +31,13 @@ export function InvestigationOverview({
             onClick={() => onJumpToTab("sources")}
             className="link w-fit text-left text-[13.5px] font-medium"
           >
-            Inspect saved copies
+            {t("liveOverview.inspect")}
           </button>
         </div>
 
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
-            <span className="text-[13px] font-medium">Publisher diversity</span>
+            <span className="text-[13px] font-medium">{t("liveOverview.diversity")}</span>
             <Building2 aria-hidden className="size-4 text-accent-deep" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -42,19 +45,19 @@ export function InvestigationOverview({
               {stats.publisherCount}
             </p>
             <span className="text-[13px] text-fg-2">
-              {stats.publisherCount === 1 ? "publisher" : "publishers"}
+              {tr.plural("liveOverview.publishers", stats.publisherCount)}
             </span>
           </div>
           <p className="text-[13px] text-fg-2">
             {stats.singlePublisherConcentration
-              ? `All ${stats.storedPages} saved pages come from ${stats.publishers[0]}.`
-              : stats.publishers.slice(0, 2).join(", ") || "No stored publisher yet"}
+              ? t("liveOverview.allFrom", { count: stats.storedPages, publisher: stats.publishers[0] })
+              : stats.publishers.slice(0, 2).join(", ") || t("liveOverview.noPublisher")}
           </p>
         </div>
 
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
-            <span className="text-[13px] font-medium">Observed graph connections</span>
+            <span className="text-[13px] font-medium">{t("liveOverview.observed")}</span>
             <GitBranch aria-hidden className="size-4 text-accent-deep" />
           </div>
           <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
@@ -66,14 +69,14 @@ export function InvestigationOverview({
             className="link w-fit text-left text-[13.5px] font-medium"
           >
             {stats.modelSuggestionCount > 0
-              ? `${stats.modelSuggestionCount} model ${stats.modelSuggestionCount === 1 ? "suggestion" : "suggestions"} kept separate`
-              : "Review saved-page connections"}
+              ? tr.plural("liveOverview.suggestions", stats.modelSuggestionCount)
+              : t("liveOverview.reviewConnections")}
           </button>
         </div>
 
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
-            <span className="text-[13px] font-medium">Open evidence gaps</span>
+            <span className="text-[13px] font-medium">{t("liveOverview.openGaps")}</span>
             <HelpCircle aria-hidden className="size-4 text-amber-700" />
           </div>
           <p className="font-display text-[28px] font-semibold leading-none tabular-nums text-fg">
@@ -84,7 +87,7 @@ export function InvestigationOverview({
             onClick={() => onJumpToTab("evidence")}
             className="link w-fit text-left text-[13.5px] font-medium"
           >
-            {stats.openRequestCount > 0 ? "Review open requests" : "No open gaps right now"}
+            {t(stats.openRequestCount > 0 ? "liveOverview.reviewRequests" : "liveOverview.noGaps")}
           </button>
         </div>
       </div>
@@ -98,22 +101,20 @@ export function InvestigationOverview({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               {stats.singlePublisherConcentration ? (
-                <StatusBadge label="Single-publisher concentration" tone="warn" />
+                <StatusBadge label={t("liveOverview.concentration")} tone="warn" />
               ) : null}
               {stats.failedAcquisitionCount > 0 ? (
                 <StatusBadge
-                  label={`${stats.failedAcquisitionCount} failed ${stats.failedAcquisitionCount === 1 ? "fetch" : "fetches"}`}
+                  label={tr.plural("liveOverview.failed", stats.failedAcquisitionCount)}
                   tone="warn"
                 />
               ) : null}
             </div>
             <p className="leading-relaxed">
               {stats.singlePublisherConcentration
-                ? `All ${stats.storedPages} stored pages in this version were collected from one domain (${stats.publishers[0]}). Hyperlinks within one publisher do not establish independent corroboration.`
+                ? t("liveOverview.concentrationBody", { count: stats.storedPages, publisher: stats.publishers[0] })
                 : null}{" "}
-              {stats.failedAcquisitionCount > 0
-                ? "See Methodology & Limitations for individual fetch outcomes."
-                : null}
+              {stats.failedAcquisitionCount > 0 ? t("liveOverview.seeMethodology") : null}
             </p>
           </div>
         </div>
