@@ -1,0 +1,54 @@
+name: Native citizen web image
+
+on:
+  push:
+    branches: [verification/citizen-web-9a0bdb6]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and verify the accepted citizen reader on Linux AMD64
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOURCE_COMMIT: 9a0bdb6c2316f8f48aa33f934760c1b92b143df6
+      SOURCE_TREE: f65e207be63d264707763ecdfdd6197c32ddbc69
+      NODE_BASE: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+      HOSTED_PROFILE: synthetic
+      PACKAGED_IMAGE: civiscope-citizen-web:verified
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Export and verify the original OCI image
+        run: bash verification/citizen-web/package.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+      - name: Run browser acceptance against the OCI image
+        run: bash verification/citizen-web/acceptance.sh
+      - name: Record archive checksum
+        run: |
+          cd "$RUNNER_TEMP/citizen-export"
+          sha256sum civiscope-citizen-web.tar release.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cat release.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: civiscope-citizen-web-amd64-${{ env.SOURCE_COMMIT }}
+          path: ${{ runner.temp }}/citizen-export/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && !cancelled()
+        with:
+          name: citizen-web-verification-${{ env.SOURCE_COMMIT }}
+          path: ${{ runner.temp }}/citizen-evidence/
+          if-no-files-found: error
+          retention-days: 7
