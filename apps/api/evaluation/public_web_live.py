@@ -735,8 +735,12 @@ def analyzer_from_env() -> FastAPI:
 
 async def collect_task(job_id: str, operation: str, nonce: str, url: str, mode: str) -> None:
     origin = configured_origin("LIVE_GATEWAY_ORIGIN")
+    optimized = os.environ.get("LIVE_COLLECTOR_OPTIMIZED") == "1"
     capture = await acquire(
-        checked_url(url), investigation_id=f"demo-{job_id}", single_page=mode == "single"
+        checked_url(url),
+        investigation_id=f"demo-{job_id}",
+        single_page=mode == "single",
+        optimized=optimized,
     )
     data = encode(capture)
     if len(data) > MAX_CAPTURE:

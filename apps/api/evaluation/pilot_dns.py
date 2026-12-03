@@ -30,13 +30,22 @@ class PublicDnsLookup:
         self._cache_ttl_seconds = max(0.0, cache_ttl_seconds)
         self._monotonic = monotonic_fn
         self._session: aiohttp.ClientSession | None = None
-        self._cache: dict[str, tuple[float, asyncio.Future[list[str]]]] = {}
+        self._inflight: dict[str, asyncio.Task[list[str]]] = {}
+        self._completed: dict[str, tuple[float, list[str]]] = {}
+        self._active_tasks: set[asyncio.Task[list[str]]] = set()
 
     @property
     def requests_made(self) -> int:
         return self.dispatch.sent
 
     async def close(self) -> None:
+        pending = [task for task in list(self._active_tasks) if not task.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        self._inflight.clear()
+        self._active_tasks.clear()
         if self._session is not None:
             await self._session.close()
             self._session = None
@@ -46,6 +55,19 @@ class PublicDnsLookup:
 
     async def __aexit__(self, *_: object) -> None:
         await self.close()
+
+    async def _run_cached_lookup(self, key: str, host: str, timeout: float) -> list[str]:
+        deadline = self.dispatch.deadline
+        assert deadline is not None
+        try:
+            ips = await self.lookup(host, timeout)
+            expires_at = min(deadline, self._monotonic() + self._cache_ttl_seconds)
+            self._completed[key] = (expires_at, list(ips))
+            return list(ips)
+        finally:
+            current = asyncio.current_task()
+            if self._inflight.get(key) is current:
+                self._inflight.pop(key, None)
 
     async def __call__(self, host: str, port: int) -> list[str]:
         deadline = self.dispatch.deadline
@@ -57,23 +79,24 @@ class PublicDnsLookup:
         key = host.lower().rstrip(".")
         if not self._cache_hosts:
             return await self.lookup(host, total)
-        entry = self._cache.get(key)
-        if entry is not None and (entry[0] <= now or (entry[1].done() and entry[1].cancelled())):
-            self._cache.pop(key, None)
-            entry = None
-        if entry is None:
-            future = asyncio.ensure_future(self.lookup(host, total))
-            future.add_done_callback(lambda f: f.exception() if not f.cancelled() else None)
-            expires_at = min(deadline, now + self._cache_ttl_seconds)
-            entry = (expires_at, future)
-            self._cache[key] = entry
-        _, future = entry
-        try:
-            return list(await asyncio.shield(future))
-        except Exception:
-            if self._cache.get(key) is entry:
-                self._cache.pop(key, None)
-            raise
+        cached = self._completed.get(key)
+        if cached is not None:
+            expires_at, ips = cached
+            if expires_at > now:
+                return list(ips)
+            self._completed.pop(key, None)
+        task = self._inflight.get(key)
+        if task is None or task.done():
+            task = asyncio.create_task(self._run_cached_lookup(key, host, total))
+            self._inflight[key] = task
+            self._active_tasks.add(task)
+            task.add_done_callback(self._on_task_done)
+        return list(await asyncio.shield(task))
+
+    def _on_task_done(self, task: asyncio.Task[list[str]]) -> None:
+        self._active_tasks.discard(task)
+        if not task.cancelled():
+            task.exception()
 
     def _new_session(self, timeout: float | None = None) -> aiohttp.ClientSession:
         return single_attempt_session(

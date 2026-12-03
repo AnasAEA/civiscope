@@ -207,8 +207,9 @@ class Fetcher:
         return self._host_requests[host]
 
     def interval_for(self, host: str) -> float:
-        """The spacing between requests to ``host``: the policy's, or longer after a slow-down."""
-        return self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        """The spacing between requests to ``host``: at least the publisher's Crawl-delay."""
+        adaptive = self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        return max(adaptive, self._host_crawl_delay.get(host, 0.0))
 
     def wait_before_next(self, url: str) -> float:
         """Seconds before ``host`` may be asked again, counting a pause the server asked for."""
@@ -226,8 +227,6 @@ class Fetcher:
         if delay <= 0:
             return
         self._host_crawl_delay[host] = max(self._host_crawl_delay.get(host, 0.0), delay)
-        if delay > self.interval_for(host):
-            self._host_interval[host] = delay
         now = self.monotonic()
         if host in self._host_last:
             self._host_not_before[host] = max(self._host_not_before.get(host, 0.0), now + delay)
@@ -242,8 +241,8 @@ class Fetcher:
         self._host_not_before[host] = max(
             self._host_not_before.get(host, 0.0), self.monotonic() + pause
         )
-        current = self.interval_for(host)
-        self._host_interval[host] = min(max(current * 2, 1.0), MAX_HOST_INTERVAL_SECONDS)
+        adaptive = self._host_interval.get(host, self.policy.min_request_interval_seconds)
+        self._host_interval[host] = min(max(adaptive * 2, 1.0), MAX_HOST_INTERVAL_SECONDS)
 
     async def get(
         self,
@@ -397,12 +396,14 @@ class Fetcher:
         """
         lock = self._host_locks.setdefault(host, asyncio.Lock())
         async with lock:
-            now = self.monotonic()
-            wait = self._host_not_before.get(host, now) - now
-            last = self._host_last.get(host)
-            if last is not None:
-                wait = max(wait, self.interval_for(host) - (now - last))
-            if wait > 0:
+            while True:
+                now = self.monotonic()
+                wait = self._host_not_before.get(host, now) - now
+                last = self._host_last.get(host)
+                if last is not None:
+                    wait = max(wait, self.interval_for(host) - (now - last))
+                if wait <= 0:
+                    break
                 if deadline is not None and now + wait >= deadline:
                     crawl_delay = self._host_crawl_delay.get(host, 0.0)
                     if crawl_delay > 0 and now + crawl_delay >= deadline:
