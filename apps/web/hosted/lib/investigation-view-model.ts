@@ -657,3 +657,98 @@ export function placeClaimComparisons(
   }
   return { byRequestId, standalone, total: sidecar?.comparisons.length ?? 0 };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Open questions: the evidence requests a citizen can help answer, worded as questions.
+
+export type OpenQuestionKind = "claim" | "date" | "corroboration" | "document" | "other";
+
+export type OpenQuestion = {
+  item: PrioritizedEvidenceRequest;
+  kind: OpenQuestionKind;
+  question: string;
+  guidance: EvidenceRequestGuidance;
+  /** The live gateway accepts contributions only for requests whose gap is open. */
+  acceptsSources: boolean;
+  candidateReceived: boolean;
+};
+
+export type OpenQuestions = {
+  available: boolean;
+  total: number;
+  claim: OpenQuestion[];
+  other: OpenQuestion[];
+  documents: { items: OpenQuestion[]; hosts: string[] };
+};
+
+const DOCUMENT_REQUEST_KINDS = new Set(["missing_primary_source", "inaccessible_document"]);
+
+function hostFromRequestTitle(request: EvidenceRequestView): string | null {
+  const match = request.title.match(/\bon ([a-z0-9.-]+\.[a-z]{2,})\b/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function questionFor(item: PrioritizedEvidenceRequest): { kind: OpenQuestionKind; question: string } {
+  const { request } = item;
+  if (request.kind === "claim_primary_evidence") {
+    return {
+      kind: "claim",
+      question: item.isLikelyLegalReferenceFigure
+        ? "What does the cited legal text actually say?"
+        : "Where does this figure or statement come from?",
+    };
+  }
+  if (request.kind === "conflicting_publication_date") {
+    return { kind: "date", question: "When was this first published?" };
+  }
+  if (request.kind === "insufficient_independent_corroboration") {
+    return { kind: "corroboration", question: "Is there an independently sourced account?" };
+  }
+  if (request.kind === "missing_primary_source") {
+    return { kind: "document", question: "Can you find this linked page?" };
+  }
+  if (request.kind === "inaccessible_document") {
+    return { kind: "document", question: "Can you find a readable copy of this page?" };
+  }
+  return { kind: "other", question: request.title };
+}
+
+/**
+ * Open requests worded as questions, in the dossier's priority order. Request IDs, spans and the
+ * published wording are left untouched; resolved requests are not questions.
+ */
+export function buildOpenQuestions(grouped: GroupedEvidenceRequests): OpenQuestions {
+  const claim: OpenQuestion[] = [];
+  const other: OpenQuestion[] = [];
+  const documents: OpenQuestion[] = [];
+  const hosts = new Set<string>();
+  for (const group of grouped.groups) {
+    for (const item of group.all) {
+      if (item.request.gap === "resolved") continue;
+      const { kind, question } = questionFor(item);
+      const entry: OpenQuestion = {
+        item,
+        kind,
+        question,
+        guidance: evidenceRequestGuidance(item),
+        acceptsSources: item.request.gap === "open",
+        candidateReceived: Boolean(item.request.candidate),
+      };
+      if (kind === "claim") claim.push(entry);
+      else if (kind === "document" && DOCUMENT_REQUEST_KINDS.has(item.request.kind)) {
+        documents.push(entry);
+        const host = hostFromRequestTitle(item.request);
+        if (host) hosts.add(host);
+      } else other.push(entry);
+    }
+  }
+  const order: Record<OpenQuestionKind, number> = { claim: 0, corroboration: 1, date: 2, other: 3, document: 4 };
+  other.sort((a, b) => order[a.kind] - order[b.kind]);
+  return {
+    available: grouped.available,
+    total: claim.length + other.length + documents.length,
+    claim,
+    other,
+    documents: { items: documents, hosts: [...hosts].sort() },
+  };
+}

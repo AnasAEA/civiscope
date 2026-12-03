@@ -26,6 +26,7 @@ import {
   type LiveVisibility,
 } from "@/lib/live-participation";
 import { parseArtifact, parseInvestigation } from "@/lib/receipt-parse";
+import { buildVersionChanges } from "../lib/citizen-findings";
 import {
   citizenIdToken,
   mapFirebaseAuthError,
@@ -55,6 +56,7 @@ import {
   fetchLiveJobResult,
   isAbortError,
   LiveApiError,
+  liveApiErrorMessage,
   startLiveInvestigation,
   submitLiveContribution,
   updateLiveVisibility,
@@ -62,6 +64,8 @@ import {
 } from "../lib/live-api-client";
 import { GoogleMark } from "./google-mark";
 import { DossierWorkspace, type InvestigationTabId } from "./investigation/dossier-workspace";
+import { contributionAccessNote, type ContributionAccess } from "./investigation/open-questions";
+import { ContributionFeedback, VersionChangesPanel } from "./investigation/version-changes";
 import { VersionTimeline } from "./investigation/version-timeline";
 import { InvestigationSubmission } from "./investigation-submission";
 
@@ -113,7 +117,7 @@ export function UnifiedInvestigation({
   jobId,
   initialVersion = null,
   initialContributeId = null,
-  initialTab = "overview",
+  initialTab = "findings",
   citizenConfig,
 }: {
   mode: "start" | "detail";
@@ -152,6 +156,10 @@ export function UnifiedInvestigation({
     generation: 0,
     controller: null,
   });
+  // Every version bundle this page has loaded and validated, by version number. Only the change
+  // summary reads an earlier version; citations and findings always come from `bundle`.
+  const [loadedBundles, setLoadedBundles] = useState<Record<number, ParsedLiveBundle>>({});
+  const [previousLoad, setPreviousLoad] = useState<{ version: number; state: "loading" | "error" } | null>(null);
   const [loading, setLoading] = useState(mode === "detail");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFoundError, setNotFoundError] = useState(false);
@@ -167,6 +175,13 @@ export function UnifiedInvestigation({
   const [contribBusy, setContribBusy] = useState(false);
   const [contribError, setContribError] = useState("");
   const [contribNotice, setContribNotice] = useState("");
+  // The source this page submitted, so the version it produced can explain what changed.
+  const [contribution, setContribution] = useState<{
+    requestId: string;
+    url: string;
+    version: number | null;
+    error: string | null;
+  } | null>(null);
 
   // Inline evidence reader state
   const [readerSelection, setReaderSelection] = useState<{
@@ -239,6 +254,9 @@ export function UnifiedInvestigation({
         activeVersionRef.current = resolvedVersion;
         setActiveVersion(resolvedVersion);
         setBundle(parsed);
+        if (parsed && resolvedVersion) {
+          setLoadedBundles((current) => ({ ...current, [resolvedVersion]: parsed }));
+        }
         setReaderSelection(null);
         setLoadError(null);
         if (typeof window !== "undefined" && resolvedVersion) {
@@ -327,8 +345,15 @@ export function UnifiedInvestigation({
           const loaded = await loadBundle(next, nextVer, token);
           if (loaded && next.mode === "contribute" && next.state === "complete") {
             setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
+            setContribution((current) => (current && current.version === null ? { ...current, version: nextVer } : current));
             setSelectedRequestId(null);
             setContribUrl("");
+          } else if (next.mode === "contribute" && (next.state === "failed" || next.state === "cancelled")) {
+            setContribution((current) =>
+              current && current.version === null
+                ? { ...current, error: next.state === "cancelled" ? "The contribution was cancelled." : liveApiErrorMessage(next.error) }
+                : current
+            );
           }
         }
       } catch {
@@ -710,10 +735,12 @@ export function UnifiedInvestigation({
         token
       );
       setJob(updated);
+      setContribution({ requestId: selectedRequestId, url: check.url, version: null, error: null });
       if (!isActiveJob(updated)) {
         const nextVer = updated.latest_version ?? null;
         await loadBundle(updated, nextVer, token);
         setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
+        setContribution((current) => (current ? { ...current, version: nextVer } : current));
         setSelectedRequestId(null);
         setContribUrl("");
       }
@@ -739,6 +766,24 @@ export function UnifiedInvestigation({
     await loadBundle(summary, versionNumber, token);
   }
 
+  async function handleLoadPreviousVersion(version: number) {
+    if (!jobId || !job || version < 1 || loadedBundles[version]) return;
+    setPreviousLoad({ version, state: "loading" });
+    try {
+      const token = await getToken();
+      const raw = await fetchLiveJobResult(jobId, version, token);
+      const parsed = parseLiveAnalysisBundle(raw, PARSERS);
+      const expected = job.versions?.find((item) => item.version === version)?.version_record_id;
+      if (!parsed || (expected && parsed.versionRecordId !== expected)) {
+        throw new Error("The earlier version did not match its published record.");
+      }
+      setLoadedBundles((current) => ({ ...current, [version]: parsed }));
+      setPreviousLoad(null);
+    } catch {
+      setPreviousLoad({ version, state: "error" });
+    }
+  }
+
   function handleSelectSource(source: EvidenceSourceView) {
     setReaderSelection({
       versionId: source.versionId,
@@ -761,7 +806,7 @@ export function UnifiedInvestigation({
     if (!authReady || !submissionStorageReady) {
       return (
         <div className="mx-auto max-w-2xl space-y-3">
-          <h1 className="text-h1">Investigate a public web page</h1>
+          <h1 className="text-h1">Start from a public article</h1>
           <p className="text-lead text-fg-2" role="status">Preparing the investigation form…</p>
         </div>
       );
@@ -847,6 +892,30 @@ export function UnifiedInvestigation({
   const readerArtifact =
     readerSelection && bundle ? bundle.artifactsById[readerSelection.versionId] ?? null : null;
   const versions = job?.versions ?? [];
+  const latestVersion = job?.latest_version ?? null;
+  const openToSources = Boolean(job?.visibility === "public_open" || job?.can_contribute);
+  const access: ContributionAccess = !openToSources
+    ? { allowed: false, reason: "closed", latestVersion }
+    : latestVersion !== null && activeVersion !== null && activeVersion !== latestVersion
+      ? { allowed: false, reason: "historical", latestVersion }
+      : job?.max_versions && latestVersion !== null && latestVersion >= job.max_versions
+        ? { allowed: false, reason: "version_limit", latestVersion }
+        : { allowed: true, reason: null, latestVersion };
+  const activeMeta = versions.find((item) => item.version === activeVersion) ?? null;
+  const previousBundle = activeVersion && activeVersion > 1 ? loadedBundles[activeVersion - 1] ?? null : null;
+  const versionChanges =
+    bundle && activeVersion && activeVersion > 1
+      ? buildVersionChanges({ version: activeVersion, current: bundle, previous: previousBundle, published: activeMeta })
+      : null;
+  const contributionChanges =
+    bundle && contribution && contribution.version !== null && contribution.version === activeVersion
+      ? buildVersionChanges({
+          version: contribution.version,
+          current: bundle,
+          previous: loadedBundles[contribution.version - 1] ?? null,
+          published: { submitted_url: contribution.url, evidence_request_id: contribution.requestId },
+        })
+      : null;
 
   return (
     <div className="space-y-8">
@@ -880,6 +949,15 @@ export function UnifiedInvestigation({
           loadingVersion={loadingVersion}
           onSelectVersion={(ver) => void handleVersionSwitch(ver)}
         />
+        {versionChanges && !contributionChanges ? (
+          <VersionChangesPanel
+            changes={versionChanges}
+            previousLoad={
+              previousLoad && previousLoad.version === (activeVersion ?? 0) - 1 ? previousLoad.state : "idle"
+            }
+            onLoadPrevious={() => void handleLoadPreviousVersion((activeVersion ?? 0) - 1)}
+          />
+        ) : null}
       </header>
 
       {job && isActiveJob(job) ? (
@@ -940,12 +1018,18 @@ export function UnifiedInvestigation({
           {contribNotice}
         </p>
       ) : null}
+      {contributionChanges ? <ContributionFeedback changes={contributionChanges} /> : null}
+      {contribution?.error ? (
+        <p role="alert" className="form-alert" data-section="contribution-failed">
+          Your source was not incorporated. {contribution.error}
+        </p>
+      ) : null}
 
       {bundle ? (
         <div id="evidence-requests" className="space-y-8">
           <DossierWorkspace
             bundle={bundle}
-            canContribute={Boolean(job?.visibility === "public_open" || job?.can_contribute)}
+            access={access}
             defaultTab={initialContributeId ? "evidence" : initialTab}
             onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
             onSelectSource={handleSelectSource}
@@ -972,7 +1056,11 @@ export function UnifiedInvestigation({
                     </button>
                   </div>
 
-                  {!user ? (
+                  {job && !access.allowed ? (
+                    <p className="text-[14.5px] font-medium text-fg" data-field="contribution-access">
+                      {contributionAccessNote(access)}
+                    </p>
+                  ) : !user ? (
                     <div className="space-y-3" data-section="contribute-auth-prompt">
                       <p className="text-[14.5px] text-fg-2">
                         Sign in once with Google to submit a primary source for this evidence request. Your selected

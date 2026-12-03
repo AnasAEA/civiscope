@@ -6,11 +6,10 @@ import {
   ExternalLink,
   Eye,
   GitBranch,
-  HelpCircle,
   Layers,
   ShieldAlert,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ComparisonProfileNotice } from "@/components/claim-comparison-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -22,43 +21,60 @@ import {
   partitionRelationships,
 } from "@/lib/investigation";
 import type { ParsedLiveBundle } from "@/lib/live-bundle";
+import type { EvidenceSpan } from "@/lib/receipt-types";
+import {
+  buildCitizenFindings,
+  FINDING_STANCE_LABELS,
+  INDEPENDENCE_LABELS,
+  SOURCE_ROLE_LABELS,
+  sourceResolver,
+  type SourceRole,
+} from "../../lib/citizen-findings";
 import {
   buildEvidenceGraphModel,
   buildInvestigationOverviewStats,
-  evidenceRequestGuidance,
+  buildOpenQuestions,
   groupAndPrioritizeEvidenceRequests,
   placeClaimComparisons,
 } from "../../lib/investigation-view-model";
 import { EvidenceGraph } from "./evidence-graph";
+import { FindingsView } from "./findings-view";
 import { GroupedEvidenceRequests } from "./grouped-evidence-requests";
 import { InvestigationOverview } from "./investigation-overview";
+import { contributionAccessNote, type ContributionAccess } from "./open-questions";
 
-export type InvestigationTabId =
-  | "overview"
-  | "evidence"
-  | "sources"
-  | "connections"
-  | "methodology";
+export type InvestigationTabId = "findings" | "evidence" | "sources" | "connections" | "methodology";
 
-function discoveryLabel(method: string | null | undefined): string {
-  if (method === "seed") return "Submitted source";
-  if (method === "hyperlink") return "Found via link";
-  if (method === "feed") return "Found via feed";
-  if (method === "search_index") return "Found via search";
+function roleLabel(role: SourceRole, discoveryMethod: string | null | undefined): string {
+  if (role === "submitted") return "Submitted article";
+  if (role === "contributed") return "Contributed source";
+  if (discoveryMethod === "hyperlink") return "Found via link";
+  if (discoveryMethod === "feed") return "Found via feed";
+  if (discoveryMethod === "search_index") return "Found via search";
   return "Saved source";
+}
+
+function spanSource(span: EvidenceSpan, label: string): EvidenceSourceView {
+  return {
+    label,
+    recordId: "",
+    versionId: span.artifact_version_id,
+    span: { start: span.start, end: span.end },
+    quote: span.quote,
+  };
 }
 
 export function DossierWorkspace({
   bundle,
-  canContribute,
-  defaultTab = "overview",
+  access,
+  defaultTab = "findings",
   contributionPanel,
   onOpenArtifact,
   onSelectSource,
   onContributeRequest,
 }: {
   bundle: ParsedLiveBundle;
-  canContribute: boolean;
+  access: ContributionAccess;
   defaultTab?: InvestigationTabId;
   contributionPanel?: ReactNode;
   onOpenArtifact: (versionId: string) => void;
@@ -75,10 +91,15 @@ export function DossierWorkspace({
     }
   }, []);
 
-  const grouped = groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2);
-  const graph = buildEvidenceGraphModel(bundle, grouped);
+  const canContribute = access.allowed;
+  const grouped = useMemo(() => groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2), [bundle]);
+  const graph = useMemo(() => buildEvidenceGraphModel(bundle, grouped), [bundle, grouped]);
   const stats = buildInvestigationOverviewStats(bundle, graph);
+  const findings = useMemo(() => buildCitizenFindings(bundle), [bundle]);
+  const questions = useMemo(() => buildOpenQuestions(grouped), [grouped]);
+  const resolveSource = useMemo(() => sourceResolver(bundle), [bundle]);
   const artifacts = Object.values(bundle.artifactsById);
+  const accessNote = contributionAccessNote(access);
   const partitioned = bundle.investigation
     ? partitionRelationships(
         bundle.investigation.version.relationships,
@@ -87,15 +108,15 @@ export function DossierWorkspace({
     : null;
 
   const tabs: Array<{ id: InvestigationTabId; label: string; count?: number }> = [
-    { id: "overview", label: "Overview & Graph" },
-    { id: "evidence", label: "Evidence Needed", count: grouped.totalOpen },
-    { id: "sources", label: "Saved Sources", count: artifacts.length },
+    { id: "findings", label: "Findings" },
+    { id: "evidence", label: "Help investigate", count: grouped.totalOpen },
+    { id: "sources", label: "Sources", count: artifacts.length },
     {
       id: "connections",
-      label: "Connections & Chronology",
+      label: "Connections",
       count: partitioned ? partitioned.observed.length + partitioned.inferred.length : 0,
     },
-    { id: "methodology", label: "Methodology & Limitations" },
+    { id: "methodology", label: "Methodology" },
   ];
 
   const comparisonPlacement = placeClaimComparisons(bundle.claimComparisons, grouped);
@@ -119,14 +140,16 @@ export function DossierWorkspace({
     onContributeRequest(requestId);
   }
 
+  function handleSelectSpan(span: EvidenceSpan) {
+    onSelectSource(spanSource(span, resolveSource(span.artifact_version_id).title));
+  }
+
   return (
     <div
       className="space-y-6"
       data-section="dossier-workspace"
       data-version-record-id={bundle.versionRecordId ?? undefined}
     >
-      <InvestigationOverview stats={stats} onJumpToTab={setActiveTab} />
-
       {/* Accessible tab bar */}
       <div
         role="tablist"
@@ -177,78 +200,50 @@ export function DossierWorkspace({
         tabIndex={0}
         className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-strong"
       >
-        {/* Tab 1: Overview & Interactive Graph */}
-        {activeTab === "overview" ? (
-          <div className="space-y-6">
-            <EvidenceGraph
-              graph={graph}
-              canContribute={canContribute}
-              onOpenArtifact={onOpenArtifact}
-              onContributeRequest={handleContributeFromAnyTab}
-            />
-
-            {grouped.totalOpen > 0 ? (
-              <section className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <HelpCircle aria-hidden className="size-5 text-amber-700" />
-                    <h2 className="text-[18px] font-semibold text-fg">
-                      Top prioritized evidence gaps
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("evidence")}
-                    className="link text-[14px] font-medium"
-                  >
-                    View all {grouped.totalOpen} open requests
-                  </button>
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {grouped.groups
-                    .flatMap((g) => g.featured)
-                    .filter((i) => i.request.gap !== "resolved")
-                    .slice(0, 2)
-                    .map((item) => (
-                      <div
-                        key={item.request.id}
-                        className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface/60 p-4"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap gap-1.5">
-                            <StatusBadge label="Open gap" tone="warn" />
-                            {item.isLikelyLegalReferenceFigure ? (
-                              <StatusBadge label="Legal reference" tone="neutral" />
-                            ) : null}
-                          </div>
-                          <h3 className="text-[15.5px] font-semibold text-fg">
-                            {evidenceRequestGuidance(item).title}
-                          </h3>
-                          <p className="text-[13.5px] leading-relaxed text-fg-2">
-                            {item.request.reason}
-                          </p>
-                        </div>
-                        {canContribute ? (
-                          <button
-                            type="button"
-                            className="button-primary w-fit"
-                            onClick={() => handleContributeFromAnyTab(item.request.id)}
-                          >
-                            Submit primary source
-                          </button>
-                        ) : null}
-                      </div>
-                    ))}
-                </div>
-              </section>
-            ) : null}
-          </div>
+        {/* Findings: what the saved evidence says about each compared claim */}
+        {activeTab === "findings" ? (
+          <FindingsView
+            findings={findings}
+            questions={questions}
+            access={access}
+            onSelectSpan={handleSelectSpan}
+            onContributeRequest={handleContributeFromAnyTab}
+            onOpenTab={setActiveTab}
+          />
         ) : null}
 
-        {/* Tab 2: Evidence Needed */}
+        {/* Help investigate: contribution form, guidance and every evidence request */}
         {activeTab === "evidence" ? (
           <div className="space-y-6">
             {contributionPanel}
+            <section
+              className="space-y-3 rounded-2xl border border-line bg-card p-5 shadow-xs"
+              aria-labelledby="help-guidance-heading"
+              data-section="help-guidance"
+            >
+              <h2 id="help-guidance-heading" className="text-[18px] font-semibold text-fg">
+                How you can help
+              </h2>
+              <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-fg-2">
+                <li>
+                  Pick an open request below and submit one public HTTPS page that answers it: an official document,
+                  dataset, ruling or the original statement works best. Another article repeating the claim does not.
+                </li>
+                <li>
+                  Civiscope saves your page, compares it with the article&apos;s claims and publishes a new version.
+                  Earlier versions stay readable.
+                </li>
+                <li>
+                  A received source is not a verification. The request stays open, and the Findings tab shows what your
+                  page actually says about each claim.
+                </li>
+              </ul>
+              {accessNote ? (
+                <p className="text-[13.5px] font-medium text-fg" data-field="contribution-access">
+                  {accessNote}
+                </p>
+              ) : null}
+            </section>
             <GroupedEvidenceRequests
               grouped={grouped}
               claimComparisons={bundle.claimComparisons}
@@ -261,7 +256,7 @@ export function DossierWorkspace({
           </div>
         ) : null}
 
-        {/* Tab 3: Saved Sources */}
+        {/* Sources: every saved page and its role */}
         {activeTab === "sources" ? (
           <section className="space-y-4" aria-label="Saved sources" data-section="saved-sources">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -279,7 +274,8 @@ export function DossierWorkspace({
             <ul className="grid gap-4 md:grid-cols-2">
               {artifacts.map((art) => {
                 const declared = art.declared;
-                const isSeed = art.version_id === stats.seedVersionId;
+                const role = resolveSource(art.version_id).role;
+                const isSeed = role === "submitted";
                 return (
                   <li
                     key={art.version_id}
@@ -288,8 +284,8 @@ export function DossierWorkspace({
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge
-                          label={isSeed ? "Submitted article" : discoveryLabel(art.provenance.discovery_method)}
-                          tone={isSeed ? "ok" : "info"}
+                          label={roleLabel(role, art.provenance.discovery_method)}
+                          tone={isSeed ? "ok" : role === "contributed" ? "warn" : "info"}
                         />
                         {art.provenance.collected_at ? (
                           <StatusBadge
@@ -344,86 +340,95 @@ export function DossierWorkspace({
           </section>
         ) : null}
 
-        {/* Tab 4: Connections & Chronology */}
+        {/* Connections: process metrics, the graph, observed links and model suggestions */}
         {activeTab === "connections" ? (
-          <div className="grid gap-6 lg:grid-cols-2" data-section="connections-panel">
-            <section className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2">
-                <GitBranch aria-hidden className="size-4 text-accent-deep" />
-                <h2 className="text-[18px] font-semibold text-fg">Observed connections</h2>
-              </div>
-              <p className="text-[13.5px] text-fg-2">
-                Direct hyperlinks and identical passages observed in the saved pages. Links do not imply endorsement
-                or independent verification.
-              </p>
-              {partitioned && partitioned.observed.length > 0 ? (
-                <ul className="space-y-2.5">
-                  {partitioned.observed.map((entry, idx) => {
-                    const fromId = entry.relationship.source_version_id;
-                    const toId = entry.relationship.target_version_id;
-                    const fromArt = bundle.artifactsById[fromId];
-                    const toArt = bundle.artifactsById[toId];
-                    return (
-                      <li
-                        key={`${entry.kind}-${fromId}-${toId}-${idx}`}
-                        className="rounded-lg border border-line bg-surface/60 p-3 space-y-1"
-                      >
-                        <StatusBadge
-                          label={entry.kind === "explicit_hyperlink" ? "Observed hyperlink" : "Shared wording"}
-                          tone="observed"
-                        />
-                        <p className="text-[14px] text-fg">
-                          <strong>{fromArt?.title ?? fromId}</strong> →{" "}
-                          <strong>{toArt?.title ?? toId}</strong>
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-[14px] text-fg-3">
-                  No direct hyperlinks or identical passages were observed between the stored pages.
+          <div className="space-y-6">
+            <InvestigationOverview stats={stats} onJumpToTab={setActiveTab} />
+            <EvidenceGraph
+              graph={graph}
+              canContribute={canContribute}
+              onOpenArtifact={onOpenArtifact}
+              onContributeRequest={handleContributeFromAnyTab}
+            />
+            <div className="grid gap-6 lg:grid-cols-2" data-section="connections-panel">
+              <section className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <GitBranch aria-hidden className="size-4 text-accent-deep" />
+                  <h2 className="text-[18px] font-semibold text-fg">Observed connections</h2>
+                </div>
+                <p className="text-[13.5px] text-fg-2">
+                  Direct hyperlinks and identical passages observed in the saved pages. Links do not imply endorsement
+                  or independent verification.
                 </p>
-              )}
-            </section>
+                {partitioned && partitioned.observed.length > 0 ? (
+                  <ul className="space-y-2.5">
+                    {partitioned.observed.map((entry, idx) => {
+                      const fromId = entry.relationship.source_version_id;
+                      const toId = entry.relationship.target_version_id;
+                      const fromArt = bundle.artifactsById[fromId];
+                      const toArt = bundle.artifactsById[toId];
+                      return (
+                        <li
+                          key={`${entry.kind}-${fromId}-${toId}-${idx}`}
+                          className="rounded-lg border border-line bg-surface/60 p-3 space-y-1"
+                        >
+                          <StatusBadge
+                            label={entry.kind === "explicit_hyperlink" ? "Observed hyperlink" : "Shared wording"}
+                            tone="observed"
+                          />
+                          <p className="text-[14px] text-fg">
+                            <strong>{fromArt?.title ?? fromId}</strong> →{" "}
+                            <strong>{toArt?.title ?? toId}</strong>
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-[14px] text-fg-3">
+                    No direct hyperlinks or identical passages were observed between the stored pages.
+                  </p>
+                )}
+              </section>
 
-            <section className="rounded-2xl border border-dashed border-line-2 bg-card p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2">
-                <BookOpen aria-hidden className="size-4 text-fg-2" />
-                <h2 className="text-[18px] font-semibold text-fg">Model suggestions (kept separate)</h2>
-              </div>
-              <p className="text-[13.5px] text-fg-2">
-                Automated reading suggestions ranked by lexical or semantic similarity. Never agreement, coordination,
-                origin, or corroboration.
-              </p>
-              {partitioned && partitioned.inferred.length > 0 ? (
-                <ul className="space-y-2.5">
-                  {partitioned.inferred.map((entry, idx) => {
-                    const fromId = entry.relationship.source_version_id;
-                    const toId = entry.relationship.target_version_id;
-                    const fromArt = bundle.artifactsById[fromId];
-                    const toArt = bundle.artifactsById[toId];
-                    return (
-                      <li
-                        key={`${entry.relationship.relationship_type}-${fromId}-${toId}-${idx}`}
-                        className="rounded-lg border border-dashed border-line-2 bg-surface/50 p-3 space-y-1"
-                      >
-                        <StatusBadge label="Model suggestion (reading only)" tone="inferred" />
-                        <p className="text-[14px] text-fg">
-                          {fromArt?.title ?? fromId} ↔ {toArt?.title ?? toId}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-[14px] text-fg-3">No model suggestions in this version.</p>
-              )}
-            </section>
+              <section className="rounded-2xl border border-dashed border-line-2 bg-card p-5 shadow-xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <BookOpen aria-hidden className="size-4 text-fg-2" />
+                  <h2 className="text-[18px] font-semibold text-fg">Model suggestions (kept separate)</h2>
+                </div>
+                <p className="text-[13.5px] text-fg-2">
+                  Automated reading suggestions ranked by lexical or semantic similarity. Never agreement, coordination,
+                  origin, or corroboration.
+                </p>
+                {partitioned && partitioned.inferred.length > 0 ? (
+                  <ul className="space-y-2.5">
+                    {partitioned.inferred.map((entry, idx) => {
+                      const fromId = entry.relationship.source_version_id;
+                      const toId = entry.relationship.target_version_id;
+                      const fromArt = bundle.artifactsById[fromId];
+                      const toArt = bundle.artifactsById[toId];
+                      return (
+                        <li
+                          key={`${entry.relationship.relationship_type}-${fromId}-${toId}-${idx}`}
+                          className="rounded-lg border border-dashed border-line-2 bg-surface/50 p-3 space-y-1"
+                        >
+                          <StatusBadge label="Model suggestion (reading only)" tone="inferred" />
+                          <p className="text-[14px] text-fg">
+                            {fromArt?.title ?? fromId} ↔ {toArt?.title ?? toId}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-[14px] text-fg-3">No model suggestions in this version.</p>
+                )}
+              </section>
+            </div>
           </div>
         ) : null}
 
-        {/* Tab 5: Methodology & Limitations (progressive disclosure) */}
+        {/* Methodology: collection log, comparison profile, how findings are read, limitations */}
         {activeTab === "methodology" ? (
           <section
             className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-5"
@@ -460,6 +465,43 @@ export function DossierWorkspace({
               </div>
             </dl>
 
+            <div className="space-y-2" data-section="methodology-findings">
+              <h3 className="text-[15px] font-semibold text-fg">How the Findings tab reads the comparison</h3>
+              <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
+                <li>
+                  <strong>{FINDING_STANCE_LABELS.supporting}</strong> or <strong>{FINDING_STANCE_LABELS.conflicting}</strong>:
+                  the comparison found a passage on another saved page that supports or contradicts the claim.
+                </li>
+                <li>
+                  <strong>Model-assisted</strong>: a language model, not an exact rule, made the match. It can be wrong, so
+                  the passage is always one click away.
+                </li>
+                <li>
+                  <strong>{INDEPENDENCE_LABELS.not_checked}</strong>: the comparison does not establish whether a page is
+                  independent of the article, so no finding counts as independent confirmation.
+                </li>
+                <li>
+                  <strong>{FINDING_STANCE_LABELS.repeated_only}</strong>: the only related passages are on pages that carry
+                  the same story, repeat the article&apos;s wording or report someone making the claim, or on the article
+                  itself. These never count as support.
+                </li>
+                <li>
+                  <strong>{FINDING_STANCE_LABELS.unresolved}</strong>: no passage on another saved page was close enough to
+                  support or contradict the claim, or the comparison abstained because passages point both ways or one
+                  passage disagrees with itself. Those passages stay on the card. Civiscope does not rate the article as a
+                  whole.
+                </li>
+              </ul>
+              <p className="text-[13.5px] text-fg-2" data-field="coverage-summary">
+                Coverage: {findings.coverage.reached} of {findings.coverage.attempted} pages tried were saved
+                {findings.coverage.notReached.length > 0
+                  ? ` (${findings.coverage.notReached.map((gap) => gap.label).join(", ")})`
+                  : ""}
+                .{findings.coverage.stopNote ? ` ${findings.coverage.stopNote}` : ""} Pages a citizen submitted are marked{" "}
+                <q>{SOURCE_ROLE_LABELS.contributed}</q>.
+              </p>
+            </div>
+
             {bundle.claimComparisons || bundle.comparisonProfile ? (
               <div className="space-y-2" data-section="methodology-comparison">
                 <h3 className="text-[15px] font-semibold text-fg">Claim comparison</h3>
@@ -477,7 +519,7 @@ export function DossierWorkspace({
                       {bundle.claimComparisons.method.version}: {comparisonPlacement.total} compared{" "}
                       {comparisonPlacement.total === 1 ? "claim" : "claims"} in this version,{" "}
                       {comparisonPlacement.total - comparisonPlacement.standalone.length} on evidence requests and{" "}
-                      {comparisonPlacement.standalone.length} shown under Other compared claims.
+                      {comparisonPlacement.standalone.length} shown under Other compared claims in Help investigate.
                     </p>
                   </>
                 ) : null}

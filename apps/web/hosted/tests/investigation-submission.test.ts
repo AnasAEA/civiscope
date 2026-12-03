@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import {
@@ -8,6 +10,8 @@ import {
   diagnoseSubmissionUrl,
   findSubmittedJob,
   isAmbiguousStartFailure,
+  MAX_SUBMISSION_QUESTION_LENGTH,
+  MAX_SUBMISSION_TITLE_LENGTH,
   parseSubmissionAttempt,
   parseSubmissionDraft,
   serializeSubmissionDraft,
@@ -292,5 +296,32 @@ describe("submission attempts", () => {
       assert.equal(feedback.canRetry, false);
       assert.match(feedback.recoveryHint, /second copy/);
     }
+  });
+});
+
+describe("submission limits", () => {
+  // The gateway collapses whitespace and answers 422 past these lengths, which the form would
+  // show as a generic rejection after the citizen has already signed in.
+  const gateway = readFileSync(join(import.meta.dirname, "../../../api/evaluation/public_web_live.py"), "utf8");
+  const limitOf = (field: string) => {
+    const limits = [...gateway.matchAll(new RegExp(`clean_label\\(body\\.get\\("${field}"\\), (\\d+)\\)`, "g"))]
+      .map((match) => Number(match[1]));
+    assert.ok(limits.length > 0, `No gateway limit found for ${field}`);
+    return Math.min(...limits);
+  };
+
+  it("never accepts a longer investigation focus than the gateway", () => {
+    assert.ok(MAX_SUBMISSION_QUESTION_LENGTH <= limitOf("question"));
+  });
+
+  it("never accepts a longer custom title than the gateway", () => {
+    assert.ok(MAX_SUBMISSION_TITLE_LENGTH <= limitOf("title"));
+  });
+
+  it("cuts a focus restored from an older, longer draft to the limit", () => {
+    const parsed = parseSubmissionDraft(
+      JSON.stringify({ url: "https://example.org/a", question: "x".repeat(500), title: "", visibility: "private" })
+    );
+    assert.equal(parsed?.question.length, MAX_SUBMISSION_QUESTION_LENGTH);
   });
 });

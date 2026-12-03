@@ -428,14 +428,20 @@ async function main() {
       return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "not_found" }) });
     });
 
-    // 1. Load CAN 2025 investigation at desktop 1440px
+    // 1. Load CAN 2025 investigation at desktop 1440px: Findings by default, process metrics and
+    // the graph under Connections.
     await page.goto(`${origin}/investigations/${JOB_CAN2025}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-section="findings-summary"]').waitFor({ timeout: 10000 });
+    assert.equal(await page.getByRole("tab", { name: "Findings" }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.locator('[data-section="citizen-findings"]').getAttribute("data-findings-state"), "not_compared");
+    assert.equal(await page.locator('[data-section="open-question"][data-question-kind="claim"]').count(), 11);
+    await page.getByRole("tab", { name: /^Connections/ }).click();
     await page.locator('[data-section="investigation-overview"]').waitFor({ timeout: 10000 });
     await page.locator('[data-section="coverage-callout"]').getByText("Single-publisher concentration").waitFor({ timeout: 5000 });
     await page.locator('[data-section="version-timeline"]').waitFor({ timeout: 5000 });
     await page.locator('[data-section="evidence-graph"]').waitFor({ timeout: 5000 });
-    if (shotsDir) await page.screenshot({ path: join(shotsDir, "can2025-overview-graph-1440.png"), fullPage: true });
-    console.log("PASS 1: CAN 2025 overview, single-publisher callout, version timeline, and interactive graph rendered");
+    if (shotsDir) await page.screenshot({ path: join(shotsDir, "can2025-connections-graph-1440.png"), fullPage: true });
+    console.log("PASS 1: CAN 2025 findings by default; overview, single-publisher callout, version timeline and graph under Connections");
 
     // 2. Test interactive graph node inspection + accessible list toggle
     await page.locator('[data-section="evidence-graph"] svg g[role="button"]').nth(1).click();
@@ -447,8 +453,8 @@ async function main() {
     await page.getByRole("button", { name: "Graph", exact: true }).click();
     console.log("PASS 2: Interactive graph node inspector, passage reader, and accessible list toggle work");
 
-    // 3. Evidence Needed tab: prioritized grouping (2 featured + 5 expandable statutory refs)
-    await page.getByRole("tab", { name: /Evidence Needed/i }).click();
+    // 3. Help investigate tab: prioritized grouping (2 featured + 5 expandable statutory refs)
+    await page.getByRole("tab", { name: /Help investigate/i }).click();
     await page.locator('[data-section="grouped-evidence-requests"]').waitFor({ timeout: 5000 });
     const initialCards = await page.locator('[data-section="grouped-evidence-requests"] article[data-request-id]').count();
     assert.equal(initialCards, 2, `Expected 2 prioritized featured cards initially, got ${initialCards}`);
@@ -491,28 +497,32 @@ async function main() {
     await reader.getByRole("button", { name: "Close reader" }).click();
     console.log("PASS 3b: French plural and English article references ask for legal records, English figure control unchanged, exact span opens in view");
 
-    // 4. Saved Sources, Connections & Chronology, and Methodology & Limitations tabs
-    await page.getByRole("tab", { name: /Saved Sources/i }).click();
+    // 4. Sources, Connections, and Methodology tabs
+    await page.getByRole("tab", { name: /^Sources/i }).click();
     await page.locator('[data-section="saved-sources"]').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('[data-section="saved-sources"] li').count(), 5);
 
-    await page.getByRole("tab", { name: /Connections & Chronology/i }).click();
+    await page.getByRole("tab", { name: /^Connections/i }).click();
     await page.locator('[data-section="connections-panel"]').getByText("Observed connections").waitFor({ timeout: 5000 });
     await page.locator('[data-section="connections-panel"]').getByText("Model suggestions (kept separate)").waitFor({ timeout: 5000 });
 
-    await page.getByRole("tab", { name: /Methodology & Limitations/i }).click();
+    await page.getByRole("tab", { name: /^Methodology/i }).click();
     await page.locator('[data-section="methodology-panel"]').getByText("blocked by robots").waitFor({ timeout: 5000 });
-    console.log("PASS 4: Saved Sources, Observed-vs-Suggested Connections, and Methodology & Limitations tabs verified");
+    console.log("PASS 4: Sources, Observed-vs-Suggested Connections, and Methodology tabs verified");
 
     // 5. Responsive check: 0px horizontal overflow across 320, 360, 390, 768, 1440px
     for (const width of [320, 360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${origin}/investigations/${JOB_CAN2025}`, { waitUntil: "domcontentloaded" });
-      await page.locator('[data-section="investigation-overview"]').waitFor({ timeout: 10000 });
+      await page.locator('[data-section="findings-summary"]').waitFor({ timeout: 10000 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(overflow <= 1, `Horizontal overflow ${overflow}px at ${width}px`);
+      await page.goto(`${origin}/investigations/${JOB_CAN2025}?tab=connections`, { waitUntil: "domcontentloaded" });
+      await page.locator('[data-section="investigation-overview"]').waitFor({ timeout: 10000 });
+      const graphOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(graphOverflow <= 1, `Horizontal overflow ${graphOverflow}px at ${width}px on Connections`);
       if (width === 390 && shotsDir) {
-        await page.screenshot({ path: join(shotsDir, "can2025-overview-390.png"), fullPage: true });
+        await page.screenshot({ path: join(shotsDir, "can2025-findings-390.png"), fullPage: true });
       }
     }
     console.log("PASS 5: 0px horizontal overflow on redesigned investigation page at 320/360/390/768/1440px");

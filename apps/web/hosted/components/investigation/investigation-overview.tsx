@@ -4,16 +4,17 @@ import { AlertTriangle, Building2, FileText, GitBranch, HelpCircle } from "lucid
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { InvestigationOverviewStats } from "../../lib/investigation-view-model";
+import type { InvestigationTabId } from "./dossier-workspace";
 
 export function InvestigationOverview({
   stats,
   onJumpToTab,
 }: {
   stats: InvestigationOverviewStats;
-  onJumpToTab: (tab: "overview" | "evidence" | "sources" | "connections" | "methodology") => void;
+  onJumpToTab: (tab: InvestigationTabId) => void;
 }) {
   return (
-    <section className="space-y-4" aria-label="Investigation overview" data-section="investigation-overview">
+    <section className="space-y-4" aria-label="Collection overview" data-section="investigation-overview">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-fg-3">
@@ -62,12 +63,12 @@ export function InvestigationOverview({
           </p>
           <button
             type="button"
-            onClick={() => onJumpToTab("connections")}
+            onClick={() => onJumpToTab("methodology")}
             className="link w-fit text-left text-[13.5px] font-medium"
           >
             {stats.modelSuggestionCount > 0
               ? `${stats.modelSuggestionCount} model ${stats.modelSuggestionCount === 1 ? "suggestion" : "suggestions"} kept separate`
-              : "Review saved-page connections"}
+              : "How connections are recorded"}
           </button>
         </div>
 
@@ -112,7 +113,7 @@ export function InvestigationOverview({
                 ? `All ${stats.storedPages} stored pages in this version were collected from one domain (${stats.publishers[0]}). Hyperlinks within one publisher do not establish independent corroboration.`
                 : null}{" "}
               {stats.failedAcquisitionCount > 0
-                ? "See Methodology & Limitations for individual fetch outcomes."
+                ? "See Methodology for individual fetch outcomes."
                 : null}
             </p>
           </div>
