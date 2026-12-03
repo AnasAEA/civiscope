@@ -5,18 +5,18 @@ import { UnifiedInvestigation } from "../../../components/unified-investigation"
 import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-config";
 import { unifiedLiveEnabled } from "../../../lib/unified-live-server";
 
-const VALID_TABS = new Set<InvestigationTabId>([
-  "overview",
-  "evidence",
-  "sources",
-  "connections",
-  "methodology",
-]);
+const VALID_TABS = new Set<InvestigationTabId>(["findings", "evidence", "sources", "connections", "methodology"]);
+
+/** "overview" is what the findings tab was called before, so older links still land on it. */
+function parseTab(raw: string | undefined): InvestigationTabId | null {
+  if (raw === "overview") return "findings";
+  return raw && VALID_TABS.has(raw as InvestigationTabId) ? (raw as InvestigationTabId) : null;
+}
 
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Investigation",
-  description: "Saved pages, observed connections, citations, version history, and open evidence requests.",
+  description: "What saved evidence says about an article's claims, the open questions you can help answer, and every saved page behind them.",
 };
 
 export default async function InvestigationDetailPage({
@@ -39,12 +39,7 @@ export default async function InvestigationDetailPage({
   const initialContributeId =
     rawContribute && /^[a-zA-Z0-9_-]{4,80}$/.test(rawContribute) ? rawContribute : null;
   const rawTab = Array.isArray(query.tab) ? query.tab[0] : query.tab;
-  const initialTab: InvestigationTabId =
-    initialContributeId
-      ? "evidence"
-      : rawTab && VALID_TABS.has(rawTab as InvestigationTabId)
-        ? (rawTab as InvestigationTabId)
-        : "overview";
+  const initialTab: InvestigationTabId = initialContributeId ? "evidence" : parseTab(rawTab) ?? "findings";
   const citizen = citizenConfig();
 
   return (

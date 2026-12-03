@@ -13,7 +13,8 @@ import { chromium } from "playwright";
  * - the fallback notice shows when the version has no evidence requests at all;
  * - V2 -> V1 -> V2 with a delayed V1 answer never shows V1 data under the V2 selection;
  * - exact-passage clicks bring the saved copy into view;
- * - dossier tabs follow the ARIA tabs keyboard pattern and the graph has no axe violations.
+ * - dossier tabs follow the ARIA tabs keyboard pattern and the graph (now under Connections) has no
+ *   axe violations.
  *
  * Fixtures are derived from the archived bundles (see fixtures/derive-archived-reader-fixture.mjs).
  * Every check runs and reports on its own, so one run lists all failures.
@@ -334,14 +335,14 @@ async function main() {
       await searchSupport.scrollIntoViewIfNeeded();
       await shot(page, "search-shaped-found-via-search-1440.png");
 
-      await page.getByRole("tab", { name: /Overview/ }).click();
+      await page.getByRole("tab", { name: /^Connections/ }).click();
       const node = page.locator(`[data-node-id="node:${SEARCH_PAGE}"]`);
       await node.waitFor({ timeout: 3000 });
       assert.match((await node.getAttribute("aria-label")) ?? "", /found via search/);
     });
 
     await check("Failed fetches share the same provenance in the graph and accessible list", async () => {
-      await page.goto(`${origin}/investigations/${JOB_SEARCH}?v=1`);
+      await page.goto(`${origin}/investigations/${JOB_SEARCH}?v=1&tab=connections`);
       const graph = page.locator('[data-section="evidence-graph"]');
       const inspector = graph.locator('[data-section="graph-inspector"]');
       const legend = graph.getByRole("button", { name: /^Observed hyperlink/ });
@@ -382,7 +383,7 @@ async function main() {
       assert.equal(await list.getByText(description, { exact: true }).count(), 0);
     });
 
-    await check("Fallback notice shows with zero evidence requests (Evidence Needed and Methodology)", async () => {
+    await check("Fallback notice shows with zero evidence requests (Help investigate and Methodology)", async () => {
       await page.goto(`${origin}/investigations/${JOB_FALLBACK}?v=1&tab=evidence`);
       await page.getByText("No open evidence requests were generated for this version.").waitFor({ timeout: 20_000 });
       await page.locator('[data-section="comparison-fallback-notice"]').first().waitFor({ timeout: 2000 });
@@ -447,7 +448,7 @@ async function main() {
     });
 
     await check("F2 citations and comparisons follow the displayed version", async () => {
-      await page.getByRole("tab", { name: /Evidence Needed/ }).click();
+      await page.getByRole("tab", { name: /Help investigate/ }).click();
       await panels.first().waitFor({ timeout: 3000 });
       await expandAllGroups(page);
       const recordIds = await panels.evaluateAll((nodes) => [...new Set(nodes.map((n) => n.dataset.versionRecordId ?? ""))]);
@@ -463,11 +464,11 @@ async function main() {
     // Dossier tabs keyboard pattern and graph accessibility.
     await check("Dossier tabs: arrow keys, Home/End and tabpanel", async () => {
       await page.goto(`${origin}/investigations/${JOB_CPI}?v=2`);
-      const overview = page.getByRole("tab", { name: /Overview & Graph/ });
+      const overview = page.getByRole("tab", { name: "Findings" });
       await overview.waitFor({ timeout: 20_000 });
       await overview.focus();
       await page.keyboard.press("ArrowRight");
-      const evidence = page.getByRole("tab", { name: /Evidence Needed/ });
+      const evidence = page.getByRole("tab", { name: /Help investigate/ });
       assert.equal(await evidence.getAttribute("aria-selected"), "true");
       assert.equal(await evidence.evaluate((node) => document.activeElement === node), true);
       assert.equal(await overview.getAttribute("tabindex"), "-1");
@@ -486,7 +487,7 @@ async function main() {
     });
 
     await check("Evidence graph has no axe violations (names, nested interactive)", async () => {
-      await page.goto(`${origin}/investigations/${JOB_CPI}?v=2`);
+      await page.goto(`${origin}/investigations/${JOB_CPI}?v=2&tab=connections`);
       await page.locator('[data-section="evidence-graph"]').waitFor({ timeout: 20_000 });
       await page.addScriptTag({ content: axe.source });
       const violations = await page.evaluate(async () => {
@@ -500,7 +501,7 @@ async function main() {
         .locator('[data-section="evidence-graph"] [role="button"][data-node-id]')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") ?? ""));
       assert.ok(names.length > 0 && names.every((name) => name.length > 0 && !name.includes("…")));
-      await shot(page, "cpi-v2-overview-graph-1440.png");
+      await shot(page, "cpi-v2-connections-graph-1440.png");
     });
 
     await check("Mobile 390 px evidence view has no page overflow", async () => {

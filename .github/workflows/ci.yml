@@ -142,6 +142,7 @@ jobs:
       - run: node hosted/tests/investigation-redesign-browser.mjs
       - run: node hosted/tests/investigation-submission-browser.mjs
       - run: node hosted/tests/investigation-reader-regressions-browser.mjs
+      - run: node hosted/tests/findings-dossier-browser.mjs
       - run: node hosted/tests/citizen-portal-redesign-browser.mjs
       - run: node hosted/tests/unified-citizen-platform-browser.mjs
       - run: node hosted/tests/two-citizen-portal-discovery-browser.mjs

@@ -168,7 +168,7 @@ function RequestCard({
         <ComparisonRows rows={comparisons} context={comparisonContext} showClaimText={comparisons.length > 1} />
       ) : null}
 
-      {request.gap !== "resolved" && canContribute ? (
+      {request.gap === "open" && canContribute ? (
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
