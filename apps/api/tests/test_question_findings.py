@@ -401,6 +401,25 @@ def test_wrong_or_ambiguous_scope_is_omitted(monkeypatch, demo, question, title,
     assert len(bundle["evidence_requests"]["requests"]) <= 1
 
 
+def test_single_year_temperature_lead_excludes_a_trend_assessed_that_year(monkeypatch, demo):
+    source = capture(
+        monkeypatch,
+        SEED,
+        "2024 global temperature 1.55 °C above pre-industrial levels",
+        "<p>The long-term global warming as assessed in 2024 is 1.3 °C "
+        "above pre-industrial levels.</p>"
+        "<p>The global average surface temperature was 1.55 °C "
+        "above the 1850–1900 average.</p>",
+    )
+    _, findings = read_bundle(
+        demo, "How far above the pre-industrial level was global temperature in 2024?", source
+    )
+    assert findings["status"] == "partial"
+    assert [row["span"]["quote"] for row in findings["passages"]] == [
+        "The global average surface temperature was 1.55 °C above the 1850–1900 average."
+    ]
+
+
 def test_unrecognized_explicit_award_does_not_inherit_the_seed(monkeypatch, demo):
     seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
     source = capture(

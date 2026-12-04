@@ -222,6 +222,10 @@ _YEAR_RANGE = re.compile(
     r"(?:\d{2}|(?:18|19|20)\d{2})\b"
 )
 _GLOBAL = re.compile(r"\b(?:global\w*|worldwide|mondial\w*|(?:du|the) globe|earth.s surface)\b")
+_MULTIYEAR = re.compile(
+    r"\b(?:long[- ]term|multi[- ]?year|rolling average|a long terme|pluriannuel\w*|"
+    r"moyenne glissante|(?:as )?assessed in|evalu\w* en)\b"
+)
 _TEMPERATURE_QUESTION_WORDS = re.compile(
     r"\b(?:a|above|an|average|by|combien|d|de|did|du|earth|en|est|exceed(?:ed)?|far|from|"
     r"global\w*|globe|how|in|la|le|les|level|moyenn?e?|mondial\w*|of|point|preindustrial|s|"
@@ -579,8 +583,27 @@ def _temperature_passage(unit: Unit, scope: Scope) -> Unit | None:
         or _EXPECTED.search(normalized)
         or _NO_RESULT.search(normalized)
         or _YEAR_RANGE.search(scope_text)
-        or set(YEAR.findall(scope_text)) != scope.years
+        or _MULTIYEAR.search(scope_text)
     ):
+        return None
+    years = set(YEAR.findall(scope_text))
+    if not years:
+        # Some reports give the year in the headline and repeat the same estimate
+        # in the body. Require the number as well as the reference period there.
+        title = unit.artifact.title or ""
+        title_measure = _METRIC_NUMBER.search(title)
+        language = unit.artifact.language or scope.focus.language
+        if (
+            not title_measure
+            or fold(title_measure[2]) != fold(match[2])
+            or normalize_amount(title_measure[1], language) != normalize_amount(match[1], language)
+            or not _PREINDUSTRIAL.search(fold(title))
+            or _YEAR_RANGE.search(_PREINDUSTRIAL.sub("", fold(title)))
+            or _MULTIYEAR.search(fold(title))
+        ):
+            return None
+        years = set(YEAR.findall(_PREINDUSTRIAL.sub("", fold(title))))
+    if years != scope.years:
         return None
     return Unit(unit.artifact, unit.start, unit.start + end)
 
