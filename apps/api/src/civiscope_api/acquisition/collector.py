@@ -397,6 +397,11 @@ class _Run:
             return
         if (
             candidate.method is not DiscoveryMethod.HYPERLINK
+            and not (
+                candidate.method is DiscoveryMethod.SEARCH_INDEX
+                and self.public_search is not None
+                and self.public_search.question_focus is not None
+            )
             and score < MIN_DISCOVERY_RELEVANCE
             and not (scope >= 2 and score >= 0.08)
         ):
@@ -438,10 +443,42 @@ class _Run:
         seed_publisher = self.web_source.publisher_for(self.seed.source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
+        focused_search = (
+            self.public_search is not None and self.public_search.question_focus is not None
+        )
+        # Pre-sort by information relevance BEFORE assigning per-publisher slots so the best URL
+        # from each publisher always gets slot 0.
+        if focused_search:
+            assert self.public_search is not None
+            scored_items = []
+            for pending in items:
+                _scope, info_score, _q_match, priority, _conflict = (
+                    self.public_search.candidate_info_score(
+                        pending.candidate.url, pending.candidate.hint, self.vocabulary, self.seed
+                    )
+                )
+                scored_items.append((-info_score, priority, pending.sequence, pending))
+            scored_items.sort(key=lambda row: (row[0], row[1], row[2]))
+            items = [row[3] for row in scored_items]
+
         def order(pending: _Pending) -> tuple[int, int, float, int, bool]:
             publisher = self.web_source.publisher_for(pending.candidate.url)
             slot = publisher_counts[publisher]
             publisher_counts[publisher] += 1
+            if focused_search:
+                assert self.public_search is not None
+                _scope, info_score, _q_match, priority, _conflict = (
+                    self.public_search.candidate_info_score(
+                        pending.candidate.url, pending.candidate.hint, self.vocabulary, self.seed
+                    )
+                )
+                return (
+                    slot,
+                    0,
+                    -info_score,
+                    priority,
+                    publisher == seed_publisher,
+                )
             priority = (
                 self.public_search.candidate_priority(pending.candidate.url)
                 if self.public_search is not None
@@ -450,7 +487,8 @@ class _Run:
             focus = self.public_links.question_focus if self.public_links else None
             scope = (
                 focus.for_seed(self.seed).search_score(
-                    f"{pending.candidate.hint} {url_words(pending.candidate.url)}"
+                    f"{pending.candidate.hint} {url_words(pending.candidate.url)}",
+                    url=pending.candidate.url,
                 )
                 if focus
                 else 0
