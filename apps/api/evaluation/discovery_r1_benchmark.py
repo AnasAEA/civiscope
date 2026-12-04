@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (fixture snippets stay on one line, as captured)
 """Offline reproducible benchmark for question-conditioned web discovery and source selection.
 
 Runs the real ``collect()`` pipeline against fixed, cached search catalogs and mock HTML pages
