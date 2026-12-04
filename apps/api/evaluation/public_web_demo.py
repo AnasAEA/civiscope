@@ -63,8 +63,8 @@ from civiscope_api.investigation.question_findings import (
     QuestionContext,
     QuestionFindings,
     QuestionPassage,
-    retrieve_question_passages,
 )
+from civiscope_api.investigation.question_retrieval import retrieve_question_passages
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
