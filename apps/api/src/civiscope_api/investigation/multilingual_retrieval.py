@@ -55,12 +55,31 @@ _TABLE_CELL_TAGS = frozenset({"th", "td"})
 _ELISION = re.compile(r"\b(?:l|d|j|m|t|s|n|c|qu)['’]", re.I)
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
-_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+_YEAR_RE = re.compile(r"\b((?:19|20)\d{2})s?\b")
 _YEAR_RANGE_RE = re.compile(
     r"\b((?:18|19|20)\d{2})\s*(?:[-–—/]|(?:to|a|et|and)\s+)((?:\d{2}|(?:18|19|20)\d{2}))\b",
     re.I,
 )
 _PREINDUSTRIAL_RE = re.compile(r"\b(?:pre[- ]?industri\w*|1850\s*[-–—]\s*1900)\b", re.I)
+_EXCLUDING_CLAUSE_RE = re.compile(
+    r"\b(?:excluding|hors)\s+(?:energy|energie|food|alimentation|tobacco|tabac)"
+    r"(?:\s*(?:,|and|et)\s*(?:energy|energie|food|alimentation|tobacco|tabac))*",
+    re.I,
+)
+_RELEASE_DATE_PREFIX_RE = re.compile(
+    r"^.{0,80}\b(?:statistics\s+)?(?:release|report|publication|communique)\s+"
+    r"(?:shows?|states?|indique|montre|precise)\b",
+    re.I,
+)
+_LONG_TERM_TREND_RE = re.compile(
+    r"\b(?:long[- ]term|multi[- ]year|warming trend|tendance a long terme|"
+    r"assessed in (?:19|20)\d{2})\b",
+    re.I,
+)
+_TREND_ASKED_RE = re.compile(
+    r"\b(?:long[- ]term|trend|tendance|decade|decennie|rythme|par decennie)\b",
+    re.I,
+)
 _ANAPHORA_START = re.compile(
     r"^(?:il|elle|ils|elles|ce|cet|cette|ces|celui|celle|it|its|they|this|these|"
     r"sur un an,\s*il|year on year,\s*it|en glissement annuel,\s*il)\b",
@@ -72,6 +91,14 @@ _NEGATED_OR_CLOSED = re.compile(
     r"has not|had not|never|reste ferme\w*|toujours ferme\w*|pas encore|"
     r"n['’]a pas|ne\b.{0,30}\bpas)\b",
     re.I,
+)
+_YES_NO_ELIGIBILITY_Q = re.compile(
+    r"^(?:are|is|can|do|does|has|have|est-ce|la\s+\w+\s+.*-t-elle|les\s+)",
+    re.I,
+)
+_YES_NO_WINNER_Q = re.compile(
+    r"^(?:[Dd]id\s+([A-ZÀ-Þ][\wÀ-ÿ'-]+(?:\s+[A-ZÀ-Þ][\wÀ-ÿ'-]+){0,3})\s+win\b|"
+    r"(?:[Ll]['’])?([A-ZÀ-Þ][\wÀ-ÿ'-]+(?:\s+[A-ZÀ-Þ][\wÀ-ÿ'-]+){0,3})\s+a-t-(?:elle|il)\s+(?:remport|gagn))",
 )
 _SPECULATIVE_OR_NOMINEE = re.compile(
     r"\b(?:nomine\w*|shortlist\w*|finalists?|finalistes?|nommees?|candidats?|"
@@ -85,10 +112,86 @@ _ANCHOR_EVENT_RE = re.compile(
     r"[^?.!,;]{0,60}?\b(?:heist|robbery|theft|cambriolage|vol|braquage|fire|incendie)\b",
     re.I,
 )
-_GALLERY_SUBJECT_RE = re.compile(r"\b(?:galerie d['’]apollon|apollo gallery)\b", re.I)
+_GALLERY_SUBJECT_RE = re.compile(
+    r"\b(?:galerie d['’]apollon|galerie apollo|apollo gallery)\b", re.I
+)
 _NUMBERED_ENTITY_RE = re.compile(r"\b([A-ZÀ-Þ][a-zà-ÿ]{2,})[- ](\d{1,3})\b")
+_ACRONYM_RE = re.compile(r"\b([A-Z]{2,}(?:-\d+)?)\b")
 _MASCULINE_PRONOUN_RE = re.compile(r"\b(?:he|his|him|il)\b")
 _FEMININE_PRONOUN_RE = re.compile(r"\b(?:she|her|hers|elle)\b")
+_FRENCH_MARKER_RE = re.compile(
+    r"\b(?:quel\w*|qui|quand|combien|pourquoi|les|des|une|dans|pour|avec|sont|est|sur|aux|"
+    r"a-t-il|a-t-elle|selon|depuis|entre|prix|taux|bourse)\b"
+)
+_ENGLISH_MARKER_RE = re.compile(
+    r"\b(?:who|what|when|where|which|how|why|the|and|for|with|from|that|this|are|was|were|"
+    r"did|does|between|according|rate|price|prices)\b"
+)
+
+# Bilingual institutional acronym equivalents (lower-cased)
+_ACRONYM_ALIASES: dict[str, tuple[str, ...]] = {
+    "bce": ("bce", "ecb", "eurosystem"),
+    "ecb": ("ecb", "bce", "eurosystem"),
+    "bei": ("bei", "eib"),
+    "eib": ("eib", "bei"),
+    "ue": ("ue", "eu"),
+    "eu": ("eu", "ue"),
+    "eee": ("eee", "eea"),
+    "eea": ("eea", "eee"),
+    "oms": ("oms", "who"),
+    "who": ("who", "oms"),
+    "onu": ("onu", "un"),
+    "otan": ("otan", "nato"),
+    "ocde": ("ocde", "oecd"),
+    "ipc": ("ipc", "cpi"),
+    "cpi": ("cpi", "ipc"),
+    "ipch": ("ipch", "hicp"),
+    "hicp": ("hicp", "ipch"),
+    "cpih": ("cpih",),
+    "ztl": ("ztl",),
+    "dr1": ("dr1",),
+}
+_IGNORED_ACRONYMS = frozenset(
+    {
+        "US",
+        "USA",
+        "UK",
+        "EU",
+        "UE",
+        "EEA",
+        "EEE",
+        "CPI",
+        "IPC",
+        "HICP",
+        "IPCH",
+        "CPIH",
+        "GDP",
+        "PIB",
+        "NO",
+        "PM",
+    }
+)
+_EUROPEAN_SUBREGIONS = frozenset(
+    {
+        "france",
+        "belgium",
+        "spain",
+        "italy",
+        "germany",
+        "netherlands",
+        "portugal",
+        "luxembourg",
+        "switzerland",
+        "united_kingdom",
+        "scotland",
+        "euro_area",
+    }
+)
+_ORG_WITH_EUROPE_RE = re.compile(
+    r"\beuropean\s+(?:investment\s+bank|central\s+bank|commission|parliament|union|"
+    r"space\s+agency|centre\s+for\s+disease)\b",
+    re.I,
+)
 
 # Stopwords for lexical scoring and entity extraction
 _STOPWORDS = frozenset(fold(w) for w in (*STOPWORDS_EN, *STOPWORDS_FRENCH)) | frozenset(
@@ -226,13 +329,15 @@ _REGION_PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(?:united states|u\.?s\.?a?\.?|etats-unis|american\w*|americain\w*)\b"
     ),
     "canada": re.compile(r"\b(?:canada|canadian\w*|canadien\w*)\b"),
-    "euro_area": re.compile(r"\b(?:euro area|eurozone|zone euro|eurostat)\b"),
+    "euro_area": re.compile(r"\b(?:euro[- ]area|eurozone|zone euro|eurostat|eurosystem)\b"),
     "europe": re.compile(r"\b(?:europe|european\w*|europeen\w*)\b"),
     "global": re.compile(r"\b(?:global\w*|worldwide|mondial\w*|earth'?s surface)\b"),
+    "arctic": re.compile(r"\b(?:arctic|arctique)\b"),
     "netherlands": re.compile(r"\b(?:netherlands|dutch|pays-bas|neerlandais\w*)\b"),
     "portugal": re.compile(r"\b(?:portugal|portuguese|portugais\w*)\b"),
     "luxembourg": re.compile(r"\b(?:luxembourg\w*)\b"),
     "switzerland": re.compile(r"\b(?:switzerland|swiss|suisse\w*)\b"),
+    "scotland": re.compile(r"\b(?:scotland|scottish|ecosse|ecossais\w*)\b"),
     "japan": re.compile(r"\b(?:japan|japanese|japon|japonais\w*)\b"),
     "china": re.compile(r"\b(?:china|chinese|chine|chinois\w*)\b"),
 }
@@ -266,10 +371,23 @@ _CONCEPT_GROUPS: dict[str, tuple[str, ...]] = {
     "coach": ("coach", "manager", "entraineur", "entraineure"),
     "goalkeeper": ("goalkeeper", "keeper", "shot-stoppers", "gardien", "gardienne"),
     "player": ("player", "joueuse", "joueur"),
-    "club": ("club", "clubs", "team", "equipe"),
+    "national_team": (
+        "national team",
+        "national teams",
+        "equipe nationale",
+        "selection nationale",
+    ),
+    "club": ("club", "clubs", "women's team", "men's team"),
     "hicp": ("hicp", "ipch", "harmonised", "harmonized", "harmonise"),
     "cpih": ("cpih",),
-    "core": ("core", "sous-jacente", "sous-jacent", "isj"),
+    "core": (
+        "core",
+        "sous-jacente",
+        "sous-jacent",
+        "isj",
+        "excluding energy and food",
+        "hors energie et alimentation",
+    ),
     "food": ("food", "groceries", "alimentation", "alimentaire", "alimentaires"),
     "energy": ("energy", "energie", "fuel", "carburant", "gasoline"),
     "cpi": ("cpi", "ipc", "inflation", "consumer prices", "prix a la consommation"),
@@ -293,6 +411,42 @@ _CONCEPT_GROUPS: dict[str, tuple[str, ...]] = {
     "launch": ("launch", "launched", "lift off", "lifted off", "decolle", "decollage", "lance"),
     "jewels": ("jewels", "crown jewels", "joyaux", "couronne"),
     "unemployment": ("unemployment", "chomage"),
+    "doctorate": (
+        "phd",
+        "doctorate",
+        "doctorat",
+        "doctorats",
+        "doctorant",
+        "doctorants",
+        "doctoral",
+    ),
+    "deaths": ("death", "deaths", "deces", "fatal", "fatalities", "mort", "morts"),
+    "measles": ("measles", "rougeole"),
+    "eligibility": (
+        "eligible",
+        "eligibility",
+        "eligibles",
+        "eligibilite",
+        "dual-nationality",
+        "bi-nationaux",
+        "citizenship",
+        "nationalite",
+    ),
+    "funding": (
+        "financing",
+        "funding",
+        "financement",
+        "montant",
+        "cost",
+        "cout",
+        "budget",
+        "million",
+    ),
+    "dates": ("dates", "date", "fevrier", "february", "calendrier", "derouleront", "schedule"),
+    "bridge": ("bridge", "bridges", "pont", "ponts"),
+    "school": ("school", "schools", "ecole", "ecoles"),
+    "hospital": ("hospital", "hospitals", "hopital", "hopitaux"),
+    "airport": ("airport", "airports", "aeroport", "aeroports"),
 }
 _CONCEPT_RES: dict[str, re.Pattern[str]] = {
     name: re.compile(r"\b(?:" + "|".join(re.escape(t) for t in terms) + r")\b")
@@ -304,6 +458,24 @@ _COMPETING_ASPECTS: tuple[tuple[str, ...], ...] = (
     ("hicp", "cpih", "core", "food", "energy"),
     ("inaugural", "commercial"),
     ("first", "second"),
+    ("bridge", "school", "hospital", "airport"),
+)
+_SPECIFIC_REQUIRED_ASPECTS = frozenset(
+    {
+        "hicp",
+        "cpih",
+        "core",
+        "food",
+        "energy",
+        "second",
+        "inaugural",
+        "unemployment",
+        "doctorate",
+        "bridge",
+        "school",
+        "hospital",
+        "airport",
+    }
 )
 
 _PROPER_ENTITY_RE = re.compile(
@@ -377,6 +549,12 @@ class CandidatePassage:
             if p
         )
 
+    @property
+    def full_artifact_text(self) -> str:
+        """Full artifact text + title + URL for whole-document entity/acronym checks."""
+        art = self.unit.artifact
+        return f"{art.title or ''} {art.source_url} {art.text}"
+
 
 @dataclass(frozen=True, slots=True)
 class ScoredCandidate:
@@ -387,6 +565,17 @@ class ScoredCandidate:
     rerank_score: float
     tier: RelevanceTier
     scope_reasons: tuple[str, ...]
+
+
+def _detect_lang(text: str) -> str:
+    folded = fold(text)
+    fr = len(_FRENCH_MARKER_RE.findall(folded))
+    en = len(_ENGLISH_MARKER_RE.findall(folded))
+    if fr > en:
+        return "fr"
+    if en > fr:
+        return "en"
+    return "unknown"
 
 
 def normalize_for_bm25(text: str, *, expand_concepts: bool = True) -> list[str]:
@@ -401,9 +590,14 @@ def normalize_for_bm25(text: str, *, expand_concepts: bool = True) -> list[str]:
         for reg, pat in _REGION_PATTERNS.items():
             if pat.search(folded):
                 tokens.append(f"__reg_{reg}")
+        cleaned_for_concepts = _EXCLUDING_CLAUSE_RE.sub(" ", folded)
         for cname, pat in _CONCEPT_RES.items():
-            if pat.search(folded):
+            src = folded if cname == "core" else cleaned_for_concepts
+            if pat.search(src):
                 tokens.append(f"__c_{cname}")
+        for tok in list(tokens):
+            if tok in _ACRONYM_ALIASES:
+                tokens.extend(f"__acr_{a}" for a in _ACRONYM_ALIASES[tok])
     return tokens
 
 
@@ -473,7 +667,6 @@ def extract_candidates(
         structure = run.passage_structure_for(art)
         raw_passages = art.passages[:MAX_BLOCKS_GENERAL]
 
-        # Rescue articles where ancestor css_chrome_match wipes out genuine prose (e.g. Copernicus)
         relax_css = False
         if structure is not None:
             strict_prose = sum(
@@ -512,7 +705,6 @@ def extract_candidates(
                 i += 1
                 continue
 
-            # Track headings as context; only index as standalone candidate if it states a full fact
             if tag in _HEADING_TAGS:
                 if use_headings and not (meta and meta.in_chrome_container):
                     active_heading = raw_text[:180]
@@ -554,7 +746,6 @@ def extract_candidates(
                         break
                     if nxt_tag == "th" and "td" in row_tags:
                         break
-                    # Split column header row (multiple th) from first data row (th followed by td)
                     if (
                         nxt_tag == "th"
                         and "td" not in row_tags
@@ -608,7 +799,6 @@ def extract_candidates(
                         is_table_row=False,
                     )
                 )
-                # Only generate 2-sentence window for genuinely anaphoric sentences
                 if (
                     use_anaphora_windows
                     and prev_sent is not None
@@ -634,7 +824,7 @@ def extract_candidates(
 
 
 def _extract_question_signals(question: str) -> dict:
-    """Domain-agnostic extraction of years, months, regions, entities, and aspects."""
+    """Domain-agnostic extraction of years, months, regions, entities, acronyms, and aspects."""
     folded = fold(question)
     year_text = _PREINDUSTRIAL_RE.sub(" ", folded)
     anchor_removed = _ANCHOR_EVENT_RE.sub(" ", year_text)
@@ -643,29 +833,36 @@ def _extract_question_signals(question: str) -> dict:
         m for w in _MONTH_RE.findall(anchor_removed) if (m := _MONTH_MAP.get(w))
     )
     is_range_q = bool(_multi_year_ranges_in(year_text)) or len(target_years) >= 2
+    asks_trend = bool(_TREND_ASKED_RE.search(folded))
 
-    regions = frozenset(reg for reg, pat in _REGION_PATTERNS.items() if pat.search(folded))
-    aspects = frozenset(name for name, pat in _CONCEPT_RES.items() if pat.search(folded))
+    region_src = _ORG_WITH_EUROPE_RE.sub(" ", folded)
+    regions = frozenset(reg for reg, pat in _REGION_PATTERNS.items() if pat.search(region_src))
+    cleaned_for_aspects = _EXCLUDING_CLAUSE_RE.sub(" ", folded)
+    aspects = frozenset(
+        name
+        for name, pat in _CONCEPT_RES.items()
+        if pat.search(folded if name == "core" else cleaned_for_aspects)
+    )
 
-    # Extract numbered entities (e.g. Ariane 6, Ariane 5, CSO-3) for exact numeral matching
     numbered_entities = tuple(
         (fold(m.group(1)), m.group(2)) for m in _NUMBERED_ENTITY_RE.finditer(question)
     )
 
-    # Extract proper entities from original-cased question
-    raw_entities = []
-    for m in _PROPER_ENTITY_RE.finditer(question):
-        ent = fold(m.group(0)).strip()
-        if (
-            ent
-            and ent not in _STOPWORDS
-            and ent not in _MONTH_MAP
-            and not any(pat.fullmatch(ent) for pat in _REGION_PATTERNS.values())
-            and not _CONCEPT_RES["cpi"].fullmatch(ent)
-            and not _CONCEPT_RES["hicp"].fullmatch(ent)
-            and not _CONCEPT_RES["cpih"].fullmatch(ent)
-        ):
-            raw_entities.append(ent)
+    # Extract explicit uppercase acronyms (e.g. NFA, RPL, FIFA, ECDC, BCE, CSO-3, DR1)
+    acronyms = tuple(
+        dict.fromkeys(
+            fold(m.group(1))
+            for m in _ACRONYM_RE.finditer(question)
+            if m.group(1) not in _IGNORED_ACRONYMS
+        )
+    )
+
+    # Identify hypothesized winner in yes/no questions ("Did Orion City win...")
+    winner_match = _YES_NO_WINNER_Q.match(question.strip())
+    hypothesized_subject = ""
+    if winner_match:
+        hypothesized_subject = fold(winner_match.group(1) or winner_match.group(2) or "").strip()
+
     generic_caps = {
         "the",
         "best",
@@ -677,16 +874,57 @@ def _extract_question_signals(question: str) -> dict:
         "prix",
         "men",
         "women",
+        "club",
+        "team",
+        "year",
+        "national",
+        "coach",
+        "player",
+        "goalkeeper",
+        "winter",
+        "olympic",
+        "games",
+        "minister",
+        "public",
+        "finance",
+        "department",
+        "business",
+        "trade",
+        "european",
+        "investment",
+        "bank",
+        "chancellor",
+        "exchequer",
+        "french",
+        "british",
+        "english",
+        "europe",
+        "africa",
+        "asia",
     }
-    entities = tuple(
-        dict.fromkeys(
-            e
-            for e in raw_entities
-            if not all(tok in generic_caps or tok in _STOPWORDS for tok in _TOKEN_RE.findall(e))
-        )
-    )
+    raw_entities = []
+    for m in _PROPER_ENTITY_RE.finditer(question):
+        ent = fold(m.group(0)).strip()
+        if (
+            ent
+            and ent not in _STOPWORDS
+            and ent not in _MONTH_MAP
+            and ent not in _ACRONYM_ALIASES
+            and not any(pat.fullmatch(ent) for pat in _REGION_PATTERNS.values())
+            and not _CONCEPT_RES["cpi"].fullmatch(ent)
+            and not _CONCEPT_RES["hicp"].fullmatch(ent)
+            and not _CONCEPT_RES["cpih"].fullmatch(ent)
+        ):
+            # Strip leading/trailing generic caps tokens
+            toks = [
+                t for t in _TOKEN_RE.findall(ent) if t not in generic_caps and t not in _STOPWORDS
+            ]
+            if toks:
+                cleaned_ent = " ".join(toks)
+                if cleaned_ent != hypothesized_subject:
+                    raw_entities.append(cleaned_ent)
+    entities = tuple(dict.fromkeys(raw_entities))
 
-    # Non-geographic content tokens for topic-overlap floor
     region_words = set()
     for reg in regions:
         for m in _REGION_PATTERNS[reg].finditer(folded):
@@ -699,11 +937,15 @@ def _extract_question_signals(question: str) -> dict:
 
     return {
         "folded": folded,
+        "lang": _detect_lang(question),
         "target_years": target_years,
         "target_months": target_months,
         "is_range_q": is_range_q,
+        "asks_trend": asks_trend,
+        "is_yes_no_eligibility": bool(_YES_NO_ELIGIBILITY_Q.match(folded)),
         "regions": regions,
         "aspects": aspects,
+        "acronyms": acronyms,
         "entities": entities,
         "numbered_entities": numbered_entities,
         "content_tokens": content_tokens,
@@ -711,15 +953,23 @@ def _extract_question_signals(question: str) -> dict:
 
 
 def _multi_year_ranges_in(text: str) -> list[tuple[int, int]]:
-    """Return multi-year ranges (span >= 2 years, e.g. 2023-2025), excluding 1-year seasons."""
+    """Return multi-year ranges (4-digit YYYY-YYYY like 2025-2026 or span >= 2 like 2023-2025).
+
+    Excludes 2-digit sports seasons (2024-25, 2024/25) where span == 1.
+    """
     cleaned = _PREINDUSTRIAL_RE.sub(" ", fold(text))
     out = []
     for m in _YEAR_RANGE_RE.finditer(cleaned):
         y1 = int(m.group(1))
         raw2 = m.group(2)
-        y2 = int(f"{str(y1)[:2]}{raw2}") if len(raw2) == 2 else int(raw2)
-        if y2 - y1 >= 2:
-            out.append((y1, y2))
+        if len(raw2) == 4:
+            y2 = int(raw2)
+            if y2 > y1:
+                out.append((y1, y2))
+        else:
+            y2 = int(f"{str(y1)[:2]}{raw2}")
+            if y2 - y1 >= 2:
+                out.append((y1, y2))
     return out
 
 
@@ -757,6 +1007,8 @@ def evaluate_scope_and_tier(
                 adj -= 0.20
             elif not matched_in_quote:
                 competing_in_quote = (quote_regions - {"global", "europe"}) - specific_q
+                if specific_q <= {"europe", "euro_area"}:
+                    competing_in_quote -= _EUROPEAN_SUBREGIONS
                 if competing_in_quote:
                     hard_mismatch = True
                     reasons.append(f"region_conflict:{','.join(sorted(competing_in_quote))}")
@@ -764,8 +1016,6 @@ def evaluate_scope_and_tier(
                 else:
                     adj += 0.02
             else:
-                # Check if the quote names a competing country as primary subject before ours
-                # (e.g. "The UK's CPI inflation rate of 3.8% was higher than ... Germany")
                 competing_in_quote = (quote_regions - {"global", "europe"}) - specific_q
                 if competing_in_quote:
                     first_q = min(
@@ -784,7 +1034,9 @@ def evaluate_scope_and_tier(
                         ),
                         default=9999,
                     )
-                    if first_comp < first_q and "higher than" in quote_f or "lower than" in quote_f:
+                    if first_comp < first_q and (
+                        "higher than" in quote_f or "lower than" in quote_f
+                    ):
                         soft_mismatch = True
                         reasons.append("secondary_comparison_region")
                         adj -= 0.08
@@ -800,7 +1052,7 @@ def evaluate_scope_and_tier(
                 reasons.append("region_non_global")
                 adj -= 0.14
 
-    # 2. Temporal check (years, multi-year ranges vs sports seasons, months)
+    # 2. Temporal check (years, multi-year ranges vs 2-digit sports seasons, months, trends)
     q_years: frozenset[str] = sig["target_years"]
     quote_years = frozenset(_YEAR_RE.findall(_PREINDUSTRIAL_RE.sub(" ", quote_f)))
     doc_years = frozenset(_YEAR_RE.findall(_PREINDUSTRIAL_RE.sub(" ", doc_f)))
@@ -819,7 +1071,6 @@ def evaluate_scope_and_tier(
             else:
                 adj += 0.06
         else:
-            # Also accept sports season "2024-25" for target year "2025"
             season_match = any(
                 re.search(rf"\b{int(y) - 1}\s*[-–—/]\s*{y[2:]}\b", quote_f) for y in q_years
             )
@@ -841,12 +1092,26 @@ def evaluate_scope_and_tier(
             else:
                 adj += 0.04
 
+            # Exclude long-term warming trends assessed in year Y when single-year temp is asked
+            if (
+                "temperature" in sig["aspects"]
+                and not sig["asks_trend"]
+                and _LONG_TERM_TREND_RE.search(quote_f)
+            ):
+                hard_mismatch = True
+                reasons.append("long_term_trend_instead_of_single_year")
+                adj -= 0.18
+
     q_months: frozenset[int] = sig["target_months"]
     if q_months:
-        quote_months = frozenset(m for w in _MONTH_RE.findall(quote_f) if (m := _MONTH_MAP.get(w)))
+        # Strip publication/release date prefix before checking month conflicts
+        cleaned_quote_m = _RELEASE_DATE_PREFIX_RE.sub(" ", quote_f)
+        quote_months = frozenset(
+            m for w in _MONTH_RE.findall(cleaned_quote_m) if (m := _MONTH_MAP.get(w))
+        )
         doc_months = frozenset(m for w in _MONTH_RE.findall(doc_f) if (m := _MONTH_MAP.get(w)))
         if quote_months and not (q_months & quote_months):
-            head_f = quote_f.split("after")[0].split("apres")[0].split("down from")[0]
+            head_f = cleaned_quote_m.split("after")[0].split("apres")[0].split("down from")[0]
             head_months = frozenset(
                 m for w in _MONTH_RE.findall(head_f) if (m := _MONTH_MAP.get(w))
             )
@@ -861,14 +1126,22 @@ def evaluate_scope_and_tier(
         else:
             adj += 0.03
 
-    # 3. Competing aspect / sub-metric / gender / gallery-vs-museum check
+    # 3. Competing aspect / sub-metric / gender / gallery-vs-museum / civic noun check
     q_aspects: frozenset[str] = sig["aspects"]
-    quote_aspects = frozenset(name for name, pat in _CONCEPT_RES.items() if pat.search(quote_f))
-    local_aspects = frozenset(name for name, pat in _CONCEPT_RES.items() if pat.search(local_f))
+    quote_clean_a = _EXCLUDING_CLAUSE_RE.sub(" ", quote_f)
+    local_clean_a = _EXCLUDING_CLAUSE_RE.sub(" ", local_f)
+    quote_aspects = frozenset(
+        name
+        for name, pat in _CONCEPT_RES.items()
+        if pat.search(quote_f if name == "core" else quote_clean_a)
+    )
+    local_aspects = frozenset(
+        name
+        for name, pat in _CONCEPT_RES.items()
+        if pat.search(local_f if name == "core" else local_clean_a)
+    )
 
-    # Gallery vs Museum disambiguation
     if "museum" in q_aspects and "gallery" not in q_aspects:
-        # Question asks about the museum as a whole, NOT the Apollo Gallery
         if (
             _GALLERY_SUBJECT_RE.search(quote_f)
             and "reopened its doors" not in quote_f
@@ -895,22 +1168,25 @@ def evaluate_scope_and_tier(
                 adj -= 0.18
             elif wanted <= local_aspects:
                 adj += 0.06
-            elif wanted <= frozenset(
-                {"hicp", "cpih", "core", "food", "energy", "second", "inaugural"}
-            ):
+            elif wanted <= _SPECIFIC_REQUIRED_ASPECTS:
                 hard_mismatch = True
                 reasons.append(f"specific_aspect_absent:{','.join(sorted(wanted))}")
                 adj -= 0.16
 
-    # Gender pronoun check when women/men explicitly asked
-    if "women" in q_aspects and "men" not in q_aspects:
-        if _MASCULINE_PRONOUN_RE.search(quote_f) and not (
-            "women" in local_aspects or _FEMININE_PRONOUN_RE.search(quote_f)
-        ):
+    # Standalone specific required aspects (e.g. unemployment, doctorate)
+    for req_aspect in ("unemployment", "doctorate"):
+        if req_aspect in q_aspects and req_aspect not in local_aspects:
             hard_mismatch = True
-            reasons.append("gender_pronoun_conflict")
-            adj -= 0.16
-    elif (
+            reasons.append(f"specific_aspect_absent:{req_aspect}")
+            adj -= 0.18
+
+    # Gender pronoun check when women/men explicitly asked
+    if (
+        "women" in q_aspects
+        and "men" not in q_aspects
+        and _MASCULINE_PRONOUN_RE.search(quote_f)
+        and not ("women" in local_aspects or _FEMININE_PRONOUN_RE.search(quote_f))
+    ) or (
         "men" in q_aspects
         and "women" not in q_aspects
         and _FEMININE_PRONOUN_RE.search(quote_f)
@@ -920,15 +1196,15 @@ def evaluate_scope_and_tier(
         reasons.append("gender_pronoun_conflict")
         adj -= 0.16
 
-    # Role checks for awards (coach vs goalkeeper vs player vs club)
-    award_roles = frozenset({"coach", "goalkeeper", "player", "club"})
+    # Role checks for awards (coach vs goalkeeper vs player vs club vs national_team)
+    award_roles = frozenset({"coach", "goalkeeper", "player", "club", "national_team"})
     wanted_roles = q_aspects & award_roles
     if len(wanted_roles) == 1:
         other_roles = award_roles - wanted_roles
         if (quote_aspects & other_roles) and not (quote_aspects & wanted_roles):
             hard_mismatch = True
             reasons.append(f"role_conflict:{','.join(sorted(wanted_roles))}")
-            adj -= 0.16
+            adj -= 0.18
         elif wanted_roles <= local_aspects:
             adj += 0.06
         elif "club" in wanted_roles:
@@ -936,16 +1212,25 @@ def evaluate_scope_and_tier(
             reasons.append("club_award_absent")
             adj -= 0.16
 
-    # 4. Numbered entity exact check (e.g. Ariane 5 != Ariane 6)
+    # 4. Explicit acronym check (handles NFA vs RPL, BCE <-> ECB, BEI <-> EIB, CSO-3)
+    full_doc_f = fold(cand.full_artifact_text)
+    for acr in sig["acronyms"]:
+        aliases = _ACRONYM_ALIASES.get(acr, (acr,))
+        if not any(re.search(rf"(?<!\w){re.escape(a)}(?!\w)", full_doc_f) for a in aliases):
+            hard_mismatch = True
+            reasons.append(f"acronym_absent:{acr}")
+            adj -= 0.22
+
+    # 5. Numbered entity exact check (e.g. Ariane 5 != Ariane 6)
     for base_name, num in sig["numbered_entities"]:
-        if base_name in doc_f and not re.search(
-            rf"\b{re.escape(base_name)}[- ]?{re.escape(num)}\b", doc_f
+        if base_name in full_doc_f and not re.search(
+            rf"\b{re.escape(base_name)}[- ]?{re.escape(num)}\b", full_doc_f
         ):
             hard_mismatch = True
             reasons.append(f"numbered_entity_mismatch:{base_name}_{num}")
             adj -= 0.22
 
-    # 5. Named entity presence check
+    # 6. Named entity presence check (every distinct asked entity must appear in the artifact)
     q_entities: tuple[str, ...] = sig["entities"]
     if q_entities:
         missing_entities = []
@@ -954,34 +1239,36 @@ def evaluate_scope_and_tier(
             if not ent_tokens:
                 continue
             matched = any(
-                (tok in doc_f) or (len(tok) >= 5 and tok[:5] in doc_f) for tok in ent_tokens
+                (tok in full_doc_f)
+                or (len(tok) >= 5 and tok[:5] in full_doc_f)
+                or any(a in full_doc_f for a in _ACRONYM_ALIASES.get(tok, ()))
+                for tok in ent_tokens
             )
             if not matched:
                 missing_entities.append(ent)
-        if missing_entities and len(missing_entities) == len(q_entities):
+        if missing_entities:
             hard_mismatch = True
             reasons.append(f"entity_absent:{','.join(missing_entities[:2])}")
             adj -= 0.18
-        elif missing_entities:
-            soft_mismatch = True
-            reasons.append(f"partial_entity_absent:{','.join(missing_entities[:2])}")
-            adj -= 0.04
         else:
             adj += 0.04
 
-    # 6. Content-overlap floor (prevents short metadata like "Champ : France entière." from passing)
+    # 7. Content-overlap floor (same-language only, so valid cross-language pairs are never killed)
+    q_lang = sig["lang"]
+    p_lang = _detect_lang(cand.quote)
+    is_cross_lingual = q_lang != "unknown" and p_lang != "unknown" and q_lang != p_lang
     has_aspect_match = bool(q_aspects & local_aspects)
     has_token_match = any(
         (tok in local_f) or (len(tok) >= 5 and tok[:5] in local_f) for tok in sig["content_tokens"]
     )
-    if not has_aspect_match and not has_token_match and dense_score < 0.84:
+    if not is_cross_lingual and not has_aspect_match and not has_token_match and dense_score < 0.84:
         hard_mismatch = True
         reasons.append("no_content_overlap")
         adj -= 0.15
 
-    # 7. Assertiveness / negation / speculation check
+    # 8. Assertiveness / negation / speculation check
     is_question_sent = cand.quote.rstrip().endswith("?")
-    is_negated = bool(_NEGATED_OR_CLOSED.search(quote_f))
+    is_negated = bool(_NEGATED_OR_CLOSED.search(quote_f)) and not sig["is_yes_no_eligibility"]
     is_speculative = bool(_SPECULATIVE_OR_NOMINEE.search(quote_f))
     if is_question_sent:
         hard_mismatch = True
@@ -996,7 +1283,7 @@ def evaluate_scope_and_tier(
         reasons.append("speculative_or_nominee")
         adj -= 0.06
 
-    # 8. Classify into 3 tiers: topic_relevant / question_relevant / direct_answer
+    # 9. Classify into 3 tiers: topic_relevant / question_relevant / direct_answer
     if hard_mismatch or dense_score < 0.78:
         tier: RelevanceTier = "topic_relevant"
     elif (
@@ -1053,7 +1340,6 @@ def retrieve_and_rank(
     n = len(candidates)
     scoring_texts = [c.scoring_text for c in candidates]
 
-    # Lexical BM25 scores
     bm25_scores = np.zeros(n, dtype=np.float32)
     bm25_order: list[int] = []
     if mode != "dense_only":
@@ -1083,7 +1369,6 @@ def retrieve_and_rank(
                     bm25_scores[int(idx)] = s
                     bm25_order.append(int(idx))
 
-    # Dense multilingual E5 scores
     dense_scores = np.zeros(n, dtype=np.float32)
     dense_order: list[int] = []
     if mode != "bm25_only" and encoder is not None:
@@ -1098,7 +1383,6 @@ def retrieve_and_rank(
         dense_scores = (p_vecs @ q_vec).astype(np.float32)
         dense_order = [int(i) for i in np.argsort(-dense_scores, kind="stable")]
 
-    # First-stage fusion
     fused_scores = np.zeros(n, dtype=np.float32)
     if mode == "dense_only":
         fused_scores = dense_scores.copy()
@@ -1116,7 +1400,6 @@ def retrieve_and_rank(
     if not first_stage:
         return []
 
-    # Second-stage reranking
     rerank_scores: dict[int, float] = {i: float(fused_scores[i]) for i in first_stage}
 
     if external_rerank_fn is not None:
@@ -1165,7 +1448,6 @@ def retrieve_and_rank(
 
     scored.sort(key=lambda item: -item.rerank_score)
 
-    # Deduplicate overlapping spans while preserving exact original-language spans
     selected: list[ScoredCandidate] = []
     seen_text: set[str] = set()
     for item in scored:

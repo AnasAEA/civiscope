@@ -1,13 +1,12 @@
-"""Find saved passages for a citizen question: G3's first stage, then R2's scope check.
+"""Find saved passages for a citizen question: unified heading/table-aware hybrid retrieval
+followed by conservative multilingual scope validation.
 
-First stage, from G3's P1 prototype (research/alternative_intelligence/prototype_eval.py
-at 6d73057): heading-aware windows over the published artifacts, ranked by
-multilingual-e5-small and BM25 with reciprocal rank fusion. The window and ranking code
-below is that prototype's, with two changes: it reads the artifacts it is given instead of
-run.artifacts, and it stops at the deadline between embedding batches.
+First stage: heading-aware windows, collapsed table rows, and compact structured fact cards
+over the published artifacts (with conservative DOM chrome filtering and prose rescue),
+ranked by multilingual-e5-small and multilingual-normalized BM25 via reciprocal rank fusion.
 
-Second stage, from R2 (multilingual_retrieval.py, a032d19): evaluate_scope_and_tier drops
-passages whose region, period, metric, role or named entity does not fit the question.
+Second stage: evaluate_scope_and_tier drops passages whose region, period, metric, role,
+acronym, or named entity does not fit the question, and demotes soft mismatches.
 
 Every passage is published as context. Nothing here decides that a question is answered.
 """
@@ -25,12 +24,18 @@ import numpy as np
 from civiscope_api.acquisition.question_focus import fold, navigation
 from civiscope_api.claim_comparison.semantic.models import Encoder
 from civiscope_api.claim_comparison.semantic.text import Unit
-from civiscope_api.contracts import ArtifactVersion, EvidenceSpan, InvestigationRunResult
+from civiscope_api.contracts import (
+    ArtifactVersion,
+    EvidenceSpan,
+    ExtractedPassageMeta,
+    InvestigationRunResult,
+)
 from civiscope_api.investigation.multilingual_retrieval import (
     FIRST_STAGE_TOP,
     CandidatePassage,
     _extract_question_signals,
     evaluate_scope_and_tier,
+    normalize_for_bm25,
 )
 from civiscope_api.investigation.question_findings import (
     MAX_ARTIFACTS,
@@ -38,10 +43,19 @@ from civiscope_api.investigation.question_findings import (
     metadata,
     sentences,
 )
+from civiscope_api.retrieval.chunking import keep_passage_conservative_dom
 
 MAX_BLOCKS_PER_ARTIFACT = 300
+MAX_WINDOWS_PER_ARTIFACT = 140
 MAX_WINDOW = 520
 EMBED_BATCH = 32
+
+_HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4"})
+_TABLE_CELL_TAGS = frozenset({"th", "td"})
+_HAS_DIGIT = re.compile(r"\d")
+_COLON_LEADIN_RE = re.compile(r":\s*$")
+_KEY_VALUE_LINE_RE = re.compile(r"^(?:le |la |the )?[\wÀ-ÿ' -]{2,35}\s*[:–—]\s*\S", re.I)
+_FILE_OR_CREDIT_RE = re.compile(r"\b(?:getty images|kb\s*-|mb\s*-|pdf|png|jpg|infographic)\b", re.I)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +64,9 @@ class Window:
     start: int
     end: int
     heading: str
+    table_header: str = ""
+    block_tag: str = "p"
+    is_table_row: bool = False
 
     @property
     def text(self) -> str:
@@ -62,6 +79,8 @@ class Window:
             parts.append(self.artifact.title.strip())
         if self.heading and self.heading != (self.artifact.title or "").strip():
             parts.append(self.heading)
+        if self.table_header:
+            parts.append(self.table_header)
         parts.append(self.text)
         return " | ".join(parts)
 
@@ -75,31 +94,291 @@ def _is_heading(text: str) -> bool:
     return len(stripped.split()) <= 18
 
 
-def extract_windows(artifacts: Sequence[ArtifactVersion]) -> list[Window]:
-    """Whole blocks up to 520 characters, longer blocks as overlapping 2-sentence windows."""
+def _is_low_value_label(text: str) -> bool:
+    """Reject bare all-caps venue labels and short colon-only list lead-ins without facts."""
+    stripped = text.strip()
+    if not stripped:
+        return True
+    if stripped.isupper() and len(stripped) < 60 and not _HAS_DIGIT.search(stripped):
+        return True
+    return bool(
+        _COLON_LEADIN_RE.search(stripped)
+        and len(stripped) < 95
+        and not _HAS_DIGIT.search(stripped)
+    )
+
+
+def _keep_block(
+    text: str,
+    meta: ExtractedPassageMeta | None,
+    *,
+    relax_css_chrome: bool,
+) -> bool:
+    stripped = text.strip()
+    if not stripped or metadata(stripped):
+        return False
+    if meta is None:
+        return True
+    if keep_passage_conservative_dom(stripped, meta):
+        return True
+    if (
+        not meta.in_chrome_container
+        and not meta.in_header
+        and not meta.css_chrome_match
+        and stripped.endswith(":")
+        and _HAS_DIGIT.search(stripped)
+        and len(stripped) >= 24
+    ):
+        return True
+    return (
+        relax_css_chrome
+        and not meta.in_chrome_container
+        and not meta.in_header
+        and meta.block_tag in {"p", "blockquote"}
+        and meta.link_density < 0.35
+        and len(stripped) >= 80
+    )
+
+
+def extract_windows(
+    artifacts: Sequence[ArtifactVersion],
+    run: InvestigationRunResult | None = None,
+) -> list[Window]:
+    """Extract heading-aware windows, collapsed table rows, and structured fact cards."""
     windows_out: list[Window] = []
     seen: set[tuple[str, str]] = set()
+
+    def add_window(
+        art: ArtifactVersion,
+        w_start: int,
+        w_end: int,
+        heading: str,
+        *,
+        table_header: str = "",
+        block_tag: str = "p",
+        is_table_row: bool = False,
+    ) -> None:
+        snippet = art.text[w_start:w_end]
+        stripped = snippet.strip()
+        if len(stripped) < 18 or metadata(stripped) or _is_low_value_label(stripped):
+            return
+        key = (art.version_id, fold(stripped))
+        if key not in seen:
+            seen.add(key)
+            windows_out.append(
+                Window(art, w_start, w_end, heading, table_header, block_tag, is_table_row)
+            )
 
     for art in artifacts[:MAX_ARTIFACTS]:
         if navigation(art.source_url):
             continue
+        structure = run.passage_structure_for(art) if run is not None else None
+        raw_passages = art.passages[:MAX_BLOCKS_PER_ARTIFACT]
+
+        # Rescue articles where an ancestor CSS class triggers css_chrome_match on body prose
+        relax_css = False
+        if structure is not None:
+            strict_prose = sum(
+                1
+                for i, blk in enumerate(raw_passages)
+                if i < len(structure)
+                and structure[i].block_tag in {"p", "blockquote"}
+                and len(art.passage_text(blk).strip()) >= 80
+                and keep_passage_conservative_dom(art.passage_text(blk), structure[i])
+            )
+            relaxed_prose = sum(
+                1
+                for i, blk in enumerate(raw_passages)
+                if i < len(structure)
+                and structure[i].block_tag in {"p", "blockquote"}
+                and not structure[i].in_chrome_container
+                and not structure[i].in_header
+                and structure[i].link_density < 0.35
+                and len(art.passage_text(blk).strip()) >= 80
+            )
+            if strict_prose < 3 and relaxed_prose >= 3:
+                relax_css = True
+
         heading = ""
-        for block in art.passages[:MAX_BLOCKS_PER_ARTIFACT]:
+        table_header = ""
+        art_windows = 0
+        i = 0
+        n = len(raw_passages)
+        while i < n and art_windows < MAX_WINDOWS_PER_ARTIFACT:
+            block = raw_passages[i]
+            meta = structure[i] if structure is not None and i < len(structure) else None
+            tag = meta.block_tag if meta is not None else "p"
             raw = art.text[block.start : block.end]
             stripped = raw.strip()
             if not stripped or metadata(stripped):
+                i += 1
                 continue
-            if _is_heading(stripped):
-                heading = stripped
-                # A long heading can carry the figure or the name, so it stays a candidate.
-                if len(stripped) < 20:
+
+            # 1. Collapse contiguous HTML table cells into row spans with column header context
+            if tag in _TABLE_CELL_TAGS:
+                row_start = block.start
+                row_end = block.end
+                row_tags = [tag]
+                j = i + 1
+                while j < n:
+                    nxt = raw_passages[j]
+                    nxt_meta = (
+                        structure[j] if structure is not None and j < len(structure) else None
+                    )
+                    nxt_tag = nxt_meta.block_tag if nxt_meta is not None else "p"
+                    if nxt_tag not in _TABLE_CELL_TAGS:
+                        break
+                    if nxt_tag == "th" and "td" in row_tags:
+                        break
+                    if (
+                        nxt_tag == "th"
+                        and "td" not in row_tags
+                        and len(row_tags) >= 2
+                        and j + 1 < n
+                        and (
+                            structure[j + 1].block_tag
+                            if structure is not None and j + 1 < len(structure)
+                            else "p"
+                        )
+                        == "td"
+                    ):
+                        break
+                    if nxt.end - row_start > MAX_WINDOW:
+                        break
+                    row_end = nxt.end
+                    row_tags.append(nxt_tag)
+                    j += 1
+                row_text = art.text[row_start:row_end].strip()
+                if all(t == "th" for t in row_tags):
+                    table_header = row_text[:180]
+                elif row_text and len(row_text) >= 18:
+                    before_n = len(windows_out)
+                    add_window(
+                        art,
+                        row_start,
+                        row_end,
+                        heading,
+                        table_header=table_header,
+                        block_tag="tr",
+                        is_table_row=True,
+                    )
+                    art_windows += len(windows_out) - before_n
+                i = j
+                continue
+
+            # 2. Pair short numeric/currency <div> values with preceding short label <div>s
+            if (
+                tag == "div"
+                and meta is not None
+                and not meta.in_chrome_container
+                and meta.link_density < 0.3
+                and len(stripped) <= 40
+                and _HAS_DIGIT.search(stripped)
+                and not _FILE_OR_CREDIT_RE.search(stripped)
+            ):
+                g_start = block.start
+                g_end = block.end
+                k = i - 1
+                back = 0
+                while k >= 0 and back < 3:
+                    prv = raw_passages[k]
+                    prv_meta = (
+                        structure[k] if structure is not None and k < len(structure) else None
+                    )
+                    if (
+                        prv_meta is None
+                        or prv_meta.block_tag != "div"
+                        or prv_meta.in_chrome_container
+                        or prv_meta.link_density >= 0.3
+                    ):
+                        break
+                    prv_txt = art.text[prv.start : prv.end].strip()
+                    if not prv_txt or len(prv_txt) > 65 or g_end - prv.start > 260:
+                        break
+                    if _HAS_DIGIT.search(prv_txt):
+                        break
+                    g_start = prv.start
+                    back += 1
+                    k -= 1
+                j = i + 1
+                if j < n:
+                    nxt = raw_passages[j]
+                    nxt_meta = (
+                        structure[j] if structure is not None and j < len(structure) else None
+                    )
+                    nxt_txt = art.text[nxt.start : nxt.end].strip()
+                    if (
+                        nxt_meta is not None
+                        and nxt_meta.block_tag == "div"
+                        and not nxt_meta.in_chrome_container
+                        and nxt_meta.link_density < 0.3
+                        and 0 < len(nxt_txt) <= 40
+                        and _HAS_DIGIT.search(nxt_txt)
+                        and nxt.end - g_start <= 280
+                    ):
+                        g_end = nxt.end
+                        j += 1
+                if g_start < block.start or g_end > block.end:
+                    before_n = len(windows_out)
+                    add_window(art, g_start, g_end, heading, block_tag="div")
+                    art_windows += len(windows_out) - before_n
+                    i = j
                     continue
+
+            # 3. Track headings; merge <h1..h4> + immediate short key-value/winner block ONLY
+            is_hdr = tag in _HEADING_TAGS or _is_heading(stripped)
+            if is_hdr:
+                if not (meta and meta.in_chrome_container):
+                    heading = stripped
+                    table_header = ""
+                if tag in _HEADING_TAGS and i + 1 < n:
+                    nxt = raw_passages[i + 1]
+                    nxt_meta = (
+                        structure[i + 1]
+                        if structure is not None and i + 1 < len(structure)
+                        else None
+                    )
+                    nxt_tag = nxt_meta.block_tag if nxt_meta is not None else "p"
+                    nxt_raw = art.text[nxt.start : nxt.end].strip()
+                    gap = art.text[block.end : nxt.start]
+                    if (
+                        nxt_tag not in _HEADING_TAGS
+                        and nxt_raw
+                        and len(nxt_raw) <= 140
+                        and _KEY_VALUE_LINE_RE.match(nxt_raw)
+                        and not _FILE_OR_CREDIT_RE.search(nxt_raw)
+                        and not gap.strip()
+                        and nxt.end - block.start <= MAX_WINDOW
+                        and _keep_block(nxt_raw, nxt_meta, relax_css_chrome=relax_css)
+                    ):
+                        before_n = len(windows_out)
+                        add_window(art, block.start, nxt.end, heading, block_tag=nxt_tag)
+                        art_windows += len(windows_out) - before_n
+                        i += 2
+                        continue
+                # Keep long factual headings (>= 45 chars with digit or >= 8 words) as candidates
+                if (
+                    len(stripped) >= 45
+                    and not _FILE_OR_CREDIT_RE.search(stripped)
+                    and _keep_block(stripped, meta, relax_css_chrome=relax_css)
+                    and (_HAS_DIGIT.search(stripped) or len(stripped.split()) >= 8)
+                ):
+                    before_n = len(windows_out)
+                    add_window(art, block.start, block.end, heading, block_tag=tag)
+                    art_windows += len(windows_out) - before_n
+                i += 1
+                continue
+
+            if not _keep_block(stripped, meta, relax_css_chrome=relax_css):
+                i += 1
+                continue
 
             left = len(raw) - len(raw.lstrip())
             right = len(raw.rstrip())
             b_start = block.start + left
             b_end = block.start + right
             if b_end - b_start < 18:
+                i += 1
                 continue
 
             if b_end - b_start <= MAX_WINDOW:
@@ -119,18 +398,18 @@ def extract_windows(artifacts: Sequence[ArtifactVersion]) -> list[Window]:
                             spans.append((first.start, first.start + MAX_WINDOW))
 
             for w_start, w_end in spans:
-                snippet = art.text[w_start:w_end]
-                if len(snippet.strip()) < 18 or metadata(snippet):
-                    continue
-                key = (art.version_id, fold(snippet))
-                if key not in seen:
-                    seen.add(key)
-                    windows_out.append(Window(art, w_start, w_end, heading))
+                before_n = len(windows_out)
+                add_window(art, w_start, w_end, heading, block_tag=tag)
+                art_windows += len(windows_out) - before_n
+                if art_windows >= MAX_WINDOWS_PER_ARTIFACT:
+                    break
+            i += 1
     return windows_out
 
 
 def _bm25_tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", fold(text))
+    tokens = normalize_for_bm25(text, expand_concepts=True)
+    return tokens if tokens else re.findall(r"[a-z0-9]+", fold(text))
 
 
 def rank_hybrid(
@@ -139,8 +418,8 @@ def rank_hybrid(
     encoder: Encoder,
     top_k: int,
     deadline: float,
-) -> list[tuple[float, Window]] | None:
-    """E5 + BM25 reciprocal rank fusion. Returns (e5 cosine, window), or None past the deadline."""
+) -> list[tuple[float, float, Window]] | None:
+    """E5 + multilingual BM25 RRF. Returns (rrf, e5 cosine, window), or None past deadline."""
     if not windows:
         return []
 
@@ -168,23 +447,23 @@ def rank_hybrid(
     bm25_rank = np.empty(len(windows), dtype=np.int32)
     bm25_rank[np.argsort(-bm25_scores)] = np.arange(len(windows))
 
-    # Dense weighted 1.0, BM25 weighted 0.5, and BM25 only counts when it matched something.
+    # Dense weighted 1.0, multilingual BM25 weighted 0.55 when it matched.
     scored = []
     for i, window in enumerate(windows):
         rrf = 1.0 / (60.0 + e5_rank[i])
         if bm25_scores[i] > 0:
-            rrf += 0.5 / (60.0 + bm25_rank[i])
+            rrf += 0.55 / (60.0 + bm25_rank[i])
         scored.append((rrf, float(e5_scores[i]), window))
     scored.sort(key=lambda row: (-row[0], -row[1]))
 
-    out: list[tuple[float, Window]] = []
+    out: list[tuple[float, float, Window]] = []
     seen_text: set[str] = set()
-    for _, cosine, window in scored:
+    for rrf, cosine, window in scored:
         norm = fold(window.text)
         if norm in seen_text:
             continue
         seen_text.add(norm)
-        out.append((cosine, window))
+        out.append((rrf, cosine, window))
         if len(out) >= top_k:
             break
     return out
@@ -198,28 +477,43 @@ def retrieve_question_passages(
     deadline: float,
 ) -> tuple[EvidenceSpan, ...] | None:
     """Up to three exact spans for reading. None means retrieval was unavailable."""
-    del run  # same signature as question_findings.retrieve_question_passages
     if encoder is None or monotonic() >= deadline:
         return None
-    ranked = rank_hybrid(question, extract_windows(artifacts), encoder, FIRST_STAGE_TOP, deadline)
+    ranked = rank_hybrid(
+        question, extract_windows(artifacts, run=run), encoder, FIRST_STAGE_TOP, deadline
+    )
     if ranked is None or monotonic() >= deadline:
         return None
 
     signals = _extract_question_signals(question)
-    selected: list[Window] = []
-    for cosine, window in ranked:
+    accepted: list[tuple[float, float, Window]] = []
+    for rrf, cosine, window in ranked:
         candidate = CandidatePassage(
             unit=Unit(window.artifact, window.start, window.end),
             heading=window.heading,
-            table_header="",
+            table_header=window.table_header,
             prev_sentence="",
-            block_tag="p",
-            is_table_row=False,
+            block_tag=window.block_tag,
+            is_table_row=window.is_table_row,
         )
-        tier, _, _ = evaluate_scope_and_tier(
+        tier, _, adj = evaluate_scope_and_tier(
             question, candidate, dense_score=cosine, rerank_score=cosine, q_signals=signals
         )
         if tier == "topic_relevant":
+            continue
+        # Preserve hybrid RRF ordering while letting scope alignment break ties / demote soft noise
+        adjusted_score = rrf + 0.015 * adj
+        accepted.append((adjusted_score, cosine, window))
+
+    accepted.sort(key=lambda row: (-row[0], -row[1]))
+
+    selected: list[Window] = []
+    best_cosine = accepted[0][1] if accepted else 0.0
+    # Dynamic-k precision cutoff: when rank 1 is a strong high-confidence match, prune distant
+    # lower-cosine runners-up that only add distractor noise.
+    cosine_margin = 0.015 if best_cosine >= 0.885 else 0.032
+    for _, cosine, window in accepted:
+        if selected and best_cosine >= 0.86 and cosine < best_cosine - cosine_margin:
             continue
         if any(
             kept.artifact.version_id == window.artifact.version_id
