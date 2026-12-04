@@ -445,3 +445,58 @@ def test_adversarial_geo_date_and_ambiguous_entities():
     ]
     assert caf_admitted[0] == football_caf.url
     assert welfare_caf.url not in caf_admitted
+
+
+def test_url_publication_date_distinguished_from_future_event_year():
+    from civiscope_api.acquisition.rank import seed_vocabulary
+
+    seed = _seed(
+        "https://www.alpes-presse.civiscope-demo.org/transport/chantier-lyon-turin-2025",
+        "Chantier ferroviaire Lyon-Turin : point d'étape sur le tunnel en 2025",
+        "Les travaux du tunnel de base de la ligne ferroviaire Lyon-Turin avancent en 2025.",
+        language="fr",
+    )
+    focus = QueryFocus.from_question("When is the Lyon-Turin rail tunnel scheduled to open?")
+
+    class DummyProvider:
+        name = "dummy"
+        endpoint = "https://search.example.test/v1"
+
+        def origin_rule(self) -> OriginRule:
+            return OriginRule(scheme="https", host="search.example.test", path_prefixes=("/v1",))
+
+        async def search(self, context: DiscoveryContext, query: str) -> list[Candidate]:
+            return []
+
+    adapter = PublicSearchSource.for_seed_with_search(
+        seed.source_url, (DummyProvider(),), max_queries=2, question_focus=focus
+    )
+    queries = question_queries(seed, focus)
+    # Compact entity + year fallback keeps proper nouns concise for cross-language matching.
+    assert "Lyon-Turin" in queries[0]
+    assert len(queries[0].split()) <= 5
+    adapter.queries_executed.extend(queries)
+    vocab = seed_vocabulary(seed.title, seed.text)
+
+    # Compact YYYYMMDD pub date (20250610) + future event year (2033) must NOT be rejected.
+    future_event = Candidate(
+        "https://www.france24.com/en/europe/20250610-lyon-turin-rail-tunnel-opening-2033",
+        DiscoveryMethod.SEARCH_INDEX,
+        "https://search.example.test/v1",
+        "Officials confirmed in 2025 that the Lyon-Turin rail tunnel is expected to open in 2033.",
+    )
+    # Past article (2019) must still be rejected.
+    stale_past = Candidate(
+        "https://www.alpes-presse.civiscope-demo.org/transport/manifestation-lyon-turin-2019",
+        DiscoveryMethod.SEARCH_INDEX,
+        "https://search.example.test/v1",
+        "Retour sur la manifestation contre le Lyon-Turin en 2019.",
+    )
+    admitted = [
+        url
+        for url, _ in adapter.admit_search_candidates(
+            [stale_past, future_event], vocab, {seed.source_url}, seed
+        )
+    ]
+    assert future_event.url in admitted
+    assert stale_past.url not in admitted
