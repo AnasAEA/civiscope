@@ -400,7 +400,10 @@ class _Run:
             and not (
                 candidate.method is DiscoveryMethod.SEARCH_INDEX
                 and self.public_search is not None
-                and self.public_search.question_focus is not None
+                and (
+                    self.public_search.question_focus is not None
+                    or (self.seed is None and self.public_search.allow_unavailable_seed_fallback)
+                )
             )
             and score < MIN_DISCOVERY_RELEVANCE
             and not (scope >= 2 and score >= 0.08)
@@ -439,12 +442,13 @@ class _Run:
         if self.web_source is None:
             return items
         # Give each publisher one slot per pass, with the seed publisher last on a tie.
-        assert self.seed is not None
-        seed_publisher = self.web_source.publisher_for(self.seed.source_url)
+        seed_source_url = self.seed.source_url if self.seed is not None else self.request.seed_url
+        seed_publisher = self.web_source.publisher_for(seed_source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
-        focused_search = (
-            self.public_search is not None and self.public_search.question_focus is not None
+        focused_search = self.public_search is not None and (
+            self.public_search.question_focus is not None
+            or (self.seed is None and self.public_search.allow_unavailable_seed_fallback)
         )
         # Pre-sort by information relevance BEFORE assigning per-publisher slots so the best URL
         # from each publisher always gets slot 0.
@@ -1007,6 +1011,9 @@ class _Run:
                         f"{search_fetched} original page(s).",
                     )
                 )
+                if self.public_search.unavailable_seed_notices:
+                    for notice in dict.fromkeys(self.public_search.unavailable_seed_notices):
+                        items.append(limitation(codes.BOUNDED_SCOPE, notice))
                 if self.public_search.fallback_reasons:
                     reasons = "; ".join(dict.fromkeys(self.public_search.fallback_reasons))
                     items.append(
@@ -1320,6 +1327,15 @@ async def collect(
         return await _execute(run, started_at)
 
 
+def _eligible_for_unavailable_seed_fallback(seed_result: AcquisitionResult) -> bool:
+    from civiscope_api.acquisition.unavailable_seed import ELIGIBLE_SEED_FAILURE_STATUSES
+
+    return (
+        seed_result.fetch_status in ELIGIBLE_SEED_FAILURE_STATUSES
+        or seed_result.extraction_status is ExtractionStatus.EMPTY
+    )
+
+
 async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     request = run.request
     seed_url = normalize_url(request.seed_url)
@@ -1350,6 +1366,51 @@ async def _execute(run: _Run, started_at: datetime) -> InvestigationRunResult:
     if seed_document is None or seed_result.artifact_version_id is None:
         if run.time_left() <= 0:
             return run.result(RunStatus.FAILED, StopReason.TIME_BUDGET_EXHAUSTED, started_at)
+        if (
+            run.public_search is not None
+            and run.public_search.allow_unavailable_seed_fallback
+            and request.max_depth >= 1
+            and _eligible_for_unavailable_seed_fallback(seed_result)
+        ):
+            reason = (
+                seed_result.failure.message
+                if seed_result.failure is not None
+                else seed_result.fetch_status.value
+            )
+            plan, discovered = await run.public_search.discover_for_unavailable_seed(run, reason)
+            if discovered:
+                run.vocabulary = seed_vocabulary(" ".join(plan.slug_tokens), " ".join(plan.queries))
+                additions = run.public_search.admit_unavailable_seed_candidates(
+                    discovered, plan, run.admitted_public_urls
+                )
+                if additions:
+                    run.admitted_public_urls.update(url for url, _ in additions)
+                    run.fetcher.policy = run.fetcher.policy.model_copy(
+                        update={
+                            "allowed_origins": (
+                                *run.fetcher.policy.allowed_origins,
+                                *(rule for _, rule in additions),
+                            )
+                        }
+                    )
+                for candidate in discovered:
+                    run.consider(candidate, 1)
+                level = run.order_level(1)
+                stop_reason = await run.acquire_level(level, 1)
+                if run.artifacts:
+                    if stop_reason is not StopReason.FRONTIER_EXHAUSTED:
+                        leftovers = [item for item in level if item.candidate.url in run.pending]
+                        for pending in leftovers:
+                            run.budget_skipped += 1
+                            run._record(
+                                pending.candidate,
+                                pending.depth,
+                                FrontierDecision.SKIPPED_BUDGET,
+                                pending.score,
+                            )
+                    if run.time_left() <= 0:
+                        stop_reason = StopReason.TIME_BUDGET_EXHAUSTED
+                    return run.result(RunStatus.PARTIAL, stop_reason, started_at)
         if seed_result.fetch_status is FetchStatus.BLOCKED_BY_ROBOTS:
             return run.result(RunStatus.BLOCKED, StopReason.SEED_NOT_PERMITTED, started_at)
         return run.result(RunStatus.FAILED, StopReason.SEED_UNAVAILABLE, started_at)
