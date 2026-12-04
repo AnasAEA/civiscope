@@ -536,6 +536,24 @@ _QUERY_ORDER = (
 )
 _MACRO_CUES = frozenset({"cpi", "hicp", "cpih", "unemployment", "gdp", "food", "energy"})
 _MATCH_TOKEN = re.compile(r"[a-z0-9]{2,}")
+_URL_PATH_DATE = re.compile(r"/(?P<year>(?:19|20)\d{2})/(?:0[1-9]|1[0-2])(?:/\d{2})?/")
+_URL_COMPACT_DATE = re.compile(
+    r"\b(?P<year>(?:19|20)\d{2})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b"
+)
+
+
+def _url_publication_and_event_years(url: str) -> tuple[frozenset[str], frozenset[str]]:
+    """Split URL years into publication dates (/YYYY/MM/ or YYYYMMDD) and slug event years."""
+    path = urlsplit(url).path
+    words = url_words(url)
+    pub_years = frozenset(
+        (
+            *(m.group("year") for m in _URL_PATH_DATE.finditer(path)),
+            *(m.group("year") for m in _URL_COMPACT_DATE.finditer(words)),
+        )
+    )
+    slug_years = frozenset(YEAR.findall(words)) - pub_years
+    return pub_years, slug_years
 
 
 def _folded_tokens(text: str) -> set[str]:
@@ -645,6 +663,13 @@ def question_queries(
             and (seed.language or "").lower().startswith(focus.language)
         ):
             break
+    if not planned:
+        # When no specialized cue matches, start with a compact language-invariant entity + year
+        # query (proper nouns, acronyms, hyphenated names) so cross-language sources match cleanly.
+        entity_anchors = _title_entity_anchors(title, limit=3)
+        compact_entity = _join_bounded(_dedupe_tokens(entity_anchors, [year] if year else []))
+        if compact_entity:
+            planned.append(compact_entity)
     fallback = generate_claim_queries(seed, structure, max_queries=max_queries - len(planned))
     return tuple(dict.fromkeys([*planned, *fallback]))[:max_queries]
 
@@ -1160,12 +1185,33 @@ class PublicSearchSource(PublicLinkSource):
 
         target_years = self._target_years(seed)
         if target_years:
-            url_years = frozenset(YEAR.findall(url_words(url)))
-            cand_years = frozenset(YEAR.findall(text))
-            if url_years and not (url_years & target_years):
-                # URL path explicitly declares another year (ignores misleading snippet footers).
-                scope -= 3
-                has_conflict = True
+            min_target = min(target_years)
+            pub_years, slug_years = _url_publication_and_event_years(url)
+            cand_years = frozenset(YEAR.findall(text)) | pub_years
+            if pub_years:
+                if pub_years & target_years:
+                    # Publication year matches; future event years in the slug stay valid.
+                    scope += 1
+                elif max(pub_years) < min_target:
+                    # URL publication date is strictly older than target (ignores snippet footers).
+                    scope -= 3
+                    has_conflict = True
+                elif cand_years & target_years:
+                    scope += 1
+                else:
+                    scope -= 3
+                    has_conflict = True
+            elif slug_years:
+                if slug_years & target_years:
+                    scope += 1
+                elif max(slug_years) < min_target:
+                    scope -= 3
+                    has_conflict = True
+                elif cand_years & target_years:
+                    scope += 1
+                else:
+                    scope -= 3
+                    has_conflict = True
             elif cand_years:
                 if cand_years & target_years:
                     scope += 1

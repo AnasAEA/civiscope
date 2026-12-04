@@ -83,8 +83,32 @@ Production investigation `9c11cc48d8554107b0fe5a4118eecee7` failed because its N
 - **Privacy-preserving:** builds up to 2 bounded queries strictly from the scrubbed public URL path slug (plus URL date path if present) and closed-vocabulary `QueryFocus` codes. Fails closed on opaque URLs (`< 2` alphabetic slug tokens).
 - **Clear provenance distinction:** keeps the original seed `AcquisitionResult` as `BLOCKED_BY_ROBOTS` / `ACCESS_CHECK` / `HTTP_ERROR`, never promotes fallback pages to `DiscoveryMethod.SEED`, keeps `RunStatus.PARTIAL`, and attaches an explicit `CoverageLimitation` distinguishing alternative reporting from the unavailable original.
 
-## Integration requirements and rollout compatibility
+## Additional unseen-domain acquisition evaluation (`discovery_unseen_eval.py`)
 
-- **Mixed-version compatibility:** Old collectors only accept `QueryFocus` argument version `1` (`V1_CUES`). Because new region/domain codes emit version `2`, **deploy the new collector image before any gateway image that emits version `2`** (or call `focus.argument(max_version=1)` on the gateway until the collector rollout completes). Old gateways sending version `1` work seamlessly with the new collector.
-- **V1 independent evaluation:** Ready for V1 to run independent acquisition evaluation on their held-out corpus against this commit without any R1 tuning against held-out cases.
-- **No deployment performed.**
+Command (zero live search quota, zero network calls):
+
+```sh
+cd apps/api
+uv run --frozen python evaluation/discovery_unseen_eval.py --label "PR195"
+```
+
+**Fixture provenance:** `apps/api/evaluation/discovery_unseen_eval.py` contains 10 synthetic bilingual (FR/EN) cases completely outside CAF, inflation/CPI, climate/temperature, Ariane, and Louvre: 7 cue-covered civic domains (EMA RSV vaccine, 2025 German election, EU DMA antitrust ruling, UK GDP with robots-blocked `ons.gov.uk`, France electricity tariffs, UK food prices, ICJ advisory opinion) and 3 deliberately uncovered stress-test domains (ECB June 2025 deposit rate, Lyon-Turin rail tunnel schedule, France public university tuition). No live proprietary search responses are stored; V1's held-out corpus was not accessed.
+
+The first two rows below are the **original held-out evaluation** of `4ac0b1f` vs `08744ae` before any follow-up changes. The third row is labeled **development evaluation** because it was run after applying the narrow follow-up patch for the two structural limitations discovered on `lyon_turin_rail_fr_en`:
+1. Separating URL publication dates (`/YYYY/MM/` and compact `YYYYMMDD`) from slug event years so a future event year (e.g. `20250610-...-opening-2033`) does not falsely conflict with a `2025` publication target.
+2. Prepending a compact language-invariant entity + year query (`_title_entity_anchors(title, limit=3) + [year]`) when no specialized question cue matches, avoiding arbitrary topic-specific rules.
+
+| Run | Evaluation type | Overall hit | Overall recall | Covered recall (n=7) | Uncovered recall (n=3) | MRR | Open primary | Blocked recovery | Useful / fetch | Noise rate | Rel / query |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline `4ac0b1f` | Original held-out | 70% | 0.567 | 0.429 | 0.889 | 0.700 | 67% | 0% | 0.708 | 29.2% | 0.94 |
+| PR #195 `08744ae` | Original held-out | 100% | 0.900 | 0.952 | 0.778 | 1.000 | 89% | 100% | 1.000 | 0.0% | 1.30 |
+| PR #195 + follow-up patch | **Development evaluation** | 100% | 0.933 | 0.952 | 0.889 | 1.000 | 89% | 100% | 0.964 | 3.6% | 1.35 |
+
+Trade-off observed in development evaluation: `lyon_turin_rail_fr_en` improved from `1/3` to `2/3` (`noise=0`) and uncovered recall returned to `0.889`; on `ecb_interest_rate_en_fr`, the shorter entity query admitted 1 additional `federalreserve.gov` June 2025 result (`noise: 0 -> 1`, while keeping all `3/3` ECB/Banque de France/Reuters sources at ranks 1–3). Original 10-case `discovery_r1_benchmark.py` results remained identical (`hit=100%`, `recall=1.000`, `MRR=1.000`, `useful/fetch=0.771`, `noise=22.9%`, `hyperlink_only` unchanged).
+
+## Integration requirements and rollout compatibility (B3 correction)
+
+- **Strict rollout order (B3 correction):** The currently deployed production collector rejects **both** v1 and v2 focus arguments. **The collector image MUST be upgraded before gateway activation; rollback MUST go in the opposite order (gateway first, then collector). Do not rely on `max_version=1` for production compatibility.**
+- **Wire-format versioning:** `QueryFocus.from_argument()` accepts both `1,<lang>,<V1_CUES>` and `2,<lang>,<ALLOWED_CODES>` and fails closed on unknown versions or codes.
+- **Unavailable-seed fallback (#200):** Kept separate and disabled (`allow_unavailable_seed_fallback=False`) in PR #200 (`research/unavailable-seed-fallback`). Editorial-looking URL paths are useful privacy heuristics, not proof that a path contains only public information.
+- **Independent evaluation:** Ready for V1 and K2 reproduction using `discovery_unseen_eval.py` and independent held-out evaluation. No deployment or production search activation performed.
