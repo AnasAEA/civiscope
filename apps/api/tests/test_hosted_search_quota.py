@@ -292,8 +292,9 @@ def test_gateway_concurrent_dispatch_never_exceeds_global_search_quota(cloud_mod
             search_provider="tavily",
             search_quota=quota,
             search_allowance=2,
+            question_findings=True,
         )
-        return await gateway.start(actor, SEED)
+        return await gateway.start(actor, SEED, question="How much nitrate was measured in March?")
 
     actors = [f"{i}" * 32 for i in range(1, 5)]
 
@@ -304,15 +305,48 @@ def test_gateway_concurrent_dispatch_never_exceeds_global_search_quota(cloud_mod
     assert len(summaries) == 4
     assert len(dispatched) == 4
 
-    with_search = [args for args in dispatched if len(args) == 8]
-    hyperlink_only = [args for args in dispatched if len(args) == 6]
+    with_search = [args for args in dispatched if args[6:8] == ["tavily", "2"]]
+    hyperlink_only = [args for args in dispatched if args[6:8] == ["", "0"]]
     assert len(with_search) == 2
     assert len(hyperlink_only) == 2
-    assert all(args[6:] == ["tavily", "2"] for args in with_search)
+    assert all(args[8] == "1,en,amount" for args in dispatched)
 
     raw, _ = asyncio.run(store.read(cloud_module.SEARCH_QUOTA_DOC))
     assert raw is not None
     assert json.loads(raw.decode("utf-8")) == {"daily": {"2026-12-03": 4}, "total": 4}
+
+
+@pytest.mark.parametrize("question", (None, "Is this true?", "Peux-tu vérifier cet article ?"))
+def test_gateway_does_not_spend_quota_on_an_unspecified_question(
+    cloud_module, monkeypatch, question
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_live
+
+    class NoSearch:
+        async def reserve(self, count):
+            pytest.fail("the gateway reserved quota without a specific question")
+
+    class Execution:
+        async def start(self, args):
+            assert len(args) == 6
+            return "projects/example/locations/europe-west9/jobs/collect/executions/ex-1"
+
+        async def get(self, name):
+            return cloud_module.Execution(name, "running")
+
+    gateway = public_web_live.LiveJobs(
+        cloud_module.MemoryStore(),
+        Execution(),
+        None,
+        limit=10,
+        stop_at=int(1e12),
+        search_provider="tavily",
+        search_quota=NoSearch(),
+        search_allowance=2,
+        question_findings=True,
+    )
+    assert asyncio.run(gateway.start("a" * 32, SEED, question=question))["state"] == "running"
 
 
 def test_gateway_repeated_dispatch_after_rejection_and_missing_quota_fails_closed(
@@ -363,16 +397,18 @@ def test_gateway_repeated_dispatch_after_rejection_and_missing_quota_fails_close
         search_provider="tavily",
         search_quota=quota,
         search_allowance=2,
+        question_findings=True,
     )
 
-    first = asyncio.run(gateway.start("a" * 32, SEED))
+    question = "What did the March nitrate bulletin report?"
+    first = asyncio.run(gateway.start("a" * 32, SEED, question=question))
     assert first["state"] == "failed"
-    assert dispatched[0][6:] == ["tavily", "2"]
+    assert dispatched[0][6:8] == ["tavily", "2"]
 
     # Repeated dispatch sees exhausted global cap (2/2) and degrades to hyperlink-only.
-    second = asyncio.run(gateway.start("b" * 32, SEED))
+    second = asyncio.run(gateway.start("b" * 32, SEED, question=question))
     assert second["state"] == "running"
-    assert len(dispatched[1]) == 6
+    assert dispatched[1][6:8] == ["", "0"]
 
     # Missing quota object also fails closed even if search_provider is configured.
     no_quota_dispatched: list[list[str]] = []
@@ -398,9 +434,10 @@ def test_gateway_repeated_dispatch_after_rejection_and_missing_quota_fails_close
         search_provider="tavily",
         search_quota=None,
         search_allowance=2,
+        question_findings=True,
     )
-    asyncio.run(no_quota_gateway.start("c" * 32, SEED))
-    assert len(no_quota_dispatched[0]) == 6
+    asyncio.run(no_quota_gateway.start("c" * 32, SEED, question=question))
+    assert no_quota_dispatched[0][6:8] == ["", "0"]
 
 
 def test_collector_retry_and_duplicate_task_guards_disable_search(monkeypatch):
@@ -462,7 +499,11 @@ def test_integrated_search_callback_204_public_index_visibility_and_v1_to_v2_con
 ):
     """Verify callback 204, private isolation, owner publish, public index, and V1->V2 on #169."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evaluation"))
+    import public_web_demo
     import public_web_live
+    from semantic_doubles import fake_comparator
+
+    monkeypatch.setattr(public_web_demo, "comparator_from_env", fake_comparator)
     from fastapi.testclient import TestClient
     from public_web_demo import analyze, reassemble
     from test_public_web_runner import _html_page, _synthetic_capture
@@ -501,7 +542,7 @@ def test_integrated_search_callback_204_public_index_visibility_and_v1_to_v2_con
 
     async def analyze_local(payload: dict) -> dict:
         if "capture" in payload:
-            return json.loads(public_web_live.encode(analyze(payload["capture"], [])))
+            return json.loads(public_web_live.encode(analyze(payload, [])))
         return json.loads(public_web_live.encode(reassemble(payload)))
 
     quota = cloud_module.HostedSearchQuota(
@@ -523,6 +564,7 @@ def test_integrated_search_callback_204_public_index_visibility_and_v1_to_v2_con
         search_provider="tavily",
         search_quota=quota,
         search_allowance=2,
+        question_findings=True,
     )
     app = public_web_live.service()
     public_web_live.gateway_routes(app, lambda: live, proxy_key, job_resource)
@@ -537,11 +579,12 @@ def test_integrated_search_callback_204_public_index_visibility_and_v1_to_v2_con
             "url": seed_url,
             "visibility": "private",
             "title": "Nitrate bulletin",
+            "question": "How much did French headline CPI rise in March 2026 on a monthly basis?",
         },
     )
     assert start_res.status_code == 202
     job_id = start_res.json()["id"]
-    assert dispatched[0][6:] == ["tavily", "2"]
+    assert dispatched[0][6:8] == ["tavily", "2"]
     _, _, op1, nonce1, _, _ = dispatched[0][:6]
 
     # 2. Collector posts a valid 2-search capture -> HTTP 204.

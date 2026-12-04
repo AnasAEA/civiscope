@@ -32,6 +32,7 @@ from public_web_cloud import (
 from public_web_demo import acquire, validate_capture
 
 from civiscope_api.acquisition.public_links import PublicLinkSource
+from civiscope_api.acquisition.question_focus import QueryFocus, meaningful_question
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.acquisition.web_search import (
     DEFAULT_GLOBAL_DAILY_QUOTA,
@@ -201,6 +202,17 @@ def summary(job: dict, actor: str | None = None) -> dict:
     vis = visibility_of(job)
     is_owner = actor is not None and actor == job["owner"]
     is_member = is_owner or (actor is not None and actor in job["contributors"])
+    saved_question = job.get("question")
+    frozen = job.get("analysis_question")
+    question_context = frozen or (
+        {"question": saved_question, "question_ref": None} if saved_question else None
+    )
+    # Public readers already see the current submitted question. Only members can recover a
+    # frozen question after the owner edits that wording.
+    if not is_member and (
+        vis not in PUBLIC_VISIBILITIES or (frozen and frozen["question"] != saved_question)
+    ):
+        question_context = None
     return {
         "id": job["id"],
         "mode": job["mode"],
@@ -221,6 +233,7 @@ def summary(job: dict, actor: str | None = None) -> dict:
         "can_cancel": actor is not None and actor in (job["owner"], job["actor"]),
         "contributors": job["contributors"] if is_owner else [],
         "directory": job.get("directory") or directory_entry(job),
+        "question_context": question_context,
         "versions": [
             {
                 **{k: v for k, v in version.items() if k not in ("object", "contributed_by")},
@@ -247,6 +260,7 @@ class LiveJobs:
         search_provider: str | None = None,
         search_quota: HostedSearchQuota | None = None,
         search_allowance: int = MAX_CLAIM_QUERIES,
+        question_findings: bool = False,
     ):
         self.store = store
         self.metadata = metadata if metadata is not None else store
@@ -262,6 +276,7 @@ class LiveJobs:
         self.search_provider = search_provider
         self.search_quota = search_quota
         self.search_allowance = search_allowance
+        self.question_findings = question_findings
         self.remaining_requests = 0
         self.budget_exhausted = False
         self.budget_lock = asyncio.Lock()
@@ -702,6 +717,13 @@ class LiveJobs:
                     "addressed": [],
                 }
                 state["jobs"][job_id] = current
+            if self.question_findings and "analysis_question" not in current:
+                saved_question = current.get("question")
+                current["analysis_question"] = (
+                    {"question": saved_question, "question_ref": token_hex(16)}
+                    if saved_question
+                    else None
+                )
             current.update(
                 actor=actor,
                 operation=job_operation,
@@ -736,11 +758,19 @@ class LiveJobs:
                 "timestamp": now,
             },
         )
+        analysis_question = reserved.get("analysis_question")
+        focus = None
+        if (
+            not existing
+            and analysis_question
+            and meaningful_question(analysis_question["question"])
+        ):
+            focus = QueryFocus.from_question(analysis_question["question"])
         granted_provider: str | None = None
         granted_allowance = 0
         # Fail closed on missing or unavailable distributed quota; hyperlink-only stays active.
         if (
-            not existing
+            focus is not None
             and self.search_provider
             and self.search_allowance > 0
             and self.search_quota is not None
@@ -757,8 +787,9 @@ class LiveJobs:
             url,
             "single" if existing else "seed",
         ]
-        if granted_provider and granted_allowance > 0:
-            collect_args.extend([granted_provider, str(granted_allowance)])
+        if focus is not None:
+            # Task overrides are visible in Cloud Run. Only closed-vocabulary codes go here.
+            collect_args.extend([granted_provider or "", str(granted_allowance), focus.argument()])
         try:
             execution = await self.executions.start(collect_args)
         except RunRejected:
@@ -864,10 +895,21 @@ class LiveJobs:
         else:
             payload = {"capture": capture}
 
+        analysis_question = job.get("analysis_question")
+        if analysis_question:
+            payload["question_context"] = analysis_question
         bundle = await self.analyze_bundle(payload)
         if bundle.get("format") != 1:
             raise CloudError("analysis did not produce format 1")
         machine = bundle.get("machine_version")
+        if analysis_question and machine:
+            findings = bundle.get("question_findings") or {}
+            if (
+                findings.get("question_ref") != analysis_question["question_ref"]
+                or findings.get("version_record_id") != bundle.get("version_record_id")
+                or findings.get("machine_version_id") != machine["machine_version_id"]
+            ):
+                raise CloudError("question findings do not match the publication")
         if job["request_id"] and not machine:
             raise CloudError("contribution did not produce a version")
         capture_name = f"data/{job_id}/{operation}/capture.json"
@@ -1219,6 +1261,7 @@ def gateway_from_env() -> FastAPI:
                 search_provider=search_provider,
                 search_quota=search_quota,
                 search_allowance=search_allowance,
+                question_findings=os.environ.get("LIVE_QUESTION_FINDINGS") == "1",
             )
             yield
 
@@ -1247,7 +1290,11 @@ def analyzer_from_env() -> FastAPI:
         try:
             async with asyncio.timeout(ANALYSIS_TIMEOUT):
                 data, _ = await process.communicate(
-                    encode(payload["capture"] if command == "analyze" else payload)
+                    encode(
+                        payload["capture"]
+                        if command == "analyze" and "question_context" not in payload
+                        else payload
+                    )
                 )
         except TimeoutError:
             raise HTTPException(504, "analyzing_timeout") from None
@@ -1302,6 +1349,7 @@ async def collect_task(
     mode: str,
     search_provider: str | None = None,
     search_allowance: str = "0",
+    question_focus: str | None = None,
 ) -> None:
     origin = configured_origin("LIVE_GATEWAY_ORIGIN")
     effective_provider, effective_allowance = _effective_search_grant(
@@ -1312,6 +1360,8 @@ async def collect_task(
         "single_page": mode == "single",
         "optimized": _collect_optimized_from_env(),
     }
+    if question_focus is not None and mode == "seed":
+        acquire_kwargs["question_focus"] = QueryFocus.from_argument(question_focus)
     if effective_provider is not None:
         acquire_kwargs["search_provider"] = effective_provider
         acquire_kwargs["search_allowance"] = effective_allowance
@@ -1340,9 +1390,9 @@ async def collect_task(
 
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
-    if command != "collect" or len(args) not in (5, 7):
+    if command != "collect" or len(args) not in (5, 7, 8):
         raise SystemExit(
             "expected collect with job, operation, nonce, seed URL, mode"
-            " [and optional search provider + allowance]"
+            " [and optional search provider + allowance + focus codes]"
         )
     asyncio.run(collect_task(*args))

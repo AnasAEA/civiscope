@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from civiscope_api.acquisition.external import external_url_policy, is_public_external_url
+from civiscope_api.acquisition.question_focus import QueryFocus, navigation
 from civiscope_api.acquisition.rank import MIN_DISCOVERY_RELEVANCE, relevance, url_words
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
 from civiscope_api.acquisition.urls import origin_of
@@ -17,9 +18,12 @@ MAX_DOCUMENTS = 20
 class PublicLinkSource:
     seed_url: str
     policy: SourcePolicy
+    question_focus: QueryFocus | None = None
 
     @classmethod
-    def for_seed(cls, seed_url: str) -> "PublicLinkSource":
+    def for_seed(
+        cls, seed_url: str, *, question_focus: QueryFocus | None = None
+    ) -> "PublicLinkSource":
         if not is_public_external_url(seed_url):
             raise ValueError("the demo needs a canonical public HTTPS article URL")
         return cls(
@@ -27,6 +31,7 @@ class PublicLinkSource:
             external_url_policy(
                 seed_url, policy_id="public-link-demo", version="2", max_requests_per_host=6
             ),
+            question_focus=question_focus,
         )
 
     async def discover(self, context: DiscoveryContext) -> list[Candidate]:
@@ -50,16 +55,19 @@ class PublicLinkSource:
                 or link.span is None
                 or not is_public_external_url(link.url)
                 or urlsplit(link.url).path in ("", "/")
+                or (self.question_focus is not None and navigation(link.url))
             ):
                 continue
-            score = relevance(vocabulary, f"{link.anchor_text} {url_words(link.url)}")
+            hint = f"{link.anchor_text} {url_words(link.url)}"
+            score = relevance(vocabulary, hint)
+            scope = self.question_focus.search_score(hint) if self.question_focus else 0
             if score >= MIN_DISCOVERY_RELEVANCE:
-                choices.add((origin_of(link.url) == parent_origin, -score, link.url))
+                choices.add((-scope, origin_of(link.url) == parent_origin, -score, link.url))
 
         origins = {origin_of(url) for url in admitted}
         selected = set()
         additions: list[tuple[str, OriginRule]] = []
-        for _, _, url in sorted(choices):
+        for _, _, _, url in sorted(choices):
             if len(admitted) + len(additions) >= MAX_DOCUMENTS:
                 break
             if url in selected:
