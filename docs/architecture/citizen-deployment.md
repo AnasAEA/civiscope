@@ -305,7 +305,7 @@ gcloud logging sinks update _Default --project="$PROJECT" \
 
 ### Build once and record digests
 
-Build the same source bundle as the local preflight using `prepare-build.sh`. It archives only tracked inputs from the full release SHA, records the tree and pins both Node base stages, the API Dockerfile's Python base and the amd64 PostgreSQL manifest. Record the generated Dockerfile and bundle checksums. Use the approved `citizen-build` identity on the hosted runner and keep the source staging bucket private.
+Build the same source bundle as the local preflight using `prepare-build.sh`. It archives only tracked inputs from the full release SHA, records the tree and pins both Node base stages, the API Dockerfile's Python base and the multi-arch PostgreSQL 17.11 digest; the build below pulls its amd64 image. Record the generated Dockerfile and bundle checksums. Use the approved `citizen-build` identity on the hosted runner and keep the source staging bucket private.
 
 ```bash
 # Local source staging.

@@ -18,7 +18,8 @@ runtime_password="$(openssl rand -hex 16)"
 
 docker run --rm -d --name civiscope-citizen-db \
   -p 127.0.0.1:55439:5432 -e POSTGRES_USER=demo_owner \
-  -e "POSTGRES_PASSWORD=$owner_password" -e POSTGRES_DB=citizen_demo postgres:17.11-alpine
+  -e "POSTGRES_PASSWORD=$owner_password" -e POSTGRES_DB=citizen_demo \
+  postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
 
 until docker exec civiscope-citizen-db pg_isready -h 127.0.0.1 -U demo_owner -d citizen_demo; do sleep 1; done
 

@@ -2,7 +2,7 @@ name: civiscope
 
 services:
   db:
-    image: postgres:17.11-alpine
+    image: postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?run make setup to create .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup to create .env}

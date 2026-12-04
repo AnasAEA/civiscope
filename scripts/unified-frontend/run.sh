@@ -27,7 +27,7 @@ backend="$(cd "$backend" && pwd)"
 
 export REHEARSAL_SCRATCH=$(mktemp -d)
 database_password=$(openssl rand -hex 24)
-database_container=$(docker run --rm -d -e POSTGRES_PASSWORD="$database_password" -p 127.0.0.1::5432 postgres:17.11-alpine)
+database_container=$(docker run --rm -d -e POSTGRES_PASSWORD="$database_password" -p 127.0.0.1::5432 postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b)
 cleanup() {
   for process in "${api_pid:-}" "${web_pid:-}" "${edge_pid:-}"; do
     if [ -n "$process" ]; then kill "$process" 2>/dev/null || true; fi
