@@ -9,13 +9,18 @@ Second stage: evaluate_scope_and_tier drops passages whose region, period, metri
 acronym, or named entity does not fit the question, and demotes soft mismatches.
 
 Every passage is published as context. Nothing here decides that a question is answered.
+The scope check also says which part of the question no shown passage covers (the period, a
+name, a firm outcome), so a request can ask for that part instead of a page already saved.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from time import monotonic
 
 import bm25s
@@ -30,6 +35,7 @@ from civiscope_api.contracts import (
     ExtractedPassageMeta,
     InvestigationRunResult,
 )
+from civiscope_api.contracts.common import MethodRef
 from civiscope_api.investigation.multilingual_retrieval import (
     FIRST_STAGE_TOP,
     CandidatePassage,
@@ -49,6 +55,32 @@ MAX_BLOCKS_PER_ARTIFACT = 300
 MAX_WINDOWS_PER_ARTIFACT = 140
 MAX_WINDOW = 520
 EMBED_BATCH = 32
+
+METHOD_NAME = "civiscope-question-retrieval"
+GENERATION = "2"
+"""1 was question_findings.retrieve_question_passages, G2's regex-gated retrieval (up to 4ac0b1f).
+Its bundles carry no question_retrieval record. 2 is this module."""
+STAGES = ("p1-heading-windows-e5-bm25", "r2-scope-tier")
+# Everything that decides which passages and which request a question gets.
+_SOURCES = (
+    "investigation/question_retrieval.py",
+    "investigation/multilingual_retrieval.py",
+    "investigation/question_findings.py",
+    "acquisition/question_focus.py",
+    "gaps/question_requests.py",
+)
+
+# Parts of a question a shown passage can leave uncovered. Categories only: the question's own
+# words never leave this module.
+PERIOD = "period"
+NAMES = "names"
+OUTCOME = "outcome"
+_PERIOD_REASONS = (
+    "period_range_missing",
+    "month_absent",
+    "multi_year_range_instead_of_single_year",
+)
+_YEAR_WORD = re.compile(r"\b(?:19|20)\d{2}\b")
 
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4"})
 _TABLE_CELL_TAGS = frozenset({"th", "td"})
@@ -467,6 +499,32 @@ def rank_hybrid(
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class QuestionEvidence:
+    spans: tuple[EvidenceSpan, ...]
+    uncovered: frozenset[str]
+    """PERIOD, NAMES or OUTCOME when no shown span covers that part of the question. Empty when
+    nothing is shown: then the whole question is open."""
+
+
+def _open_parts(window: Window, reasons: Sequence[str], years: frozenset[str]) -> set[str]:
+    """What this passage leaves open, from the scope check's soft reasons and the asked years."""
+    parts = set()
+    near = fold(f"{window.heading} {window.text}")
+    if any(reason.startswith(_PERIOD_REASONS) for reason in reasons) or (
+        years and not any(re.search(rf"\b{year}\b", near) for year in years)
+    ):
+        parts.add(PERIOD)
+    for reason in reasons:
+        if reason.startswith("partial_entity_absent:"):
+            # "June 2026" comes out of the entity pattern too. It is a date, not a name.
+            for missing in reason.split(":", 1)[1].split(","):
+                parts.add(PERIOD if _YEAR_WORD.search(missing) else NAMES)
+        elif reason == "speculative_or_nominee":
+            parts.add(OUTCOME)
+    return parts
+
+
 def retrieve_question_passages(
     run: InvestigationRunResult,
     artifacts: tuple[ArtifactVersion, ...],
@@ -475,6 +533,18 @@ def retrieve_question_passages(
     deadline: float,
 ) -> tuple[EvidenceSpan, ...] | None:
     """Up to three exact spans for reading. None means retrieval was unavailable."""
+    evidence = retrieve_question_evidence(run, artifacts, question, encoder, deadline)
+    return None if evidence is None else evidence.spans
+
+
+def retrieve_question_evidence(
+    run: InvestigationRunResult,
+    artifacts: tuple[ArtifactVersion, ...],
+    question: str,
+    encoder: Encoder | None,
+    deadline: float,
+) -> QuestionEvidence | None:
+    """The spans to show and the parts of the question none of them covers."""
     if encoder is None or monotonic() >= deadline:
         return None
     ranked = rank_hybrid(
@@ -484,7 +554,7 @@ def retrieve_question_passages(
         return None
 
     signals = _extract_question_signals(question)
-    accepted: list[tuple[float, float, Window]] = []
+    accepted: list[tuple[float, float, Window, tuple[str, ...]]] = []
     for rrf, cosine, window in ranked:
         candidate = CandidatePassage(
             unit=Unit(window.artifact, window.start, window.end),
@@ -494,23 +564,24 @@ def retrieve_question_passages(
             block_tag=window.block_tag,
             is_table_row=window.is_table_row,
         )
-        tier, _, adj = evaluate_scope_and_tier(
+        tier, reasons, adj = evaluate_scope_and_tier(
             question, candidate, dense_score=cosine, rerank_score=cosine, q_signals=signals
         )
         if tier == "topic_relevant":
             continue
         # Preserve hybrid RRF ordering while letting scope alignment break ties / demote soft noise
         adjusted_score = rrf + 0.015 * adj
-        accepted.append((adjusted_score, cosine, window))
+        accepted.append((adjusted_score, cosine, window, reasons))
 
     accepted.sort(key=lambda row: (-row[0], -row[1]))
 
     selected: list[Window] = []
+    open_parts: list[set[str]] = []
     best_cosine = accepted[0][1] if accepted else 0.0
     # Dynamic-k precision cutoff: when rank 1 is a strong high-confidence match, prune distant
     # lower-cosine runners-up that only add distractor noise.
     cosine_margin = 0.015 if best_cosine >= 0.885 else 0.032
-    for _, cosine, window in accepted:
+    for _, cosine, window, reasons in accepted:
         if selected and best_cosine >= 0.86 and cosine < best_cosine - cosine_margin:
             continue
         if any(
@@ -521,8 +592,36 @@ def retrieve_question_passages(
         ):
             continue
         selected.append(window)
+        open_parts.append(_open_parts(window, reasons, signals["target_years"]))
         if len(selected) == MAX_ITEMS:
             break
     if monotonic() >= deadline:
         return None
-    return tuple(window.artifact.span(window.start, window.end) for window in selected)
+    # A part is uncovered only when every shown passage leaves it open.
+    uncovered = frozenset(set.intersection(*open_parts)) if open_parts else frozenset()
+    return QuestionEvidence(
+        spans=tuple(window.artifact.span(window.start, window.end) for window in selected),
+        uncovered=uncovered,
+    )
+
+
+def implementation(model_fingerprint: str | None) -> MethodRef:
+    """Which retrieval and request code produced a question's findings.
+
+    The findings keep method version "1" because the deployed reader accepts no other. This
+    version changes with the source of every module in _SOURCES and with the model bundle, so two
+    releases with different behaviour never share it.
+    """
+    material = f"{_source_digest(_SOURCES)}|{model_fingerprint or 'no-model'}"
+    digest = hashlib.sha256(material.encode()).hexdigest()[:12]
+    return MethodRef(name=METHOD_NAME, version=f"{GENERATION}-{digest}")
+
+
+@cache
+def _source_digest(sources: tuple[str, ...]) -> str:
+    package = Path(__file__).resolve().parents[1]
+    sha = hashlib.sha256()
+    for name in sources:
+        sha.update(name.encode())
+        sha.update((package / name).read_bytes())
+    return sha.hexdigest()

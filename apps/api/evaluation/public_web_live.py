@@ -925,18 +925,21 @@ class LiveJobs:
                 current.setdefault("seed_url", job["url"])
                 current["captures"].append(capture_name)
                 current["addressed"] = addressed
-                current["versions"].append(
-                    {
-                        "version": len(runs),
-                        "version_record_id": bundle["version_record_id"],
-                        "machine_version_id": machine["machine_version_id"],
-                        "evidence_request_id": job["request_id"],
-                        "submitted_url": job["url"] if job["request_id"] else None,
-                        "contributed_by": job["actor"],
-                        "created_at": time(),
-                        "object": bundle_name,
-                    }
-                )
+                record = {
+                    "version": len(runs),
+                    "version_record_id": bundle["version_record_id"],
+                    "machine_version_id": machine["machine_version_id"],
+                    "evidence_request_id": job["request_id"],
+                    "submitted_url": job["url"] if job["request_id"] else None,
+                    "contributed_by": job["actor"],
+                    "created_at": time(),
+                    "object": bundle_name,
+                }
+                # Which question retrieval produced this version. Its findings all say method
+                # version "1", so without this two releases could not be told apart.
+                if method := (bundle.get("question_retrieval") or {}).get("method"):
+                    record["question_retrieval_method"] = method
+                current["versions"].append(record)
                 if visibility_of(current) in PUBLIC_VISIBILITIES and not current.get(
                     "published_at"
                 ):

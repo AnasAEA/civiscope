@@ -14,6 +14,7 @@ from test_public_web_runner import _html_page, _synthetic_capture
 from civiscope_api.acquisition.question_focus import QueryFocus
 from civiscope_api.acquisition.web_search import question_queries
 from civiscope_api.claim_comparison import semantic
+from civiscope_api.gaps import question_requests
 from civiscope_api.investigation.question_findings import metadata, normalize_amount
 
 SEED = "https://daily.civiscope-demo.org/news/awards"
@@ -110,6 +111,60 @@ def read_bundle(demo, question, initial, extras=()):
     return bundle, findings
 
 
+FIXED_WORDING = {
+    sentence
+    for table in (
+        question_requests._TITLES,
+        question_requests._REASONS,
+        question_requests._ACTIONS,
+    )
+    for language in table.values()
+    for sentence in language.values()
+} | set(question_requests._DETAIL.values())
+
+
+def question_request(bundle, findings, *needs):
+    """The question's one request: open, actionable, citing the shown passages, and worded
+    from fixed sentences only, so it never repeats the question. ``needs`` must all be named in
+    the reason; which other parts are uncovered depends on the scope check."""
+    (request,) = bundle["evidence_requests"]["requests"]
+    assert findings["actionable_request_ids"] == [request["request_id"]]
+    assert request["gap"]["state"] == "open"
+    assert {request["title"], request["action"], request["gap"]["detail"]} <= FIXED_WORDING
+    reason = request["reason"]
+    named = [
+        (reason.index(sentence), need)
+        for table in question_requests._REASONS.values()
+        for need, sentence in table.items()
+        if sentence in reason
+    ]
+    assert reason == " ".join(
+        question_requests._REASONS[language][need]
+        for language in ("en", "fr")
+        for _, need in sorted(named)
+        if question_requests._REASONS[language][need] in reason
+    )
+    assert set(needs) <= {need for _, need in named}
+    if findings["passages"]:
+        assert not {question_requests.NO_PASSAGE, question_requests.UNAVAILABLE} & {
+            need for _, need in named
+        }
+    shown = [
+        (ref["artifact_version_id"], ref["span"]["start"], ref["span"]["end"])
+        for ref in request["references"]
+        if ref["role"] == "related_passage"
+    ]
+    assert shown == [
+        (row["span"]["artifact_version_id"], row["span"]["start"], row["span"]["end"])
+        for row in findings["passages"]
+    ]
+    assert bundle["evidence_requests"]["rules"] == {
+        "name": "civiscope-question-evidence-rules",
+        "version": "2",
+    }
+    return request
+
+
 @pytest.mark.parametrize("profile", ("deterministic", "semantic"))
 def test_caf_comparisons_keep_evidence_when_requests_are_filtered(monkeypatch, demo, profile):
     module, live = demo
@@ -179,8 +234,12 @@ def test_matched_award_leads(monkeypatch, demo, question, language, title, body)
     assert result["status"] == "partial"
     assert [row["role"] for row in result["passages"]] == ["context"]
     assert "Northport Athletic" in result["passages"][0]["span"]["quote"]
-    assert not result["actionable_request_ids"]
-    assert not bundle["evidence_requests"]["requests"]
+    # A context passage does not close the request.
+    request = question_request(bundle, result)
+    assert request["title"] in {
+        "Find the official result for this award category",
+        "Trouver le résultat officiel pour cette catégorie",
+    }
 
 
 @pytest.mark.parametrize(
@@ -229,9 +288,14 @@ def test_nearby_award_passages_do_not_answer(monkeypatch, demo, title, body, sta
     bundle, result = read_bundle(demo, QUESTION, init, [source])
     assert result["status"] == status
     assert all(row["role"] == "context" for row in result["passages"])
-    expected_requests = int(status == "insufficient" or "finalist" in body)
-    assert len(result["actionable_request_ids"]) == expected_requests
-    assert all(row["target"] is None for row in bundle["evidence_requests"]["requests"])
+    needs = (
+        (question_requests.NO_PASSAGE,)
+        if status == "insufficient"
+        else (question_requests.OUTCOME,)
+        if "finalist" in body
+        else ()
+    )
+    assert question_request(bundle, result, *needs)["target"] is None
 
 
 def test_different_award_results_show_both_leads(monkeypatch, demo):
@@ -520,7 +584,12 @@ def test_research_leads_outside_specialized_topics(
         assert needle in findings["passages"][0]["span"]["quote"]
     else:
         assert findings["status"] == "insufficient"
-    assert bundle["evidence_requests"]["requests"] == []
+    needs = () if needle else (question_requests.NO_PASSAGE,)
+    request = question_request(bundle, findings, *needs)
+    assert request["title"] in {
+        "Find a source that answers this question",
+        "Trouver une source qui réponde à cette question",
+    }
 
 
 def test_french_metadata_and_numbers():
@@ -601,6 +670,7 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
         assert_published_request_links(v1)
         sidecar1 = v1["question_findings"]
         assert sidecar1["status"] == "insufficient"
+        question_request(v1, sidecar1, question_requests.NO_PASSAGE)
         assert sidecar1["question_ref"] == start["question_context"]["question_ref"]
         assert private_text not in json.dumps(v1, ensure_ascii=False)
         (request_id,) = sidecar1["actionable_request_ids"]
@@ -650,9 +720,103 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
         assert sidecar2["version_record_id"] != sidecar1["version_record_id"]
         assert sidecar2["machine_version_id"] != sidecar1["machine_version_id"]
         assert "Northport Athletic" in sidecar2["passages"][0]["span"]["quote"]
-        assert sidecar2["actionable_request_ids"] == []
+        # The contributed page is shown as context. The request stays open, with the
+        # contribution as its candidate, instead of being withdrawn.
+        request = question_request(v2, sidecar2)
+        assert request["request_id"] == request_id
+        assert request["candidate"]["state"] == "received"
+        assert [item["basis"] for item in request["candidate"]["items"]] == ["addressed"]
+        (transition,) = v2["evidence_requests"]["comparison"]["transitions"]
+        assert transition["request_id"] == request_id
+        assert transition["change"] == "candidate_received"
+        assert transition["current_gap"] == "open"
+        # Each published version records the retrieval code that produced it.
+        versions = client.get(f"{base}/versions", headers=headers()).json()["versions"]
+        assert [item["question_retrieval_method"] for item in versions] == [
+            v1["question_retrieval"]["method"],
+            v2["question_retrieval"]["method"],
+        ]
         _, contribution = client.get(f"{base}/versions", headers=headers()).json()["versions"]
         assert contribution["version_record_id"] == sidecar2["version_record_id"]
         assert contribution["evidence_request_id"] == request_id
         assert contribution["submitted_url"] == SOURCE
         assert client.get(f"{base}/versions/1", headers=headers()).json() == v1
+
+
+@pytest.mark.parametrize("g2_kept_request", (False, True))
+def test_versions_published_under_g2_rules_compare_without_withdrawal(
+    monkeypatch, demo, g2_kept_request
+):
+    module, live = demo
+    seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    source = capture(
+        monkeypatch,
+        SOURCE,
+        "NFA Awards 2027 winners",
+        "<p>Northport Athletic won Men's Club of the Year at the NFA Awards 2027.</p>",
+    )
+    first, _ = read_bundle(demo, QUESTION, seed)
+    (request,) = first["evidence_requests"]["requests"]
+    # What G2's rules (version 1) published: its own wording, or no request at all once a
+    # passage was shown.
+    g2_request = {
+        **request,
+        "title": "Find the official result for this award category",
+        "reason": "The saved passages leave part of the question open or give incompatible "
+        "answers.",
+        "action": "Submit a source that addresses the same subject and period as the question.",
+        "references": [r for r in request["references"] if r["role"] == "reported_page"],
+    }
+    previous = {
+        **first["evidence_requests"],
+        "rules": {"name": "civiscope-question-evidence-rules", "version": "1"},
+        "requests": [g2_request] if g2_kept_request else [],
+    }
+    value = module.reassemble(
+        {
+            "runs": [seed, source],
+            "question_context": CONTEXT,
+            "previous_evidence_requests": previous,
+        }
+    )
+    bundle = json.loads(live.encode(value))
+    assert_published_request_links(bundle)
+    (current,) = bundle["evidence_requests"]["requests"]
+    assert current["request_id"] == request["request_id"]
+    (transition,) = bundle["evidence_requests"]["comparison"]["transitions"]
+    assert transition["change"] == ("evidence_changed" if g2_kept_request else "opened")
+    assert transition["current_gap"] == "open"
+
+
+def test_unavailable_retrieval_keeps_the_request_open(monkeypatch, demo):
+    module, _ = demo
+
+    def no_models():
+        raise RuntimeError("model bundle missing")
+
+    monkeypatch.setattr(module, "comparator_from_env", no_models)
+    seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    bundle, findings = read_bundle(demo, QUESTION, seed)
+    assert findings["reason"] == "retrieval_unavailable"
+    question_request(bundle, findings, question_requests.UNAVAILABLE)
+    # The record still says which retrieval was attempted.
+    assert bundle["question_retrieval"]["method"]["name"] == "civiscope-question-retrieval"
+    assert bundle["question_retrieval"]["model_fingerprint"] is None
+
+
+def test_retrieval_provenance_is_recorded_only_with_a_question(monkeypatch, demo):
+    module, live = demo
+    seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    plain = json.loads(live.encode(module.analyze(seed, [])))
+    assert "question_findings" not in plain
+    assert "question_retrieval" not in plain
+
+    bundle, findings = read_bundle(demo, QUESTION, seed)
+    record = bundle["question_retrieval"]
+    # The deployed reader only accepts method version "1", so the sidecar cannot tell
+    # retrievals apart. The record next to it can.
+    assert findings["method"] == {"name": "civiscope-question-findings", "version": "1"}
+    assert record["method"]["name"] == "civiscope-question-retrieval"
+    assert record["method"]["version"].startswith("2-")
+    assert record["stages"] == ["p1-heading-windows-e5-bm25", "r2-scope-tier"]
+    assert record["request_rules"] == bundle["evidence_requests"]["rules"]
