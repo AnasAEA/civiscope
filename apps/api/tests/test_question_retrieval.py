@@ -145,3 +145,73 @@ def test_extract_windows_pairs_structured_div_value_cards(monkeypatch, demo):
     assert "Montant BEI" in cards[0].text
     span = art.span(cards[0].start, cards[0].end)
     assert art.text[span.start : span.end] == span.quote
+
+
+def window_in(monkeypatch, demo, heading, text):
+    run = run_with(monkeypatch, demo, {SEED: (heading, text)})
+    (window,) = [w for w in question_retrieval.extract_windows(run.artifacts) if w.text == text]
+    return window
+
+
+@pytest.mark.parametrize(
+    ("text", "reasons", "parts"),
+    (
+        ("The council approved the bridge budget in 2024.", (), set()),
+        ("The council approved the bridge budget.", (), {question_retrieval.PERIOD}),
+        ("The council approved the budget in 2024.", ("month_absent",), {"period"}),
+        (
+            "The council approved the budget in 2024.",
+            ("partial_entity_absent:riverton",),
+            {"names"},
+        ),
+        (
+            "The council approved the budget in 2024.",
+            ("partial_entity_absent:june 2024",),
+            {"period"},
+        ),
+        ("The council could approve the budget in 2024.", ("speculative_or_nominee",), {"outcome"}),
+    ),
+)
+def test_open_parts_name_what_a_passage_leaves_uncovered(monkeypatch, demo, text, reasons, parts):
+    window = window_in(monkeypatch, demo, "Council decisions", text)
+    assert question_retrieval._open_parts(window, reasons, frozenset({"2024"})) == parts
+
+
+@pytest.mark.parametrize(
+    ("body", "uncovered"),
+    (
+        # The page title has the year, so the scope check keeps the passage, but the passage
+        # itself never says 2026.
+        ("The Riverton council approved the bridge budget.", {question_retrieval.PERIOD}),
+        (
+            "The Riverton council approved the bridge budget.</p><p>"
+            "The Riverton council approved the bridge budget for 2026 in March.",
+            set(),
+        ),
+    ),
+)
+def test_a_part_is_uncovered_only_when_every_shown_passage_misses_it(
+    monkeypatch, demo, body, uncovered
+):
+    run = run_with(monkeypatch, demo, {SEED: ("Riverton bridge budget, 2026 edition", body)})
+    evidence = question_retrieval.retrieve_question_evidence(
+        run,
+        run.artifacts,
+        "Who approved the Riverton bridge budget in 2026?",
+        EqualRanking(),
+        monotonic() + 30,
+    )
+    assert evidence.spans
+    assert evidence.uncovered == uncovered
+
+
+def test_implementation_version_follows_code_and_models(monkeypatch):
+    first = question_retrieval.implementation("bundle-a")
+    assert first.name == "civiscope-question-retrieval"
+    assert first.version.startswith("2-")
+    assert question_retrieval.implementation("bundle-a") == first
+    assert question_retrieval.implementation("bundle-b") != first
+    assert question_retrieval.implementation(None) != first
+    # Dropping one module from the digest stands in for a change to it.
+    monkeypatch.setattr(question_retrieval, "_SOURCES", question_retrieval._SOURCES[:-1])
+    assert question_retrieval.implementation("bundle-a") != first
