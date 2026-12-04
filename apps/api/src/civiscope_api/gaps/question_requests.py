@@ -10,7 +10,12 @@ from civiscope_api.gaps.contracts import (
     ReferenceRole,
     RequestKind,
 )
-from civiscope_api.investigation.question_findings import QuestionContext, QuestionFindings, Scope
+from civiscope_api.investigation.question_findings import (
+    QuestionContext,
+    QuestionFindings,
+    Scope,
+    award_nomination,
+)
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 RULES = MethodRef(name="civiscope-question-evidence-rules", version="1")
@@ -60,7 +65,14 @@ def project_question_requests(
         scope = Scope.from_question(question.question, seed)
         language = scope.focus.language
         title = _TITLES[language].get(scope.kind)
-        if title:
+        # A match for reading does not close the question. Ask for a source only
+        # when the saved material identifies a concrete gap, such as a shortlist
+        # with no saved result.
+        needs_record = not findings.passages or (
+            scope.kind == "award"
+            and all(award_nomination(passage.span.quote) for passage in findings.passages)
+        )
+        if title and needs_record:
             request = next(
                 (
                     item

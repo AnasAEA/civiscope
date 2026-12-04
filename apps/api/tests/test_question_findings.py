@@ -175,10 +175,12 @@ def test_caf_comparisons_keep_evidence_when_requests_are_filtered(monkeypatch, d
 def test_matched_award_leads(monkeypatch, demo, question, language, title, body):
     seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
     source = capture(monkeypatch, SOURCE, title, body, language=language)
-    _, result = read_bundle(demo, question, seed, [source])
+    bundle, result = read_bundle(demo, question, seed, [source])
     assert result["status"] == "partial"
     assert [row["role"] for row in result["passages"]] == ["context"]
     assert "Northport Athletic" in result["passages"][0]["span"]["quote"]
+    assert not result["actionable_request_ids"]
+    assert not bundle["evidence_requests"]["requests"]
 
 
 @pytest.mark.parametrize(
@@ -227,8 +229,9 @@ def test_nearby_award_passages_do_not_answer(monkeypatch, demo, title, body, sta
     bundle, result = read_bundle(demo, QUESTION, init, [source])
     assert result["status"] == status
     assert all(row["role"] == "context" for row in result["passages"])
-    assert len(result["actionable_request_ids"]) == 1
-    assert bundle["evidence_requests"]["requests"][0]["target"] is None
+    expected_requests = int(status == "insufficient" or "finalist" in body)
+    assert len(result["actionable_request_ids"]) == expected_requests
+    assert all(row["target"] is None for row in bundle["evidence_requests"]["requests"])
 
 
 def test_different_award_results_show_both_leads(monkeypatch, demo):
@@ -628,7 +631,7 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
         assert sidecar2["version_record_id"] != sidecar1["version_record_id"]
         assert sidecar2["machine_version_id"] != sidecar1["machine_version_id"]
         assert "Northport Athletic" in sidecar2["passages"][0]["span"]["quote"]
-        assert len(sidecar2["actionable_request_ids"]) <= 1
+        assert sidecar2["actionable_request_ids"] == []
         _, contribution = client.get(f"{base}/versions", headers=headers()).json()["versions"]
         assert contribution["version_record_id"] == sidecar2["version_record_id"]
         assert contribution["evidence_request_id"] == request_id

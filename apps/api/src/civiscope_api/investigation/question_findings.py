@@ -299,6 +299,10 @@ def metadata(text: str) -> bool:
     return bool(_METADATA.search(normalized) or _SOCIAL.search(normalized))
 
 
+def award_nomination(text: str) -> bool:
+    return bool(_NOMINEE.search(fold(text)))
+
+
 def sentences(unit: Unit) -> Iterable[Unit]:
     """Split on sentence punctuation while retaining exact Unicode offsets."""
     start = 0
