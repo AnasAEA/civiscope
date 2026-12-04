@@ -1,0 +1,64 @@
+{
+  "manifest_version": 1,
+  "corpus_name": "citizen-usefulness-v1-heldout",
+  "frozen_at": "2026-12-04T00:40:58Z",
+  "total_cases": 34,
+  "rapid_slice_cases": 16,
+  "total_captures": 18,
+  "cases_file_sha256": "2c0e3aa0ce092fb4e9d6f42ca15d2dd0c9f087db511bfe10f9819c30eefc303e",
+  "bundle_sha256": "8af635aefa00b930d9944a8bc306baf94a0496b53779df7654c090eba706df3b",
+  "capture_digests": {
+    "cap-9c7a6429cf50290a": "89a15f097076ee8084a49ce2331a8f8832aa52443beac0fabfb587e54a744d30",
+    "cap-58365fb70fca63bf": "2adb31433adf577e8a2b4ccbebfb78892fca1a41c55942b25f5d42a30c3b66c7",
+    "cap-8d0ca703f57c0611": "2a54136afbd445670d18b193cd9d11613ba157eae03abafae93670fe8f4a53c0",
+    "cap-0b2e2e84f7975c1b": "770a5556afdb6e91db23fa27cd91d8eb6c77bd38c8ad9d50d8fdfe3ff689fc4a",
+    "cap-6ecbad754c51096f": "ab9c6c8ce605e64a0b4d6ff84f1713b300ad524cce3d908edb722691ba0532d9",
+    "cap-226d45c129482a30": "4cdcaa6afe875dfe8946db3317c568dae11b808f187940e719cce1e5f3363077",
+    "cap-c7fd8aba358b50d9": "0e625839b2d0bc11352918660589c0a2b024b6897a5f134210bbbfd05c11129d",
+    "cap-a377dfa8f541d355": "2a940a28533489643dd12196d5da1dedbd2ebf11fb264888e1f84bf5cf83216d",
+    "cap-25d3def4f3fc0853": "b83638543d5ab03a135929174ffd9aad05cd9e79026d1a66a4a91968d7e3f9f1",
+    "cap-2d33cffd552199ad": "3a15cf7674a37e705586ed4912484a9b742166e4fd6fd605ab5d73b5e346c268",
+    "cap-ef034a7c08d1f4d1": "b82336d175e1806da09677b11aef154e8046bcef0b690ec1c540c9b60d25ab24",
+    "cap-23ca1f8eb4400e1d": "a6375b7a9d6f997e37893c60d31915a9a018d0e2470786175399c314452edc69",
+    "cap-8157f5e943af37d7": "de76b8cbab5d5f78607469b6d0b4c85c134af925bd4f08683acde21b808ab111",
+    "cap-2e4cf1540a55edaa": "1687315712d304035b35d5df42fc607d1245eb0c696f4f91bf34d047b6854d21",
+    "cap-f6d5ee9d61fc7eef": "82dc0d1526f0a5da747f6ef0b8e1f405a8f09eb4453079e0afb13f4c9d968ce7",
+    "cap-70ac83a133d421c6": "ba304ae0e63b8e62cbb2305dc9a319575b7c9c8c7a1a75f4f378e8d98b233258",
+    "cap-8579d605a47ab454": "ef037eba0b72a0ae4e0037e24c0af80707b700938e620b7c6410ff210faf5a8c",
+    "cap-35c3282790c07904": "7ad458c47c80d1edada62898a0d9713269ebe0c9c361a4eb37ec1ca0e0538d3f"
+  },
+  "distribution": {
+    "by_domain": {
+      "economics_finance": 4,
+      "education": 5,
+      "environment": 4,
+      "health": 5,
+      "local_news": 4,
+      "public_policy": 4,
+      "science_tech": 4,
+      "sports_events": 4
+    },
+    "by_direction": {
+      "en->en": 12,
+      "en->fr": 5,
+      "fr->en": 9,
+      "fr->fr": 8
+    },
+    "by_epistemic_status": {
+      "disputed": 1,
+      "incomplete": 4,
+      "source_grounded": 23,
+      "unanswerable": 6
+    },
+    "by_challenge_tag": {
+      "ambiguous": 1,
+      "beyond_seed": 2,
+      "conflicting": 1,
+      "cross_language": 14,
+      "direct_fact": 17,
+      "incomplete": 4,
+      "misleading_distractor": 13,
+      "unanswerable": 8
+    }
+  }
+}

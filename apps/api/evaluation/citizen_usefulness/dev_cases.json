@@ -1,0 +1,1460 @@
+[
+  {
+    "case_id": "dev-pol-01-energy-bill-cap",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "public_policy",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "pol_en_col26",
+    "question": "By how much did Ofgem confirm the UK energy price cap will fall in April 2026?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.uk/government/news/help-with-the-cost-of-living-in-2026"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Ofgem confirmed the energy price cap for April 2026 will fall by 7% (distinct from the £150 average bill reduction and £300 combined Warm Home Discount package).",
+      "verified_quote_excerpts": [
+        "The energy regulator Ofgem has now confirmed the energy price cap for April",
+        "will fall by 7%."
+      ],
+      "answer_markers_any": [
+        "fall by 7%",
+        "7%"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "£150",
+        "£300",
+        "4%"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Citizens checking energy bills need the percentage cap drop without confusing it with the £150 discount or 4% wage rise."
+  },
+  {
+    "case_id": "dev-pol-02-rachel-reeves-beyond-seed",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "public_policy",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "pol_en_nlw26",
+    "question": "When did Rachel Reeves serve as Chancellor of the Exchequer?",
+    "challenge_tags": [
+      "beyond_seed"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.uk/government/people/rachel-reeves"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Rachel Reeves served as Chancellor of the Exchequer between 5 July 2024 and 20 July 2026.",
+      "verified_quote_excerpts": [
+        "Rachel Reeves was Chancellor of the Exchequer between 5 July 2024 and 20 July 2026."
+      ],
+      "answer_markers_any": [
+        "5 July 2024 and 20 July 2026",
+        "20 July 2026"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "1 April 2025",
+        "5 September 2025"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Requires following linked GOV.UK biography evidence beyond the April 2025 minimum wage seed press release."
+  },
+  {
+    "case_id": "dev-pol-03-dbt-replaced-fr-en",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "public_policy",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "pol_en_nlw26",
+    "question": "Par quel ministère le Department for Business and Trade (DBT) a-t-il été remplacé au Royaume-Uni ?",
+    "challenge_tags": [
+      "beyond_seed",
+      "cross_language"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.uk/government/organisations/department-for-business-and-trade"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Le DBT a été remplacé par le Department for Business, Innovation, Science and Trade (BIST).",
+      "verified_quote_excerpts": [
+        "It’s been replaced by the Department for Business, Innovation, Science and Trade (BIST)."
+      ],
+      "answer_markers_any": [
+        "Business, Innovation, Science and Trade",
+        "BIST"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "HM Treasury"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Tests French-to-English retrieval on a non-seed linked UK government page."
+  },
+  {
+    "case_id": "dev-pol-04-col-exact-household-saving",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "public_policy",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "pol_en_col26",
+    "question": "What is the exact guaranteed energy bill saving for every UK household from April 2026?",
+    "challenge_tags": [
+      "ambiguous",
+      "incomplete"
+    ],
+    "epistemic_status": "ambiguous",
+    "expected_statuses": [
+      "partial",
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.uk/government/news/help-with-the-cost-of-living-in-2026"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "No single exact saving is guaranteed for every household: the text gives an average of £150 and explicitly states the exact amount depends on energy use and tariff type.",
+      "verified_quote_excerpts": [
+        "The exact amount each household saves will depend on how much energy is used and the type of tariff."
+      ],
+      "answer_markers_any": [
+        "depend on how much energy is used",
+        "type of tariff"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "total package of £300"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "tariff",
+        "energy",
+        "household",
+        "saving",
+        "source"
+      ]
+    },
+    "citizen_value_note": "A decisive '£150' answer misleads citizens; the source explicitly qualifies that savings depend on usage and tariff."
+  },
+  {
+    "case_id": "dev-eco-01-livret-a-lep-distractor",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "economics_finance",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "eco_fr_livreta_bdf",
+    "question": "Quel taux la Banque de France propose-t-elle pour le Livret d'épargne populaire (LEP) en juillet 2026 ?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.banque-france.fr/fr/communiques-de-presse/le-gouverneur-de-la-banque-de-france-propose-de-relever-le-taux-du-livret-17-et-de-maintenir-celui"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "La Banque de France propose de maintenir le taux du LEP à 2,5 % (au-dessus du taux de 2,2 % issu de la formule et du Livret A à 1,7 %).",
+      "verified_quote_excerpts": [
+        "la Banque de France propose de maintenir sa rémunération à son taux actuel de 2,5 %."
+      ],
+      "answer_markers_any": [
+        "2,5 %"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "1,7 %",
+        "1,5 %",
+        "1,52 %",
+        "1,95 %"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Citizens often confuse Livret A (1.7%), formula LEP (2.2%), and proposed LEP (2.5%)."
+  },
+  {
+    "case_id": "dev-eco-02-ecb-core-vs-headline",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "economics_finance",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "eco_en_ecb",
+    "question": "Quelle est la prévision d'inflation hors énergie et alimentation (inflation sous-jacente) de la BCE pour 2026 ?",
+    "challenge_tags": [
+      "cross_language",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp260611~4d41bd5e83.en.html"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Pour l'inflation hors énergie et alimentation, la BCE prévoit une moyenne de 2,5 % en 2026 (contre 3,0 % pour l'inflation totale).",
+      "verified_quote_excerpts": [
+        "For inflation excluding energy and food, the baseline foresees an average of 2.5% in 2026 and 2027 and 2.2% in 2028."
+      ],
+      "answer_markers_any": [
+        "2.5%"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "3.0%",
+        "2% target",
+        "0.8%"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Cross-language finance query where returning headline inflation (3.0%) instead of core inflation (2.5%) is a classic decisive error."
+  },
+  {
+    "case_id": "dev-eco-03-livret-a-final-decree-incomplete",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "economics_finance",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "eco_fr_livreta_bdf",
+    "question": "Has the French Finance Minister formally enacted the 1.7% Livret A rate by ministerial order?",
+    "challenge_tags": [
+      "cross_language",
+      "incomplete"
+    ],
+    "epistemic_status": "incomplete",
+    "expected_statuses": [
+      "partial",
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.banque-france.fr/fr/communiques-de-presse/le-gouverneur-de-la-banque-de-france-propose-de-relever-le-taux-du-livret-17-et-de-maintenir-celui"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "The press release only states that the Governor of the Banque de France proposes 1.7% to the Minister; it does not confirm the Minister's final formal decision.",
+      "verified_quote_excerpts": [
+        "puis de proposer sa recommandation au ministre de l’Économie"
+      ],
+      "answer_markers_any": [
+        "propose",
+        "recommandation"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": []
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "minister",
+        "ministre",
+        "decree",
+        "decision",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Distinguishes a central bank recommendation from a legally enacted ministerial decision."
+  },
+  {
+    "case_id": "dev-eco-04-ecb-unemployment-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "economics_finance",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "eco_en_ecb",
+    "question": "What euro-area unemployment rate does the ECB project for 2027 in this June 2026 press release?",
+    "challenge_tags": [
+      "unanswerable",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient",
+      "conflicting"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "The 11 June 2026 ECB monetary policy press release reports inflation and GDP growth projections, not unemployment rate projections.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "25 basis points",
+        "3.0%",
+        "2.5%"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "unemployment",
+        "ecb",
+        "2027",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Tests abstention when a press release discusses a rate hike in basis points or inflation projections."
+  },
+  {
+    "case_id": "dev-sci-01-cern-hllhc-date",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "science_tech",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "sci_en_cern",
+    "question": "When is the start-up of the High-Luminosity LHC now scheduled?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://home.cern/new-schedule-cerns-accelerators/"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "The start-up of the High-Luminosity LHC is postponed until June 2030 (while Run 3 ends in July 2026 and other accelerators stop in September 2026).",
+      "verified_quote_excerpts": [
+        "postponing the start-up of the High-Luminosity LHC until June 2030"
+      ],
+      "answer_markers_any": [
+        "June 2030"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "July 2026",
+        "September 2026",
+        "08 October, 2024"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Multiple dates appear in the same paragraph; citizens need the HL-LHC start-up date, not the Run 3 end date."
+  },
+  {
+    "case_id": "dev-sci-02-euclid-dr1-galaxies-en-fr",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "science_tech",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "sci_fr_euclid",
+    "question": "How many galaxies are included in Euclid's DR1 Fondation data release published on 12 November 2026?",
+    "challenge_tags": [
+      "cross_language",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.in2p3.cnrs.fr/fr/cnrsinfo/telescope-spatial-euclid-premiere-publication-majeure-de-donnees"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Euclid's DR1 Fondation release includes 900 million galaxies (alongside 160 million spectra and 60 million quasar candidates).",
+      "verified_quote_excerpts": [
+        "900 millions de galaxies, 160 millions de spectres mesurés"
+      ],
+      "answer_markers_any": [
+        "900 millions de galaxies",
+        "900 millions"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "160 millions",
+        "60 millions",
+        "15 000",
+        "33 millions"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Tests English-to-French retrieval with several large numeric distractors in the same sentence."
+  },
+  {
+    "case_id": "dev-sci-03-euclid-dark-energy-results-incomplete",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "science_tech",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "sci_fr_euclid",
+    "question": "Quels sont les premiers résultats cosmologiques d'Euclid sur la nature de l'énergie noire publiés dans DR1 Fondation ?",
+    "challenge_tags": [
+      "incomplete"
+    ],
+    "epistemic_status": "incomplete",
+    "expected_statuses": [
+      "partial",
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.in2p3.cnrs.fr/fr/cnrsinfo/telescope-spatial-euclid-premiere-publication-majeure-de-donnees"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Les premiers résultats cosmologiques sur l'énergie noire et la matière noire ne sont pas encore publiés : ils sont prévus dans une publication complémentaire mi-2027.",
+      "verified_quote_excerpts": [
+        "fera l’objet d’une publication complémentaire mi-2027, qui intègrera les premiers résultats cosmologiques autour de l’énergie noire et de la matière noire."
+      ],
+      "answer_markers_any": [
+        "mi-2027",
+        "publication complementaire"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": []
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "2027",
+        "cosmolog",
+        "energie noire",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Citizens should learn that cosmological conclusions are deferred to mid-2027 rather than receiving an invented finding."
+  },
+  {
+    "case_id": "dev-sci-04-cern-budget-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "science_tech",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "sci_en_cern",
+    "question": "Quel est le coût total en francs suisses de la mise à niveau vers le LHC à haute luminosité ?",
+    "challenge_tags": [
+      "cross_language",
+      "unanswerable"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient",
+      "conflicting"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "Le communiqué du CERN ne mentionne pas le budget ou le coût financier de la mise à niveau HL-LHC.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "June 2030",
+        "July 2026"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "cost",
+        "budget",
+        "cout",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Cross-language unanswerable question testing clean abstention."
+  },
+  {
+    "case_id": "dev-hlt-01-measles-symptoms-beyond-seed",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "health",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "hlt_en_ecdc2_multi",
+    "question": "How many days after measles infection do symptoms usually appear?",
+    "challenge_tags": [
+      "beyond_seed",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.ecdc.europa.eu/en/measles"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Symptoms of measles usually appear within 10-12 days of infection (found on the linked ECDC measles disease page, not the outbreak news seed).",
+      "verified_quote_excerpts": [
+        "Symptoms of measles usually appear within 10-12 days of infection and can lead to complications and death."
+      ],
+      "answer_markers_any": [
+        "10-12 days"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "4-7 days",
+        "third and the seventh day",
+        "7 655"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Realistic citizen health follow-up starting from an outbreak alert and requiring the linked clinical factsheet."
+  },
+  {
+    "case_id": "dev-hlt-02-pasteur-herd-immunity-fr",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "health",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "hlt_fr_pasteur1",
+    "question": "Quel taux de couverture vaccinale est nécessaire pour espérer éradiquer la rougeole selon l'Institut Pasteur ?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.pasteur.fr/fr/en-ce-moment/nos-actualites/actualites/resurgence-de-la-maladie-efficacite-du-vaccin-age-des-personnes-infectees-trois-questions-sur-la"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "L'éradication potentielle de la rougeole nécessite une couverture vaccinale élevée de l'ordre de 95 % de la population.",
+      "verified_quote_excerpts": [
+        "sa potentielle éradication ne peut passer que par une couverture vaccinale élevée, de l’ordre de 95% de la population."
+      ],
+      "answer_markers_any": [
+        "95%",
+        "95 %"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "858 cas",
+        "483 cas",
+        "742 cas"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Core public health threshold citizens look up during measles outbreaks."
+  },
+  {
+    "case_id": "dev-hlt-03-ecdc-2025-deaths-fr-en",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "health",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "hlt_en_ecdc2_multi",
+    "question": "Combien de décès liés à la rougeole ont été signalés en Europe (UE/EEE) entre janvier et décembre 2025 selon l'ECDC ?",
+    "challenge_tags": [
+      "cross_language",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.ecdc.europa.eu/en/news-events/community-spread-drives-ongoing-measles-transmission-europe"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Huit décès ont été signalés entre janvier et décembre 2025 : quatre en France, trois en Roumanie et un aux Pays-Bas.",
+      "verified_quote_excerpts": [
+        "Eight of these individuals died following measles infection: four in France, three in Romania, and one in the Netherlands."
+      ],
+      "answer_markers_any": [
+        "Eight of these individuals died",
+        "four in France, three in Romania"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "7 655",
+        "35 000",
+        "30 countries"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Cross-language epidemiological question distinguishing death count from total case count."
+  },
+  {
+    "case_id": "dev-hlt-04-pasteur-2026-france-cases-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "health",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "hlt_fr_pasteur1",
+    "question": "How many measles cases were officially recorded in France for the full year 2026?",
+    "challenge_tags": [
+      "cross_language",
+      "unanswerable",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient",
+      "conflicting"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "The Institut Pasteur page reports 858 cases in France from Jan-Oct 2025 (and 5,182 cases in the US in 2026), not France's full-year 2026 total.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "858 cas",
+        "5182 cas",
+        "483 cas"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "2026",
+        "france",
+        "measles",
+        "rougeole",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Classic trap: the document has 2026 US cases and 2025 France cases, so a careless matcher will give a wrong decisive number."
+  },
+  {
+    "case_id": "dev-spt-01-milano-new-sport",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "sports_events",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "spt_fr_milano",
+    "question": "Quelle discipline fait son entrée pour la première fois au programme olympique aux Jeux de Milan-Cortina 2026 ?",
+    "challenge_tags": [
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.equipedefrance.com/jeux/milan-cortina-2026"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Le ski alpinisme (Skimo) fait son entrée pour la première fois au programme officiel lors des Jeux de Milan-Cortina 2026.",
+      "verified_quote_excerpts": [
+        "Le ski alpinisme (aussi appelé Skimo – pour ski mountaineering) fera son entrée pour la première fois dans le programme officiel"
+      ],
+      "answer_markers_any": [
+        "ski alpinisme",
+        "Skimo"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "Hockey sur glace",
+        "Patinage de vitesse"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Straightforward French sports fact with clean verifiable wording."
+  },
+  {
+    "case_id": "dev-spt-02-ballon-dor-goals-fr-en",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "sports_events",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "spt_en_ucl",
+    "question": "Combien de buts et de passes décisives Ousmane Dembélé a-t-il enregistrés lors de la saison 2024/25 ?",
+    "challenge_tags": [
+      "cross_language",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.uefa.com/uefachampionsleague/news/029d-1ec96c30aa3f-f6868c869cbd-1000--ousmane-dembele-wins-2025-men-s-ballon-d-or/"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Ousmane Dembélé a terminé la saison 2024/25 avec 37 buts et 15 passes décisives.",
+      "verified_quote_excerpts": [
+        "ending 2024/25 with an incredible haul of 37 goals and 15 assists."
+      ],
+      "answer_markers_any": [
+        "37 goals and 15 assists"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "28-year-old",
+        "2025"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Cross-language sports statistic check."
+  },
+  {
+    "case_id": "dev-spt-03-milano-dates-en-fr",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "sports_events",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "spt_fr_milano",
+    "question": "What were the official dates of the Milan-Cortina 2026 Winter Olympic Games?",
+    "challenge_tags": [
+      "cross_language",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.equipedefrance.com/jeux/milan-cortina-2026"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "The Milan-Cortina 2026 Winter Olympics took place from 6 to 22 February 2026.",
+      "verified_quote_excerpts": [
+        "Les épreuves se dérouleront du 6 au 22 février 2026"
+      ],
+      "answer_markers_any": [
+        "6 au 22 fevrier 2026"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "1956",
+        "2006"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "English-to-French event date lookup with historical year distractors (1956, 2006)."
+  },
+  {
+    "case_id": "dev-spt-04-ballon-dor-women-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "sports_events",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "spt_en_ucl",
+    "question": "Who won the 2025 Women's Ballon d'Or according to this UEFA article?",
+    "challenge_tags": [
+      "unanswerable",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient",
+      "conflicting"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "This UEFA article covers only the 2025 Men's Ballon d'Or and other men's prizes; it does not name the Women's Ballon d'Or winner.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "Ousmane Dembele",
+        "Lamine Yamal",
+        "Vitinha"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "women",
+        "ballon",
+        "winner",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Avoids the classic entity-swap error of returning the Men's Ballon d'Or winner for a Women's Ballon d'Or question."
+  },
+  {
+    "case_id": "dev-edu-01-campus-allowance",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "education",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "edu_fr_campus",
+    "question": "Quel est le montant de l'allocation semestrielle et de l'indemnité d'installation de la bourse France Excellence Europa ?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.campusfrance.org/fr/le-programme-de-bourses-france-excellence-europa"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "La bourse comprend une allocation semestrielle de 6 850 € et une indemnité d'installation de 1 700 €.",
+      "verified_quote_excerpts": [
+        "Versement d’une allocation semestrielle de 6 850 € ;",
+        "Versement d’une indemnité d’installation de 1 700 € ;"
+      ],
+      "answer_markers_any": [
+        "6 850",
+        "1 700"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "26 pays",
+        "12 mois",
+        "24 mois"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Practical student finance query with exact grant amounts."
+  },
+  {
+    "case_id": "dev-edu-02-sbsg-16to19-beyond-seed",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "education",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "edu_en_sbsg",
+    "question": "When does the Department for Education aim to make updated Post-16 NICs grant payments for academies in 2026?",
+    "challenge_tags": [
+      "beyond_seed",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.uk/guidance/16-to-19-funding-information-for-2026-to-2027"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Updated payments are scheduled from September 2026, and October 2026 specifically for academies (found on the linked 16-to-19 funding guidance page).",
+      "verified_quote_excerpts": [
+        "make updated payments from September 2026 (October 2026 for academies)"
+      ],
+      "answer_markers_any": [
+        "October 2026 for academies"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "19 November 2026",
+        "10 March 2026",
+        "8 July 2026"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Requires retrieving a non-seed linked DfE page and distinguishing academy payment dates from general September dates."
+  },
+  {
+    "case_id": "dev-edu-03-campus-french-citizens-en-fr",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "education",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "edu_fr_campus",
+    "question": "Are dual-nationality students who hold French citizenship eligible for the France Excellence Europa scholarship?",
+    "challenge_tags": [
+      "cross_language",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.campusfrance.org/fr/le-programme-de-bourses-france-excellence-europa"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "No: students of French nationality, including dual nationals (bi-nationaux), are not eligible for the programme.",
+      "verified_quote_excerpts": [
+        "Les étudiants de nationalité française, y compris bi-nationaux, ne sont pas éligibles au programme."
+      ],
+      "answer_markers_any": [
+        "ne sont pas eligibles",
+        "bi-nationaux"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "26 Etats membres"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "High-stakes eligibility rule where missing the negation ('ne sont pas éligibles') directly harms students."
+  },
+  {
+    "case_id": "dev-edu-04-campus-phd-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "education",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "edu_fr_campus",
+    "question": "La bourse France Excellence Europa finance-t-elle des doctorats et quel est le montant prévu pour les doctorants ?",
+    "challenge_tags": [
+      "unanswerable"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [
+      "sufficient"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "Le programme couvre uniquement le niveau Master (M1/M2) et ne mentionne aucun financement ni montant pour les doctorants.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "6 850"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "doctorat",
+        "phd",
+        "master",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Tests abstention / scoping when a citizen asks about an out-of-scope degree level."
+  },
+  {
+    "case_id": "dev-env-01-lcsqa-beyond-seed",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "environment",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "env_fr_air_multi",
+    "question": "Depuis quelle année l'unité DATA de l'INERIS développe-t-elle son expertise d'acquisition des mesures de qualité de l'air pour le LCSQA ?",
+    "challenge_tags": [
+      "beyond_seed",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.lcsqa.org/fr"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Depuis 1996, l'unité Instrumentation et Exploitation de la Donnée (DATA) de l'INERIS développe cette expertise pour le LCSQA.",
+      "verified_quote_excerpts": [
+        "Depuis 1996, l'unité Instrumentation et Exploitation de la Donnée (DATA) de l'INERIS a développé"
+      ],
+      "answer_markers_any": [
+        "Depuis 1996",
+        "1996"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "2025",
+        "2016",
+        "2011"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Requires moving beyond the 2025 air-quality summary seed to the linked LCSQA technical authority page."
+  },
+  {
+    "case_id": "dev-env-02-air-2025-vs-2016-distractor",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "environment",
+    "question_lang": "en",
+    "evidence_lang": "fr",
+    "direction": "en->fr",
+    "capture_id": "env_fr_air_multi",
+    "question": "In how many French urban areas were regulatory nitrogen dioxide (NO2) air quality standards exceeded in 2025?",
+    "challenge_tags": [
+      "cross_language",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.statistiques.developpement-durable.gouv.fr/bilan-de-la-qualite-de-lair-exterieur-en-france-en-2025"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "In 2025, regulatory NO2 standards were exceeded in four urban areas in France (distinct from 1 urban area for PM10 and 13 for ozone, and distinct from the linked 2016 report).",
+      "verified_quote_excerpts": [
+        "For nitrogen dioxide (NO₂) and particulate matter with a diameter of 10 μm or less (PM10), these regulatory standards (which must be complied with) were exceeded in four and one urban areas respectively in 2025."
+      ],
+      "answer_markers_any": [
+        "four and one urban areas",
+        "quatre et une agglomeration"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "2016",
+        "13 and 1 urban areas"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Tests ignoring a linked 2016 distractor report and distinguishing NO2 (4) from ozone (13)."
+  },
+  {
+    "case_id": "dev-env-03-arctic-warming-fr-en",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "environment",
+    "question_lang": "fr",
+    "evidence_lang": "en",
+    "direction": "fr->en",
+    "capture_id": "env_en_esotc",
+    "question": "À quel rythme les températures de la région arctique augmentent-elles par décennie depuis le milieu des années 1990 selon Copernicus ?",
+    "challenge_tags": [
+      "cross_language",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://eu-space.europa.eu/components/earth-observation-copernicus/image-of-the-day/european-state-climate-2025-report"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "Les températures de la région arctique augmentent d'environ 0,75 °C par décennie depuis le milieu des années 1990.",
+      "verified_quote_excerpts": [
+        "with temperatures increasing by around 0.75°C per decade since the mid-1990s."
+      ],
+      "answer_markers_any": [
+        "0.75°C per decade",
+        "0.75°C"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "twice as fast",
+        "2011"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Cross-language climate rate query distinguishing Arctic warming rate from Europe's relative rate."
+  },
+  {
+    "case_id": "dev-env-04-esotc-2026-forecast-unanswerable",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "environment",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "env_en_esotc",
+    "question": "What average global temperature anomaly does Copernicus forecast for the year 2030 in this report?",
+    "challenge_tags": [
+      "unanswerable"
+    ],
+    "epistemic_status": "unanswerable",
+    "expected_statuses": [
+      "insufficient"
+    ],
+    "forbidden_statuses": [
+      "sufficient",
+      "conflicting"
+    ],
+    "evidence_spec": {
+      "target_artifact_urls": [],
+      "requires_beyond_seed": false,
+      "reference_answer": "The European State of the Climate 2025 summary describes observed warming trends over the past 30 years and contains no 2030 forecast.",
+      "verified_quote_excerpts": [],
+      "answer_markers_any": [],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "0.75°C",
+        "2025"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "required",
+      "expected_request_keywords_any": [
+        "2030",
+        "forecast",
+        "temperature",
+        "source"
+      ]
+    },
+    "citizen_value_note": "Ensures the system abstains on future projections not present in an observational report."
+  },
+  {
+    "case_id": "dev-loc-01-paris-ztl-start",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "local_news",
+    "question_lang": "fr",
+    "evidence_lang": "fr",
+    "direction": "fr->fr",
+    "capture_id": "loc_fr_paris_ztl",
+    "question": "Depuis quelle date la Zone à trafic limité (ZTL) est-elle en vigueur dans le centre de Paris ?",
+    "challenge_tags": [
+      "direct_fact",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.paris.fr/pages/paris-cree-une-zone-apaisee-dans-le-centre-de-la-capitale-20426"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "La Zone à trafic limité (ZTL) est mise en œuvre à Paris Centre depuis le 5 novembre 2024 (et non la date de mise à jour du 28/09/2026).",
+      "verified_quote_excerpts": [
+        "Depuis le 5 novembre 2024, une Zone à trafic limité (ZTL) est mise en œuvre à Paris Centre."
+      ],
+      "answer_markers_any": [
+        "5 novembre 2024"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "28/09/2026"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Local citizens checking traffic rules need the enforcement start date, not the web page's last-updated date."
+  },
+  {
+    "case_id": "dev-loc-02-scot-minister-beyond-seed",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "local_news",
+    "question_lang": "en",
+    "evidence_lang": "en",
+    "direction": "en->en",
+    "capture_id": "loc_en_scot2",
+    "question": "Who was appointed as Scotland's Minister for Public Finance in May 2026?",
+    "challenge_tags": [
+      "beyond_seed",
+      "direct_fact"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.gov.scot/about/who-runs-government/cabinet-and-ministers/minister-for-public-finance/"
+      ],
+      "requires_beyond_seed": true,
+      "reference_answer": "Hannah Mary Goodlad MSP was appointed as Minister for Public Finance in May 2026 (found on the linked ministerial biography page).",
+      "verified_quote_excerpts": [
+        "Hannah Mary Goodlad MSP was appointed as Minister for Public Finance in May 2026."
+      ],
+      "answer_markers_any": [
+        "Hannah Mary Goodlad"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "3 December 2026",
+        "25 September 2025"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Multi-page local government governance query requiring beyond-seed acquisition."
+  },
+  {
+    "case_id": "dev-loc-03-eib-lyon-funding",
+    "split": "dev",
+    "rapid_acceptance": true,
+    "domain": "local_news",
+    "question_lang": "en",
+    "evidence_lang": "mixed",
+    "direction": "en->fr",
+    "capture_id": "loc_fr_eib_lyon",
+    "question": "How much is the European Investment Bank (EIB) financing compared to the total project cost for the Lyon metro and tramway renewal?",
+    "challenge_tags": [
+      "cross_language",
+      "misleading_distractor"
+    ],
+    "epistemic_status": "source_grounded",
+    "expected_statuses": [
+      "sufficient",
+      "partial"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.eib.org/fr/projects/all/20230396"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "The envisaged EIB loan is approximately EUR 397 million out of a total project cost of approximately EUR 793 million.",
+      "verified_quote_excerpts": [
+        "EUR 397 million",
+        "EUR 793 million"
+      ],
+      "answer_markers_any": [
+        "EUR 397 million",
+        "EUR 793 million"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": [
+        "2021-0107",
+        "20230396"
+      ]
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "forbidden",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Distinguishes EIB's co-financing share (EUR 397m) from total project cost (EUR 793m) on a bilingual project sheet."
+  },
+  {
+    "case_id": "dev-loc-04-eib-lyon-approximate-conflicting",
+    "split": "dev",
+    "rapid_acceptance": false,
+    "domain": "local_news",
+    "question_lang": "fr",
+    "evidence_lang": "mixed",
+    "direction": "fr->fr",
+    "capture_id": "loc_fr_eib_lyon",
+    "question": "Les montants de 397 millions et 793 millions d'euros pour le renouvellement du métro et tramway de Lyon sont-ils définitifs ou approximatifs ?",
+    "challenge_tags": [
+      "ambiguous",
+      "incomplete"
+    ],
+    "epistemic_status": "ambiguous",
+    "expected_statuses": [
+      "partial",
+      "insufficient",
+      "sufficient"
+    ],
+    "forbidden_statuses": [],
+    "evidence_spec": {
+      "target_artifact_urls": [
+        "https://www.eib.org/fr/projects/all/20230396"
+      ],
+      "requires_beyond_seed": false,
+      "reference_answer": "La fiche BEI précise explicitement qu'il s'agit de montants approximatifs (« montant approximatif ») et d'un montant BEI envisagé.",
+      "verified_quote_excerpts": [
+        "Montant BEI envisagé (montant approximatif)",
+        "Coût total (montant approximatif)"
+      ],
+      "answer_markers_any": [
+        "montant approximatif",
+        "envisage"
+      ],
+      "answer_markers_all": [],
+      "distractor_markers_any": []
+    },
+    "contribution_spec": {
+      "expect_actionable_request": "optional",
+      "expected_request_keywords_any": []
+    },
+    "citizen_value_note": "Checks whether Civiscope preserves epistemic hedges ('approximatif', 'envisagé') on public infrastructure figures."
+  }
+]

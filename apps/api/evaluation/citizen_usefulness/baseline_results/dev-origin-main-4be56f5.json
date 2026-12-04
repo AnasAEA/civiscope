@@ -1,0 +1,264 @@
+{
+  "suite": "dev",
+  "target_commit": "4be56f5",
+  "analyzer_signature": "(payload: dict, quotes: list[tuple[str, str]]) -> dict",
+  "summary": {
+    "total_cases": 32,
+    "counts": {
+      "source_grounded": 22,
+      "incomplete_ambiguous_disputed": 4,
+      "unanswerable": 6,
+      "beyond_seed": 6,
+      "question_findings_present": 0
+    },
+    "headline_metrics": {
+      "useful_information_coverage_overall": 0.0,
+      "useful_information_coverage_answerable": 0.0,
+      "correct_decisive_on_source_grounded": 0.0,
+      "incorrect_decisive_count": 0,
+      "incorrect_decisive_rate_overall": 0.0,
+      "incorrect_decisive_rate_among_decisive": null,
+      "misleading_research_lead_count": 0,
+      "misleading_research_lead_rate": 0.0,
+      "document_acquisition_recall": 1.0,
+      "beyond_seed_acquisition_recall": 1.0,
+      "passage_retrieval_recall": 0.0,
+      "passage_retrieval_hit_at_1": 0.0,
+      "citation_integrity_case_rate": 1.0,
+      "exact_span_rate": 1.0,
+      "span_error_cases": 0,
+      "dangling_request_ref_cases": 0,
+      "clean_abstention_rate_unanswerable": 0.0,
+      "abstention_calibration_non_grounded": 0.0
+    },
+    "layer_means": {
+      "layer1_acquisition": 1.0,
+      "layer2_retrieval": 0.1875,
+      "layer3_fidelity": 0.0,
+      "layer4_usefulness": 0.0,
+      "layer5_contributions": 0.25,
+      "layer6_integrity": 0.8333
+    },
+    "verdict_counts": {
+      "absent": 32
+    },
+    "status_counts": {
+      "absent": 32
+    },
+    "by_domain": {
+      "economics_finance": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "education": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "environment": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "health": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "local_news": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "public_policy": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "science_tech": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "sports_events": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      }
+    },
+    "by_direction": {
+      "en->en": {
+        "count": 10,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "en->fr": {
+        "count": 7,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "fr->en": {
+        "count": 6,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "fr->fr": {
+        "count": 9,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      }
+    },
+    "by_epistemic_status": {
+      "ambiguous": {
+        "count": 2,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "incomplete": {
+        "count": 2,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "source_grounded": {
+        "count": 22,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "unanswerable": {
+        "count": 6,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": null,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": null,
+        "mean_layer4_usefulness": 0.0
+      }
+    },
+    "by_challenge_tag": {
+      "ambiguous": {
+        "count": 2,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "beyond_seed": {
+        "count": 6,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "cross_language": {
+        "count": 13,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "direct_fact": {
+        "count": 15,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "incomplete": {
+        "count": 4,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "misleading_distractor": {
+        "count": 14,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": 0.0,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": 0.0,
+        "mean_layer4_usefulness": 0.0
+      },
+      "unanswerable": {
+        "count": 6,
+        "useful_coverage_rate": 0.0,
+        "answerable_useful_coverage_rate": null,
+        "incorrect_decisive_count": 0,
+        "misleading_lead_count": 0,
+        "retrieval_recall": null,
+        "mean_layer4_usefulness": 0.0
+      }
+    }
+  }
+}
