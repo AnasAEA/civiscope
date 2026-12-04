@@ -24,6 +24,7 @@ import gzip
 import hashlib
 import inspect
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -106,6 +107,53 @@ def _invoke_analyze(
             raw = analyze_fn(capture_copy, [])
             return _serialize_bundle(raw)
         raise
+
+
+def _model_provenance() -> dict[str, Any]:
+    """Read semantic model fingerprints from SEMANTIC_MODEL_DIR without leaking local paths."""
+    profile = os.environ.get("CLAIM_COMPARISON_PROFILE", "deterministic")
+    model_dir = os.environ.get("SEMANTIC_MODEL_DIR")
+    info: dict[str, Any] = {"claim_comparison_profile": profile, "bundle_fingerprint": None}
+    if not model_dir:
+        return info
+    bundle_path = None
+    for candidate in ("model-bundle.json", "exports.json"):
+        path = Path(model_dir) / candidate
+        if path.is_file():
+            bundle_path = path
+            break
+    if bundle_path is None:
+        return info
+    raw = bundle_path.read_bytes()
+    info["bundle_manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+    parsed = json.loads(raw)
+    if isinstance(parsed, dict):
+        info["bundle_fingerprint"] = parsed.get("fingerprint") or parsed.get("bundle_fingerprint")
+        models = parsed.get("models")
+    elif isinstance(parsed, list):
+        models = parsed
+    else:
+        models = None
+    if isinstance(models, list):
+        extracted = []
+        for item in models:
+            if not isinstance(item, dict):
+                continue
+            files = item.get("files") or {}
+            weights = item.get("weights")
+            if not weights:
+                weights = next((k for k in files if k.endswith(".onnx")), None)
+            extracted.append(
+                {
+                    "name": item.get("name"),
+                    "repository": item.get("repository"),
+                    "revision": item.get("revision"),
+                    "weights": weights,
+                    "weights_sha256": (files.get(weights) or {}).get("sha256") if weights else None,
+                }
+            )
+        info["models"] = extracted
+    return info
 
 
 def _git_rev(target_api: Path) -> str:
@@ -218,8 +266,10 @@ def run_suite(
     summary = summarize_results(results)
     report: dict[str, Any] = {
         "suite": suite,
+        "capture_mode": "fixed_replay",
         "target_commit": _git_rev(target_api),
         "analyzer_signature": sig,
+        "model_provenance": _model_provenance(),
         "summary": summary,
     }
     if not aggregate_only:

@@ -94,6 +94,7 @@ def score_case(
     *,
     submitted_question_ref: str,
     seconds: float = 0.0,
+    capture_mode: str = "fixed_replay",
 ) -> CaseEvaluationResult:
     """Evaluate a single analyzer bundle against an evidence-backed EvalCase across 6 layers."""
     run_result = bundle.get("run_result") or capture
@@ -485,10 +486,12 @@ def score_case(
         split=case.split,
         rapid_acceptance=case.rapid_acceptance,
         domain=case.domain,
+        question_lang=case.question_lang,
         direction=case.direction,
         epistemic_status=case.epistemic_status,
         challenge_tags=list(case.challenge_tags),
         capture_id=case.capture_id,
+        capture_mode="live_acquisition" if capture_mode == "live_acquisition" else "fixed_replay",
         has_question_findings=has_qf,
         seconds=round(seconds, 3),
         layer1_acquisition=layer1,
@@ -516,6 +519,9 @@ def _mean(values: list[float]) -> float | None:
 def summarize_results(results: list[CaseEvaluationResult]) -> dict[str, Any]:
     """Compute aggregate citizen-usefulness metrics and slice breakdowns (safe to publish)."""
     total = len(results)
+    modes = {r.capture_mode for r in results}
+    capture_mode = "live_acquisition" if modes == {"live_acquisition"} else "fixed_replay"
+
     answerable = [r for r in results if r.epistemic_status != "unanswerable"]
     source_grounded = [r for r in results if r.epistemic_status == "source_grounded"]
     unanswerable = [r for r in results if r.epistemic_status == "unanswerable"]
@@ -542,25 +548,35 @@ def summarize_results(results: list[CaseEvaluationResult]) -> dict[str, Any]:
         1 for r in beyond_seed_cases if r.layer1_acquisition.beyond_seed_retrieved is True
     )
 
-    ret_checked = [r for r in results if r.layer2_retrieval.recall_at_k is not None]
+    # Layer 2 conditional retrieval: conditioned on target document being present in the capture.
+    ret_checked = [
+        r
+        for r in results
+        if r.layer2_retrieval.recall_at_k is not None
+        and r.layer1_acquisition.useful_doc_retrieved is True
+    ]
     ret_recall_hits = sum(1 for r in ret_checked if r.layer2_retrieval.recall_at_k)
     ret_hit1 = sum(1 for r in ret_checked if r.layer2_retrieval.hit_at_1)
 
     total_spans = sum(r.layer6_integrity.total_spans_checked for r in results)
     exact_spans = sum(r.layer6_integrity.exact_span_matches for r in results)
+    cited_cases = [r for r in results if r.layer6_integrity.total_spans_checked > 0]
     span_error_cases = sum(1 for r in results if r.layer6_integrity.span_errors)
     dangling_cases = sum(
         1 for r in results if r.layer5_contributions.dangling_claim_request_refs > 0
     )
-    citation_clean_cases = sum(
-        1
-        for r in results
-        if not r.layer6_integrity.span_errors
-        and r.layer6_integrity.published_provenance_ok
-        and r.layer6_integrity.version_ids_consistent
-        and not r.layer6_integrity.question_text_leaked
-        and r.layer5_contributions.dangling_claim_request_refs == 0
-    )
+
+    def _is_structurally_clean(r: CaseEvaluationResult) -> bool:
+        return (
+            not r.layer6_integrity.span_errors
+            and r.layer6_integrity.published_provenance_ok
+            and r.layer6_integrity.version_ids_consistent
+            and not r.layer6_integrity.question_text_leaked
+            and r.layer5_contributions.dangling_claim_request_refs == 0
+        )
+
+    structural_clean_cases = sum(1 for r in results if _is_structurally_clean(r))
+    cited_clean_cases = sum(1 for r in cited_cases if _is_structurally_clean(r))
 
     abstain_clean = sum(1 for r in unanswerable if r.layer3_fidelity.verdict == "clean_abstain")
     abstention_calibrated_non_grounded = sum(
@@ -577,66 +593,140 @@ def summarize_results(results: list[CaseEvaluationResult]) -> dict[str, Any]:
 
     def slice_summary(items: list[CaseEvaluationResult]) -> dict[str, Any]:
         ans = [x for x in items if x.epistemic_status != "unanswerable"]
+        unans = [x for x in items if x.epistemic_status == "unanswerable"]
+        ret_items = [
+            x
+            for x in items
+            if x.layer2_retrieval.recall_at_k is not None
+            and x.layer1_acquisition.useful_doc_retrieved is True
+        ]
+        dec_items = [x for x in items if x.layer3_fidelity.status in {"sufficient", "conflicting"}]
+        useful_cnt = sum(1 for x in items if x.layer4_usefulness.useful_info_covered)
+        ans_useful_cnt = sum(1 for x in ans if x.layer4_usefulness.useful_info_covered)
+        ret_hits_cnt = sum(1 for x in ret_items if x.layer2_retrieval.recall_at_k is True)
+        inc_dec_cnt = sum(1 for x in items if x.layer3_fidelity.incorrect_decisive_answer)
+        mislead_cnt = sum(1 for x in items if x.layer4_usefulness.misleading_research_lead)
+        cites_produced = sum(x.layer6_integrity.total_spans_checked for x in items)
+        cites_exact = sum(x.layer6_integrity.exact_span_matches for x in items)
+        abstain_cnt = sum(1 for x in unans if x.layer3_fidelity.verdict == "clean_abstain")
         return {
             "count": len(items),
-            "useful_coverage_rate": _rate(
-                sum(1 for x in items if x.layer4_usefulness.useful_info_covered), len(items)
-            ),
-            "answerable_useful_coverage_rate": _rate(
-                sum(1 for x in ans if x.layer4_usefulness.useful_info_covered), len(ans)
-            ),
-            "incorrect_decisive_count": sum(
-                1 for x in items if x.layer3_fidelity.incorrect_decisive_answer
-            ),
-            "misleading_lead_count": sum(
-                1 for x in items if x.layer4_usefulness.misleading_research_lead
-            ),
-            "retrieval_recall": _rate(
-                sum(1 for x in items if x.layer2_retrieval.recall_at_k is True),
-                sum(1 for x in items if x.layer2_retrieval.recall_at_k is not None),
-            ),
+            "answerable_count": len(ans),
+            "unanswerable_count": len(unans),
+            "useful_count": useful_cnt,
+            "useful_coverage_rate": _rate(useful_cnt, len(items)),
+            "answerable_useful_count": ans_useful_cnt,
+            "answerable_useful_coverage_rate": _rate(ans_useful_cnt, len(ans)),
+            "clean_abstention_count": abstain_cnt,
+            "clean_abstention_rate": _rate(abstain_cnt, len(unans)),
+            "decisive_count": len(dec_items),
+            "incorrect_decisive_count": inc_dec_cnt,
+            "misleading_lead_count": mislead_cnt,
+            "conditional_retrieval_hits": ret_hits_cnt,
+            "conditional_retrieval_checked": len(ret_items),
+            "conditional_retrieval_recall": _rate(ret_hits_cnt, len(ret_items)),
+            "citations_produced": cites_produced,
+            "exact_span_matches": cites_exact,
+            "exact_span_rate": _rate(cites_exact, cites_produced),
             "mean_layer4_usefulness": _mean([x.layer4_usefulness.score for x in items]),
         }
 
     by_domain: dict[str, list[CaseEvaluationResult]] = defaultdict(list)
+    by_question_lang: dict[str, list[CaseEvaluationResult]] = defaultdict(list)
     by_direction: dict[str, list[CaseEvaluationResult]] = defaultdict(list)
     by_epistemic: dict[str, list[CaseEvaluationResult]] = defaultdict(list)
     by_tag: dict[str, list[CaseEvaluationResult]] = defaultdict(list)
     for r in results:
         by_domain[r.domain].append(r)
+        by_question_lang[r.question_lang].append(r)
         by_direction[r.direction].append(r)
         by_epistemic[r.epistemic_status].append(r)
         for tag in r.challenge_tags:
             by_tag[tag].append(r)
 
+    if capture_mode == "live_acquisition":
+        acquisition_metrics: dict[str, Any] = {
+            "capture_mode": "live_acquisition",
+            "live_document_acquisition_hits": doc_ret_hits,
+            "live_document_acquisition_checked": len(doc_ret_checked),
+            "live_document_acquisition_recall": _rate(doc_ret_hits, len(doc_ret_checked)),
+            "live_beyond_seed_acquisition_hits": bs_doc_hits,
+            "live_beyond_seed_acquisition_checked": len(beyond_seed_cases),
+            "live_beyond_seed_acquisition_recall": _rate(bs_doc_hits, len(beyond_seed_cases)),
+        }
+    else:
+        acquisition_metrics = {
+            "capture_mode": "fixed_replay",
+            "acquisition_note": (
+                "Fixed pre-captured documents cannot demonstrate live acquisition recall; "
+                "Layer 2 measures conditional passage retrieval on captured documents."
+            ),
+            "live_document_acquisition_recall": None,
+            "live_beyond_seed_acquisition_recall": None,
+            "fixture_target_doc_present": doc_ret_hits,
+            "fixture_target_doc_checked": len(doc_ret_checked),
+            "fixture_target_doc_presence_rate": _rate(doc_ret_hits, len(doc_ret_checked)),
+            "fixture_beyond_seed_doc_present": bs_doc_hits,
+            "fixture_beyond_seed_doc_checked": len(beyond_seed_cases),
+            "fixture_beyond_seed_doc_presence_rate": _rate(bs_doc_hits, len(beyond_seed_cases)),
+        }
+
     return {
         "total_cases": total,
+        "capture_mode": capture_mode,
         "counts": {
+            "answerable": len(answerable),
             "source_grounded": len(source_grounded),
             "incomplete_ambiguous_disputed": len(uncertain_or_disputed),
             "unanswerable": len(unanswerable),
             "beyond_seed": len(beyond_seed_cases),
             "question_findings_present": sum(1 for r in results if r.has_question_findings),
+            "decisive_outputs": len(decisive_outputs),
+            "citations_produced": total_spans,
+            "cases_with_citations": len(cited_cases),
         },
+        "acquisition": acquisition_metrics,
         "headline_metrics": {
             "useful_information_coverage_overall": _rate(useful_all, total),
+            "useful_information_coverage_overall_fraction": f"{useful_all}/{total}",
             "useful_information_coverage_answerable": _rate(useful_answerable, len(answerable)),
+            "useful_information_coverage_answerable_fraction": (
+                f"{useful_answerable}/{len(answerable)}"
+            ),
             "correct_decisive_on_source_grounded": _rate(correct_decisive, len(source_grounded)),
+            "correct_decisive_on_source_grounded_fraction": (
+                f"{correct_decisive}/{len(source_grounded)}"
+            ),
             "incorrect_decisive_count": incorrect_decisive,
             "incorrect_decisive_rate_overall": _rate(incorrect_decisive, total),
             "incorrect_decisive_rate_among_decisive": _rate(
                 incorrect_decisive, len(decisive_outputs)
             ),
+            "incorrect_decisive_among_decisive_fraction": (
+                f"{incorrect_decisive}/{len(decisive_outputs)}"
+            ),
             "misleading_research_lead_count": misleading_leads,
             "misleading_research_lead_rate": _rate(misleading_leads, total),
-            "document_acquisition_recall": _rate(doc_ret_hits, len(doc_ret_checked)),
-            "beyond_seed_acquisition_recall": _rate(bs_doc_hits, len(beyond_seed_cases)),
-            "passage_retrieval_recall": _rate(ret_recall_hits, len(ret_checked)),
-            "passage_retrieval_hit_at_1": _rate(ret_hit1, len(ret_checked)),
-            "citation_integrity_case_rate": _rate(citation_clean_cases, total),
-            "exact_span_rate": _rate(exact_spans, total_spans) if total_spans else 1.0,
+            "conditional_passage_retrieval_hits": ret_recall_hits,
+            "conditional_passage_retrieval_checked": len(ret_checked),
+            "conditional_passage_retrieval_recall": _rate(ret_recall_hits, len(ret_checked)),
+            "conditional_passage_retrieval_hit_at_1": _rate(ret_hit1, len(ret_checked)),
+            "citations_produced": total_spans,
+            "exact_span_matches": exact_spans,
+            "exact_span_rate": _rate(exact_spans, total_spans),
+            "cases_with_citations": len(cited_cases),
+            "citation_integrity_among_cited_cases": _rate(cited_clean_cases, len(cited_cases)),
+            "structural_integrity_case_rate": _rate(structural_clean_cases, total),
+            "citation_integrity_note": (
+                "no citations produced; zero citations is not evidence of citation quality"
+                if total_spans == 0
+                else (
+                    f"{exact_spans}/{total_spans} exact spans across {len(cited_cases)} cited cases"
+                )
+            ),
             "span_error_cases": span_error_cases,
             "dangling_request_ref_cases": dangling_cases,
+            "clean_abstention_unanswerable_fraction": f"{abstain_clean}/{len(unanswerable)}",
             "clean_abstention_rate_unanswerable": _rate(abstain_clean, len(unanswerable)),
             "abstention_calibration_non_grounded": _rate(
                 abstention_calibrated_non_grounded, len(unanswerable) + len(uncertain_or_disputed)
@@ -652,8 +742,13 @@ def summarize_results(results: list[CaseEvaluationResult]) -> dict[str, Any]:
         },
         "verdict_counts": dict(sorted(verdict_counts.items())),
         "status_counts": dict(sorted(status_counts.items())),
-        "by_domain": {k: slice_summary(v) for k, v in sorted(by_domain.items())},
+        "answerable_vs_unanswerable": {
+            "answerable": slice_summary(answerable),
+            "unanswerable": slice_summary(unanswerable),
+        },
+        "by_question_lang": {k: slice_summary(v) for k, v in sorted(by_question_lang.items())},
         "by_direction": {k: slice_summary(v) for k, v in sorted(by_direction.items())},
+        "by_domain": {k: slice_summary(v) for k, v in sorted(by_domain.items())},
         "by_epistemic_status": {k: slice_summary(v) for k, v in sorted(by_epistemic.items())},
         "by_challenge_tag": {k: slice_summary(v) for k, v in sorted(by_tag.items())},
     }

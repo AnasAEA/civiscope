@@ -196,10 +196,12 @@ class CaseEvaluationResult:
     split: str
     rapid_acceptance: bool
     domain: str
+    question_lang: str
     direction: str
     epistemic_status: str
     challenge_tags: list[str]
     capture_id: str
+    capture_mode: Literal["fixed_replay", "live_acquisition"]
     has_question_findings: bool
     seconds: float
     layer1_acquisition: Layer1AcquisitionScore

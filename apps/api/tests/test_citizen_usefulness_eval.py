@@ -262,7 +262,10 @@ def test_score_catches_dangling_refs_span_errors_and_question_leak():
     summary = summarize_results([res])
     assert summary["headline_metrics"]["dangling_request_ref_cases"] == 1
     assert summary["headline_metrics"]["span_error_cases"] == 1
-    assert summary["headline_metrics"]["citation_integrity_case_rate"] == 0.0
+    assert summary["headline_metrics"]["citations_produced"] == 1
+    assert summary["headline_metrics"]["exact_span_rate"] == 0.0
+    assert summary["headline_metrics"]["structural_integrity_case_rate"] == 0.0
+    assert summary["headline_metrics"]["citation_integrity_among_cited_cases"] == 0.0
 
 
 def test_score_handles_baseline_without_question_findings():
@@ -273,3 +276,9 @@ def test_score_handles_baseline_without_question_findings():
     assert res.layer3_fidelity.status == "absent"
     assert res.layer3_fidelity.verdict == "absent"
     assert res.layer4_usefulness.useful_info_covered is False
+    summary = summarize_results([res])
+    assert summary["acquisition"]["live_document_acquisition_recall"] is None
+    assert summary["acquisition"]["fixture_target_doc_present"] == 1
+    assert summary["headline_metrics"]["citations_produced"] == 0
+    assert summary["headline_metrics"]["exact_span_rate"] is None
+    assert summary["headline_metrics"]["citation_integrity_among_cited_cases"] is None

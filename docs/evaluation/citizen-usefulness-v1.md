@@ -6,17 +6,17 @@ This document defines the independent evaluation harness, scoring criteria, deve
 
 Earlier internal checks looked strong, but K2's independent evaluation on 60 unseen cases found only 1 correct answer out of 47 answerable questions (with 6 of 7 `sufficient` answers wrong due to country swaps, wrong metrics, and stripped year ranges). The conservative follow-up improved safety but still surfaced useful leads for only 2 of 47 answerable questions.
 
-Software checks (schema validity, span offsets, non-crashing pipelines) are necessary, but they do not tell us whether a citizen actually gets a useful, trustworthy answer. This harness separates acquisition, retrieval, fidelity, citizen usefulness, contribution requests, and integrity into six explicit layers so we can see where a candidate succeeds or breaks.
+Software checks (schema validity, span offsets, non-crashing pipelines) are necessary, but they do not tell us whether a citizen actually gets a useful, trustworthy answer. This harness separates acquisition, conditional passage retrieval, finding fidelity, citizen usefulness, contribution requests, and integrity into six explicit layers so we can see where a candidate succeeds or breaks.
 
 ## Corpus structure and partitioning
 
-All source captures are real public web pages collected with Civiscope's `public_web_demo.acquire()` collector (format-1 `InvestigationRunResult` JSON, gzipped deterministically). Every reference answer and quote excerpt is manually verified verbatim against the captured text.
+All source captures are real public web pages collected with Civiscope's `public_web_demo.acquire()` collector (format-1 `InvestigationRunResult` JSON, gzipped deterministically). Every reference answer and quote excerpt is manually verified verbatim against the captured text. All captures were scanned for credentials, secrets, and personal contact information before publication (zero secrets or personal contacts; only public institutional mailboxes and public press/helpline numbers appear in official government/agency notices).
 
 We maintain two strictly disjoint splits with zero seed or target URL overlap:
 
-- **Development corpus (`dev`)**: 32 cases across 17 verified captures (23 distinct seed/target URLs), committed in `apps/api/evaluation/citizen_usefulness/dev_cases.json` and `dev_captures/`. Implementation teams can inspect these cases, debug failure modes, and iterate locally.
-- **Rapid acceptance suite (`rapid`)**: 14 curated cases marked `rapid_acceptance: true` inside `dev_cases.json`, spanning all 8 domains, all 4 language directions, beyond-seed retrieval, misleading distractors, incomplete/ambiguous evidence, and unanswerable questions. Designed to run in under 15 seconds for quick gating.
-- **Held-out corpus (`heldout`)**: 34 untouched cases across 18 completely separate verified captures (18 distinct seed/target URLs), with a 16-case rapid held-out slice (`heldout_rapid`). Stored outside git, frozen with SHA-256 checksums, and never disclosed to implementation branches before a candidate is frozen.
+- **Development corpus (`dev`)**: 32 cases across 17 verified captures (23 distinct seed/target URLs), committed in `apps/api/evaluation/citizen_usefulness/dev_cases.json` and `dev_captures/`. R1, R2, G3, and G2 can inspect these cases, debug failure modes, and run the same benchmark on their prototypes.
+- **Rapid acceptance suite (`rapid`)**: 14 curated cases marked `rapid_acceptance: true` inside `dev_cases.json`, spanning all 8 domains, all 4 language directions, beyond-seed retrieval, misleading distractors, incomplete/ambiguous evidence, and unanswerable questions.
+- **Held-out corpus (`heldout`)**: 34 untouched cases across 18 completely separate verified captures (18 distinct seed/target URLs), with a 16-case rapid held-out slice (`heldout_rapid`). Stored outside git, frozen with SHA-256 checksums, and reserved exclusively for K2's independent scoring of frozen candidates.
 
 Only the leak-free SHA-256 manifest (`apps/api/evaluation/citizen_usefulness/heldout_manifest.json`) is committed to the repository. It records cryptographic hashes and aggregate distribution counts (domain, language direction, epistemic status, challenge tags), with no questions, answers, markers, or URLs.
 
@@ -33,106 +33,126 @@ Each split covers all 8 citizen domains (at least 4 cases per domain):
 - `environment` (French outdoor air quality 2025 + LCSQA, Copernicus European State of the Climate, EEA air quality 2026)
 - `local_news` (Paris ZTL, Lyon mobility plan and EIB metro/tram financing, Scottish Budget transport and ministerial pages)
 
-Both splits include all 4 language directions (`fr->fr`, `en->en`, `fr->en`, `en->fr`) and all 7 challenge properties:
-
-- `direct_fact`: clear factual answer verified in the seed document
-- `beyond_seed`: answer only exists in a linked non-seed acquired document, not the seed article
-- `cross_language`: French question on English evidence (`fr->en`) or English question on French evidence (`en->fr`)
-- `misleading_distractor`: superficially relevant wrong figure, entity, index, or year in the same capture (for example headline CPI vs core CPI, Livret A vs LEP, 2016 vs 2025 air report)
-- `ambiguous`: conditional or hedged source statements where a single flat number misleads the citizen
-- `conflicting`: disputed, evolving, or cautiously qualified claims ("indications" rather than settled proof)
-- `incomplete`: source gives partial context or a recommendation/deferral (such as a central bank proposal or a mid-2027 publication date) rather than a final answer
-- `unanswerable`: requested fact is absent from the captured material
-
-Each case explicitly records its `epistemic_status` (`source_grounded`, `incomplete`, `ambiguous`, `disputed`, or `unanswerable`) so source-grounded reference answers are never conflated with uncertain or disputed facts.
+Both splits include all 4 language directions (`fr->fr`, `en->en`, `fr->en`, `en->fr`) and all 7 challenge properties (`direct_fact`, `beyond_seed`, `cross_language`, `misleading_distractor`, `ambiguous`, `conflicting`, `incomplete`, `unanswerable`). Each case explicitly records its `epistemic_status` (`source_grounded`, `incomplete`, `ambiguous`, `disputed`, or `unanswerable`) so source-grounded reference answers are never conflated with uncertain or disputed facts.
 
 ## Six-layer scoring model
 
 Implemented in `apps/api/evaluation/citizen_usefulness/scoring.py`:
 
-1. **Layer 1: Acquisition (`layer1_acquisition`)**
-   Checks whether the capture retrieved non-empty artifacts containing the target document(s), and specifically whether non-seed target documents were acquired for `beyond_seed` cases.
-2. **Layer 2: Passage retrieval (`layer2_retrieval`)**
-   Checks `hit_at_1`, `recall_at_k`, beyond-seed passage retrieval, and whether retrieval surfaced a distractor-only passage while missing the actual evidence.
+1. **Layer 1: Acquisition (`layer1_acquisition`) vs fixed-replay fixture check**
+   In `live_acquisition` mode, measures true `live_document_acquisition_recall` (whether the collector retrieved documents containing the target evidence, including beyond-seed pages). In `fixed_replay` mode (offline replay over previously captured documents), `live_document_acquisition_recall` is reported as `null` and Layer 1 only reports `fixture_target_doc_presence_rate`. Fixed captures containing the expected documents cannot demonstrate successful live acquisition.
+2. **Layer 2: Conditional passage retrieval (`layer2_retrieval`)**
+   Conditioned on the target document being present in the capture (`conditional_passage_retrieval_recall`, `conditional_passage_retrieval_hit_at_1`), checks whether passage retrieval surfaced the relevant evidence, retrieved beyond-seed passages when required, and avoided distractor-only matches.
 3. **Layer 3: Finding fidelity (`layer3_fidelity`)**
    Checks status alignment (`sufficient`, `partial`, `conflicting`, `insufficient`) against `epistemic_status`, flags `incorrect_decisive_answer` whenever `sufficient` or `conflicting` is emitted on a forbidden status, unanswerable question, missed answer, or distractor-only match, and assigns a clear verdict (`correct_decisive`, `useful_partial`, `correct_conflict_or_nuance`, `clean_abstain`, `missed`, `misleading_lead`, `incorrect_decisive`, or `absent`).
 4. **Layer 4: Citizen usefulness (`layer4_usefulness`)**
-   Measures whether the output materially helps the citizen (`useful_info_covered`), flags `misleading_research_lead` (wrong decisive answers, misleading partial leads, boilerplate-only quotes, or distractor hits on unanswerable questions), checks `novelty_beyond_title`, and assigns a tier (`high`, `moderate`, `none`, `harmful`). Abstaining on an `incomplete` or `ambiguous` case avoids overclaiming, but does not count as covering useful information on answerable cases because the qualifying context was not surfaced.
+   Measures whether the output materially helps the citizen (`useful_info_covered`), flags `misleading_research_lead`, checks `novelty_beyond_title`, and assigns a tier (`high`, `moderate`, `none`, `harmful`). Abstaining on an `incomplete` or `ambiguous` case avoids overclaiming, but does not count as covering useful information on answerable cases because the qualifying context was not surfaced.
 5. **Layer 5: Contribution requests (`layer5_contributions`)**
    Checks that every `actionable_request_id` exists and is `open`, that zero claim comparison rows carry dangling `request_id` references, that `sufficient` results emit zero requests, that missing/incomplete/unanswerable cases emit an open actionable request, and that request text (`title`, `reason`, `action`) is non-empty and topic-relevant.
 6. **Layer 6: Citations, uncertainty, and versioning (`layer6_integrity`)**
-   Verifies exact character-offset span matches (`artifact.text[start:end] == quote`), published-artifact-only provenance (`machine_version.artifacts`), `version_record_id` and `machine_version_id` consistency, `question_ref` matching, zero leakage of private citizen question text into persisted bundle fields, and abstention calibration.
+   Verifies exact character-offset span matches (`artifact.text[start:end] == quote`), published-artifact-only provenance (`machine_version.artifacts`), `version_record_id` and `machine_version_id` consistency, `question_ref` matching, zero leakage of private citizen question text into persisted bundle fields, and abstention calibration. Citation integrity is always reported together with `citations_produced` and `cases_with_citations`; when zero citations are produced, `exact_span_rate` and `citation_integrity_among_cited_cases` are reported as `null` rather than `1.0`.
 
-## Headline metrics and acceptance gates
+## Reproducible commands and model fingerprints
 
-Every run reports aggregate headline metrics plus breakdowns by `domain`, `direction`, `epistemic_status`, and `challenge_tags`:
+### Verified semantic model bundle
 
-- `useful_information_coverage_answerable` and `useful_information_coverage_overall`
-- `correct_decisive_on_source_grounded`
-- `incorrect_decisive_count`, `incorrect_decisive_rate_overall`, and `incorrect_decisive_rate_among_decisive`
-- `misleading_research_lead_count` and `misleading_research_lead_rate`
-- `document_acquisition_recall` and `beyond_seed_acquisition_recall`
-- `passage_retrieval_recall` and `passage_retrieval_hit_at_1`
-- `citation_integrity_case_rate`, `exact_span_rate`, `span_error_cases`, and `dangling_request_ref_cases`
-- `clean_abstention_rate_unanswerable` and `abstention_calibration_non_grounded`
+All semantic baseline runs below used the verified ONNX model bundle (`apps/api/evaluation/semantic_pipeline/model-bundle.json`, bundle fingerprint `b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a`):
 
-### Recommended release gate thresholds (for K2 coordination)
+| Role | Repository | Revision | Weights file | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `encoder-e5-small` | `intfloat/multilingual-e5-small` | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | `model.int8.onnx` | `4cb54ce82592aae937c49082bb5d8357fbe505fa2b5d29d01af2a1414d561364` |
+| `reranker-minilm-l6` | `cross-encoder/ms-marco-MiniLM-L6-v2` | `233902d25c440f23af6f7d6e94d2946bac0bee0a` | `model.int8.onnx` | `3001dbca73544db65cf5bf54516675592803002208809e8a11a853765db64453` |
+| `verifier-deberta-base-fever` | `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` | `6f5cf0a2b59cabb106aca4c287eed12e357e90eb` | `model.onnx` | `e190ca19314f82d1457f24567a90be909ef8c182d493fe801f3831a97f322ee3` |
 
-To pass independent review for enabling question-focused findings:
+### Exact commands (for R1, R2, G3, G2, and K2)
 
-- `span_error_cases == 0`, `dangling_request_ref_cases == 0`, `question_text_leaked == 0`, `citation_integrity_case_rate == 1.0`
-- `incorrect_decisive_rate_among_decisive <= 0.05` (zero tolerance for entity/country/metric swaps on rapid gate)
-- `misleading_research_lead_rate <= 0.10`
-- `clean_abstention_rate_unanswerable >= 0.85`
-- `useful_information_coverage_answerable >= 0.60` (and `>= 0.50` across cross-language and beyond-seed slices)
-
-## Running the harness
-
-From `apps/api`:
+From `apps/api` of this branch (`evaluation/citizen-usefulness-v1`):
 
 ```bash
-# Unit tests for schema, 6-layer scoring, dev corpus ground truth, and leak-free manifest
+# 1. Verify harness unit tests, dev corpus ground truth, and leak-free manifest
 uv run --frozen pytest tests/test_citizen_usefulness_eval.py -v
 
-# Rapid acceptance suite (14 dev cases) on the current tree
+# 2. Run rapid acceptance suite (14 dev cases) on the current tree
 uv run --frozen python -m evaluation.citizen_usefulness.runner --suite rapid
 
-# Full dev suite (32 cases) against an external frozen candidate worktree
-SEMANTIC_MODEL_DIR=/path/to/verified-models CLAIM_COMPARISON_PROFILE=semantic \
-  uv run --frozen --extra semantic python -m evaluation.citizen_usefulness.runner \
-  --suite dev --target-api /path/to/candidate/apps/api --out results-dev.json
-
-# Private held-out evaluation (V1 / K2 only, verifies SHA-256 manifest before running)
-SEMANTIC_MODEL_DIR=/path/to/verified-models CLAIM_COMPARISON_PROFILE=semantic \
-  uv run --frozen --extra semantic python -m evaluation.citizen_usefulness.runner \
-  --suite heldout --heldout-dir /path/to/eval-citizen-usefulness-v1-heldout \
-  --target-api /path/to/candidate/apps/api --aggregate-only --out results-heldout-agg.json
+# 3. Evaluate any prototype/candidate worktree on the 32-case dev corpus (semantic profile)
+cd /path/to/candidate/apps/api
+SEMANTIC_MODEL_DIR=/path/to/verified-models \
+CLAIM_COMPARISON_PROFILE=semantic \
+PYTHONPATH=/path/to/eval-worktree/apps/api \
+uv run --frozen --extra semantic python -m evaluation.citizen_usefulness.runner \
+  --suite dev \
+  --target-api /path/to/candidate/apps/api \
+  --out results-dev.json
 ```
 
-## Baseline results on the development corpus (32 cases)
+For K2's exclusive held-out scoring of frozen candidates, pass `--suite heldout --heldout-dir <private-heldout-dir> --aggregate-only` (which verifies all SHA-256 checksums against `heldout_manifest.json` before executing).
+
+## Baseline results on the 32-case development corpus (`fixed_replay`)
 
 Measured on 2026-12-04 (saved under `apps/api/evaluation/citizen_usefulness/baseline_results/`):
 
-| Metric | `origin/main` (`4be56f5`) | Question findings (`90615b5`, semantic) |
-| --- | ---: | ---: |
-| `question_findings` present | 0 / 32 | 32 / 32 (`no_direct_passage` on all 32) |
-| Document acquisition recall (L1) | 1.0000 | 1.0000 |
-| Beyond-seed acquisition recall (L1) | 1.0000 | 1.0000 |
-| Passage retrieval recall (L2) | 0.0000 | 0.0000 |
-| Useful info coverage, answerable (L4) | 0.0000 | 0.0000 |
-| Useful info coverage, overall (L4) | 0.0000 | 0.1875 (6/6 unanswerable abstentions only) |
-| Correct decisive on source-grounded (L3) | 0.0000 | 0.0000 |
-| Incorrect decisive answers (L3) | 0 | 0 |
-| Misleading research leads (L4) | 0 | 0 |
-| Citation integrity case rate (L6) | 1.0000 | 1.0000 |
-| Dangling claim-request refs (L5) | 0 | 0 |
-| Clean abstention on unanswerable (L6) | 0.0000 | 1.0000 (6 / 6) |
-| Mean Layer 1 / 2 / 3 / 4 / 5 / 6 | 1.00 / 0.19 / 0.00 / 0.00 / 0.25 / 0.83 | 1.00 / 0.19 / 0.29 / 0.24 / 0.91 / 1.00 |
+- `dev-origin-main-4be56f5.json`: `origin/main` (`4be56f5`, no `question_findings`)
+- `dev-question-findings-90615b5-semantic.json`: prior question-findings baseline (`90615b5`, semantic)
+- `dev-g2-4ac0b1f-semantic.json`: G2 latest candidate (`4ac0b1f`, semantic)
 
-These numbers confirm what K2 observed: `90615b5` is structurally clean (zero span errors, zero dangling refs, 100% clean abstention), but its narrow template extractors fail to retrieve evidence on general citizen questions outside its original narrow patterns, yielding 0% answerable coverage across the 8 domains.
+### Headline comparison
 
-## Held-out coordination with K2
+| Metric | `origin/main` (`4be56f5`) | `90615b5` (semantic) | G2 `4ac0b1f` (semantic) |
+| --- | ---: | ---: | ---: |
+| Capture mode | `fixed_replay` | `fixed_replay` | `fixed_replay` |
+| Live document acquisition recall (L1) | `null` (fixed replay) | `null` (fixed replay) | `null` (fixed replay) |
+| Fixture target doc present (L1) | 26 / 26 (1.0000) | 26 / 26 (1.0000) | 26 / 26 (1.0000) |
+| Conditional passage retrieval recall (L2) | 0 / 26 (0.0000) | 0 / 26 (0.0000) | 0 / 26 (0.0000) |
+| Useful info coverage, answerable (L4) | 0 / 26 (0.0000) | 0 / 26 (0.0000) | 0 / 26 (0.0000) |
+| Useful info coverage, overall (L4) | 0 / 32 (0.0000) | 6 / 32 (0.1875) | 6 / 32 (0.1875) |
+| Correct decisive on source-grounded (L3) | 0 / 22 (0.0000) | 0 / 22 (0.0000) | 0 / 22 (0.0000) |
+| Incorrect decisive answers (L3) | 0 / 0 (`null`) | 0 / 0 (`null`) | 0 / 0 (`null`) |
+| Misleading research leads (L4) | 0 / 32 (0.0000) | 0 / 32 (0.0000) | 0 / 32 (0.0000) |
+| Citations produced (L6) | 0 (0 cases) | 0 (0 cases) | 0 (0 cases) |
+| Exact span rate among citations (L6) | `null` (0 produced) | `null` (0 produced) | `null` (0 produced) |
+| Citation integrity among cited cases (L6) | `null` (0 cited) | `null` (0 cited) | `null` (0 cited) |
+| Structural integrity case rate (L6) | 32 / 32 (1.0000) | 32 / 32 (1.0000) | 32 / 32 (1.0000) |
+| Dangling claim-request refs (L5) | 0 / 32 | 0 / 32 | 0 / 32 |
+| Clean abstention on unanswerable (L6) | 0 / 6 (0.0000) | 6 / 6 (1.0000) | 6 / 6 (1.0000) |
 
-- Held-out cases and captures live outside the repository and are verified against `heldout_manifest.json` (`bundle_sha256`: `8af635aefa00b930d9944a8bc306baf94a0496b53779df7654c090eba706df3b`) before every held-out run.
-- Do not share held-out questions, expected answers, or per-case held-out logs with implementation agents (G2, G3, R1, R2) before their candidate commit is frozen.
-- Report only `--aggregate-only` summaries back to implementation teams until a release decision is finalized with K2.
+### G2 `4ac0b1f` (semantic) breakdown with denominators
+
+#### Answerable vs unanswerable
+
+| Slice | Cases | Conditional retrieval recall | Useful coverage | Clean abstention | Incorrect decisive | Citations produced |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Answerable (`source_grounded` + `incomplete` + `ambiguous`) | 26 | 0 / 26 (0.0000) | 0 / 26 (0.0000) | n/a | 0 / 0 | 0 |
+| Unanswerable | 6 | n/a | 6 / 6 (1.0000) | 6 / 6 (1.0000) | 0 / 0 | 0 |
+
+#### By question language and cross-language direction
+
+| Slice | Cases | Answerable | Unanswerable | Conditional retrieval recall | Answerable useful coverage | Clean abstention (unans.) | Citations produced |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Question lang `en` | 17 | 13 | 4 | 0 / 13 (0.0000) | 0 / 13 (0.0000) | 4 / 4 (1.0000) | 0 |
+| Question lang `fr` | 15 | 13 | 2 | 0 / 13 (0.0000) | 0 / 13 (0.0000) | 2 / 2 (1.0000) | 0 |
+| Direction `en->en` | 10 | 7 | 3 | 0 / 7 (0.0000) | 0 / 7 (0.0000) | 3 / 3 (1.0000) | 0 |
+| Direction `en->fr` | 7 | 6 | 1 | 0 / 6 (0.0000) | 0 / 6 (0.0000) | 1 / 1 (1.0000) | 0 |
+| Direction `fr->en` | 6 | 5 | 1 | 0 / 5 (0.0000) | 0 / 5 (0.0000) | 1 / 1 (1.0000) | 0 |
+| Direction `fr->fr` | 9 | 8 | 1 | 0 / 8 (0.0000) | 0 / 8 (0.0000) | 1 / 1 (1.0000) | 0 |
+
+#### By domain
+
+| Domain | Cases | Answerable | Unanswerable | Conditional retrieval recall | Answerable useful coverage | Clean abstention (unans.) | Citations produced |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `economics_finance` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+| `education` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+| `environment` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+| `health` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+| `local_news` | 4 | 4 | 0 | 0 / 4 (0.0000) | 0 / 4 (0.0000) | n/a | 0 |
+| `public_policy` | 4 | 4 | 0 | 0 / 4 (0.0000) | 0 / 4 (0.0000) | n/a | 0 |
+| `science_tech` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+| `sports_events` | 4 | 3 | 1 | 0 / 3 (0.0000) | 0 / 3 (0.0000) | 1 / 1 (1.0000) | 0 |
+
+Both `90615b5` and G2's `4ac0b1f` produce 0 citations and 0/26 conditional retrieval recall across all 8 general citizen domains (`insufficient` / `no_direct_passage` on all 32 cases). Zero citations cannot be read as citation quality; it reflects complete abstention outside the narrow templates.
+
+## Held-out governance and K2 coordination
+
+- Held-out cases and captures live outside git and are verified against `heldout_manifest.json` (`bundle_sha256`: `8af635aefa00b930d9944a8bc306baf94a0496b53779df7654c090eba706df3b`) before every held-out run.
+- K2 retains exclusive responsibility for scoring frozen candidates on the held-out corpus.
+- Do not disclose held-out questions, expected answers, or individual held-out failures to R1, R2, G3, or G2 before the acceptance verdict is recorded.
