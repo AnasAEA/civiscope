@@ -1,0 +1,4 @@
+generated_benchmark_20_families/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
