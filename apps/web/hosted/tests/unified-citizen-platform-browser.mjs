@@ -317,6 +317,52 @@ async function startHostedServer(authEmulatorOrigin) {
   throw new Error("Hosted standalone server did not become ready");
 }
 
+async function assertResponsiveHeader(page, t, signedIn) {
+  const header = page.locator("header.cs-header");
+  const nav = header.locator("nav");
+  const menu = header.getByRole("button", { name: t("nav.menu"), exact: true });
+  const language = header.getByRole("group", { name: t("locale.switchLabel"), exact: true });
+  const accountAction = signedIn
+    ? nav.getByRole("button", { name: t("nav.signOut"), exact: true })
+    : nav.getByRole("link", { name: t("nav.signIn"), exact: true });
+  await accountAction.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [320, 768, 900, 1024, 1152, 1279, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [bar, localeSwitch] = await Promise.all([header.boundingBox(), language.boundingBox()]);
+    const context = `${t("nav.primary")}, ${signedIn ? "signed in" : "signed out"}, ${width}px`;
+    assert.ok(bar && localeSwitch, context);
+    assert.ok(bar.height <= 65, `Header exceeded its fixed height at ${context}`);
+    assert.ok(localeSwitch.x >= 0 && localeSwitch.x + localeSwitch.width <= width, `Language switch clipped at ${context}`);
+    assert.ok(localeSwitch.y >= bar.y && localeSwitch.y + localeSwitch.height <= bar.y + bar.height, context);
+
+    if (width < 1280) {
+      assert.equal(await menu.isVisible(), true, context);
+      assert.equal(await nav.isVisible(), false, context);
+      await menu.click();
+      await accountAction.waitFor();
+      assert.equal(await nav.locator('a[href="/investigations/new"]').isVisible(), true, context);
+      await menu.press("Escape");
+      assert.equal(await nav.isVisible(), false, context);
+      assert.equal(await menu.evaluate((button) => document.activeElement === button), true, context);
+    } else {
+      assert.equal(await menu.isVisible(), false, context);
+      assert.equal(await accountAction.isVisible(), true, context);
+      const links = await nav.locator("a, button").evaluateAll((items) => items.map((item) => {
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        const { top, bottom, right } = item.getBoundingClientRect();
+        return { top, bottom, right, lines: range.getClientRects().length, label: item.textContent };
+      }));
+      for (const link of links) {
+        assert.equal(link.lines, 1, `${link.label} wrapped at ${context}`);
+        assert.ok(link.top >= bar.y && link.bottom <= bar.y + bar.height && link.right <= localeSwitch.x, context);
+      }
+    }
+  }
+}
+
 async function main(locale) {
   const { t } = createTranslator(locale, locale === "fr" ? fr : en);
   const oppositeLocale = locale === "fr" ? "en" : "fr";
@@ -592,6 +638,7 @@ async function main(locale) {
     assert.ok(navLinks.some((l) => l.href === "/cases"), "Nav must include /cases");
     assert.ok(navLinks.some((l) => l.href === "/investigations/new"), "Nav must include /investigations/new");
     assert.ok(navLinks.some((l) => l.href === "/dashboard"), "Nav must include /dashboard");
+    await assertResponsiveHeader(page, t, false);
     const externalLiveLinks = await page.locator('a[href*="civiscope-live-web"]').count();
     assert.equal(externalLiveLinks, 0, "Homepage must not link to external civiscope-live-web");
     assert.ok(
@@ -630,6 +677,8 @@ async function main(locale) {
     await page.fill('input[type="password"]', "TestPassword123!");
     await page.getByRole("button", { name: t("login.signInEmail"), exact: true }).click();
     await page.waitForURL(`${origin}/dashboard`, { timeout: 15000 });
+    await page.goto(`${origin}/cases`);
+    await assertResponsiveHeader(page, t, true);
     console.log("PASS 4: Single Firebase sign-in lands in unified Citizen Portal (/dashboard)");
 
     // 5. Navigate back to /investigations/[id]?contribute=... — ZERO second sign-in prompt!
@@ -744,6 +793,7 @@ async function main(locale) {
     }
     console.log("PASS 10: Ordinary citizen routes show no invitation code or links to the old live site");
     console.log(`PASS ${locale.toUpperCase()}: 10 citizen journey checks with an opposing browser locale`);
+    console.log(`PASS ${locale.toUpperCase()}: header fits 320–1440px with and without sign-in`);
   } finally {
     await browser.close();
     child.kill("SIGTERM");

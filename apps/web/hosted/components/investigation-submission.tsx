@@ -210,6 +210,7 @@ export function InvestigationSubmission({
                 className="flex items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors duration-200"
                 data-phase={step.id}
                 data-state={step.state}
+                aria-current={step.state === "active" ? "step" : undefined}
                 style={
                   step.state === "active"
                     ? {
@@ -232,13 +233,22 @@ export function InvestigationSubmission({
                     <span className="text-ok">✓</span>
                   ) : step.state === "active" ? (
                     <span className="live-dot" />
+                  ) : step.state === "failed" ? (
+                    <span className="text-destructive">×</span>
                   ) : (
                     <span className="size-2 rounded-full bg-line-3" />
                   )}
                 </span>
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-[14px] font-semibold text-fg">{step.label}</p>
-                  <p className="text-[13px] leading-snug text-fg-2">{step.description}</p>
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-[14px] font-semibold text-fg">{step.label}</span>
+                    <span className={step.state === "failed" ? "text-[13px] font-medium text-destructive" : "text-[13px] text-fg-2"}>
+                      {t(`submit.phase.state.${step.state}`)}
+                    </span>
+                  </p>
+                  {step.state === "active" || (step.id === "finished" && step.state === "done") ? (
+                    <p className="text-[13px] leading-snug text-fg-2">{step.description}</p>
+                  ) : null}
                 </div>
               </li>
             ))}

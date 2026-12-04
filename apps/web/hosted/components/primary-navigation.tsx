@@ -61,15 +61,15 @@ function isActive(pathname: string, href: string) {
 }
 
 /**
- * Primary navigation: inline links from 768px, a toggled panel below it. The panel closes on navigation,
- * on Escape (focus returns to the toggle) and when focus leaves it.
+ * Keep the links inline only at desktop widths, where the longer French labels, account action and
+ * language switch fit on one row. The menu closes on navigation, Escape and when focus leaves it.
  */
 export function PrimaryNavigation({
   items,
-  mobileActions = [],
+  renderActions,
 }: {
   items: readonly NavItem[];
-  mobileActions?: readonly NavItem[];
+  renderActions?: (closeMenu: () => void) => ReactNode;
 }) {
   const hasWorkspace = useContext(WorkspaceNavigationContext);
   const { t } = useI18n();
@@ -80,7 +80,7 @@ export function PrimaryNavigation({
 
   return (
     <div
-      className="ml-auto md:ml-0 md:flex-1"
+      className="ml-auto xl:ml-0 xl:min-w-0 xl:flex-1"
       onBlur={(event) => {
         if (open && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -95,7 +95,7 @@ export function PrimaryNavigation({
       <button
         type="button"
         ref={toggle}
-        className="inline-flex h-11 items-center gap-2 rounded-md border border-line-2 px-3.5 text-sm font-medium text-fg transition-colors hover:bg-fg/5 md:h-9 md:hidden"
+        className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-2 px-2.5 text-sm font-medium text-fg transition-colors hover:bg-fg/5 xl:hidden"
         aria-expanded={open}
         aria-controls="hosted-primary-navigation"
         onClick={() => setOpen(!open)}
@@ -108,9 +108,9 @@ export function PrimaryNavigation({
         aria-label={t("nav.primary")}
         data-open={open}
         className={cn(
-          "md:flex md:items-center md:gap-7",
-          "max-md:fixed max-md:inset-x-0 max-md:top-16 max-md:z-50 max-md:hidden max-md:flex-col max-md:border-b max-md:border-line max-md:bg-bg max-md:px-4 max-md:pb-4 max-md:pt-1 max-md:shadow-lg",
-          "max-md:data-[open=true]:flex",
+          "xl:flex xl:items-center xl:gap-7",
+          "max-xl:fixed max-xl:inset-x-0 max-xl:top-16 max-xl:z-50 max-xl:hidden max-xl:max-h-[calc(100dvh-var(--header-h))] max-xl:flex-col max-xl:overflow-y-auto max-xl:border-b max-xl:border-line max-xl:bg-bg max-xl:px-4 max-xl:pb-4 max-xl:pt-1 max-xl:shadow-lg",
+          "max-xl:data-[open=true]:flex",
         )}
       >
         {links.map(({ href, label }) => {
@@ -122,8 +122,8 @@ export function PrimaryNavigation({
               aria-current={active ? "page" : undefined}
               onClick={() => setOpen(false)}
               className={cn(
-                "text-[15px] transition-colors hover:text-fg",
-                "max-md:flex max-md:h-12 max-md:items-center max-md:border-b max-md:border-line max-md:text-[17px]",
+                "text-[15px] transition-colors hover:text-fg xl:shrink-0 xl:whitespace-nowrap",
+                "max-xl:flex max-xl:min-h-12 max-xl:shrink-0 max-xl:items-center max-xl:border-b max-xl:border-line max-xl:text-[17px]",
                 active ? "font-medium text-fg" : "text-fg-2",
               )}
             >
@@ -131,23 +131,11 @@ export function PrimaryNavigation({
             </Link>
           );
         })}
-        {mobileActions.map(({ href, label }) => {
-          const active = isActive(pathname, href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              onClick={() => setOpen(false)}
-              className={cn(
-                "md:hidden flex h-12 items-center border-b border-line text-[17px] transition-colors hover:text-fg",
-                active ? "font-medium text-fg" : "text-fg-2",
-              )}
-            >
-              {label}
-            </Link>
-          );
-        })}
+        {renderActions ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-4 pt-3 xl:ml-auto xl:pt-0">
+            {renderActions(() => setOpen(false))}
+          </div>
+        ) : null}
       </nav>
     </div>
   );

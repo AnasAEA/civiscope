@@ -632,9 +632,9 @@ async function main() {
           mode: "live",
           state: "failed",
           phase: "finished",
-          progress: 0,
+          progress: 100,
           elapsed_seconds: 3,
-          has_result: false,
+          has_result: true,
           error: "seed_unavailable",
           slot_held: false,
           visibility: "private",
@@ -654,12 +654,51 @@ async function main() {
     await runAxeAudit(page, "desktop-unconfirmed-1440");
     await page.getByRole("button", { name: /^Submit again$/i }).click();
 
-    // Verify failed-job recovery ("Edit and try again" restores preserved input)
+    const progressPanel = page.locator('[data-section="submission-progress"]');
+    async function assertTerminalPhases(expected) {
+      await progressPanel.waitFor({ state: "visible" });
+      assert.deepEqual(await progressPanel.locator("[data-phase]").evaluateAll((steps) => steps.map((step) => step.dataset.state)), expected);
+      assert.equal(await progressPanel.locator('[aria-current="step"]').count(), 0);
+    }
+
+    await assertTerminalPhases(["done", "failed", "skipped", "skipped"]);
+    assert.match(await progressPanel.locator('[data-phase="collecting"]').innerText(), /Failed/);
+    assert.doesNotMatch(await progressPanel.innerText(), /Ready/);
+    await page.getByRole("button", { name: "Français", exact: true }).click();
+    await progressPanel.locator('[data-phase="collecting"]').getByText("Échec", { exact: true }).waitFor();
+    assert.match(await progressPanel.locator('[data-phase="finished"]').innerText(), /Publication du dossier/);
+    assert.doesNotMatch(await progressPanel.innerText(), /Prête/);
+    await page.getByRole("button", { name: "English", exact: true }).click();
+
+    // Failed and cancelled runs can be edited without losing the source or question.
     await page.getByRole("button", { name: /Edit and try again/i }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: /Edit and try again/i }).click();
     await urlInput.waitFor({ state: "visible" });
     assert.equal(await urlInput.inputValue(), "https://www.nasa.gov/news-release/dart-impact/");
     assert.equal(await questionInput.inputValue(), "Check orbital period reduction figure.");
+
+    for (const [state, error, expected] of [
+      ["failed", "analyzing_failed", ["done", "unknown", "failed", "skipped"]],
+      ["cancelled", null, ["unknown", "unknown", "unknown", "skipped"]],
+    ]) {
+      postHandler = (route) => route.fulfill({ status: 202, json: {
+        id: state === "failed" ? "f".repeat(32) : "c".repeat(32),
+        mode: "live",
+        state,
+        phase: "finished",
+        progress: 100,
+        elapsed_seconds: 3,
+        has_result: false,
+        error,
+        slot_held: false,
+        visibility: "private",
+      } });
+      await submitBtn.click();
+      await assertTerminalPhases(expected);
+      assert.doesNotMatch(await progressPanel.innerText(), /Ready/);
+      await page.getByRole("button", { name: /Edit and try again/i }).click();
+      await urlInput.waitFor({ state: "visible" });
+    }
 
     // 5. Duplicate submission prevention while in flight
     let inFlightCount = 0;
@@ -693,6 +732,8 @@ async function main() {
       }
     });
     await page.getByRole("link", { name: /^Open investigation$/i }).waitFor({ state: "visible" });
+    await assertTerminalPhases(["done", "done", "done", "done"]);
+    assert.match(await progressPanel.locator('[data-phase="finished"]').innerText(), /Ready/);
     assert.equal(inFlightCount, 1, "Concurrent duplicate submission must be prevented");
 
     // 5b. The gateway reserved the job, but the browser only saw a 503 from the proxy. The page

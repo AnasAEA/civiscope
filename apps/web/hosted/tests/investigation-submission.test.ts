@@ -159,7 +159,7 @@ describe("submission draft persistence", () => {
 
 describe("buildSubmissionPhases", () => {
   it("reflects real phases in order without fabricated progress percentages", () => {
-    const collecting = buildSubmissionPhases({ phase: "collecting", state: "running" }, english);
+    const collecting = buildSubmissionPhases({ phase: "collecting", state: "running", error: null }, english);
     assert.deepEqual(
       collecting.map((s) => [s.id, s.state]),
       [
@@ -169,9 +169,47 @@ describe("buildSubmissionPhases", () => {
         ["finished", "pending"],
       ]
     );
+  });
 
-    const completed = buildSubmissionPhases({ phase: "finished", state: "complete" }, english);
-    assert.ok(completed.every((s) => s.state === "done"));
+  it("marks every stage complete after a successful publication", () => {
+    for (const state of ["complete", "partial"] as const) {
+      const completed = buildSubmissionPhases({ phase: "finished", state, error: null }, english);
+      assert.deepEqual(completed.map((step) => step.state), ["done", "done", "done", "done"]);
+      assert.equal(completed.at(-1)?.label, "Ready");
+    }
+  });
+
+  it("marks seed collection failed and later stages skipped for a finished failure", () => {
+    const failed = buildSubmissionPhases({ phase: "finished", state: "failed", error: "seed_unavailable" }, english);
+    assert.deepEqual(failed.map((step) => step.state), ["done", "failed", "skipped", "skipped"]);
+    assert.equal(failed.at(-1)?.label, "Dossier publication");
+  });
+
+  it("does not mark the queue complete when a collector launch may have been rejected", () => {
+    const failed = buildSubmissionPhases({ phase: "finished", state: "failed", error: "collecting_failed" }, english);
+    assert.deepEqual(failed.map((step) => step.state), ["unknown", "failed", "skipped", "skipped"]);
+  });
+
+  it("marks analysis failed when the gateway identifies the stage", () => {
+    const failed = buildSubmissionPhases({ phase: "finished", state: "failed", error: "analyzing_failed" }, english);
+    assert.deepEqual(failed.map((step) => step.state), ["done", "unknown", "failed", "skipped"]);
+  });
+
+  it("keeps collection unconfirmed until a job publishes a usable result", () => {
+    const analyzing = buildSubmissionPhases({ phase: "analyzing", state: "running", error: null }, english);
+    assert.deepEqual(analyzing.map((step) => step.state), ["done", "unknown", "active", "pending"]);
+  });
+
+  it("leaves earlier phases unconfirmed when the gateway omitted the stopping stage", () => {
+    for (const state of ["cancelled", "failed"] as const) {
+      const stopped = buildSubmissionPhases({ phase: "finished", state, error: null }, english);
+      assert.deepEqual(stopped.map((step) => step.state), ["unknown", "unknown", "unknown", "skipped"]);
+    }
+  });
+
+  it("shows cancellation at the last stage when the gateway still names it", () => {
+    const cancelled = buildSubmissionPhases({ phase: "collecting", state: "cancelled", error: null }, english);
+    assert.deepEqual(cancelled.map((step) => step.state), ["done", "cancelled", "skipped", "skipped"]);
   });
 });
 
