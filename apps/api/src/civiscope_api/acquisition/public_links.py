@@ -60,7 +60,11 @@ class PublicLinkSource:
                 continue
             hint = f"{link.anchor_text} {url_words(link.url)}"
             score = relevance(vocabulary, hint)
-            scope = self.question_focus.search_score(hint) if self.question_focus else 0
+            scope = (
+                self.question_focus.search_score(hint, url=link.url) if self.question_focus else 0
+            )
+            if self.question_focus is not None and scope < 0:
+                continue
             if score >= MIN_DISCOVERY_RELEVANCE:
                 choices.add((-scope, origin_of(link.url) == parent_origin, -score, link.url))
 
