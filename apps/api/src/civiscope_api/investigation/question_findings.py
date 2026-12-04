@@ -21,7 +21,6 @@ from civiscope_api.acquisition.question_focus import (
     navigation,
     question_terms,
 )
-from civiscope_api.acquisition.urls import origin_of
 from civiscope_api.claim_comparison.semantic.models import Encoder
 from civiscope_api.claim_comparison.semantic.pipeline import seed_artifact
 from civiscope_api.claim_comparison.semantic.text import Unit
@@ -671,58 +670,21 @@ def retrieve_question_passages(
     encoder: Encoder | None,
     deadline: float,
 ) -> tuple[EvidenceSpan, ...] | None:
-    """Rank saved passages for reading. None means retrieval was unavailable."""
+    """Rank and validate saved passages for reading. None means retrieval was unavailable."""
+    from civiscope_api.acquisition.question_focus import meaningful_question
+    from civiscope_api.investigation.question_retrieval import retrieve_validated_context
+
     if encoder is None or monotonic() >= deadline:
         return None
     seed = seed_artifact(run, artifacts)
-    if seed is None:
+    if seed is None or not meaningful_question(question):
         return ()
-    scope = Scope.from_question(question, seed)
-    literal_terms = frozenset()
-    if scope.kind == "unknown":
-        literal_terms = _literal_terms(question)
-        if sum(any(char.isalpha() for char in term) for term in literal_terms) < 2:
-            return ()
-    if scope.kind == "measure":
-        asked = scope.focus.cues
-        if "forecast" in asked or _INDEX_COMPONENT.search(fold(question)):
-            return ()
-        if "cpi" in asked and len(scope.markets) != 1:
-            return ()
-        if "temperature" in asked:
-            normalized = fold(question)
-            if not _PREINDUSTRIAL.search(normalized):
-                return ()
-            scope_words = _TEMPERATURE_QUESTION_WORDS.sub("", _PREINDUSTRIAL.sub("", normalized))
-            if re.search(r"[^\W\d_]", scope_words):
-                return ()
-    candidates = _candidates(run, scope, artifacts, literal_terms)
-    if monotonic() >= deadline:
-        return None
-    if not candidates:
-        return ()
-    query = encoder.embed([f"query: {question} {scope.event}"])[0]
-    ranked = []
-    for begin in range(0, len(candidates), 16):
-        if monotonic() >= deadline:
-            return None
-        batch = candidates[begin : begin + 16]
-        scores = encoder.embed([f"passage: {unit.text}" for unit in batch]) @ query
-        ranked.extend(zip(scores, batch, strict=True))
-    if monotonic() >= deadline:
-        return None
-
-    passages = []
-    shown: set[str] = set()
-    sources: set[str] = set()
-    for _, unit in sorted(ranked, key=lambda row: -row[0]):
-        key = fold(unit.text)
-        source = origin_of(unit.artifact.source_url)
-        if key in shown or source in sources:
-            continue
-        passages.append(unit.artifact.span(unit.start, unit.end))
-        shown.add(key)
-        sources.add(source)
-        if len(passages) >= MAX_ITEMS:
-            break
-    return tuple(passages)
+    return retrieve_validated_context(
+        run,
+        artifacts,
+        question,
+        encoder,
+        deadline,
+        metadata_fn=metadata,
+        sentences_fn=sentences,
+    )

@@ -25,11 +25,13 @@ _TITLES = {
         "award": "Find the official result for this award category",
         "measure": "Find the original release for this measure and period",
         "event": "Find a source recording when or where this event took place",
+        "unknown": "Find a primary source directly addressing this question",
     },
     "fr": {
         "award": "Trouver le résultat officiel pour cette catégorie",
         "measure": "Trouver la publication d’origine pour cet indicateur et cette période",
         "event": "Trouver une source établissant quand ou où l’événement a eu lieu",
+        "unknown": "Trouver une source primaire répondant directement à cette question",
     },
 }
 _WORDING = {

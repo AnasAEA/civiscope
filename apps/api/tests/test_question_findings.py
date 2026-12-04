@@ -477,8 +477,8 @@ def test_question_codes_do_not_forward_free_text(monkeypatch, demo):
         ),
         (
             "Who approved the Riverton bridge budget in 2024?",
-            "fr",
-            "Le conseil de Riverton a approuvé le budget de l’école en 2024.",
+            "en",
+            "The Oakridge council approved the park lighting plan in 2024.",
             None,
         ),
         (
@@ -499,9 +499,13 @@ def test_research_leads_outside_specialized_topics(
     if needle:
         assert findings["status"] == "partial"
         assert needle in findings["passages"][0]["span"]["quote"]
+        assert bundle["evidence_requests"]["requests"] == []
     else:
         assert findings["status"] == "insufficient"
-    assert bundle["evidence_requests"]["requests"] == []
+        assert len(bundle["evidence_requests"]["requests"]) == 1
+        assert findings["actionable_request_ids"] == [
+            bundle["evidence_requests"]["requests"][0]["request_id"]
+        ]
 
 
 def test_french_metadata_and_numbers():
