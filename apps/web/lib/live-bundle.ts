@@ -97,6 +97,26 @@ export type LiveRunBudget = {
   maxElapsedSeconds: number;
 };
 
+export type QuestionFindingsStatus = "sufficient" | "partial" | "conflicting" | "insufficient";
+export type QuestionFindingsReason =
+  | "direct_passages"
+  | "scope_incomplete"
+  | "incompatible_passages"
+  | "no_direct_passage"
+  | "retrieval_unavailable";
+
+export type QuestionFindings = {
+  contract: "question-findings-1";
+  method: { name: "civiscope-question-findings"; version: "1" };
+  version_record_id: string;
+  machine_version_id: string;
+  question_ref: string;
+  status: QuestionFindingsStatus;
+  reason: QuestionFindingsReason;
+  passages: { role: "answer" | "context"; span: EvidenceSpan }[];
+  actionable_request_ids: string[];
+};
+
 export type ParsedLiveBundle = {
   format: 1;
   seedUrl: string;
@@ -121,10 +141,77 @@ export type ParsedLiveBundle = {
   evidenceRequests: EvidenceRequestsView | null;
   claimComparisons: ClaimComparisonSidecar | null;
   comparisonProfile: ComparisonProfile | null;
+  // Missing on historical bundles, null when the sidecar could not be validated.
+  questionFindings?: QuestionFindings | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseQuestionFindings(
+  raw: unknown,
+  versionRecordId: string | null,
+  machineVersionId: string | undefined,
+  artifactTexts: ArtifactTextLookup
+): QuestionFindings | null {
+  if (
+    !isRecord(raw) || raw.contract !== "question-findings-1" ||
+    !isRecord(raw.method) || raw.method.name !== "civiscope-question-findings" || raw.method.version !== "1" ||
+    !versionRecordId || raw.version_record_id !== versionRecordId ||
+    !machineVersionId || raw.machine_version_id !== machineVersionId ||
+    typeof raw.question_ref !== "string" || !raw.question_ref.trim() ||
+    !Array.isArray(raw.passages) || raw.passages.length > 3 ||
+    !Array.isArray(raw.actionable_request_ids) ||
+    !raw.actionable_request_ids.every((id): id is string => typeof id === "string" && id.length > 0)
+  ) return null;
+
+  const { status, reason } = raw;
+  if (!(
+    (status === "sufficient" && reason === "direct_passages") ||
+    (status === "partial" && reason === "scope_incomplete") ||
+    (status === "conflicting" && reason === "incompatible_passages") ||
+    (status === "insufficient" && (reason === "no_direct_passage" || reason === "retrieval_unavailable"))
+  )) return null;
+
+  const passages: QuestionFindings["passages"] = [];
+  for (const item of raw.passages) {
+    if (!isRecord(item) || (item.role !== "answer" && item.role !== "context") || !isRecord(item.span)) return null;
+    const { artifact_version_id, start, end, quote } = item.span;
+    if (
+      typeof artifact_version_id !== "string" || typeof quote !== "string" || !quote.trim() ||
+      typeof start !== "number" || typeof end !== "number" ||
+      !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start
+    ) return null;
+    const text = artifactTexts.get(artifact_version_id);
+    if (!text || Array.from(quote).length !== end - start || Array.from(text).slice(start, end).join("") !== quote) {
+      return null;
+    }
+    if (passages.some(({ span }) => span.artifact_version_id === artifact_version_id && span.start === start && span.end === end)) {
+      return null;
+    }
+    passages.push({ role: item.role, span: { artifact_version_id, start, end, quote } });
+  }
+
+  const answers = passages.filter(({ role }) => role === "answer").length;
+  if (
+    (status === "sufficient" && answers === 0) ||
+    (status === "partial" && passages.length === 0) ||
+    (status === "conflicting" && answers < 2) ||
+    (status === "insufficient" && answers > 0)
+  ) return null;
+
+  return {
+    contract: raw.contract,
+    method: { name: raw.method.name, version: raw.method.version },
+    version_record_id: versionRecordId,
+    machine_version_id: machineVersionId,
+    question_ref: raw.question_ref,
+    status,
+    reason,
+    passages,
+    actionable_request_ids: raw.actionable_request_ids,
+  };
 }
 
 function hostOf(rawUrl: string): string {
@@ -314,6 +401,10 @@ export function parseLiveAnalysisBundle(
       ? parsers.parseComparisonProfile(raw.comparison_profile)
       : null;
 
+  const questionFindings = raw.question_findings === undefined
+    ? undefined
+    : parseQuestionFindings(raw.question_findings, versionRecordId, investigation?.version.machine_version_id, artifactTexts);
+
   const runConnector =
     typeof runResult.connector === "string" && runResult.connector.length > 0
       ? runResult.connector
@@ -341,5 +432,6 @@ export function parseLiveAnalysisBundle(
     evidenceRequests,
     claimComparisons,
     comparisonProfile,
+    ...(questionFindings !== undefined ? { questionFindings } : {}),
   };
 }

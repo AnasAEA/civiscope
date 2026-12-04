@@ -29,6 +29,9 @@ import {
 } from "firebase/auth";
 
 import type { CitizenClientConfig } from "./citizen-config";
+import type { MessageKey } from "@/lib/i18n/en";
+import { english } from "@/lib/i18n/english";
+import type { Translator } from "@/lib/i18n/translator";
 import { passwordPolicyError, passwordPolicyHint } from "./citizen-password";
 import { SessionProviderError, validatedIdToken } from "./session-provider";
 
@@ -352,43 +355,32 @@ export function firebaseErrorCode(error: unknown): string | null {
   return null;
 }
 
-export function mapFirebaseAuthError(error: unknown): string {
-  const code = firebaseErrorCode(error);
-  switch (code) {
-    case "auth/account-exists-with-different-credential":
-      return "An account already exists for this address using a different sign-in method. Sign in with the method you used first.";
-    case "auth/invalid-credential":
-    case "auth/wrong-password":
-    case "auth/user-not-found":
-      return "Email address or password is not valid.";
-    case "auth/email-already-in-use":
-      return "An account with this email address already exists. Sign in or reset your password.";
-    case "auth/weak-password":
-    case "auth/password-does-not-meet-requirements":
-      return "Password does not meet the minimum security requirements.";
-    case "auth/admin-restricted-operation":
-      return SIGN_UP_CLOSED_MESSAGE;
-    case "auth/operation-not-allowed":
-      return "This sign-in method isn't available on Civiscope right now.";
-    case "auth/user-disabled":
-      return "This account has been disabled. Contact the platform operator if you need help.";
-    case "auth/too-many-requests":
-      return "Too many attempts. Wait a moment before trying again.";
-    case "auth/popup-closed-by-user":
-    case "auth/cancelled-popup-request":
-      return "Google sign-in was closed before finishing. Try again when ready.";
-    case "auth/popup-blocked":
-      return "Your browser blocked the sign-in popup. Allow popups for this site and try again.";
-    case "auth/expired-action-code":
-      return "This link has expired. Request a new email from the recovery page.";
-    case "auth/invalid-action-code":
-      return "This link is invalid or has already been used.";
-    case "auth/requires-recent-login":
-      return "Please confirm your sign-in again to complete this sensitive action.";
-    case "auth/network-request-failed":
-      return "Could not reach the authentication service. Check your connection or emulator status.";
-    default:
-      if (error instanceof Error && error.message) return error.message;
-      return "Authentication could not be completed. Try again.";
-  }
+const AUTH_ERROR_KEYS: Readonly<Record<string, MessageKey>> = {
+  "auth/account-exists-with-different-credential": "authError.differentCredential",
+  "auth/invalid-credential": "authError.invalidCredential",
+  "auth/wrong-password": "authError.invalidCredential",
+  "auth/user-not-found": "authError.invalidCredential",
+  "auth/email-already-in-use": "authError.emailInUse",
+  "auth/weak-password": "authError.weakPassword",
+  "auth/password-does-not-meet-requirements": "authError.weakPassword",
+  "auth/admin-restricted-operation": "authError.signUpClosed",
+  "auth/operation-not-allowed": "authError.notAllowed",
+  "auth/user-disabled": "authError.disabled",
+  "auth/too-many-requests": "authError.tooMany",
+  "auth/popup-closed-by-user": "authError.popupClosed",
+  "auth/cancelled-popup-request": "authError.popupClosed",
+  "auth/popup-blocked": "authError.popupBlocked",
+  "auth/expired-action-code": "authError.expiredLink",
+  "auth/invalid-action-code": "authError.invalidLink",
+  "auth/requires-recent-login": "authError.recentLogin",
+  "auth/network-request-failed": "authError.network",
+};
+
+/** A Firebase Auth failure in the reader's language. Without a translator (admin console) it is English. */
+export function mapFirebaseAuthError(error: unknown, tr: Translator = english): string {
+  const key = AUTH_ERROR_KEYS[firebaseErrorCode(error) ?? ""];
+  if (key) return tr.t(key);
+  // An unrecognised error keeps its own (English) message in English, and a generic one in French.
+  if (tr.locale === "en" && error instanceof Error && error.message) return error.message;
+  return tr.t("authError.default");
 }

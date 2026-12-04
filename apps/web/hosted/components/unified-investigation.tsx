@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { EvidenceReaderContent } from "@/components/evidence-reader-content";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n/react";
+import type { Translator } from "@/lib/i18n/translator";
 import {
   parseClaimComparisonSidecar,
   parseComparisonProfile,
@@ -56,12 +58,12 @@ import {
   fetchLiveJobResult,
   isAbortError,
   LiveApiError,
-  liveApiErrorMessage,
   startLiveInvestigation,
   submitLiveContribution,
   updateLiveVisibility,
   type LiveJobSummary,
 } from "../lib/live-api-client";
+import { errorText, liveErrorText, visibilityText } from "../lib/live-i18n";
 import { GoogleMark } from "./google-mark";
 import { DossierWorkspace, type InvestigationTabId } from "./investigation/dossier-workspace";
 import { contributionAccessNote, type ContributionAccess } from "./investigation/open-questions";
@@ -77,35 +79,13 @@ const PARSERS = {
   parseComparisonProfile,
 };
 
-const VISIBILITY_OPTIONS: Array<{
-  value: LiveVisibility;
-  label: string;
-  description: string;
-}> = [
-  {
-    value: "private",
-    label: "Private",
-    description: "Only visible to you in your Citizen Portal. Never listed in the public directory.",
-  },
-  {
-    value: "public_read",
-    label: "Public — read only",
-    description: "Anyone can read the saved pages, citations, and versions. Only you can add sources.",
-  },
-  {
-    value: "public_open",
-    label: "Public — open to contributions",
-    description: "Listed publicly and accepts primary-source contributions from signed-in citizens.",
-  },
-];
+const VISIBILITY_OPTIONS = ["private", "public_read", "public_open"] as const satisfies readonly LiveVisibility[];
 
-function stageLabel(phase: LiveJobSummary["phase"], mode: LiveJobSummary["mode"]): string {
-  if (phase === "queued") return mode === "contribute" ? "Source submitted" : "Investigation queued";
-  if (phase === "collecting") {
-    return mode === "contribute" ? "Retrieving the submitted source" : "Collecting linked public pages";
-  }
-  if (phase === "analyzing") return "Examining claims, citations, and saved evidence";
-  return "Investigation ready";
+function stageLabel(tr: Translator, phase: LiveJobSummary["phase"], mode: LiveJobSummary["mode"]): string {
+  if (phase === "queued") return tr.t(mode === "contribute" ? "live.stage.sourceSubmitted" : "live.stage.queued");
+  if (phase === "collecting") return tr.t(mode === "contribute" ? "live.stage.retrieving" : "live.stage.collecting");
+  if (phase === "analyzing") return tr.t("live.stage.analyzing");
+  return tr.t("submit.status.readyTitle");
 }
 
 function isActiveJob(job: LiveJobSummary | null): boolean {
@@ -127,6 +107,13 @@ export function UnifiedInvestigation({
   initialTab?: InvestigationTabId;
   citizenConfig: CitizenClientConfig | null;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // Callbacks read the current language through a ref, so switching language never refetches the dossier.
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  }, [tr]);
   const [authReady, setAuthReady] = useState(!citizenConfig);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -166,7 +153,7 @@ export function UnifiedInvestigation({
 
   // Visibility update state
   const [visBusy, setVisBusy] = useState(false);
-  const [visNotice, setVisNotice] = useState("");
+  const [visNotice, setVisNotice] = useState<LiveVisibility | null>(null);
   const [visError, setVisError] = useState("");
 
   // Contextual contribution state
@@ -174,7 +161,7 @@ export function UnifiedInvestigation({
   const [contribUrl, setContribUrl] = useState("");
   const [contribBusy, setContribBusy] = useState(false);
   const [contribError, setContribError] = useState("");
-  const [contribNotice, setContribNotice] = useState("");
+  const [contributionNoticeVersion, setContributionNoticeVersion] = useState<number | null>(null);
   // The source this page submitted, so the version it produced can explain what changed.
   const [contribution, setContribution] = useState<{
     requestId: string;
@@ -248,7 +235,7 @@ export function UnifiedInvestigation({
         const parsed = parseLiveAnalysisBundle(raw, PARSERS);
         const expectedRecord = summary.versions?.find((item) => item.version === resolvedVersion)?.version_record_id;
         if (parsed && expectedRecord && parsed.versionRecordId && parsed.versionRecordId !== expectedRecord) {
-          setLoadError(`The server answered with a different version than Version ${resolvedVersion}. Reload the page.`);
+          setLoadError(trRef.current.t("live.error.versionMismatch", { version: resolvedVersion ?? "" }));
           return null;
         }
         activeVersionRef.current = resolvedVersion;
@@ -269,7 +256,7 @@ export function UnifiedInvestigation({
         return parsed;
       } catch (err) {
         if (!isCurrent() || isAbortError(err)) return null;
-        setLoadError(err instanceof Error ? err.message : "Could not load that version.");
+        setLoadError(errorText(trRef.current, err, "live.error.loadVersion"));
         return null;
       } finally {
         if (isCurrent()) {
@@ -293,7 +280,7 @@ export function UnifiedInvestigation({
     try {
       await signInCitizenWithGoogle(citizenConfig, true);
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
+      setAuthError(mapFirebaseAuthError(err, trRef.current));
     } finally {
       setAuthBusy(false);
     }
@@ -321,7 +308,7 @@ export function UnifiedInvestigation({
         if (err instanceof LiveApiError && err.status === 404) {
           setNotFoundError(true);
         } else {
-          setLoadError(err instanceof Error ? err.message : "Could not load this investigation.");
+          setLoadError(errorText(trRef.current, err, "live.error.load"));
         }
       })
       .finally(() => {
@@ -344,14 +331,14 @@ export function UnifiedInvestigation({
           const nextVer = next.latest_version ?? null;
           const loaded = await loadBundle(next, nextVer, token);
           if (loaded && next.mode === "contribute" && next.state === "complete") {
-            setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
+            setContributionNoticeVersion(nextVer ?? 2);
             setContribution((current) => (current && current.version === null ? { ...current, version: nextVer } : current));
             setSelectedRequestId(null);
             setContribUrl("");
           } else if (next.mode === "contribute" && (next.state === "failed" || next.state === "cancelled")) {
             setContribution((current) =>
               current && current.version === null
-                ? { ...current, error: next.state === "cancelled" ? "The contribution was cancelled." : liveApiErrorMessage(next.error) }
+                ? { ...current, error: next.state === "cancelled" ? trRef.current.t("live.contribute.cancelled") : liveErrorText(trRef.current, next.error) }
                 : current
             );
           }
@@ -423,7 +410,7 @@ export function UnifiedInvestigation({
     async (attempt: SubmissionAttempt, knownToken?: string | null) => {
       const token = knownToken ?? (await getToken());
       if (!token) {
-        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }, trRef.current));
         return;
       }
       let jobId = attempt.state === "accepted" ? attempt.jobId : null;
@@ -432,12 +419,12 @@ export function UnifiedInvestigation({
         try {
           mine = await fetchMyInvestigations(token);
         } catch {
-          setStartError(unconfirmedSubmissionFeedback("lookup_failed"));
+          setStartError(unconfirmedSubmissionFeedback("lookup_failed", trRef.current));
           return;
         }
         const found = findSubmittedJob(attempt, mine);
         if (!found) {
-          setStartError(unconfirmedSubmissionFeedback("not_listed"));
+          setStartError(unconfirmedSubmissionFeedback("not_listed", trRef.current));
           return;
         }
         jobId = found.id;
@@ -531,8 +518,8 @@ export function UnifiedInvestigation({
         classifySubmissionError({
           status: 422,
           code: "invalid_public_url",
-          message: check.error,
-        })
+          message: tr.locale === "en" ? check.error : t("liveError.invalid_public_url"),
+        }, tr)
       );
       return;
     }
@@ -542,7 +529,7 @@ export function UnifiedInvestigation({
       let activeUser = user;
       if (!activeUser) {
         if (!citizenConfig) {
-          setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+          setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }, tr));
           return;
         }
         setAuthBusy(true);
@@ -550,7 +537,7 @@ export function UnifiedInvestigation({
           activeUser = await signInCitizenWithGoogle(citizenConfig, true);
           setUser(activeUser);
         } catch (err) {
-          setAuthError(mapFirebaseAuthError(err));
+          setAuthError(mapFirebaseAuthError(err, trRef.current));
           return;
         } finally {
           setAuthBusy(false);
@@ -558,7 +545,7 @@ export function UnifiedInvestigation({
       }
 
       if (!citizenConfig || !activeUser) {
-        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }, tr));
         return;
       }
 
@@ -570,7 +557,7 @@ export function UnifiedInvestigation({
         token = null;
       }
       if (!token) {
-        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }));
+        setStartError(classifySubmissionError({ status: 401, code: "sign_in_required" }, tr));
         return;
       }
 
@@ -632,15 +619,15 @@ export function UnifiedInvestigation({
           classifySubmissionError({
             status: err.status,
             code: err.code,
-            message: err.message,
+            message: liveErrorText(tr, err.code, err.retryAfter),
             retryAfter: err.retryAfter,
-          })
+          }, tr)
         );
       } else {
         setStartError(
           classifySubmissionError({
-            message: err instanceof Error ? err.message : "Could not start the investigation.",
-          })
+            message: err instanceof Error ? err.message : t("submit.error.fallback"),
+          }, tr)
         );
       }
     } finally {
@@ -684,20 +671,19 @@ export function UnifiedInvestigation({
   async function handleVisibilityChange(nextVisibility: LiveVisibility) {
     if (!jobId) return;
     setVisError("");
-    setVisNotice("");
+    setVisNotice(null);
     const token = await getToken();
     if (!token) {
-      setVisError("Sign in with Google to update visibility.");
+      setVisError(t("live.visibility.signIn"));
       return;
     }
     setVisBusy(true);
     try {
       const updated = await updateLiveVisibility(jobId, nextVisibility, token);
       setJob(updated);
-      const meta = visibilityMeta(nextVisibility);
-      setVisNotice(`Visibility updated to ${meta.label}.`);
+      setVisNotice(nextVisibility);
     } catch (err) {
-      setVisError(err instanceof Error ? err.message : "Could not update visibility.");
+      setVisError(errorText(tr, err, "live.visibility.failed"));
     } finally {
       setVisBusy(false);
     }
@@ -707,20 +693,20 @@ export function UnifiedInvestigation({
     event.preventDefault();
     if (!jobId || !selectedRequestId || !job) return;
     setContribError("");
-    setContribNotice("");
+    setContributionNoticeVersion(null);
     const versionRecordId = bundle?.versionRecordId;
     if (!versionRecordId) {
-      setContribError("Reload the investigation before submitting a source.");
+      setContribError(t("live.contribute.reload"));
       return;
     }
     const check = validateLiveSeedUrl(contribUrl);
     if (!check.ok) {
-      setContribError(check.error);
+      setContribError(tr.locale === "en" ? check.error : t("liveError.invalid_public_url"));
       return;
     }
     const token = await getToken();
     if (!token) {
-      setContribError("Sign in with Google to contribute a primary source.");
+      setContribError(t("live.contribute.signIn"));
       return;
     }
     setContribBusy(true);
@@ -739,13 +725,13 @@ export function UnifiedInvestigation({
       if (!isActiveJob(updated)) {
         const nextVer = updated.latest_version ?? null;
         await loadBundle(updated, nextVer, token);
-        setContribNotice(`Contribution incorporated in Version ${nextVer ?? 2}.`);
+        setContributionNoticeVersion(nextVer ?? 2);
         setContribution((current) => (current ? { ...current, version: nextVer } : current));
         setSelectedRequestId(null);
         setContribUrl("");
       }
     } catch (err) {
-      setContribError(err instanceof Error ? err.message : "Could not submit contribution.");
+      setContribError(errorText(tr, err, "live.contribute.failed"));
     } finally {
       setContribBusy(false);
     }
@@ -775,7 +761,7 @@ export function UnifiedInvestigation({
       const parsed = parseLiveAnalysisBundle(raw, PARSERS);
       const expected = job.versions?.find((item) => item.version === version)?.version_record_id;
       if (!parsed || (expected && parsed.versionRecordId !== expected)) {
-        throw new Error("The earlier version did not match its published record.");
+        throw new Error(trRef.current.t("live.versionMismatch"));
       }
       setLoadedBundles((current) => ({ ...current, [version]: parsed }));
       setPreviousLoad(null);
@@ -794,7 +780,7 @@ export function UnifiedInvestigation({
   function handleContributeClick(requestId: string) {
     setSelectedRequestId(requestId);
     setContribError("");
-    setContribNotice("");
+    setContributionNoticeVersion(null);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("contribute", requestId);
@@ -806,13 +792,13 @@ export function UnifiedInvestigation({
     if (!authReady || !submissionStorageReady) {
       return (
         <div className="mx-auto max-w-2xl space-y-3">
-          <h1 className="text-h1">Start from a public article</h1>
-          <p className="text-lead text-fg-2" role="status">Preparing the investigation form…</p>
+          <h1 className="text-h1">{t("submit.form.title")}</h1>
+          <p className="text-lead text-fg-2" role="status">{t("live.preparing")}</p>
         </div>
       );
     }
 
-    const signedInLabel = user ? user.displayName || user.email || "Google account" : null;
+    const signedInLabel = user ? user.displayName || user.email || t("live.googleAccount") : null;
     return (
       <InvestigationSubmission
         draft={submissionDraft}
@@ -840,12 +826,9 @@ export function UnifiedInvestigation({
   if (notFoundError) {
     return (
       <section className="hosted-panel citizen-card mx-auto max-w-2xl space-y-4" data-section="private-denied">
-        <p className="hosted-kicker">Investigation unavailable</p>
-        <h1 className="text-h2">This investigation is private or does not exist</h1>
-        <p className="text-[15px] leading-relaxed text-fg-2">
-          Private investigations are only visible to their owner. If this is your investigation, sign in with the Google
-          account that created it.
-        </p>
+        <p className="hosted-kicker">{t("live.denied.kicker")}</p>
+        <h1 className="text-h2">{t("live.denied.title")}</h1>
+        <p className="text-[15px] leading-relaxed text-fg-2">{t("live.denied.body")}</p>
         <div className="workspace-toolbar">
           {!user && citizenConfig ? (
             <button
@@ -855,14 +838,14 @@ export function UnifiedInvestigation({
               onClick={() => void handleInlineGoogleSignIn()}
             >
               <GoogleMark />
-              Sign in with Google
+              {t("submit.form.signInGoogle")}
             </button>
           ) : null}
           <Link href="/cases" className="button-secondary">
-            Explore public investigations
+            {t("live.explorePublic")}
           </Link>
           <Link href="/dashboard" className="button-secondary">
-            Citizen Portal
+            {t("nav.citizenPortal")}
           </Link>
         </div>
       </section>
@@ -870,7 +853,7 @@ export function UnifiedInvestigation({
   }
 
   if (loading && !job) {
-    return <div className="hosted-panel">Loading investigation…</div>;
+    return <div className="hosted-panel">{t("live.loading")}</div>;
   }
 
   if (loadError && !job) {
@@ -880,13 +863,13 @@ export function UnifiedInvestigation({
           {loadError}
         </p>
         <Link href="/cases" className="button-secondary">
-          Back to investigations
+          {t("states.back")}
         </Link>
       </section>
     );
   }
 
-  const vis = job?.visibility ? visibilityMeta(job.visibility) : null;
+  const vis = job?.visibility ? { ...visibilityMeta(job.visibility), ...visibilityText(tr, job.visibility) } : null;
   const provenance = bundle ? classifyLiveBundleProvenance(bundle) : null;
   const provenanceBadge = provenance ? EVIDENCE_PROVENANCE_BADGE[provenance] : null;
   const readerArtifact =
@@ -905,7 +888,7 @@ export function UnifiedInvestigation({
   const previousBundle = activeVersion && activeVersion > 1 ? loadedBundles[activeVersion - 1] ?? null : null;
   const versionChanges =
     bundle && activeVersion && activeVersion > 1
-      ? buildVersionChanges({ version: activeVersion, current: bundle, previous: previousBundle, published: activeMeta })
+      ? buildVersionChanges({ version: activeVersion, current: bundle, previous: previousBundle, published: activeMeta }, tr)
       : null;
   const contributionChanges =
     bundle && contribution && contribution.version !== null && contribution.version === activeVersion
@@ -914,14 +897,23 @@ export function UnifiedInvestigation({
           current: bundle,
           previous: loadedBundles[contribution.version - 1] ?? null,
           published: { submitted_url: contribution.url, evidence_request_id: contribution.requestId },
-        })
+        }, tr)
       : null;
+
+  const questionContext = job?.question_context;
+  const citizenQuestion = questionContext?.question ?? null;
+  const legacyQuestion = questionContext === undefined && bundle?.questionFindings === undefined
+    ? job?.directory?.question : null;
+  const headerQuestion = bundle ? legacyQuestion : citizenQuestion ?? legacyQuestion;
+  const dossierBundle = bundle?.questionFindings && (
+    !citizenQuestion?.trim() || questionContext?.question_ref !== bundle.questionFindings.question_ref
+  ) ? { ...bundle, questionFindings: null } : bundle;
 
   return (
     <div className="space-y-8">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[14px] text-fg-3">
+      <nav aria-label={t("caseHeader.breadcrumb")} className="flex flex-wrap items-center gap-2 text-[14px] text-fg-3">
         <Link href="/cases" className="link">
-          Investigations
+          {t("nav.investigations")}
         </Link>
         <span aria-hidden>/</span>
         <span className="truncate text-fg">{job?.directory?.title ?? jobId}</span>
@@ -930,17 +922,17 @@ export function UnifiedInvestigation({
       <header className="space-y-4 border-b border-line pb-6" data-section="investigation-header">
         <div className="flex flex-wrap items-center gap-2">
           {vis ? <StatusBadge label={vis.label} tone={vis.tone} /> : null}
-          {provenanceBadge ? (
+          {provenanceBadge && provenance ? (
             <StatusBadge
-              label={provenanceBadge.label}
+              label={t(`provenance.${provenance}`)}
               tone={provenance === "live" ? "ok" : provenance === "synthetic" ? "warn" : "info"}
             />
           ) : null}
-          {activeVersion ? <StatusBadge label={`Version ${activeVersion}`} tone="info" /> : null}
+          {activeVersion ? <StatusBadge label={t("live.version", { version: activeVersion })} tone="info" /> : null}
         </div>
-        <h1 className="text-h1">{job?.directory?.title ?? "Live public-web investigation"}</h1>
-        {job?.directory?.question ? (
-          <p className="max-w-[65ch] text-lead text-fg-2">{job.directory.question}</p>
+        <h1 className="text-h1">{job?.directory?.title ?? t("live.untitled")}</h1>
+        {headerQuestion ? (
+          <p lang="" dir="auto" className="max-w-[65ch] text-lead text-fg-2">{headerQuestion}</p>
         ) : null}
 
         <VersionTimeline
@@ -962,10 +954,10 @@ export function UnifiedInvestigation({
 
       {job && isActiveJob(job) ? (
         <section className="hosted-panel citizen-card space-y-2" role="status">
-          <p className="hosted-kicker">In progress</p>
-          <h2 className="text-[18px] font-semibold text-fg">{stageLabel(job.phase, job.mode)}</h2>
+          <p className="hosted-kicker">{t("submit.status.inProgress")}</p>
+          <h2 className="text-[18px] font-semibold text-fg">{stageLabel(tr, job.phase, job.mode)}</h2>
           <p className="text-[14px] text-fg-2">
-            Progress: {Math.round(job.progress)}% · Elapsed: {Math.round(job.elapsed_seconds)}s
+            {t("live.progress", { progress: Math.round(job.progress), seconds: Math.round(job.elapsed_seconds) })}
           </p>
         </section>
       ) : null}
@@ -974,35 +966,35 @@ export function UnifiedInvestigation({
         <section className="hosted-panel citizen-card space-y-4" data-section="owner-visibility">
           <div className="citizen-card-head">
             <div>
-              <p className="hosted-kicker">Owner visibility controls</p>
-              <h2 className="text-[18px] font-semibold text-fg">Choose who can read or contribute</h2>
+              <p className="hosted-kicker">{t("live.visibility.kicker")}</p>
+              <h2 className="text-[18px] font-semibold text-fg">{t("live.visibility.title")}</h2>
             </div>
             {vis ? <StatusBadge label={vis.label} tone={vis.tone} /> : null}
           </div>
           <div className="grid gap-3 md:grid-cols-3">
-            {VISIBILITY_OPTIONS.map((opt) => {
-              const current = job.visibility === opt.value;
+            {VISIBILITY_OPTIONS.map((value) => {
+              const current = job.visibility === value;
               return (
                 <button
-                  key={opt.value}
+                  key={value}
                   type="button"
                   disabled={visBusy || current}
-                  onClick={() => void handleVisibilityChange(opt.value)}
+                  onClick={() => void handleVisibilityChange(value)}
                   className={`rounded-lg border p-3.5 text-left transition-colors ${
                     current
                       ? "border-accent-strong bg-band/50"
                       : "border-line bg-surface hover:border-accent-strong"
                   }`}
                 >
-                  <span className="block text-[14.5px] font-semibold text-fg">{opt.label}</span>
-                  <span className="mt-1 block text-[13px] text-fg-2">{opt.description}</span>
+                  <span className="block text-[14.5px] font-semibold text-fg">{t(`visibility.${value}.label`)}</span>
+                  <span className="mt-1 block text-[13px] text-fg-2">{t(`live.visibility.option.${value}`)}</span>
                 </button>
               );
             })}
           </div>
           {visNotice ? (
             <p role="status" className="text-[14px] font-medium text-accent-deep">
-              {visNotice}
+              {t("live.visibility.updated", { label: visibilityText(tr, visNotice).label })}
             </p>
           ) : null}
           {visError ? (
@@ -1013,27 +1005,29 @@ export function UnifiedInvestigation({
         </section>
       ) : null}
 
-      {contribNotice ? (
+      {contributionNoticeVersion !== null ? (
         <p role="status" className="hosted-panel font-medium text-accent-deep">
-          {contribNotice}
+          {t("live.contribute.incorporated", { version: contributionNoticeVersion })}
         </p>
       ) : null}
       {contributionChanges ? <ContributionFeedback changes={contributionChanges} /> : null}
       {contribution?.error ? (
         <p role="alert" className="form-alert" data-section="contribution-failed">
-          Your source was not incorporated. {contribution.error}
+          {t("live.contribute.failed")} {contribution.error}
         </p>
       ) : null}
 
-      {bundle ? (
+      {dossierBundle ? (
         <div id="evidence-requests" className="space-y-8">
           <DossierWorkspace
-            bundle={bundle}
+            bundle={dossierBundle}
+            citizenQuestion={citizenQuestion}
             access={access}
             defaultTab={initialContributeId ? "evidence" : initialTab}
             onOpenArtifact={(versionId) => setReaderSelection({ versionId, span: null })}
             onSelectSource={handleSelectSource}
             onContributeRequest={handleContributeClick}
+            contributionRequestId={selectedRequestId}
             contributionPanel={
               selectedRequestId ? (
                 <section
@@ -1042,9 +1036,9 @@ export function UnifiedInvestigation({
                 >
                   <div className="citizen-card-head">
                     <div>
-                      <p className="hosted-kicker">Contribute primary evidence</p>
+                      <p className="hosted-kicker">{t("live.contribute.kicker")}</p>
                       <h3 className="text-[18px] font-semibold text-fg">
-                        Submit a source for request <code>{selectedRequestId}</code>
+                        {t("live.contribute.title")} <code>{selectedRequestId}</code>
                       </h3>
                     </div>
                     <button
@@ -1052,19 +1046,18 @@ export function UnifiedInvestigation({
                       className="button-secondary"
                       onClick={() => setSelectedRequestId(null)}
                     >
-                      Close
+                      {t("live.close")}
                     </button>
                   </div>
 
                   {job && !access.allowed ? (
                     <p className="text-[14.5px] font-medium text-fg" data-field="contribution-access">
-                      {contributionAccessNote(access)}
+                      {contributionAccessNote(access, tr)}
                     </p>
                   ) : !user ? (
                     <div className="space-y-3" data-section="contribute-auth-prompt">
                       <p className="text-[14.5px] text-fg-2">
-                        Sign in once with Google to submit a primary source for this evidence request. Your selected
-                        request stays open after sign-in.
+                        {t("live.contribute.signInBody")}
                       </p>
                       {authError ? (
                         <p role="alert" className="form-alert">
@@ -1080,7 +1073,7 @@ export function UnifiedInvestigation({
                             onClick={() => void handleInlineGoogleSignIn()}
                           >
                             <GoogleMark />
-                            {authBusy ? "Signing in…" : "Sign in with Google to contribute"}
+                            {t(authBusy ? "submit.form.signingIn" : "live.contribute.signInButton")}
                           </button>
                         ) : null}
                       </div>
@@ -1089,13 +1082,13 @@ export function UnifiedInvestigation({
                     <form onSubmit={(e) => void handleContributionSubmit(e)} className="space-y-4">
                       <div className="space-y-1.5">
                         <label htmlFor="contrib-url" className="block text-[14px] font-semibold text-fg">
-                          Primary source URL (HTTPS)
+                          {t("live.contribute.urlLabel")}
                         </label>
                         <input
                           id="contrib-url"
                           type="url"
                           required
-                          placeholder="https://official-source.example/document"
+                          placeholder={t("live.contribute.urlPlaceholder")}
                           value={contribUrl}
                           onChange={(e) => setContribUrl(e.target.value)}
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-[14.5px] text-fg"
@@ -1108,7 +1101,7 @@ export function UnifiedInvestigation({
                       ) : null}
                       <div className="workspace-toolbar">
                         <button type="submit" className="button-primary" disabled={contribBusy}>
-                          {contribBusy ? "Submitting source…" : "Submit source"}
+                          {t(contribBusy ? "live.contribute.submitting" : "live.contribute.submit")}
                         </button>
                       </div>
                     </form>
@@ -1124,17 +1117,17 @@ export function UnifiedInvestigation({
               id={`reader-${readerArtifact.version_id}`}
               tabIndex={-1}
               className="hosted-panel citizen-card scroll-mt-24 space-y-4"
-              aria-label="Saved page passage reader"
+              aria-label={t("live.reader.label")}
               data-section="saved-passage-reader"
             >
               <div className="citizen-card-head">
-                <h2 className="text-[18px] font-semibold text-fg">Saved page copy</h2>
+                <h2 className="text-[18px] font-semibold text-fg">{t("live.reader.title")}</h2>
                 <button
                   type="button"
                   className="button-secondary"
                   onClick={() => setReaderSelection(null)}
                 >
-                  Close reader
+                  {t("live.reader.close")}
                 </button>
               </div>
               <EvidenceReaderContent
@@ -1143,6 +1136,7 @@ export function UnifiedInvestigation({
                 span={readerSelection?.span ?? null}
                 requested={Boolean(readerSelection?.span)}
                 provenance={provenance ?? undefined}
+                tr={tr}
               />
             </section>
           ) : null}

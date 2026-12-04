@@ -17,6 +17,7 @@ import type {
   ComparisonStatus,
 } from "@/lib/claim-comparison";
 import type { EvidenceRequestView, EvidenceRequestsView } from "@/lib/evidence-requests";
+import type { Translator } from "@/lib/i18n/translator";
 import type { LiveAcquisitionItem, ParsedLiveBundle } from "@/lib/live-bundle";
 import type { ArtifactVersion, EvidenceSpan } from "@/lib/receipt-types";
 
@@ -151,55 +152,8 @@ export type CitizenFindings = {
   caveats: string[];
 };
 
-export const FINDING_STANCE_LABELS: Record<ClaimStance, string> = {
-  conflicting: "Conflicting passage found",
-  mixed: "Saved pages disagree",
-  supporting: "Supporting passage found",
-  repeated_only: "Only in copies or reports",
-  unresolved: "Not settled by the evidence",
-};
-
-export const INDEPENDENCE_LABELS: Record<FindingIndependence, string> = {
-  not_checked: "Independence not checked",
-  copy_of_story: "Copy of the same story",
-  repeated_wording: "Repeats the article's wording",
-  reports_claim: "Reports someone making the claim",
-  from_article: "From the article itself",
-};
-
-export const SOURCE_ROLE_LABELS: Record<SourceRole, string> = {
-  submitted: "The article",
-  contributed: "Added by a contributor",
-  linked: "Linked from a saved page",
-  search: "Found via search",
-  feed: "Found via feed",
-  other: "Saved page",
-};
-
-const FETCH_STATUS_LABELS: Record<string, string> = {
-  blocked_by_policy: "outside the collection policy",
-  blocked_by_robots: "blocked by the site's robots rules",
-  blocked_destination: "blocked for network safety",
-  login_required: "behind a login",
-  http_error: "returned an error",
-  timeout: "timed out",
-  network_error: "unreachable",
-  response_too_large: "too large to save",
-  unsupported_content: "not a readable page",
-  access_check: "behind an access check",
-};
-
-export const STOP_REASON_NOTES: Record<string, string> = {
-  page_budget_exhausted: "Collection stopped at its page limit, so some linked pages were not read.",
-  time_budget_exhausted: "Collection stopped at its time limit, so some linked pages were not read.",
-  cancelled: "Collection was cancelled before it finished.",
-};
-
-const CONFLICTING_WITHIN_PASSAGE =
-  "A saved passage holds statements that disagree with each other, so the comparison drew no finding.";
-
-export function coverageGapLabel(gap: Pick<CoverageGap, "count" | "fetchStatus">): string {
-  return `${gap.count} ${FETCH_STATUS_LABELS[gap.fetchStatus] ?? "not saved"}`;
+export function coverageGapLabel(gap: Pick<CoverageGap, "count" | "fetchStatus">, tr: Translator): string {
+  return `${tr.number(gap.count)} ${tr.maybe(`findings.fetch.${gap.fetchStatus}`) ?? tr.t("findings.fetch.unknown")}`;
 }
 
 export function hostOf(rawUrl: string | null | undefined): string {
@@ -213,10 +167,6 @@ export function hostOf(rawUrl: string | null | undefined): string {
 
 function publisherKey(host: string): string {
   return host.replace(/^www\./, "");
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 function listHosts(hosts: readonly string[]): string {
@@ -346,93 +296,80 @@ function basisOf(passages: readonly FindingPassage[]): FindingBasis | null {
   return null;
 }
 
-function sourcesPhrase(passages: readonly FindingPassage[]): { phrase: string; count: number } {
+function formatFindingsList(tr: Translator, entries: readonly string[]): string {
+  return tr.locale === "en" ? listHosts(entries) : tr.list(entries);
+}
+
+function sourcesPhrase(tr: Translator, passages: readonly FindingPassage[]): { phrase: string; count: number } {
   const pages = new Map<string, FindingSource>();
   for (const item of passages) pages.set(item.source.versionId, item.source);
   const sources = [...pages.values()];
   if (sources.length === 1) {
     const source = sources[0];
-    const kind = source.role === "contributed" ? "a contributed page" : "a saved page";
-    const where = source.samePublisherAsArticle ? `${source.host}, the article's own site` : source.host;
-    return { phrase: `${kind} from ${where}`, count: 1 };
+    const site = source.samePublisherAsArticle ? tr.t("findings.siteOwn", { host: source.host }) : source.host;
+    return {
+      phrase: tr.t(source.role === "contributed" ? "findings.fromContributed" : "findings.fromSaved", { site }),
+      count: 1,
+    };
   }
-  return { phrase: `${sources.length} other saved pages (${listHosts(sources.map((source) => source.host))})`, count: sources.length };
+  return {
+    phrase: tr.t("findings.otherPagesWithHosts", {
+      count: sources.length,
+      hosts: formatFindingsList(tr, sources.map((source) => source.host)),
+    }),
+    count: sources.length,
+  };
 }
 
 /** Unchecked independence, worded for what it limits: a confirmation, or which side of a conflict is right. */
-function independenceSentence(passages: readonly FindingPassage[], direction: "supports" | "contradicts"): string {
+function independenceSentence(tr: Translator, passages: readonly FindingPassage[], direction: "supports" | "contradicts"): string {
   const one = new Set(passages.map((item) => item.source.versionId)).size === 1;
-  if (direction === "contradicts") {
-    return one
-      ? "Civiscope has not checked where that page got its information, so the conflict alone does not show which one is right."
-      : "Civiscope has not checked where these pages got their information, so the conflict alone does not show which side is right.";
-  }
-  return one
-    ? "Civiscope has not checked whether that page is independent of the article, so this is not independent confirmation."
-    : "Civiscope has not checked whether these pages are independent of the article or of each other, so this is not independent confirmation.";
+  return tr.t(direction === "contradicts"
+    ? (one ? "findings.independentConflictOne" : "findings.independentConflictSeveral")
+    : (one ? "findings.independentSupportOne" : "findings.independentSupportSeveral"));
 }
 
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function matchSentence(tr: Translator, basis: FindingBasis | null, phrase: string, does: string): string {
+  if (basis === "model") return tr.t("findings.matchModel", { where: phrase, does });
+  const where = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  return tr.t(basis === "rules_and_model" ? "findings.matchMixed" : "findings.matchRules", { where, does });
 }
 
-/** "{who} states the same thing", attributed to the rules or to the model up front. */
-function matchSentence(basis: FindingBasis | null, who: string, count: number, verb: { one: string; many: string }): string {
-  const does = count === 1 ? verb.one : verb.many;
-  if (basis === "model") {
-    return `According to a language model, ${who} ${does}. No exact rule made this match, so read the passage before relying on it.`;
-  }
-  if (basis === "rules_and_model") {
-    return `${capitalize(who)} ${does}. Civiscope's exact rules matched some of these passages and a language model the others, which are marked Model-assisted.`;
-  }
-  return `${capitalize(who)} ${does}, matched by Civiscope's exact comparison rules.`;
-}
-
-function copiesPhrase(repeated: readonly FindingPassage[]): string {
+function copiesPhrase(tr: Translator, repeated: readonly FindingPassage[]): string {
   const kinds = new Set(repeated.map((item) => item.independence));
   const parts: string[] = [];
-  if (kinds.has("copy_of_story")) parts.push("pages that carry the same story");
-  if (kinds.has("repeated_wording")) parts.push("pages that repeat its wording");
-  if (kinds.has("reports_claim")) parts.push("pages that report someone making the claim");
-  if (kinds.has("from_article")) parts.push("the article itself");
-  return parts.length > 0 ? listHosts(parts) : "pages that carry the same story";
+  if (kinds.has("copy_of_story")) parts.push(tr.t("findings.copiesStory"));
+  if (kinds.has("repeated_wording")) parts.push(tr.t("findings.copiesWording"));
+  if (kinds.has("reports_claim")) parts.push(tr.t("findings.copiesClaim"));
+  if (kinds.has("from_article")) parts.push(tr.t("findings.copiesArticle"));
+  return parts.length > 0 ? formatFindingsList(tr, parts) : tr.t("findings.copiesStory");
 }
 
-/**
- * The comparison abstained but kept passages that point somewhere: support and contradiction
- * together, or a passage whose own statements disagree. Say why and show every side.
- */
-function abstainedInterpretation(passages: {
+/** The comparison abstained but kept passages that point somewhere. Show every side. */
+function abstainedInterpretation(tr: Translator, passages: {
   supporting: readonly FindingPassage[];
   conflicting: readonly FindingPassage[];
   repeated: readonly FindingPassage[];
   disagreeing: readonly FindingPassage[];
 }): string {
   const { supporting, conflicting, repeated, disagreeing } = passages;
-  const why =
-    disagreeing.length > 0
-      ? "A saved passage holds statements that disagree with each other"
-      : "Saved passages point in different directions";
   const shown: string[] = [];
-  if (supporting.length > 0) {
-    shown.push(`${plural(supporting.length, "passage")} that ${supporting.length === 1 ? "states" : "state"} the same thing`);
-  }
-  if (conflicting.length > 0) {
-    shown.push(`${plural(conflicting.length, "passage")} that ${conflicting.length === 1 ? "contradicts" : "contradict"} it`);
-  }
-  if (disagreeing.length > 0) {
-    shown.push(disagreeing.length === 1 ? "the passage whose statements disagree" : "the passages whose statements disagree");
-  }
-  const model = [...supporting, ...conflicting].some((item) => item.origin === "model")
-    ? " Matches marked Model-assisted were made by a language model."
-    : "";
-  const copies = repeated.length > 0 ? ` Related passages on ${copiesPhrase(repeated)} do not count.` : "";
+  if (supporting.length > 0) shown.push(tr.plural("findings.abstainedSupport", supporting.length));
+  if (conflicting.length > 0) shown.push(tr.plural("findings.abstainedConflict", conflicting.length));
+  if (disagreeing.length > 0) shown.push(tr.plural("findings.abstainedInternal", disagreeing.length));
   const count = supporting.length + conflicting.length + disagreeing.length;
-  const read = count === 1 ? "Read it before relying on this claim." : "Read them together before relying on any of them.";
-  return `${why}, so the comparison left this claim unsettled. The card shows ${listHosts(shown)}. ${read}${model}${copies}`;
+  const lines = [tr.t("findings.abstained", {
+    why: tr.t(disagreeing.length > 0 ? "findings.abstainedDisagrees" : "findings.abstainedDirections"),
+    passages: formatFindingsList(tr, shown),
+    read: tr.t(count === 1 ? "findings.abstainedReadOne" : "findings.abstainedReadSeveral"),
+  })];
+  if ([...supporting, ...conflicting].some((item) => item.origin === "model")) lines.push(tr.t("findings.abstainedModel"));
+  if (repeated.length > 0) lines.push(tr.t("findings.relatedCopies", { copies: copiesPhrase(tr, repeated) }));
+  return lines.join(" ");
 }
 
 function interpret(
+  tr: Translator,
   stance: ClaimStance,
   basis: FindingBasis | null,
   passages: {
@@ -446,43 +383,38 @@ function interpret(
 ): string {
   const { supporting, conflicting, repeated, disagreeing } = passages;
   if (stance === "unresolved" && supporting.length + conflicting.length + disagreeing.length > 0) {
-    return abstainedInterpretation(passages);
+    return abstainedInterpretation(tr, passages);
   }
   if (stance === "mixed") {
     return [
-      `Saved pages disagree: ${plural(supporting.length, "passage")} support this claim and ${plural(conflicting.length, "passage")} contradict it.`,
-      basis === "model"
-        ? "A language model made these matches, not an exact rule."
-        : basis === "rules_and_model"
-          ? "Exact rules made some of these matches and a language model the others, which are marked Model-assisted."
-          : "Civiscope's exact comparison rules made these matches.",
-      "Read both sides: a disagreement can come from a different date, scope or definition.",
+      tr.t("findings.mixed", {
+        supports: tr.plural("findings.passage", supporting.length),
+        conflicts: tr.plural("findings.passage", conflicting.length),
+      }),
+      tr.t(basis === "model" ? "findings.mixedModel" : basis === "rules_and_model" ? "findings.mixedBoth" : "findings.mixedRules"),
+      tr.t("findings.mixedRead"),
     ].join(" ");
   }
   if (stance === "conflicting") {
-    const { phrase, count } = sourcesPhrase(conflicting);
+    const { phrase, count } = sourcesPhrase(tr, conflicting);
     return [
-      matchSentence(basis, phrase, count, { one: "says something incompatible with this claim", many: "say something incompatible with this claim" }),
-      "A conflict can also mean the two passages measure different things, so compare them yourself.",
-      independenceSentence(conflicting, "contradicts"),
+      matchSentence(tr, basis, phrase, tr.plural("findings.sayIncompatible", count)),
+      tr.t("findings.compareScope"),
+      independenceSentence(tr, conflicting, "contradicts"),
     ].join(" ");
   }
   if (stance === "supporting") {
-    const { phrase, count } = sourcesPhrase(supporting);
+    const { phrase, count } = sourcesPhrase(tr, supporting);
     return [
-      matchSentence(basis, phrase, count, { one: "states the same thing", many: "state the same thing" }),
-      independenceSentence(supporting, "supports"),
+      matchSentence(tr, basis, phrase, tr.plural("findings.saySame", count)),
+      independenceSentence(tr, supporting, "supports"),
     ].join(" ");
   }
-  if (stance === "repeated_only") {
-    return `The only related passages Civiscope found are on ${copiesPhrase(repeated)}. They cannot confirm or contradict it, and no other saved page was read for it.`;
-  }
-  if (comparisonReason === "conflicting_evidence") return CONFLICTING_WITHIN_PASSAGE;
-  if (readElsewhere === 0) {
-    return "Civiscope found no passage on another saved page close enough to compare with this claim.";
-  }
-  const copies = repeated.length > 0 ? ` Related passages on ${copiesPhrase(repeated)} do not count.` : "";
-  return `Civiscope read ${plural(readElsewhere, "passage")} on other saved pages, but none was close enough to support or contradict this claim.${copies}`;
+  if (stance === "repeated_only") return tr.t("findings.repetitions", { copies: copiesPhrase(tr, repeated) });
+  if (comparisonReason === "conflicting_evidence") return tr.t("findings.conflictWithin");
+  if (readElsewhere === 0) return tr.t("findings.noNearby");
+  const compared = tr.t("findings.readElsewhere", { passages: tr.plural("findings.passage", readElsewhere) });
+  return repeated.length > 0 ? `${compared} ${tr.t("findings.relatedCopies", { copies: copiesPhrase(tr, repeated) })}` : compared;
 }
 
 const STANCE_ORDER: Record<ClaimStance, number> = {
@@ -499,6 +431,7 @@ const SETTLED: ReadonlySet<ClaimStance> = new Set(["conflicting", "mixed", "supp
 const BASIS_ORDER: Record<string, number> = { rules: 0, rules_and_model: 1, model: 2, none: 3 };
 
 export function buildClaimFinding(
+  tr: Translator,
   entry: ClaimComparisonEntry,
   resolve: SourceResolver,
   requestsById: ReadonlyMap<string, EvidenceRequestView>
@@ -567,7 +500,7 @@ export function buildClaimFinding(
     disagreeing,
     passagesReadWithoutFinding: readWithoutFinding,
     otherPagesReadWithoutFinding: readElsewhere,
-    interpretation: interpret(stance, basis, { supporting, conflicting, repeated, disagreeing }, readElsewhere, entry.reason),
+    interpretation: interpret(tr, stance, basis, { supporting, conflicting, repeated, disagreeing }, readElsewhere, entry.reason),
     request,
   };
 }
@@ -583,14 +516,15 @@ function profileOf(bundle: Pick<ParsedLiveBundle, "comparisonProfile" | "claimCo
 
 /** Pages reached out of pages tried, grouped by why the rest were not (adapted from #185). */
 export function buildFindingsCoverage(
-  bundle: Pick<ParsedLiveBundle, "acquisitions" | "stopReason" | "artifactsById" | "seedUrl">
+  bundle: Pick<ParsedLiveBundle, "acquisitions" | "stopReason" | "artifactsById" | "seedUrl">,
+  tr: Translator
 ): FindingsCoverage {
   const gaps = new Map<string, number>();
   for (const item of bundle.acquisitions as readonly LiveAcquisitionItem[]) {
     if (item.fetchStatus !== "fetched") gaps.set(item.fetchStatus, (gaps.get(item.fetchStatus) ?? 0) + 1);
   }
   const notReached = [...gaps]
-    .map(([fetchStatus, count]) => ({ fetchStatus, count, label: coverageGapLabel({ fetchStatus, count }) }))
+    .map(([fetchStatus, count]) => ({ fetchStatus, count, label: coverageGapLabel({ fetchStatus, count }, tr) }))
     .sort((a, b) => b.count - a.count || a.fetchStatus.localeCompare(b.fetchStatus));
   const artifacts = Object.values(bundle.artifactsById);
   const publishers = [...new Set(artifacts.map((artifact) => hostOf(artifact.source_url)))].sort();
@@ -601,7 +535,7 @@ export function buildFindingsCoverage(
     notReached,
     stoppedEarly: EARLY_STOPS.has(bundle.stopReason),
     stopReason: bundle.stopReason,
-    stopNote: STOP_REASON_NOTES[bundle.stopReason] ?? null,
+    stopNote: tr.maybe(`findings.stop.${bundle.stopReason}`) ?? null,
     savedPages: artifacts.length,
     otherSavedPages: artifacts.length - (submitted ? 1 : 0),
     publishers,
@@ -609,64 +543,56 @@ export function buildFindingsCoverage(
   };
 }
 
-function caveatsFor(coverage: FindingsCoverage, profile: FindingsProfile, modelMatches: boolean): string[] {
+function caveatsFor(tr: Translator, coverage: FindingsCoverage, profile: FindingsProfile, modelMatches: boolean, includeCollection: boolean): string[] {
   const caveats: string[] = [];
-  if (coverage.stopNote) caveats.push(coverage.stopNote);
-  const missing = coverage.notReached.reduce((sum, gap) => sum + gap.count, 0);
-  if (missing > 0) {
-    caveats.push(
-      `${plural(missing, "linked page")} could not be saved (${coverage.notReached.map((gap) => gap.label).join(", ")}).`
-    );
+  if (includeCollection) {
+    if (coverage.stopNote) caveats.push(coverage.stopNote);
+    const missing = coverage.notReached.reduce((sum, gap) => sum + gap.count, 0);
+    if (missing > 0) {
+      caveats.push(tr.plural("findings.caveatMissing", missing, { gaps: coverage.notReached.map((gap) => gap.label).join(", ") }));
+    }
   }
   if (coverage.singlePublisher) {
-    caveats.push(
-      `All ${coverage.savedPages} saved pages come from one publisher (${coverage.publishers[0]}). Pages from one publisher do not confirm each other.`
-    );
+    caveats.push(tr.t("findings.caveatPublisher", { count: coverage.savedPages, publisher: coverage.publishers[0] }));
   }
   if (profile === "semantic_fallback") {
-    caveats.push("The language-model reader was unavailable for this version, so only exact rules compared the claims.");
+    caveats.push(tr.t("findings.caveatFallback"));
   } else if (profile === "semantic" && modelMatches) {
-    caveats.push("Some matches were made by a language model. They are marked Model-assisted and can be wrong.");
+    caveats.push(tr.t("findings.caveatModel"));
   }
   return caveats;
 }
 
-function headlineFor(state: FindingsState, counts: FindingsCounts, coverage: FindingsCoverage): string {
-  if (state === "unavailable") {
-    return "Civiscope could not analyse this version, so it has nothing to report about the article's claims yet.";
-  }
-  if (state === "not_compared") {
-    return "Civiscope saved pages for this version but did not compare any of the article's claims with them.";
-  }
-  const pages = plural(coverage.otherSavedPages, "other saved page");
+function headlineFor(tr: Translator, state: FindingsState, counts: FindingsCounts, coverage: FindingsCoverage): string {
+  if (state === "unavailable") return tr.t("findings.headlineUnavailable");
+  if (state === "not_compared") return tr.t("findings.headlineNotCompared");
+  const claims = tr.plural("findings.claim", counts.compared);
+  const pages = tr.plural("findings.otherPage", coverage.otherSavedPages);
   if (state === "insufficient") {
-    const settled =
-      counts.passagesDisagree > 0
-        ? `None of them is settled by the saved passages yet: for ${plural(counts.passagesDisagree, "claim")} they point in different directions, and both sides are shown.`
-        : "None of them is supported or contradicted by a saved passage yet.";
-    return `Civiscope compared ${plural(counts.compared, "claim")} from this article with ${pages}. ${settled} That is not a sign the article is right or wrong: the evidence collected so far does not settle it.`;
+    const settled = counts.passagesDisagree > 0
+      ? tr.t("findings.headlineDisagreement", { claims: tr.plural("findings.claim", counts.passagesDisagree) })
+      : tr.t("findings.headlineNone");
+    return tr.t("findings.headlineInsufficient", { claims, pages, settled });
   }
   const parts: string[] = [];
   if (counts.conflicting + counts.mixed > 0) {
-    parts.push(`${plural(counts.conflicting + counts.mixed, "claim")} with a conflicting passage`);
+    parts.push(tr.plural("findings.headlineConflicting", counts.conflicting + counts.mixed));
   }
-  if (counts.supporting > 0) parts.push(`${plural(counts.supporting, "claim")} with a supporting passage`);
+  if (counts.supporting > 0) parts.push(tr.plural("findings.headlineSupporting", counts.supporting));
   const unsettled = counts.repeatedOnly + counts.unresolved;
   if (unsettled > 0) {
-    parts.push(
-      counts.passagesDisagree > 0
-        ? `${unsettled} not settled (${counts.passagesDisagree} where the saved passages disagree)`
-        : `${unsettled} not settled`
-    );
+    parts.push(counts.passagesDisagree > 0
+      ? tr.t("findings.headlineUnsettledDisagree", { count: unsettled, disagree: counts.passagesDisagree })
+      : tr.t("findings.headlineUnsettled", { count: unsettled }));
   }
-  return `Civiscope compared ${plural(counts.compared, "claim")} from this article with ${pages}: ${listHosts(parts)}. These are findings about individual claims, not a verdict on the article, and no source's independence has been checked.`;
+  return tr.t("findings.headlineFindings", { claims, pages, parts: formatFindingsList(tr, parts) });
 }
 
-export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings {
+export function buildCitizenFindings(bundle: ParsedLiveBundle, tr: Translator): CitizenFindings {
   const resolve = sourceResolver(bundle);
   const requestsById = new Map(availableRequests(bundle).map((request) => [request.id, request]));
   const comparisons = bundle.claimComparisons?.comparisons ?? [];
-  const indexed = comparisons.map((entry, index) => ({ finding: buildClaimFinding(entry, resolve, requestsById), index }));
+  const indexed = comparisons.map((entry, index) => ({ finding: buildClaimFinding(tr, entry, resolve, requestsById), index }));
   indexed.sort(
     (a, b) =>
       STANCE_ORDER[a.finding.stance] - STANCE_ORDER[b.finding.stance] ||
@@ -696,7 +622,7 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
         ? "insufficient"
         : "findings";
 
-  const coverage = buildFindingsCoverage(bundle);
+  const coverage = buildFindingsCoverage(bundle, tr);
   const profile = profileOf(bundle);
   const submitted = findSubmittedArtifact(bundle);
 
@@ -710,14 +636,16 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
       versionId: submitted?.version_id ?? null,
     },
     counts,
-    headline: headlineFor(state, counts, coverage),
+    headline: headlineFor(tr, state, counts, coverage),
     claims,
     coverage,
     profile,
     caveats: caveatsFor(
+      tr,
       coverage,
       profile,
-      claims.some((claim) => [...claim.supporting, ...claim.conflicting].some((item) => item.origin === "model"))
+      claims.some((claim) => [...claim.supporting, ...claim.conflicting].some((item) => item.origin === "model")),
+      bundle.questionFindings === undefined
     ),
   };
 }
@@ -727,18 +655,6 @@ export function buildCitizenFindings(bundle: ParsedLiveBundle): CitizenFindings 
 
 type RequestComparison = NonNullable<Extract<EvidenceRequestsView, { kind: "available" }>["comparison"]>;
 export type RequestChange = RequestComparison["transitions"][number]["change"];
-
-export const REQUEST_CHANGE_LABELS: Record<RequestChange, string> = {
-  opened: "New open question",
-  unchanged: "Unchanged",
-  evidence_changed: "Related saved material changed",
-  candidate_received: "Source received, not a verification",
-  resolved: "Closed by Civiscope's rules",
-  reopened: "Reopened",
-  state_changed: "Status changed",
-  withdrawn: "No longer asked",
-  not_comparable: "Could not be compared",
-};
 
 const NOTABLE_CHANGES = new Set<RequestChange>([
   "resolved",
@@ -867,10 +783,10 @@ export function buildVersionChanges(input: {
   current: ParsedLiveBundle;
   previous: ParsedLiveBundle | null;
   published: PublishedVersionMeta | null;
-}): VersionChanges {
+}, tr: Translator): VersionChanges {
   const { version, current, previous, published } = input;
-  const currentFindings = buildCitizenFindings(current);
-  const previousFindings = previous ? buildCitizenFindings(previous) : null;
+  const currentFindings = buildCitizenFindings(current, tr);
+  const previousFindings = previous ? buildCitizenFindings(previous, tr) : null;
   const currentRequests = availableRequests(current);
   const previousRequests = previous ? availableRequests(previous) : [];
   const titleOf = (id: string) =>
@@ -981,8 +897,3 @@ export function buildVersionChanges(input: {
 function stanceRank(stance: ClaimStance | "not_compared"): number {
   return stance === "not_compared" ? 5 : STANCE_ORDER[stance];
 }
-
-export const STANCE_CHANGE_LABELS: Record<ClaimStance | "not_compared", string> = {
-  ...FINDING_STANCE_LABELS,
-  not_compared: "Not compared",
-};

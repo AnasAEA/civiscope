@@ -13,6 +13,7 @@ import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu,
   SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from "@/components/primitives/sidebar";
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
 
 export type DashSection = {
@@ -56,6 +57,7 @@ function DashboardSidebarInner({
   onSelect: (id: string) => void;
   primaryAction?: { href: string; label: string };
 }) {
+  const { t } = useI18n();
   const { isMobile, setOpenMobile } = useSidebar();
 
   const hasGroups = sections.some((section) => Boolean(section.group));
@@ -83,7 +85,7 @@ function DashboardSidebarInner({
               <Link href="/">
                 <img src="/civiscope-mark.svg" alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg" />
                 <span className="grid leading-tight">
-                  <span className="font-semibold text-sidebar-accent-foreground">Civiscope</span>
+                  <span className="font-semibold text-sidebar-accent-foreground">{t("portal.dashboardshell.1")}</span>
                   <span className="text-[13px] text-sidebar-foreground">{eyebrow}</span>
                 </span>
               </Link>
@@ -149,7 +151,7 @@ function DashboardSidebarInner({
                 <SidebarMenuButton asChild tooltip="Published cases">
                   <Link href="/cases">
                     <ArrowLeft aria-hidden />
-                    <span>Published cases</span>
+                    <span>{t("portal.dashboardshell.2")}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -185,6 +187,7 @@ export function DashboardShell({
   headerAction?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     document.body.dataset.chrome = "app";
     return () => {
@@ -206,7 +209,7 @@ export function DashboardShell({
       <SidebarInset>
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 lg:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <SidebarTrigger className="-ml-1" aria-label="Toggle navigation menu" />
+            <SidebarTrigger className="-ml-1" aria-label={t("portal.dashboardshell.3")} />
             <Separator orientation="vertical" className="mx-2 data-[orientation=vertical]:h-4" />
             <p className="truncate text-[15px] text-muted-foreground">
               {eyebrow}

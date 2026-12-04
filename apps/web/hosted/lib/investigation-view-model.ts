@@ -2,6 +2,7 @@
 // Zero value imports from React or Next.js so Node's native test runner can test this directly.
 
 import type { ClaimComparisonEntry, ClaimComparisonSidecar } from "@/lib/claim-comparison";
+import type { Translator } from "@/lib/i18n/translator";
 import type {
   EvidenceRequestView,
   EvidenceRequestsView,
@@ -146,71 +147,51 @@ export type EvidenceRequestGuidance = {
   published: { title: string; action: string | null } | null;
 };
 
-export const LEGAL_REFERENCE_TITLE = "Find the cited legal text";
-export const LEGAL_REFERENCE_WHAT_HELPS =
-  "The published text of the cited articles (the regulation or statute itself), or the official decision, award reasons or formal submission that applies them. Figures or statistics will not settle this passage.";
 
 /**
  * Reader-side wording for one request. The engine words every claim_primary_evidence request as a
  * figure to source; when the figure is an article number, the useful record is the legal text.
  * Request IDs, spans and the published wording are left as published.
  */
-export function evidenceRequestGuidance(item: PrioritizedEvidenceRequest): EvidenceRequestGuidance {
+export function evidenceRequestGuidance(item: PrioritizedEvidenceRequest, tr: Translator): EvidenceRequestGuidance {
   const { request } = item;
   if (!item.isLikelyLegalReferenceFigure) {
     return { title: request.title, whatHelps: request.action, published: null };
   }
   return {
-    title: LEGAL_REFERENCE_TITLE,
-    whatHelps: LEGAL_REFERENCE_WHAT_HELPS,
+    title: tr.t("viewModel.legal.title"),
+    whatHelps: tr.t("viewModel.legal.whatHelps"),
     published: { title: request.title, action: request.action },
   };
 }
 
-function categoryForRequest(kind: string): {
+function categoryForRequest(kind: string, tr: Translator): {
   id: EvidenceRequestCategoryId;
   title: string;
   guidance: string;
 } {
-  if (kind === "claim_primary_evidence") {
-    return {
-      id: "claim_primary_evidence",
-      title: "Primary sources for claims",
-      guidance:
-        "Submit an official document, primary dataset, or independent report that directly addresses the quoted claim. Adding a source never verifies a claim automatically.",
-    };
-  }
+  const category = (id: EvidenceRequestCategoryId) => ({
+    id,
+    title: tr.t(`viewModel.category.${id}.title`),
+    guidance: tr.t(`viewModel.category.${id}.guidance`),
+  });
+  if (kind === "claim_primary_evidence") return category("claim_primary_evidence");
   if (
     kind === "missing_linked_source" ||
     kind === "unreachable_source" ||
     kind === "blocked_source" ||
     kind === "robots_blocked_source"
   ) {
-    return {
-      id: "unreachable_sources",
-      title: "Unavailable or missing sources",
-      guidance:
-        "The collector could not fetch a referenced page (for example due to robots rules or access controls). Submit an accessible public primary source if one exists.",
-    };
+    return category("unreachable_sources");
   }
   if (
     kind === "missing_publication_date" ||
     kind === "conflicting_dates" ||
     kind === "chronology_gap"
   ) {
-    return {
-      id: "timeline_gaps",
-      title: "Publication date & timeline gaps",
-      guidance:
-        "Submit a dated official publication or archived record that clarifies when the statement or document was first published.",
-    };
+    return category("timeline_gaps");
   }
-  return {
-    id: "other_gaps",
-    title: "Other open evidence gaps",
-    guidance:
-      "Review the explanation below and submit a relevant public HTTPS source where primary documentation is missing.",
-  };
+  return category("other_gaps");
 }
 
 function findSubmittedArtifact(bundle: ParsedLiveBundle) {
@@ -239,12 +220,17 @@ function findHyperlinkParent(bundle: ParsedLiveBundle, acquisition: LiveAcquisit
   return parentVersions.size === 1 ? [...parentVersions][0] : null;
 }
 
-function failedDiscoveryLabel(method: LiveAcquisitionItem["discoveryMethod"], hasHyperlink: boolean) {
-  if (method === "search_index") return "found via search";
-  if (method === "feed") return "found via feed";
-  if (method === "seed") return "submitted URL";
-  if (hasHyperlink) return "found via link";
-  return "discovery unconfirmed";
+function failedDiscoveryLabel(tr: Translator, method: LiveAcquisitionItem["discoveryMethod"], hasHyperlink: boolean) {
+  if (method === "search_index") return tr.t("viewModel.found.search");
+  if (method === "feed") return tr.t("viewModel.found.feed");
+  if (method === "seed") return tr.t("viewModel.found.seed");
+  if (hasHyperlink) return tr.t("viewModel.found.link");
+  return tr.t("viewModel.found.unconfirmed");
+}
+
+/** A fetch outcome in words: "blocked by robots" / "bloquée par robots.txt", or the raw code spelled out. */
+export function fetchStatusText(tr: Translator, status: string): string {
+  return tr.maybe(`fetchStatus.${status}`) ?? status.replaceAll("_", " ");
 }
 
 export function buildInvestigationOverviewStats(
@@ -297,6 +283,7 @@ export function buildInvestigationOverviewStats(
 
 export function groupAndPrioritizeEvidenceRequests(
   state: EvidenceRequestsView | null,
+  tr: Translator,
   maxFeaturedPerGroup = 2
 ): GroupedEvidenceRequests {
   if (!state || state.kind !== "available") {
@@ -323,7 +310,7 @@ export function groupAndPrioritizeEvidenceRequests(
   let totalLegalRefFlagged = 0;
 
   for (const request of state.requests) {
-    const cat = categoryForRequest(request.kind);
+    const cat = categoryForRequest(request.kind, tr);
     const legalRef = isLikelyLegalReferenceFigure(request);
     if (request.gap === "resolved") totalResolved += 1;
     else totalOpen += 1;
@@ -403,7 +390,8 @@ export function groupAndPrioritizeEvidenceRequests(
 
 export function buildEvidenceGraphModel(
   bundle: ParsedLiveBundle,
-  grouped: GroupedEvidenceRequests
+  grouped: GroupedEvidenceRequests,
+  tr: Translator
 ): EvidenceGraphModel {
   const artifacts = Object.values(bundle.artifactsById);
   const seedArtifact = findSubmittedArtifact(bundle);
@@ -483,7 +471,7 @@ export function buildEvidenceGraphModel(
         label: cleanLabel(a.title ?? safeHost(a.source_url)),
         sublabel:
           a.provenance.discovery_method === "search_index"
-            ? `${safeHost(a.source_url)} · found via search`
+            ? `${safeHost(a.source_url)} · ${tr.t("viewModel.found.search")}`
             : safeHost(a.source_url),
         publisher: safeHost(a.source_url),
         versionId: a.version_id,
@@ -497,8 +485,8 @@ export function buildEvidenceGraphModel(
       });
     } else {
       const { acquisition: acq, parentVersionId } = entry.acq;
-      const status = acq.fetchStatus.replaceAll("_", " ");
-      const discovery = failedDiscoveryLabel(acq.discoveryMethod, parentVersionId !== null);
+      const status = fetchStatusText(tr, acq.fetchStatus);
+      const discovery = failedDiscoveryLabel(tr, acq.discoveryMethod, parentVersionId !== null);
       nodes.push({
         id: `unreachable:${entry.index}`,
         kind: "unreachable",
@@ -527,10 +515,8 @@ export function buildEvidenceGraphModel(
     nodes.push({
       id: `gap:${item.request.id}`,
       kind: "gap",
-      label: cleanLabel(evidenceRequestGuidance(item).title),
-      sublabel: item.isLikelyLegalReferenceFigure
-        ? "Open gap · legal reference"
-        : "Open evidence gap",
+      label: cleanLabel(evidenceRequestGuidance(item, tr).title),
+      sublabel: tr.t(item.isLikelyLegalReferenceFigure ? "viewModel.gap.legal" : "viewModel.gap.open"),
       publisher: null,
       versionId: item.primarySourceId,
       requestId: item.request.id,
@@ -576,18 +562,8 @@ export function buildEvidenceGraphModel(
       kind,
       from: fromNode,
       to: toNode,
-      label:
-        kind === "observed_hyperlink"
-          ? "Observed hyperlink"
-          : kind === "observed_shared_text"
-            ? "Observed shared wording"
-            : "Model-suggested reading",
-      detail:
-        kind === "model_suggestion"
-          ? "Suggested by an automated method for reading together — not corroboration or agreement."
-          : kind === "observed_hyperlink"
-            ? "Direct hyperlink recorded in the collected page HTML."
-            : "Exact shared passage observed between stored copies.",
+      label: tr.t(`viewModel.edge.${kind}.label`),
+      detail: tr.t(`viewModel.edge.${kind}.detail`),
     });
   }
 
@@ -599,8 +575,8 @@ export function buildEvidenceGraphModel(
       kind: "observed_hyperlink",
       from: parentNode,
       to: `unreachable:${idx}`,
-      label: "Linked (not retrieved)",
-      detail: `The parent page linked to this URL. Fetch outcome was ${acquisition.fetchStatus.replaceAll("_", " ")}.`,
+      label: tr.t("viewModel.edge.notRetrieved.label"),
+      detail: tr.t("viewModel.edge.notRetrieved.detail", { status: fetchStatusText(tr, acquisition.fetchStatus) }),
     });
   });
 
@@ -615,8 +591,8 @@ export function buildEvidenceGraphModel(
       kind: "evidence_gap",
       from: fromId,
       to: `gap:${item.request.id}`,
-      label: "Open evidence gap",
-      detail: item.request.reason || "Primary source needed for this passage.",
+      label: tr.t("viewModel.gap.open"),
+      detail: item.request.reason || tr.t("viewModel.gap.needed"),
     });
   }
 
@@ -688,27 +664,27 @@ function hostFromRequestTitle(request: EvidenceRequestView): string | null {
   return match ? match[1].toLowerCase() : null;
 }
 
-function questionFor(item: PrioritizedEvidenceRequest): { kind: OpenQuestionKind; question: string } {
+function questionFor(item: PrioritizedEvidenceRequest, tr: Translator): { kind: OpenQuestionKind; question: string } {
   const { request } = item;
   if (request.kind === "claim_primary_evidence") {
     return {
       kind: "claim",
       question: item.isLikelyLegalReferenceFigure
-        ? "What does the cited legal text actually say?"
-        : "Where does this figure or statement come from?",
+        ? tr.t("questions.prompt.legal")
+        : tr.t("questions.prompt.claim"),
     };
   }
   if (request.kind === "conflicting_publication_date") {
-    return { kind: "date", question: "When was this first published?" };
+    return { kind: "date", question: tr.t("questions.prompt.date") };
   }
   if (request.kind === "insufficient_independent_corroboration") {
-    return { kind: "corroboration", question: "Is there an independently sourced account?" };
+    return { kind: "corroboration", question: tr.t("questions.prompt.corroboration") };
   }
   if (request.kind === "missing_primary_source") {
-    return { kind: "document", question: "Can you find this linked page?" };
+    return { kind: "document", question: tr.t("questions.prompt.document") };
   }
   if (request.kind === "inaccessible_document") {
-    return { kind: "document", question: "Can you find a readable copy of this page?" };
+    return { kind: "document", question: tr.t("questions.prompt.inaccessible") };
   }
   return { kind: "other", question: request.title };
 }
@@ -717,7 +693,7 @@ function questionFor(item: PrioritizedEvidenceRequest): { kind: OpenQuestionKind
  * Open requests worded as questions, in the dossier's priority order. Request IDs, spans and the
  * published wording are left untouched; resolved requests are not questions.
  */
-export function buildOpenQuestions(grouped: GroupedEvidenceRequests): OpenQuestions {
+export function buildOpenQuestions(grouped: GroupedEvidenceRequests, tr: Translator): OpenQuestions {
   const claim: OpenQuestion[] = [];
   const other: OpenQuestion[] = [];
   const documents: OpenQuestion[] = [];
@@ -725,12 +701,12 @@ export function buildOpenQuestions(grouped: GroupedEvidenceRequests): OpenQuesti
   for (const group of grouped.groups) {
     for (const item of group.all) {
       if (item.request.gap === "resolved") continue;
-      const { kind, question } = questionFor(item);
+      const { kind, question } = questionFor(item, tr);
       const entry: OpenQuestion = {
         item,
         kind,
         question,
-        guidance: evidenceRequestGuidance(item),
+        guidance: evidenceRequestGuidance(item, tr),
         acceptsSources: item.request.gap === "open",
         candidateReceived: Boolean(item.request.candidate),
       };

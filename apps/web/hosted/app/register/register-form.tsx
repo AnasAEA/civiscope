@@ -10,8 +10,6 @@ import { StatusBadge } from "@/hosted/components/status-badge";
 import {
   CitizenApiError,
   createCitizenApiClient,
-  mapCitizenApiError,
-  REGISTRATION_CLOSED_MESSAGE,
   type CitizenLocale,
 } from "../../lib/citizen-api";
 import {
@@ -26,13 +24,18 @@ import {
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import { PASSWORD_HINT_FALLBACK } from "../../lib/citizen-password";
+import { citizenErrorText } from "../../lib/live-i18n";
+import { useI18n } from "@/lib/i18n/react";
 
 export function RegisterForm({ config }: { config: CitizenClientConfig }) {
+  const tr = useI18n();
+  const { t } = tr;
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [locale, setLocale] = useState<CitizenLocale>("en");
+  // The account language starts as the interface language the visitor chose.
+  const [locale, setLocale] = useState<CitizenLocale>(tr.locale);
   const [rememberMe, setRememberMe] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState<"google" | "email" | "verify" | "resend" | null>(null);
@@ -68,7 +71,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
         router.push("/dashboard");
         return;
       }
-      setError(mapCitizenApiError(err));
+      setError(citizenErrorText(tr, err));
     }
   }
 
@@ -76,7 +79,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     setError("");
     setStatusMessage("");
     if (!acceptedTerms) {
-      setError("Confirm the citizen terms before creating an account.");
+      setError(t("register.confirmTerms"));
       return;
     }
     setBusy("google");
@@ -84,7 +87,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       const user = await signInCitizenWithGoogle(config, rememberMe);
       await completeBackendRegistration(user);
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -97,15 +100,15 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     setPasswordInvalid(false);
     const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Enter a valid email address.");
+      setError(t("login.invalidEmail"));
       return;
     }
     if (password !== confirm) {
-      setError("Password confirmation does not match.");
+      setError(t("register.mismatch"));
       return;
     }
     if (!acceptedTerms) {
-      setError("Confirm the citizen terms before creating an account.");
+      setError(t("register.confirmTerms"));
       return;
     }
 
@@ -119,9 +122,9 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       }
       const user = await registerCitizenWithEmail(config, trimmedEmail, password, rememberMe);
       setPendingUser(user);
-      setStatusMessage("Verification link sent.");
+      setStatusMessage(t("register.linkSent"));
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -135,12 +138,12 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     try {
       const { emailVerified } = await reloadAndRefreshCitizenToken(config, pendingUser);
       if (!emailVerified) {
-        setError("Your email is not verified yet. Open the verification link first, then try again.");
+        setError(t("register.notVerified"));
         return;
       }
       await completeBackendRegistration(pendingUser);
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -152,9 +155,9 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     setBusy("resend");
     try {
       await resendCitizenVerification(pendingUser);
-      setStatusMessage("A new verification email has been sent.");
+      setStatusMessage(t("register.resent"));
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -164,12 +167,11 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     return (
       <div className="citizen-card">
         <div className="citizen-card-head">
-          <h2>Verify your email address</h2>
-          <StatusBadge label="Verification required" tone="warn" />
+          <h2>{t("register.verifyTitle")}</h2>
+          <StatusBadge label={t("register.verifyBadge")} tone="warn" />
         </div>
         <p className="hosted-subnote">
-          Open the verification link sent to <code>{pendingUser.email ?? email}</code>. Finish registration in your
-          dashboard or return here after verifying.
+          {t("register.verifyBodyBefore")} <code>{pendingUser.email ?? email}</code>. {t("register.verifyBodyAfter")}
         </p>
         {statusMessage ? (
           <p role="status" className="hosted-subnote">
@@ -188,7 +190,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             disabled={busy !== null}
             onClick={handleCheckVerification}
           >
-            {busy === "verify" ? "Checking verification..." : "I have verified my email"}
+            {t(busy === "verify" ? "register.checking" : "register.verified")}
           </button>
           <button
             type="button"
@@ -196,7 +198,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
             disabled={busy !== null}
             onClick={handleResend}
           >
-            {busy === "resend" ? "Sending..." : "Resend verification email"}
+            {t(busy === "resend" ? "register.sending" : "register.resend")}
           </button>
         </div>
       </div>
@@ -207,19 +209,19 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     return (
       <div className="citizen-card">
         <div className="citizen-card-head">
-          <h2>No new accounts right now</h2>
-          <StatusBadge label="Registration closed" tone="warn" />
+          <h2>{t("register.noAccounts")}</h2>
+          <StatusBadge label={t("register.closedBadge")} tone="warn" />
         </div>
         <p role="status" className="hosted-subnote">
-          {REGISTRATION_CLOSED_MESSAGE}
+          {t("citizenError.closed")}
         </p>
-        <p className="hosted-subnote">If you already have a citizen account, you can still sign in.</p>
+        <p className="hosted-subnote">{t("register.stillSignIn")}</p>
         <div className="workspace-toolbar">
           <Link href="/login" className="button-primary">
-            Sign in
+            {t("nav.signIn")}
           </Link>
           <Link href="/cases" className="button-secondary">
-            Browse public dossiers
+            {t("login.browse")}
           </Link>
         </div>
       </div>
@@ -234,11 +236,11 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       onClick={handleGoogleRegister}
     >
       <GoogleMark />
-      {busy === "google"
-        ? "Opening Google sign-in..."
+      {t(busy === "google"
+        ? "login.openingGoogle"
         : config.passwordAuthEnabled
-          ? "Continue with Google (recommended)"
-          : "Continue with Google"}
+          ? "register.googleRecommended"
+          : "login.continueGoogle")}
     </button>
   );
 
@@ -246,7 +248,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="field-group">
         <label className="field-label" htmlFor="reg-email">
-          Email address
+          {t("login.email")}
         </label>
         <input
           id="reg-email"
@@ -254,7 +256,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           type="email"
           className="field-input"
           autoComplete="email"
-          placeholder="Enter your email address"
+          placeholder={t("login.emailPlaceholder")}
           maxLength={160}
           required
           value={email}
@@ -264,7 +266,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
 
       <div className="field-group">
         <label className="field-label" htmlFor="reg-password">
-          Password
+          {t("login.password")}
         </label>
         <input
           id="reg-password"
@@ -285,7 +287,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
 
       <div className="field-group">
         <label className="field-label" htmlFor="reg-confirm">
-          Confirm password
+          {t("register.confirmPassword")}
         </label>
         <input
           id="reg-confirm"
@@ -306,7 +308,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
       ) : null}
 
       <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
-        {busy === "email" ? "Creating account..." : "Create citizen account"}
+        {t(busy === "email" ? "register.creating" : "register.submit")}
       </button>
     </form>
   );
@@ -314,23 +316,20 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
   return (
     <>
       <div className="citizen-card-head">
-        <h2>Create account</h2>
+        <h2>{t("nav.createAccount")}</h2>
       </div>
 
       <p className="hosted-subnote">
-        Civiscope gives you a public handle (<code>citizen-...</code>) at registration. Your email address is never
-        shown to other participants.
+        {t("register.handleBefore")} (<code>citizen-...</code>). {t("register.handleAfter")}
       </p>
 
       {config.passwordAuthEnabled ? null : (
-        <p className="hosted-subnote">
-          Accounts are created with Google sign-in. Civiscope doesn&apos;t keep a password for you.
-        </p>
+        <p className="hosted-subnote">{t("register.googleOnly")}</p>
       )}
 
       <div className="field-group">
         <label className="field-label" htmlFor="reg-locale">
-          Preferred language (set at registration)
+          {t("register.language")}
         </label>
         <select
           id="reg-locale"
@@ -351,8 +350,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           onChange={(event) => setAcceptedTerms(event.target.checked)}
         />
         <span>
-          I accept the Civiscope citizen participation terms (<code>{config.termsVersion}</code>): links I send are checked before
-          anything is collected, my corrections can be disputed and reviewed, and my account has no administrator rights.
+          {t("register.termsBefore")} (<code>{config.termsVersion}</code>){t("register.termsAfter")}
         </span>
       </label>
 
@@ -362,7 +360,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           checked={rememberMe}
           onChange={(event) => setRememberMe(event.target.checked)}
         />
-        <span>Keep me signed in on this device (leave unchecked on shared computers)</span>
+        <span>{t("login.remember")}</span>
       </label>
 
       {config.passwordAuthEnabled ? (
@@ -370,7 +368,7 @@ export function RegisterForm({ config }: { config: CitizenClientConfig }) {
           {googleButton}
 
           <div className="auth-divider" role="separator">
-            <span>or register with email &amp; password</span>
+            <span>{t("register.orEmail")}</span>
           </div>
 
           {passwordForm}

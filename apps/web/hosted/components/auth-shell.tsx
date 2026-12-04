@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/primitives/alert";
 import { Card } from "@/components/primitives/card";
+import { getTranslator } from "../lib/i18n-server";
 import { PhotoLayer } from "./site/media";
 
 type AuthShellProps = {
@@ -18,13 +19,14 @@ type AuthShellProps = {
 };
 
 const UNLOCKS = [
-  { Icon: UserRoundSearch, title: "Trace a link", body: "Send the address of a news article from an allowed site and follow each step on a private receipt." },
-  { Icon: Inbox, title: "Answer open requests", body: "Send a page a case is missing, comment, or reject a model suggestion with a written reason." },
-  { Icon: ShieldCheck, title: "Stay private", body: "Other people only ever see your citizen handle, never your email address or the links you send." },
-];
+  { Icon: UserRoundSearch, key: "trace" },
+  { Icon: Inbox, key: "answer" },
+  { Icon: ShieldCheck, key: "private" },
+] as const;
 
 /** Sign-in, registration and recovery: the form on the left, what an account is for on the right. */
-export function AuthShell({ kicker, title, lead, mode, children, alternatePrompt, alternateHref, alternateLabel }: AuthShellProps) {
+export async function AuthShell({ kicker, title, lead, mode, children, alternatePrompt, alternateHref, alternateLabel }: AuthShellProps) {
+  const { t } = await getTranslator();
   return (
     <main id="main" tabIndex={-1} className="frame grid gap-10 pb-24 pt-12 md:pt-16 lg:grid-cols-12 lg:gap-12">
       <div className="lg:col-span-6 xl:col-span-5">
@@ -34,8 +36,8 @@ export function AuthShell({ kicker, title, lead, mode, children, alternatePrompt
         {mode === "emulator" ? (
           <Alert role="note" className="mt-6">
             <FlaskConical aria-hidden />
-            <AlertTitle>Local development mode</AlertTitle>
-            <AlertDescription>Sign-in runs against the local Firebase Auth emulator. No cloud project or live credentials are touched.</AlertDescription>
+            <AlertTitle>{t("auth.emulatorTitle")}</AlertTitle>
+            <AlertDescription>{t("auth.emulatorBody")}</AlertDescription>
           </Alert>
         ) : null}
         <Card className="auth-card mt-8 gap-6 px-6 py-7 sm:px-8" aria-label={title} role="region">
@@ -46,24 +48,24 @@ export function AuthShell({ kicker, title, lead, mode, children, alternatePrompt
         </Card>
       </div>
 
-      <aside aria-label="What a citizen account is for" className="lg:col-span-6 lg:col-start-7 xl:col-span-6 xl:col-start-7">
+      <aside aria-label={t("auth.asideLabel")} className="lg:col-span-6 lg:col-start-7 xl:col-span-6 xl:col-start-7">
         <div className="relative hidden h-64 overflow-hidden rounded-xl bg-black lg:block">
           <PhotoLayer name="readingRoom" position="object-[50%_45%]" eager />
         </div>
-        <h2 className="mt-8 text-[20px] font-semibold tracking-[-0.01em] max-lg:mt-0">What an account is for</h2>
+        <h2 className="mt-8 text-[20px] font-semibold tracking-[-0.01em] max-lg:mt-0">{t("auth.asideTitle")}</h2>
         <ul className="mt-5 grid gap-5">
-          {UNLOCKS.map(({ Icon, title: heading, body }) => (
-            <li key={heading} className="flex gap-4">
+          {UNLOCKS.map(({ Icon, key }) => (
+            <li key={key} className="flex gap-4">
               <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-band text-accent-deep"><Icon aria-hidden className="size-5" /></span>
               <div>
-                <p className="text-[16px] font-medium">{heading}</p>
-                <p className="mt-1 text-[15px] leading-relaxed text-fg-2">{body}</p>
+                <p className="text-[16px] font-medium">{t(`auth.unlock.${key}.title` as const)}</p>
+                <p className="mt-1 text-[15px] leading-relaxed text-fg-2">{t(`auth.unlock.${key}.body` as const)}</p>
               </div>
             </li>
           ))}
         </ul>
         <p className="mt-8 text-[15px] text-fg-2">
-          Reading never needs an account. <Link href="/cases" className="link font-medium">Browse the published cases</Link>
+          {t("auth.readingFree")} <Link href="/cases" className="link font-medium">{t("auth.browseCases")}</Link>
         </p>
       </aside>
     </main>

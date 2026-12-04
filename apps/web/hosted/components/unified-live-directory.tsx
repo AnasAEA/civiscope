@@ -6,17 +6,17 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/primitives/button";
+import { useI18n } from "@/lib/i18n/react";
 import { cn } from "@/lib/utils";
-import { plural } from "../lib/case-view";
 import { FeedCard, FeedSkeleton } from "./directory/feed-card";
 import { liveFeedItems, readPublicDirectory, type FeedItem } from "./directory/feed-item";
 
 const FILTERS = [
-  { key: "all", label: "All" },
-  { key: "recent", label: "Recent" },
-  { key: "needs-evidence", label: "Needs evidence" },
-  { key: "public", label: "Public sources" },
-  { key: "fictional", label: "Demonstrations" },
+  { key: "all", label: "feed.filter.all" },
+  { key: "recent", label: "feed.filter.recent" },
+  { key: "needs-evidence", label: "cases.filter.needsEvidence" },
+  { key: "public", label: "caseHeader.public" },
+  { key: "fictional", label: "cases.filter.fictional" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["key"];
 
@@ -41,6 +41,7 @@ function normalizeSearch(text: string) {
 }
 
 function DirectorySearch({ filter, query }: { filter: Filter; query: string }) {
+  const { t } = useI18n();
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = new FormData(event.currentTarget).get("q");
@@ -50,7 +51,7 @@ function DirectorySearch({ filter, query }: { filter: Filter; query: string }) {
   return (
     <form role="search" action="/cases" onSubmit={search} className="flex min-w-0 flex-wrap gap-2">
       {filter !== "all" ? <input type="hidden" name="material" value={filter} /> : null}
-      <label htmlFor="cases-search" className="sr-only">Search investigations</label>
+      <label htmlFor="cases-search" className="sr-only">{t("feed.searchLabel")}</label>
       <div className="relative min-w-0 basis-44 flex-1">
         <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" />
         <input
@@ -58,11 +59,11 @@ function DirectorySearch({ filter, query }: { filter: Filter; query: string }) {
           name="q"
           type="search"
           defaultValue={query}
-          placeholder="Find investigations"
+          placeholder={t("feed.searchPlaceholder")}
           className="h-12 w-full rounded-lg border border-line-2 bg-bg pl-10 pr-3 text-base shadow-xs placeholder:text-fg-3"
         />
       </div>
-      <Button type="submit" className="h-12 rounded-lg px-4 sm:px-6">Search</Button>
+      <Button type="submit" className="h-12 rounded-lg px-4 sm:px-6">{t("feed.search")}</Button>
       {query ? (
         <Button asChild variant="outline" className="h-12 rounded-lg">
           <Link
@@ -72,7 +73,7 @@ function DirectorySearch({ filter, query }: { filter: Filter; query: string }) {
               event.preventDefault();
               changeFeed(feedHref(filter, ""));
             }}
-          ><X aria-hidden /> Clear search</Link>
+          ><X aria-hidden /> {t("feed.clearSearch")}</Link>
         </Button>
       ) : null}
     </form>
@@ -98,6 +99,8 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
   startHref?: string;
   now: number;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const params = useSearchParams();
   const filter = FILTERS.find(({ key }) => key === params.get("material"))?.key ?? "all";
   const query = params.get("q")?.trim() ?? "";
@@ -145,7 +148,7 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
   return (
     <section aria-labelledby="feed-heading" className="grid gap-4">
       <DirectorySearch key={query} filter={filter} query={query} />
-      <nav aria-label="Filter investigations" className="flex flex-wrap gap-2">
+      <nav aria-label={t("feed.filterLabel")} className="flex flex-wrap gap-2">
         {FILTERS.filter(({ key }) => hasDemos || filter === key || (key !== "public" && key !== "fictional")).map(({ key, label }) => {
           const href = feedHref(key, query);
           return (
@@ -153,7 +156,7 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
               key={key}
               href={href}
               prefetch={false}
-              aria-label={key === "all" ? "All investigations" : undefined}
+              aria-label={key === "all" ? t("cases.filter.all") : undefined}
               aria-current={key === filter ? "page" : undefined}
               onNavigate={(event) => {
                 event.preventDefault();
@@ -165,38 +168,38 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
                   ? "border-accent-deep/30 bg-band text-accent-deep"
                   : "border-line-2 bg-bg text-fg-2 hover:border-accent-deep/35 hover:text-accent-deep",
               )}
-            >{label}</Link>
+            >{t(label)}</Link>
           );
         })}
       </nav>
 
       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line pt-4">
         <h2 id="feed-heading" className="text-[1.125rem] font-semibold tracking-tight">
-          {filter === "recent" ? "Updated in the last 30 days" : "Investigation feed"}
+          {t(filter === "recent" ? "feed.recentTitle" : "feed.title")}
         </h2>
         <p role="status" className="text-sm tabular-nums text-fg-3">
           {loading
-            ? "Loading live investigations…"
-            : `${matching.length} ${partial ? "available " : ""}${plural(matching.length, "investigation")}`}
+            ? t("feed.loadingLive")
+            : tr.plural(partial ? "feed.countAvailable" : "feed.count", matching.length)}
         </p>
       </div>
 
       {liveFailed ? (
         <FeedNotice recover={hydrateLive ? (
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setAttempt((value) => value + 1)}>
-            Retry live directory
+            {t("feed.retryLive")}
           </Button>
         ) : (
-          <Button asChild variant="outline" className="min-h-11"><a href={feedHref(filter, query)}>Reload directory</a></Button>
+          <Button asChild variant="outline" className="min-h-11"><a href={feedHref(filter, query)}>{t("feed.reloadDirectory")}</a></Button>
         )}>
-          The live directory could not be loaded.
+          {t("feed.liveFailed")}
         </FeedNotice>
       ) : null}
       {catalogFailed ? (
         <FeedNotice recover={
-          <Button asChild variant="outline" className="min-h-11"><a href={feedHref(filter, query)}>Reload catalog</a></Button>
+          <Button asChild variant="outline" className="min-h-11"><a href={feedHref(filter, query)}>{t("feed.reloadCatalog")}</a></Button>
         }>
-          The historical catalog could not be loaded.
+          {t("feed.catalogFailed")}
         </FeedNotice>
       ) : null}
 
@@ -208,20 +211,20 @@ export function UnifiedLiveDirectory({ catalogItems, initialLiveItems, liveMode,
           </ul>
         ) : !loading && !partial ? (
           <div className="rounded-2xl border border-line-2 bg-bg p-6 text-center sm:p-10">
-            <h3 className="text-h3">{filtered ? "No investigations match" : "No published investigations yet"}</h3>
+            <h3 className="text-h3">{t(filtered ? "feed.noMatch" : "feed.noneYet")}</h3>
             {filtered ? (
               <>
-                <p className="mt-2 text-sm text-fg-2">Try a different search or show all investigations.</p>
+                <p className="mt-2 text-sm text-fg-2">{t("feed.tryDifferent")}</p>
                 <Button asChild variant="outline" className="mt-4 min-h-11">
                   <Link href="/cases" prefetch={false} onNavigate={(event) => {
                     event.preventDefault();
                     changeFeed("/cases");
-                  }}>Show all investigations</Link>
+                  }}>{t("feed.showAll")}</Link>
                 </Button>
               </>
             ) : startHref ? (
               <Button asChild variant="outline" className="mt-4 min-h-11">
-                <Link href={startHref}>Start investigation</Link>
+                <Link href={startHref}>{t("nav.startInvestigation")}</Link>
               </Button>
             ) : null}
           </div>

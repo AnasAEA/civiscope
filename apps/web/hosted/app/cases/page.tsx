@@ -9,11 +9,16 @@ import { UnifiedLiveDirectory } from "../../components/unified-live-directory";
 import { caseHref, getCatalog } from "../../lib/catalog";
 import type { Investigation } from "../../lib/catalog-contract";
 import { caseStats, hubOf } from "../../lib/case-view";
+import { caseText } from "../../lib/case-text";
+import { getTranslator } from "../../lib/i18n-server";
+import type { Translator } from "@/lib/i18n/translator";
 import { fetchUnifiedPublicInvestigations, unifiedLiveEnabled } from "../../lib/unified-live-server";
 import { workspaceConfig } from "../../lib/workspace-config";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Published investigations" };
+export async function generateMetadata() {
+  return { title: (await getTranslator()).t("cases.filter.public") };
+}
 
 async function legacyPublicFeed(origin: string, href: string) {
   try {
@@ -29,7 +34,8 @@ async function legacyPublicFeed(origin: string, href: string) {
   }
 }
 
-function catalogFeedItem(item: Investigation, invitations: boolean): FeedItem {
+function catalogFeedItem(item: Investigation, invitations: boolean, tr: Translator): FeedItem {
+  const text = caseText(tr, item);
   const current = item.versions[item.versions.length - 1];
   const stats = caseStats(current);
   const href = caseHref(item.slug);
@@ -41,10 +47,11 @@ function catalogFeedItem(item: Investigation, invitations: boolean): FeedItem {
     href,
     evidenceHref: acceptsInvitations ? `${href}?tab=evidence#public-evidence-requests` : undefined,
     participation: demo ? "demo" : acceptsInvitations ? "invitation" : "read-only",
-    title: item.title,
-    context: item.summary,
+    title: text.title,
+    context: text.summary,
     publisher: hubOf(current)?.publisher,
-    searchText: [item.title, item.summary, item.question, ...current.sources.map((source) => source.publisher)].join(" "),
+    // Both languages stay searchable, whichever the reader chose.
+    searchText: [item.title, item.summary, item.question, text.title, text.summary, text.question, ...current.sources.map((source) => source.publisher)].join(" "),
     publishedAt: item.versions[0].published_at,
     updatedAt: current.published_at,
     status: current.status,
@@ -60,6 +67,7 @@ async function DirectoryFeed({ unified, origin, legacyHref, startHref }: {
   legacyHref?: string;
   startHref?: string;
 }) {
+  const tr = await getTranslator();
   const [catalog, live] = await Promise.all([
     getCatalog(),
     unified
@@ -72,7 +80,7 @@ async function DirectoryFeed({ unified, origin, legacyHref, startHref }: {
   const invitations = !unified && Boolean(workspaceConfig()?.publicRequests);
   return (
     <UnifiedLiveDirectory
-      catalogItems={catalog?.investigations.map((item) => catalogFeedItem(item, invitations)) ?? null}
+      catalogItems={catalog?.investigations.map((item) => catalogFeedItem(item, invitations, tr)) ?? null}
       initialLiveItems={live}
       liveMode={unified ? "unified" : legacyHref ? "legacy" : "off"}
       startHref={startHref}
@@ -81,7 +89,8 @@ async function DirectoryFeed({ unified, origin, legacyHref, startHref }: {
   );
 }
 
-export default function CasesPage() {
+export default async function CasesPage() {
+  const { t } = await getTranslator();
   const unified = unifiedLiveEnabled();
   const origin = process.env.CIVISCOPE_PUBLIC_INVESTIGATION_ORIGIN ?? "";
   const legacyHref = !unified && /^https:\/\/civiscope-live-web-\d+\.europe-west9\.run\.app$/.test(origin)
@@ -95,17 +104,15 @@ export default function CasesPage() {
         <div className="mx-auto flex w-full max-w-[57rem] flex-col items-start gap-5 px-4 pb-8 pt-9 sm:px-7 sm:pb-11 sm:pt-12 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="text-[clamp(2.35rem,6.2vw,3.55rem)] font-semibold leading-[1.02] tracking-[-0.045em] [text-wrap:wrap]">
-              Published investigations
+              {t("cases.filter.public")}
             </h1>
             <p className="mt-3 max-w-[49ch] text-base leading-relaxed text-fg-2 sm:text-[1.0625rem]">
-              {startHref
-                ? "Explore the sources behind a story, see where evidence is missing, and find investigations you can contribute to."
-                : "Explore the sources behind a story and see where primary evidence is missing."}
+              {t(startHref ? "feed.leadContribute" : "feed.lead")}
             </p>
           </div>
           {startHref ? (
             <Button asChild className="h-12 rounded-lg bg-accent px-4 text-accent-ink shadow-xs hover:bg-mark">
-              <Link href={startHref}><Plus aria-hidden /> Start investigation</Link>
+              <Link href={startHref}><Plus aria-hidden /> {t("nav.startInvestigation")}</Link>
             </Button>
           ) : null}
         </div>
@@ -113,7 +120,7 @@ export default function CasesPage() {
       <div className="mx-auto w-full max-w-[57rem] px-4 pt-5 sm:px-7 sm:pt-7">
         <Suspense fallback={
           <div aria-busy="true">
-            <p role="status" className="mb-3 text-sm text-fg-3">Loading investigations…</p>
+            <p role="status" className="mb-3 text-sm text-fg-3">{t("feed.loading")}</p>
             <FeedSkeleton />
           </div>
         }>

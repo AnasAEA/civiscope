@@ -11,8 +11,11 @@ import {
   signInCitizenWithGoogle,
 } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
+import { useI18n } from "@/lib/i18n/react";
 
 export function LoginForm({ config }: { config: CitizenClientConfig }) {
+  const tr = useI18n();
+  const { t } = tr;
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +30,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
       await signInCitizenWithGoogle(config, rememberMe);
       router.push("/dashboard");
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -38,11 +41,11 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
     setError("");
     const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Enter a valid email address.");
+      setError(t("login.invalidEmail"));
       return;
     }
     if (!password) {
-      setError("Enter your password.");
+      setError(t("login.enterPassword"));
       return;
     }
     setBusy("email");
@@ -50,7 +53,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
       await signInCitizenWithEmail(config, trimmedEmail, password, rememberMe);
       router.push("/dashboard");
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, tr));
     } finally {
       setBusy(null);
     }
@@ -63,7 +66,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
         checked={rememberMe}
         onChange={(event) => setRememberMe(event.target.checked)}
       />
-      <span>Keep me signed in on this device (leave unchecked on shared computers)</span>
+      <span>{t("login.remember")}</span>
     </label>
   );
 
@@ -77,12 +80,10 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
     return (
       <>
         <div className="citizen-card-head">
-          <h2>Sign in</h2>
+          <h2>{t("nav.signIn")}</h2>
         </div>
 
-        <p className="hosted-subnote">
-          Civiscope signs you in with your Google Account. Use the same Google Account you registered with.
-        </p>
+        <p className="hosted-subnote">{t("login.googleOnly")}</p>
 
         {rememberMeRow}
         {errorAlert}
@@ -94,12 +95,12 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
           onClick={handleGoogleSignIn}
         >
           <GoogleMark />
-          {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
+          {t(busy === "google" ? "login.openingGoogle" : "login.continueGoogle")}
         </button>
 
         <p className="hosted-subnote">
           <Link href="/recover" className="auth-inline-link">
-            Can&apos;t sign in to your Google Account?
+            {t("login.cantSignIn")}
           </Link>
         </p>
       </>
@@ -109,12 +110,10 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
   return (
     <>
       <div className="citizen-card-head">
-        <h2>Sign in</h2>
+        <h2>{t("nav.signIn")}</h2>
       </div>
 
-      <p className="hosted-subnote">
-        Google sign-in is the fastest option: no verification email is needed.
-      </p>
+      <p className="hosted-subnote">{t("login.googleFastest")}</p>
 
       <button
         type="button"
@@ -123,17 +122,17 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
         onClick={handleGoogleSignIn}
       >
         <GoogleMark />
-        {busy === "google" ? "Opening Google sign-in..." : "Continue with Google"}
+        {t(busy === "google" ? "login.openingGoogle" : "login.continueGoogle")}
       </button>
 
       <div className="auth-divider" role="separator">
-        <span>or sign in with email</span>
+        <span>{t("login.orEmail")}</span>
       </div>
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <div className="field-group">
           <label className="field-label" htmlFor="login-email">
-            Email address
+            {t("login.email")}
           </label>
           <input
             id="login-email"
@@ -141,7 +140,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
             type="email"
             className="field-input"
             autoComplete="email"
-            placeholder="Enter your email address"
+            placeholder={t("login.emailPlaceholder")}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -151,10 +150,10 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
         <div className="field-group">
           <div className="auth-field-row">
             <label className="field-label" htmlFor="login-password">
-              Password
+              {t("login.password")}
             </label>
             <Link href="/recover" className="auth-inline-link">
-              Forgot password?
+              {t("login.forgot")}
             </Link>
           </div>
           <input
@@ -173,7 +172,7 @@ export function LoginForm({ config }: { config: CitizenClientConfig }) {
         {errorAlert}
 
         <button type="submit" className="button-primary auth-submit-btn" disabled={busy !== null}>
-          {busy === "email" ? "Signing in..." : "Sign in with email"}
+          {t(busy === "email" ? "login.signingIn" : "login.signInEmail")}
         </button>
       </form>
     </>

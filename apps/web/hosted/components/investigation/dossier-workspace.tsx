@@ -13,7 +13,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 
 import { ComparisonProfileNotice } from "@/components/claim-comparison-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { comparisonProfileSummary } from "@/lib/claim-comparison";
+import { comparisonProfileKind } from "@/lib/claim-comparison";
+import { backendText } from "@/lib/i18n/backend";
+import { useI18n } from "@/lib/i18n/react";
+import type { Translator } from "@/lib/i18n/translator";
 import type { EvidenceSourceView } from "@/lib/evidence-requests";
 import {
   formatUtc,
@@ -24,9 +27,6 @@ import type { ParsedLiveBundle } from "@/lib/live-bundle";
 import type { EvidenceSpan } from "@/lib/receipt-types";
 import {
   buildCitizenFindings,
-  FINDING_STANCE_LABELS,
-  INDEPENDENCE_LABELS,
-  SOURCE_ROLE_LABELS,
   sourceResolver,
   type SourceRole,
 } from "../../lib/citizen-findings";
@@ -34,6 +34,7 @@ import {
   buildEvidenceGraphModel,
   buildInvestigationOverviewStats,
   buildOpenQuestions,
+  fetchStatusText,
   groupAndPrioritizeEvidenceRequests,
   placeClaimComparisons,
 } from "../../lib/investigation-view-model";
@@ -42,16 +43,21 @@ import { FindingsView } from "./findings-view";
 import { GroupedEvidenceRequests } from "./grouped-evidence-requests";
 import { InvestigationOverview } from "./investigation-overview";
 import { contributionAccessNote, type ContributionAccess } from "./open-questions";
+import { QuestionFindingsView } from "./question-findings-view";
 
 export type InvestigationTabId = "findings" | "evidence" | "sources" | "connections" | "methodology";
 
-function roleLabel(role: SourceRole, discoveryMethod: string | null | undefined): string {
-  if (role === "submitted") return "Submitted article";
-  if (role === "contributed") return "Contributed source";
-  if (discoveryMethod === "hyperlink") return "Found via link";
-  if (discoveryMethod === "feed") return "Found via feed";
-  if (discoveryMethod === "search_index") return "Found via search";
-  return "Saved source";
+function roleLabel(tr: Translator, role: SourceRole, discoveryMethod: string | null | undefined): string {
+  if (role === "submitted") return tr.t("dossier.discovery.submittedArticle");
+  if (role === "contributed") return tr.t("dossier.discovery.contributed");
+  if (discoveryMethod === "hyperlink") return tr.t("dossier.discovery.hyperlink");
+  if (discoveryMethod === "feed") return tr.t("dossier.discovery.feed");
+  if (discoveryMethod === "search_index") return tr.t("dossier.discovery.search");
+  return tr.t("dossier.discovery.saved");
+}
+
+function enumText(tr: Translator, group: "stopReason" | "runStatus", value: string): string {
+  return tr.maybe(`${group}.${value}`) ?? value.replaceAll("_", " ");
 }
 
 function spanSource(span: EvidenceSpan, label: string): EvidenceSourceView {
@@ -66,21 +72,27 @@ function spanSource(span: EvidenceSpan, label: string): EvidenceSourceView {
 
 export function DossierWorkspace({
   bundle,
+  citizenQuestion,
   access,
   defaultTab = "findings",
   contributionPanel,
+  contributionRequestId,
   onOpenArtifact,
   onSelectSource,
   onContributeRequest,
 }: {
   bundle: ParsedLiveBundle;
+  citizenQuestion: string | null;
   access: ContributionAccess;
   defaultTab?: InvestigationTabId;
   contributionPanel?: ReactNode;
+  contributionRequestId?: string | null;
   onOpenArtifact: (versionId: string) => void;
   onSelectSource: (source: EvidenceSourceView) => void;
   onContributeRequest: (requestId: string) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [activeTab, setActiveTab] = useState<InvestigationTabId>(defaultTab);
   const tabRefs = useRef<Partial<Record<InvestigationTabId, HTMLButtonElement | null>>>({});
 
@@ -92,14 +104,27 @@ export function DossierWorkspace({
   }, []);
 
   const canContribute = access.allowed;
-  const grouped = useMemo(() => groupAndPrioritizeEvidenceRequests(bundle.evidenceRequests, 2), [bundle]);
-  const graph = useMemo(() => buildEvidenceGraphModel(bundle, grouped), [bundle, grouped]);
+  const focused = bundle.questionFindings !== undefined;
+  const focusedRequests = useMemo(() => {
+    if (!bundle.questionFindings || bundle.evidenceRequests?.kind !== "available") return [];
+    const open = new Map(bundle.evidenceRequests.requests.filter((request) => request.gap === "open").map((request) => [request.id, request]));
+    return [...new Set(bundle.questionFindings.actionable_request_ids)].flatMap((id) => {
+      const request = open.get(id);
+      return request ? [request] : [];
+    });
+  }, [bundle]);
+  const evidenceRequests = useMemo(() => {
+    const requests = bundle.evidenceRequests;
+    return focused && requests?.kind === "available" ? { ...requests, requests: focusedRequests } : requests;
+  }, [bundle, focused, focusedRequests]);
+  const grouped = useMemo(() => groupAndPrioritizeEvidenceRequests(evidenceRequests, tr, 2), [evidenceRequests, tr]);
+  const graph = useMemo(() => buildEvidenceGraphModel(bundle, grouped, tr), [bundle, grouped, tr]);
   const stats = buildInvestigationOverviewStats(bundle, graph);
-  const findings = useMemo(() => buildCitizenFindings(bundle), [bundle]);
-  const questions = useMemo(() => buildOpenQuestions(grouped), [grouped]);
+  const findings = useMemo(() => buildCitizenFindings({ ...bundle, evidenceRequests }, tr), [bundle, evidenceRequests, tr]);
+  const questions = useMemo(() => buildOpenQuestions(grouped, tr), [grouped, tr]);
   const resolveSource = useMemo(() => sourceResolver(bundle), [bundle]);
   const artifacts = Object.values(bundle.artifactsById);
-  const accessNote = contributionAccessNote(access);
+  const accessNote = contributionAccessNote(access, tr);
   const partitioned = bundle.investigation
     ? partitionRelationships(
         bundle.investigation.version.relationships,
@@ -108,15 +133,15 @@ export function DossierWorkspace({
     : null;
 
   const tabs: Array<{ id: InvestigationTabId; label: string; count?: number }> = [
-    { id: "findings", label: "Findings" },
-    { id: "evidence", label: "Help investigate", count: grouped.totalOpen },
-    { id: "sources", label: "Sources", count: artifacts.length },
+    { id: "findings", label: t("dossier.tab.findings") },
+    { id: "evidence", label: t("dossier.tab.evidence"), count: grouped.totalOpen },
+    { id: "sources", label: t("dossier.tab.sources"), count: artifacts.length },
     {
       id: "connections",
-      label: "Connections",
+      label: t("dossier.tab.connections"),
       count: partitioned ? partitioned.observed.length + partitioned.inferred.length : 0,
     },
-    { id: "methodology", label: "Methodology" },
+    { id: "methodology", label: t("dossier.tab.methodology") },
   ];
 
   const comparisonPlacement = placeClaimComparisons(bundle.claimComparisons, grouped);
@@ -153,7 +178,7 @@ export function DossierWorkspace({
       {/* Accessible tab bar */}
       <div
         role="tablist"
-        aria-label="Investigation sections"
+        aria-label={t("dossier.sections")}
         className="flex flex-wrap gap-1.5 border-b border-line pb-3"
       >
         {tabs.map((tab, index) => {
@@ -205,6 +230,18 @@ export function DossierWorkspace({
           <FindingsView
             findings={findings}
             questions={questions}
+            questionContext={
+              <QuestionFindingsView
+                question={citizenQuestion}
+                bundle={bundle}
+                requests={focusedRequests}
+                access={access}
+                onSelectSpan={handleSelectSpan}
+                onContributeRequest={handleContributeFromAnyTab}
+                onOpenDiagnostics={() => setActiveTab("methodology")}
+              />
+            }
+            focused={focused}
             access={access}
             onSelectSpan={handleSelectSpan}
             onContributeRequest={handleContributeFromAnyTab}
@@ -215,27 +252,24 @@ export function DossierWorkspace({
         {/* Help investigate: contribution form, guidance and every evidence request */}
         {activeTab === "evidence" ? (
           <div className="space-y-6">
-            {contributionPanel}
+            {!focused || focusedRequests.some((request) => request.id === contributionRequestId) ? contributionPanel : null}
             <section
               className="space-y-3 rounded-2xl border border-line bg-card p-5 shadow-xs"
               aria-labelledby="help-guidance-heading"
               data-section="help-guidance"
             >
               <h2 id="help-guidance-heading" className="text-[18px] font-semibold text-fg">
-                How you can help
+                {t("dossier.help.title")}
               </h2>
               <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-fg-2">
                 <li>
-                  Pick an open request below and submit one public HTTPS page that answers it: an official document,
-                  dataset, ruling or the original statement works best. Another article repeating the claim does not.
+                  {t("dossier.help.pick")}
                 </li>
                 <li>
-                  Civiscope saves your page, compares it with the article&apos;s claims and publishes a new version.
-                  Earlier versions stay readable.
+                  {t("dossier.help.compare")}
                 </li>
                 <li>
-                  A received source is not a verification. The request stays open, and the Findings tab shows what your
-                  page actually says about each claim.
+                  {t("dossier.help.received")}
                 </li>
               </ul>
               {accessNote ? (
@@ -258,16 +292,13 @@ export function DossierWorkspace({
 
         {/* Sources: every saved page and its role */}
         {activeTab === "sources" ? (
-          <section className="space-y-4" aria-label="Saved sources" data-section="saved-sources">
+          <section className="space-y-4" aria-label={t("dossier.sources.region")} data-section="saved-sources">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <h2 className="text-[20px] font-semibold text-fg">
-                  Saved public pages ({artifacts.length})
+                  {t("dossier.sources.title", { count: artifacts.length })}
                 </h2>
-                <p className="text-[14px] text-fg-2">
-                  Each saved copy preserves the exact text and collection timestamp. Declared publication dates come
-                  from page metadata and are kept separate from collection dates.
-                </p>
+                <p className="text-[14px] text-fg-2">{t("dossier.sources.intro")}</p>
               </div>
             </div>
 
@@ -284,17 +315,17 @@ export function DossierWorkspace({
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge
-                          label={roleLabel(role, art.provenance.discovery_method)}
+                          label={roleLabel(tr, role, art.provenance.discovery_method)}
                           tone={isSeed ? "ok" : role === "contributed" ? "warn" : "info"}
                         />
                         {art.provenance.collected_at ? (
                           <StatusBadge
-                            label={`Saved ${formatUtc(art.provenance.collected_at)}`}
+                            label={t("dossier.sources.saved", { date: formatUtc(art.provenance.collected_at) })}
                             tone="neutral"
                           />
                         ) : null}
                       </div>
-                      <h3 className="text-[16.5px] font-semibold leading-snug text-fg">
+                      <h3 lang={art.language ?? ""} dir="auto" className="text-[16.5px] font-semibold leading-snug text-fg">
                         {art.title ?? hostAndPath(art.source_url)}
                       </h3>
                       <p className="break-all text-[13px] text-fg-3">
@@ -304,14 +335,10 @@ export function DossierWorkspace({
                         <Calendar aria-hidden className="size-3.5 text-fg-3" />
                         <span>
                           {declared.kind === "declared"
-                            ? `Declared published: ${
-                                declared.value.parsed
-                                  ? formatUtc(declared.value.parsed)
-                                  : declared.value.raw
-                              }`
-                            : declared.kind === "unreadable"
-                              ? "Declared date present but unreadable"
-                              : "No declared publication date in page metadata"}
+                            ? t("dossier.sources.declared", {
+                                date: declared.value.parsed ? formatUtc(declared.value.parsed) : declared.value.raw,
+                              })
+                            : t(declared.kind === "unreadable" ? "dossier.sources.unreadable" : "dossier.sources.noDate")}
                         </span>
                       </p>
                     </div>
@@ -322,7 +349,7 @@ export function DossierWorkspace({
                         onClick={() => onOpenArtifact(art.version_id)}
                       >
                         <Eye aria-hidden className="size-3.5" />
-                        Read saved copy
+                        {t("dossier.sources.read")}
                       </button>
                       <a
                         href={art.source_url}
@@ -330,7 +357,7 @@ export function DossierWorkspace({
                         rel="noopener noreferrer"
                         className="link inline-flex items-center gap-1 text-[13px] font-medium"
                       >
-                        Original page <ExternalLink aria-hidden className="size-3" />
+                        {t("dossier.sources.original")} <ExternalLink aria-hidden className="size-3" />
                       </a>
                     </div>
                   </li>
@@ -354,11 +381,10 @@ export function DossierWorkspace({
               <section className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-3">
                 <div className="flex items-center gap-2">
                   <GitBranch aria-hidden className="size-4 text-accent-deep" />
-                  <h2 className="text-[18px] font-semibold text-fg">Observed connections</h2>
+                  <h2 className="text-[18px] font-semibold text-fg">{t("dossier.observed.title")}</h2>
                 </div>
                 <p className="text-[13.5px] text-fg-2">
-                  Direct hyperlinks and identical passages observed in the saved pages. Links do not imply endorsement
-                  or independent verification.
+                  {t("dossier.observed.intro")}
                 </p>
                 {partitioned && partitioned.observed.length > 0 ? (
                   <ul className="space-y-2.5">
@@ -373,7 +399,7 @@ export function DossierWorkspace({
                           className="rounded-lg border border-line bg-surface/60 p-3 space-y-1"
                         >
                           <StatusBadge
-                            label={entry.kind === "explicit_hyperlink" ? "Observed hyperlink" : "Shared wording"}
+                            label={t(entry.kind === "explicit_hyperlink" ? "dossier.observed.hyperlink" : "dossier.observed.shared")}
                             tone="observed"
                           />
                           <p className="text-[14px] text-fg">
@@ -386,7 +412,7 @@ export function DossierWorkspace({
                   </ul>
                 ) : (
                   <p className="text-[14px] text-fg-3">
-                    No direct hyperlinks or identical passages were observed between the stored pages.
+                    {t("dossier.observed.none")}
                   </p>
                 )}
               </section>
@@ -394,11 +420,10 @@ export function DossierWorkspace({
               <section className="rounded-2xl border border-dashed border-line-2 bg-card p-5 shadow-xs space-y-3">
                 <div className="flex items-center gap-2">
                   <BookOpen aria-hidden className="size-4 text-fg-2" />
-                  <h2 className="text-[18px] font-semibold text-fg">Model suggestions (kept separate)</h2>
+                  <h2 className="text-[18px] font-semibold text-fg">{t("dossier.suggested.title")}</h2>
                 </div>
                 <p className="text-[13.5px] text-fg-2">
-                  Automated reading suggestions ranked by lexical or semantic similarity. Never agreement, coordination,
-                  origin, or corroboration.
+                  {t("dossier.suggested.intro")}
                 </p>
                 {partitioned && partitioned.inferred.length > 0 ? (
                   <ul className="space-y-2.5">
@@ -412,7 +437,7 @@ export function DossierWorkspace({
                           key={`${entry.relationship.relationship_type}-${fromId}-${toId}-${idx}`}
                           className="rounded-lg border border-dashed border-line-2 bg-surface/50 p-3 space-y-1"
                         >
-                          <StatusBadge label="Model suggestion (reading only)" tone="inferred" />
+                          <StatusBadge label={t("dossier.suggested.badge")} tone="inferred" />
                           <p className="text-[14px] text-fg">
                             {fromArt?.title ?? fromId} ↔ {toArt?.title ?? toId}
                           </p>
@@ -421,7 +446,7 @@ export function DossierWorkspace({
                     })}
                   </ul>
                 ) : (
-                  <p className="text-[14px] text-fg-3">No model suggestions in this version.</p>
+                  <p className="text-[14px] text-fg-3">{t("dossier.suggested.none")}</p>
                 )}
               </section>
             </div>
@@ -432,33 +457,33 @@ export function DossierWorkspace({
         {activeTab === "methodology" ? (
           <section
             className="rounded-2xl border border-line bg-card p-5 shadow-xs space-y-5"
-            aria-label="Methodology and limitations"
+            aria-label={t("dossier.method.region")}
             data-section="methodology-panel"
           >
             <div className="flex items-center gap-2">
               <Layers aria-hidden className="size-5 text-accent-deep" />
               <h2 className="text-[18px] font-semibold text-fg">
-                Technical methodology, acquisitions &amp; limitations
+                {t("dossier.method.title")}
               </h2>
             </div>
 
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-[13.5px]">
               <div className="rounded-lg border border-line bg-surface/60 p-3">
-                <dt className="text-fg-3">Run status</dt>
-                <dd className="mt-1 font-medium text-fg">{bundle.runStatus}</dd>
+                <dt className="text-fg-3">{t("dossier.method.runStatus")}</dt>
+                <dd className="mt-1 font-medium text-fg">{enumText(tr, "runStatus", bundle.runStatus)}</dd>
               </div>
               <div className="rounded-lg border border-line bg-surface/60 p-3">
-                <dt className="text-fg-3">Stop reason</dt>
-                <dd className="mt-1 font-medium text-fg">{bundle.stopReason.replaceAll("_", " ")}</dd>
+                <dt className="text-fg-3">{t("dossier.method.stopReason")}</dt>
+                <dd className="mt-1 font-medium text-fg">{enumText(tr, "stopReason", bundle.stopReason)}</dd>
               </div>
               <div className="rounded-lg border border-line bg-surface/60 p-3">
-                <dt className="text-fg-3">Connector</dt>
+                <dt className="text-fg-3">{t("dossier.method.connector")}</dt>
                 <dd className="mt-1 font-medium text-fg">
                   <code>{bundle.connector ?? "public"}</code>
                 </dd>
               </div>
               <div className="rounded-lg border border-line bg-surface/60 p-3">
-                <dt className="text-fg-3">Version record</dt>
+                <dt className="text-fg-3">{t("dossier.method.versionRecord")}</dt>
                 <dd className="mt-1 truncate font-medium text-fg">
                   <code>{bundle.versionRecordId ?? "n/a"}</code>
                 </dd>
@@ -466,60 +491,42 @@ export function DossierWorkspace({
             </dl>
 
             <div className="space-y-2" data-section="methodology-findings">
-              <h3 className="text-[15px] font-semibold text-fg">How the Findings tab reads the comparison</h3>
+              <h3 className="text-[15px] font-semibold text-fg">{t("dossier.method.reading")}</h3>
               <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
-                <li>
-                  <strong>{FINDING_STANCE_LABELS.supporting}</strong> or <strong>{FINDING_STANCE_LABELS.conflicting}</strong>:
-                  the comparison found a passage on another saved page that supports or contradicts the claim.
-                </li>
-                <li>
-                  <strong>Model-assisted</strong>: a language model, not an exact rule, made the match. It can be wrong, so
-                  the passage is always one click away.
-                </li>
-                <li>
-                  <strong>{INDEPENDENCE_LABELS.not_checked}</strong>: the comparison does not establish whether a page is
-                  independent of the article, so no finding counts as independent confirmation.
-                </li>
-                <li>
-                  <strong>{FINDING_STANCE_LABELS.repeated_only}</strong>: the only related passages are on pages that carry
-                  the same story, repeat the article&apos;s wording or report someone making the claim, or on the article
-                  itself. These never count as support.
-                </li>
-                <li>
-                  <strong>{FINDING_STANCE_LABELS.unresolved}</strong>: no passage on another saved page was close enough to
-                  support or contradict the claim, or the comparison abstained because passages point both ways or one
-                  passage disagrees with itself. Those passages stay on the card. Civiscope does not rate the article as a
-                  whole.
-                </li>
+                <li>{t("dossier.method.support")}</li>
+                <li>{t("dossier.method.model")}</li>
+                <li>{t("dossier.method.independence")}</li>
+                <li>{t("dossier.method.repeated")}</li>
+                <li>{t("dossier.method.unresolved")}</li>
               </ul>
               <p className="text-[13.5px] text-fg-2" data-field="coverage-summary">
-                Coverage: {findings.coverage.reached} of {findings.coverage.attempted} pages tried were saved
+                {t("dossier.method.coverage", { reached: findings.coverage.reached, attempted: findings.coverage.attempted })}
                 {findings.coverage.notReached.length > 0
                   ? ` (${findings.coverage.notReached.map((gap) => gap.label).join(", ")})`
                   : ""}
-                .{findings.coverage.stopNote ? ` ${findings.coverage.stopNote}` : ""} Pages a citizen submitted are marked{" "}
-                <q>{SOURCE_ROLE_LABELS.contributed}</q>.
+                .{findings.coverage.stopNote ? ` ${findings.coverage.stopNote}` : ""} {t("dossier.method.contributed")}{" "}<q>{t("dossier.discovery.contributed")}</q>.
               </p>
             </div>
 
             {bundle.claimComparisons || bundle.comparisonProfile ? (
               <div className="space-y-2" data-section="methodology-comparison">
-                <h3 className="text-[15px] font-semibold text-fg">Claim comparison</h3>
+                <h3 className="text-[15px] font-semibold text-fg">{t("dossier.method.comparison")}</h3>
                 <ComparisonProfileNotice
                   profile={bundle.comparisonProfile}
                   method={bundle.claimComparisons?.method ?? null}
+                  tr={tr}
                 />
                 {bundle.claimComparisons ? (
                   <>
                     <p className="text-[13.5px] text-fg-2">
-                      {comparisonProfileSummary(bundle.claimComparisons.method, bundle.comparisonProfile)}
+                      {t(`comparison.summary.${comparisonProfileKind(bundle.claimComparisons.method, bundle.comparisonProfile)}`)}
                     </p>
                     <p className="text-[13.5px] text-fg-2">
-                      Method <code>{bundle.claimComparisons.method.name}</code> v
-                      {bundle.claimComparisons.method.version}: {comparisonPlacement.total} compared{" "}
-                      {comparisonPlacement.total === 1 ? "claim" : "claims"} in this version,{" "}
-                      {comparisonPlacement.total - comparisonPlacement.standalone.length} on evidence requests and{" "}
-                      {comparisonPlacement.standalone.length} shown under Other compared claims in Help investigate.
+                      {t("dossier.method.methodLabel")} <code>{bundle.claimComparisons.method.name}</code> v{bundle.claimComparisons.method.version}.{" "}
+                      {tr.plural("dossier.method.compared", comparisonPlacement.total, {
+                        onRequests: comparisonPlacement.total - comparisonPlacement.standalone.length,
+                        standalone: comparisonPlacement.standalone.length,
+                      })}
                     </p>
                   </>
                 ) : null}
@@ -529,7 +536,7 @@ export function DossierWorkspace({
             {bundle.acquisitions.length > 0 ? (
               <div className="space-y-2">
                 <h3 className="text-[15px] font-semibold text-fg">
-                  Acquisition log ({bundle.acquisitions.length})
+                  {t(focused ? "dossier.method.focusedAcquisitions" : "dossier.method.acquisitions", { count: bundle.acquisitions.length })}
                 </h3>
                 <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50 text-[13.5px]">
                   {bundle.acquisitions.map((acq, idx) => (
@@ -541,7 +548,7 @@ export function DossierWorkspace({
                         <code>{acq.requestedUrl}</code>
                       </span>
                       <StatusBadge
-                        label={acq.fetchStatus.replaceAll("_", " ")}
+                        label={fetchStatusText(tr, acq.fetchStatus)}
                         tone={acq.fetchStatus === "fetched" ? "ok" : "warn"}
                       />
                     </li>
@@ -556,14 +563,14 @@ export function DossierWorkspace({
               <div className="space-y-2">
                 <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-fg">
                   <ShieldAlert aria-hidden className="size-4 text-amber-700" />
-                  Recorded limitations
+                  {t("dossier.method.limitations")}
                 </h3>
                 <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
                   {[
                     ...bundle.investigation.version.coverage_limitations,
                     ...bundle.investigation.version.analysis_limitations,
                   ].map((lim, idx) => (
-                    <li key={idx}>{typeof lim === "string" ? lim : lim.detail}</li>
+                    <li key={idx}>{backendText(tr, typeof lim === "string" ? lim : lim.detail)}</li>
                   ))}
                 </ul>
               </div>

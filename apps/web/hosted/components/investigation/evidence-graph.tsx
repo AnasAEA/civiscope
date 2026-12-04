@@ -4,6 +4,8 @@ import { ExternalLink, Eye, List, Network } from "lucide-react";
 import { useState } from "react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
+import { backendText } from "@/lib/i18n/backend";
+import { useI18n } from "@/lib/i18n/react";
 import type {
   EvidenceGraphModel,
   GraphEdge,
@@ -11,35 +13,25 @@ import type {
   GraphNode,
 } from "../../lib/investigation-view-model";
 
-const EDGE_STYLE: Record<
-  GraphEdgeKind,
-  { label: string; stroke: string; dash?: string; badgeClass: string; note: string }
-> = {
+/** Wording for each edge kind lives in the dictionaries under graph.edge.<kind>.label / .note. */
+const EDGE_STYLE: Record<GraphEdgeKind, { stroke: string; dash?: string; badgeClass: string }> = {
   observed_hyperlink: {
-    label: "Observed hyperlink",
     stroke: "#067a70",
     badgeClass: "border-teal-600/35 bg-teal-50 text-teal-900",
-    note: "Direct link recorded in a collected page. Source independence and corroboration require separate evidence.",
   },
   observed_shared_text: {
-    label: "Shared wording",
     stroke: "#4f46e5",
     badgeClass: "border-indigo-600/35 bg-indigo-50 text-indigo-900",
-    note: "Exact repeated passage observed across stored copies.",
   },
   model_suggestion: {
-    label: "Model suggestion",
     stroke: "#64748b",
     dash: "6 5",
     badgeClass: "border-slate-500/40 bg-slate-100 text-slate-800 border-dashed",
-    note: "Automated reading suggestion — never corroboration.",
   },
   evidence_gap: {
-    label: "Open evidence gap",
     stroke: "#b45309",
     dash: "2 4",
     badgeClass: "border-amber-600/40 bg-amber-50 text-amber-900",
-    note: "Claim or missing source awaiting primary evidence.",
   },
 };
 
@@ -87,6 +79,10 @@ export function EvidenceGraph({
   onOpenArtifact: (versionId: string) => void;
   onContributeRequest: (requestId: string) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
+  // Gap nodes carry backend request wording; page titles pass through unchanged.
+  const label = (node: GraphNode | undefined) => (node ? backendText(tr, node.label) : "");
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [selectedId, setSelectedId] = useState<string | null>(graph.nodes[0]?.id ?? null);
   const [enabledEdges, setEnabledEdges] = useState<Record<GraphEdgeKind, boolean>>({
@@ -103,7 +99,7 @@ export function EvidenceGraph({
   const selectedEdges = selectedNode ? edgesForNode(selectedNode.id) : [];
 
   function describeEdge(edge: GraphEdge) {
-    return `${edge.label} · ${nodeById.get(edge.from)?.label} → ${nodeById.get(edge.to)?.label}`;
+    return `${edge.label} · ${label(nodeById.get(edge.from))} → ${label(nodeById.get(edge.to))}`;
   }
 
   function toggleEdge(kind: GraphEdgeKind) {
@@ -119,18 +115,15 @@ export function EvidenceGraph({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-accent-deep">
-            Interactive evidence map
+            {t("graph.kicker")}
           </p>
           <h2 id="evidence-graph-heading" className="text-[20px] font-semibold text-fg">
-            Sources, observed connections &amp; open evidence gaps
+            {t("graph.title")}
           </h2>
-          <p className="max-w-[66ch] text-[14px] text-fg-2">
-            Select a node to inspect its discovery and connections. Source independence and corroboration
-            require separate evidence.
-          </p>
+          <p className="max-w-[66ch] text-[14px] text-fg-2">{t("graph.intro")}</p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-line bg-muted/60 p-0.5" role="group" aria-label="Graph view mode">
+        <div className="inline-flex rounded-lg border border-line bg-muted/60 p-0.5" role="group" aria-label={t("graph.viewMode")}>
           <button
             type="button"
             aria-pressed={viewMode === "graph"}
@@ -140,7 +133,7 @@ export function EvidenceGraph({
             }`}
           >
             <Network aria-hidden className="size-3.5" />
-            Graph
+            {t("graph.graph")}
           </button>
           <button
             type="button"
@@ -151,13 +144,13 @@ export function EvidenceGraph({
             }`}
           >
             <List aria-hidden className="size-3.5" />
-            Accessible list
+            {t("graph.list")}
           </button>
         </div>
       </div>
 
       {/* Explicit edge type legend & filters */}
-      <div className="flex flex-wrap items-center gap-2" aria-label="Edge type filters">
+      <div className="flex flex-wrap items-center gap-2" aria-label={t("graph.filters")}>
         {(Object.keys(EDGE_STYLE) as GraphEdgeKind[]).map((kind) => {
           const meta = EDGE_STYLE[kind];
           const count = graph.countsByEdgeKind[kind];
@@ -171,7 +164,7 @@ export function EvidenceGraph({
               className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] font-medium transition-opacity ${
                 meta.badgeClass
               } ${active ? "opacity-100" : "opacity-45"}`}
-              title={meta.note}
+              title={t(`graph.edge.${kind}.note`)}
             >
               <svg width="20" height="6" viewBox="0 0 20 6" aria-hidden>
                 <line
@@ -185,7 +178,7 @@ export function EvidenceGraph({
                 />
               </svg>
               <span>
-                {meta.label} ({count})
+                {t(`graph.edge.${kind}.label`)} ({count})
               </span>
             </button>
           );
@@ -199,17 +192,17 @@ export function EvidenceGraph({
               viewBox={`0 0 ${graph.width} ${graph.height}`}
               className="h-auto w-full min-w-[540px]"
               role="group"
-              aria-label="Evidence graph of the submitted article, source fetches, and open evidence gaps"
+              aria-label={t("graph.svgLabel")}
             >
               {/* Column headers */}
               <text x="130" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
-                SUBMITTED ARTICLE
+                {t("graph.column.seed")}
               </text>
               <text x="460" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
-                SOURCES &amp; FAILED FETCHES
+                {t("graph.column.sources")}
               </text>
               <text x="790" y="24" textAnchor="middle" fill="#60666f" fontSize="12" fontWeight="600">
-                PRIORITIZED EVIDENCE GAPS
+                {t("graph.column.gaps")}
               </text>
 
               {/* Edges */}
@@ -237,7 +230,7 @@ export function EvidenceGraph({
                     strokeOpacity={isRelated ? 0.95 : 0.45}
                     strokeDasharray={style.dash}
                   >
-                    <title>{describeEdge(edge)}. {edge.detail}</title>
+                    <title>{describeEdge(edge)}. {backendText(tr, edge.detail)}</title>
                   </path>
                 );
               })}
@@ -253,7 +246,7 @@ export function EvidenceGraph({
                     role="button"
                     tabIndex={0}
                     data-node-id={node.id}
-                    aria-label={`${node.label}, ${node.sublabel}`}
+                    aria-label={`${label(node)}, ${node.sublabel}`}
                     aria-pressed={selected}
                     onClick={() => setSelectedId(node.id)}
                     onKeyDown={(e) => {
@@ -277,7 +270,7 @@ export function EvidenceGraph({
                         is visible (axe label-content-name-mismatch). Colour comes from the SVG color
                         attribute because the hosted CSP blocks inline style attributes. */}
                     <foreignObject x="12" y="9" width="186" height="22" color={colors.text}>
-                      <div className="truncate text-[12.5px] font-semibold leading-[22px]">{node.label}</div>
+                      <div className="truncate text-[12.5px] font-semibold leading-[22px]">{label(node)}</div>
                     </foreignObject>
                     {/* Word break for text extraction (axe joins child text without one). */}{" "}
                     <foreignObject x="12" y="31" width="186" height="20" color={colors.sub}>
@@ -292,7 +285,7 @@ export function EvidenceGraph({
           {/* Node Inspector */}
           <aside
             className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface/50 p-4 lg:col-span-4"
-            aria-label="Selected graph node details"
+            aria-label={t("graph.inspector")}
             data-section="graph-inspector"
           >
             {selectedNode ? (
@@ -300,13 +293,13 @@ export function EvidenceGraph({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <StatusBadge
                     label={
-                      selectedNode.kind === "seed"
-                        ? "Submitted article"
+                      t(selectedNode.kind === "seed"
+                        ? "dossier.discovery.submittedArticle"
                         : selectedNode.kind === "gap"
-                          ? "Open evidence gap"
+                          ? "viewModel.gap.open"
                           : selectedNode.kind === "unreachable"
-                            ? "Fetch failed"
-                            : "Collected source"
+                            ? "graph.fetchFailed"
+                            : "graph.collected")
                     }
                     tone={
                       selectedNode.kind === "seed"
@@ -317,15 +310,15 @@ export function EvidenceGraph({
                     }
                   />
                   {selectedNode.isLikelyLegalRef ? (
-                    <StatusBadge label="Legal reference" tone="neutral" />
+                    <StatusBadge label={t("dossier.legalReference")} tone="neutral" />
                   ) : null}
                 </div>
-                <h3 className="text-[16px] font-semibold leading-snug text-fg">{selectedNode.label}</h3>
+                <h3 className="text-[16px] font-semibold leading-snug text-fg">{label(selectedNode)}</h3>
                 {selectedNode.kind === "unreachable" || selectedNode.discoveryMethod === "search_index" ? (
                   <p className="text-[13.5px] text-fg-2">{selectedNode.sublabel}</p>
                 ) : selectedNode.publisher ? (
                   <p className="text-[13.5px] text-fg-2">
-                    Publisher: <code>{selectedNode.publisher}</code>
+                    {t("graph.publisher")} <code>{selectedNode.publisher}</code>
                   </p>
                 ) : null}
                 {selectedNode.url ? (
@@ -336,10 +329,10 @@ export function EvidenceGraph({
 
                 <div className="space-y-1.5 border-t border-line pt-3">
                   <p className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-fg-3">
-                    Connected edges ({selectedEdges.length})
+                    {t("graph.connected", { count: selectedEdges.length })}
                   </p>
                   {selectedEdges.length === 0 ? (
-                    <p className="text-[13px] text-fg-3">No visible edges with current filters.</p>
+                    <p className="text-[13px] text-fg-3">{t("graph.noEdges")}</p>
                   ) : (
                     <ul className="space-y-1.5 text-[13px] text-fg-2">
                       {selectedEdges.map((edge) => (
@@ -359,7 +352,7 @@ export function EvidenceGraph({
                       onClick={() => onOpenArtifact(selectedNode.versionId!)}
                     >
                       <Eye aria-hidden className="size-3.5" />
-                      Read saved copy
+                      {t("dossier.sources.read")}
                     </button>
                   ) : null}
                   {selectedNode.requestId && canContribute ? (
@@ -368,7 +361,7 @@ export function EvidenceGraph({
                       className="button-primary"
                       onClick={() => onContributeRequest(selectedNode.requestId!)}
                     >
-                      Submit primary source
+                      {t("dossier.submitPrimary")}
                     </button>
                   ) : null}
                   {selectedNode.url ? (
@@ -378,23 +371,23 @@ export function EvidenceGraph({
                       rel="noopener noreferrer"
                       className="link inline-flex items-center gap-1 text-[13px] font-medium"
                     >
-                      Original URL <ExternalLink aria-hidden className="size-3" />
+                      {t("graph.originalUrl")} <ExternalLink aria-hidden className="size-3" />
                     </a>
                   ) : null}
                 </div>
               </div>
             ) : (
-              <p className="text-[14px] text-fg-3">Select a node in the graph to inspect its details.</p>
+              <p className="text-[14px] text-fg-3">{t("graph.selectNode")}</p>
             )}
           </aside>
         </div>
       ) : (
         <div className="space-y-2" data-section="graph-accessible-list">
-          <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50" aria-label="Graph nodes">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface/50" aria-label={t("graph.nodes")}>
             {graph.nodes.map((node) => (
               <li key={node.id} data-node-id={node.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-fg">{node.label}</p>
+                  <p className="font-medium text-fg">{label(node)}</p>
                   <p className="text-[13px] text-fg-2">{node.sublabel}</p>
                   {node.kind === "unreachable" && node.url ? (
                     <p className="break-all text-[12.5px] text-fg-3"><code>{node.url}</code></p>
@@ -410,7 +403,7 @@ export function EvidenceGraph({
                       className="button-secondary"
                       onClick={() => onOpenArtifact(node.versionId!)}
                     >
-                      Read saved copy
+                      {t("dossier.sources.read")}
                     </button>
                   ) : null}
                   {node.requestId && canContribute ? (
@@ -419,7 +412,7 @@ export function EvidenceGraph({
                       className="button-primary"
                       onClick={() => onContributeRequest(node.requestId!)}
                     >
-                      Submit primary source
+                      {t("dossier.submitPrimary")}
                     </button>
                   ) : null}
                 </div>

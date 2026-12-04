@@ -4,10 +4,12 @@ import Link from "next/link";
 import { Badge } from "@/components/primitives/badge";
 import { Button } from "@/components/primitives/button";
 import { Card, CardContent, CardHeader } from "@/components/primitives/card";
+import type { Translator } from "@/lib/i18n/translator";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import {
-  caseFindings, datePair, formatDay, formatStated, gapWords, hostOf, howFound, hubOf, pageNamer, statedRows, type Source,
+  caseFindings, datePair, formatStated, gapWords, hostOf, howFound, hubOf, pageNamer, statedRows, type Source,
 } from "../../lib/case-view";
+import { getTranslator } from "../../lib/i18n-server";
 import { StatedDatesPlot } from "../charts/stated-dates-plot";
 
 const firstSentence = (text: string) => {
@@ -17,24 +19,23 @@ const firstSentence = (text: string) => {
 const langOf = (source: Source) => (source.jurisdiction === "FR" ? "fr" : undefined);
 
 /** What the case shows, each finding next to the limit that qualifies it. */
-export function Findings({ version }: { version: Publication }) {
-  const findings = caseFindings(version);
+export async function Findings({ version }: { version: Publication }) {
+  const tr = await getTranslator();
+  const { t } = tr;
+  const findings = caseFindings(version, tr);
   return (
     <section aria-labelledby="findings-title">
       <div className="grid gap-5 lg:grid-cols-12 lg:items-end lg:gap-8">
         <div className="lg:col-span-7">
-          <p className="eyebrow">What this case shows</p>
-          <h2 id="findings-title" className="mt-2 text-h3">What the case shows, and what limits each finding</h2>
+          <p className="eyebrow">{t("overview.findings.eyebrow")}</p>
+          <h2 id="findings-title" className="mt-2 text-h3">{t("overview.findings.title")}</h2>
         </div>
-        <p className="text-[15px] leading-relaxed text-fg-2 lg:col-span-5">
-          Civiscope saved a dated copy of each page, recorded the links and repeated passages it found, and kept model
-          suggestions apart. Nothing here is a verdict.
-        </p>
+        <p className="text-[15px] leading-relaxed text-fg-2 lg:col-span-5">{t("overview.findings.intro")}</p>
       </div>
       <Card className="mt-7 gap-0 overflow-hidden py-0">
         <div className="hidden grid-cols-2 gap-12 border-b bg-muted/50 px-5 py-3 text-[13px] font-medium text-muted-foreground lg:grid">
-          <span>Finding</span>
-          <span>What limits it</span>
+          <span>{t("overview.findings.finding")}</span>
+          <span>{t("overview.findings.limit")}</span>
         </div>
         <ol className="divide-y">
           {findings.map((item) => (
@@ -44,7 +45,7 @@ export function Findings({ version }: { version: Publication }) {
                 <a href={`#${item.anchor}`} className="link mt-2 inline-block text-sm">{item.cta}</a>
               </div>
               <p className="border-l-2 border-line-2 pl-4 text-[15px] leading-relaxed text-fg-2 lg:border-0 lg:pl-0">
-                <span className="sr-only">What limits it: </span>{item.limit}
+                <span className="sr-only">{t("overview.findings.limitPrefix")} </span>{item.limit}
               </p>
             </li>
           ))}
@@ -54,16 +55,16 @@ export function Findings({ version }: { version: Publication }) {
   );
 }
 
-function YearMarked({ iso, differs }: { iso: string; differs: boolean }) {
-  const text = formatStated(iso);
+function YearMarked({ iso, differs, tr }: { iso: string; differs: boolean; tr: Translator }) {
+  const text = formatStated(tr, iso);
   const match = /(\d{4})/.exec(text);
   if (!match || !differs) return <>{text}</>;
   const [before, after] = [text.slice(0, match.index), text.slice(match.index + 4)];
-  return <>{before}<mark className="diff-mark"><span className="sr-only">differs: </span>{match[1]}</mark>{after}</>;
+  return <>{before}<mark className="diff-mark"><span className="sr-only">{tr.t("overview.differs")} </span>{match[1]}</mark>{after}</>;
 }
 
-function PageCard({ source, hub, passage, differs, fictional, name }: {
-  source: Source; hub: Source; passage: string; differs: boolean; fictional: boolean; name: string;
+function PageCard({ source, hub, passage, differs, fictional, name, tr }: {
+  source: Source; hub: Source; passage: string; differs: boolean; fictional: boolean; name: string; tr: Translator;
 }) {
   return (
     <Card className="min-w-0 gap-5 py-6">
@@ -73,15 +74,15 @@ function PageCard({ source, hub, passage, differs, fictional, name }: {
           <span className="block truncate text-[13px] text-muted-foreground">{hostOf(source.url)}</span>
         </span>
         <span className="flex flex-wrap gap-1.5">
-          {fictional ? <Badge variant="outline">Fictional site</Badge> : null}
-          <Badge variant="secondary">{howFound(source, hub)}</Badge>
+          {fictional ? <Badge variant="outline">{tr.t("overview.fictionalSite")}</Badge> : null}
+          <Badge variant="secondary">{howFound(tr, source, hub)}</Badge>
         </span>
       </CardHeader>
       <CardContent className="grid gap-5 px-6">
         <div>
-          <p className="text-[13px] text-muted-foreground">Date the page states</p>
+          <p className="text-[13px] text-muted-foreground">{tr.t("overview.statedDate")}</p>
           <p className="mt-1 font-serif text-[22px] leading-snug text-foreground">
-            <YearMarked iso={source.declared_at!} differs={differs} />
+            <YearMarked iso={source.declared_at!} differs={differs} tr={tr} />
           </p>
         </div>
         <blockquote lang={langOf(source)} className="border-l-2 border-accent-strong pl-4 font-serif text-[16px] leading-[1.6] text-fg-2">
@@ -93,7 +94,7 @@ function PageCard({ source, hub, passage, differs, fictional, name }: {
 }
 
 /** The same paragraph on two pages that state different dates: the case's central comparison. */
-export function TwoDates({ investigation, version, evidenceHref, compact = false }: {
+export async function TwoDates({ investigation, version, evidenceHref, compact = false }: {
   investigation: Investigation;
   version: Publication;
   evidenceHref: (source: string) => string;
@@ -101,6 +102,9 @@ export function TwoDates({ investigation, version, evidenceHref, compact = false
 }) {
   const pair = datePair(version);
   if (!pair) return null;
+  const tr = await getTranslator();
+  const { t } = tr;
+  const gap = gapWords(tr, pair.gapDays);
   const hub = hubOf(version);
   const passage = compact ? firstSentence(pair.group.quote) : pair.group.quote;
   const differs = new Date(pair.a.declared_at!).getUTCFullYear() !== new Date(pair.b.declared_at!).getUTCFullYear();
@@ -112,25 +116,25 @@ export function TwoDates({ investigation, version, evidenceHref, compact = false
     <figure aria-labelledby="two-dates-title">
       <div className="grid gap-5 lg:grid-cols-12 lg:items-end lg:gap-8">
         <div className="lg:col-span-7">
-          <p className="eyebrow">Is this really the same text?</p>
-          <h2 id="two-dates-title" className="mt-2 text-h3">The paragraph matches word for word. The dates are {gapWords(pair.gapDays)} apart.</h2>
+          <p className="eyebrow">{t("overview.twoDates.eyebrow")}</p>
+          <h2 id="two-dates-title" className="mt-2 text-h3">{t("overview.twoDates.title", { gap })}</h2>
         </div>
         <div className="flex flex-wrap gap-2 lg:col-span-5 lg:justify-end">
-          <Badge className="border-transparent bg-band px-2.5 py-1 text-[13px] text-accent-deep"><Check aria-hidden />Identical, {pair.group.length} characters</Badge>
-          <Badge variant="outline" className="px-2.5 py-1 text-[13px]"><CalendarRange aria-hidden />{gapWords(pair.gapDays).replace(/^./, (c) => c.toUpperCase())} between the dates</Badge>
+          <Badge className="border-transparent bg-band px-2.5 py-1 text-[13px] text-accent-deep"><Check aria-hidden />{t("overview.twoDates.identical", { length: pair.group.length })}</Badge>
+          <Badge variant="outline" className="px-2.5 py-1 text-[13px]"><CalendarRange aria-hidden />{t("overview.twoDates.between", { gap }).replace(/^./, (c) => c.toUpperCase())}</Badge>
         </div>
       </div>
       <div className="mt-8 grid gap-4 md:grid-cols-2">
-        <PageCard source={pair.a} hub={hub} passage={passage} differs={differs} fictional={fictional} name={name(pair.a)} />
-        <PageCard source={pair.b} hub={hub} passage={passage} differs={differs} fictional={fictional} name={name(pair.b)} />
+        <PageCard source={pair.a} hub={hub} passage={passage} differs={differs} fictional={fictional} name={name(pair.a)} tr={tr} />
+        <PageCard source={pair.b} hub={hub} passage={passage} differs={differs} fictional={fictional} name={name(pair.b)} tr={tr} />
       </div>
       <figcaption className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <span className="max-w-[70ch] text-[15px] leading-relaxed text-fg-2">
-          Each date is the page&apos;s own claim. Civiscope does not decide which is right.
-          {!compact && others.length ? ` The same paragraph is also on ${others.join(", ")}.` : ""}
+          {t("overview.twoDates.caption")}
+          {!compact && others.length ? ` ${t("overview.twoDates.alsoOn", { pages: tr.list(others) })}` : ""}
         </span>
         <Button asChild variant="outline">
-          <Link href={evidenceHref(pair.b.id)}>Open the saved copy <ArrowRight aria-hidden /></Link>
+          <Link href={evidenceHref(pair.b.id)}>{t("overview.openSavedCopy")} <ArrowRight aria-hidden /></Link>
         </Button>
       </figcaption>
     </figure>
@@ -138,35 +142,37 @@ export function TwoDates({ investigation, version, evidenceHref, compact = false
 }
 
 /** When each page says it was published, as a chart with a table for screen readers. */
-export function StatedDates({ version, compact = false }: { version: Publication; compact?: boolean }) {
+export async function StatedDates({ version, compact = false }: { version: Publication; compact?: boolean }) {
   const rows = statedRows(version);
   if (!rows.length) return null;
+  const tr = await getTranslator();
+  const { t } = tr;
   const pair = datePair(version);
   const title = pair
-    ? `One copy dates the same paragraph ${gapWords(pair.gapDays)} ${Date.parse(pair.b.declared_at!) < Date.parse(pair.a.declared_at!) ? "earlier" : "later"}`
-    : "When each page says it was published";
+    ? t(Date.parse(pair.b.declared_at!) < Date.parse(pair.a.declared_at!) ? "overview.stated.earlier" : "overview.stated.later", { gap: gapWords(tr, pair.gapDays) })
+    : t("overview.stated.title");
   const sorted = [...version.sources].filter((s) => s.declared_at).sort((a, b) => Date.parse(a.declared_at!) - Date.parse(b.declared_at!));
 
   return (
     <figure aria-labelledby="stated-dates-title" className="relative">
-      <p className="eyebrow">When does each page say it was published?</p>
+      <p className="eyebrow">{t("overview.stated.eyebrow")}</p>
       <h2 id="stated-dates-title" className={compact ? "mt-2 text-[22px] font-medium leading-tight tracking-[-0.015em]" : "mt-2 text-h3"}>{title}</h2>
-      <div className="mt-6 min-w-0 overflow-hidden" role="img" aria-label={`${title}. Each date is the one the page states about itself.`}>
+      <div className="mt-6 min-w-0 overflow-hidden" role="img" aria-label={`${title}. ${t("overview.stated.note")}`}>
         <StatedDatesPlot rows={rows} />
       </div>
       {pair ? (
         <p className="mt-5 flex items-center gap-2 text-[15px] font-medium text-fg">
-          {pair.gapDays} days between the two dates on the same paragraph <CalendarRange aria-hidden className="size-4" />
+          {tr.plural("overview.stated.gapDays", pair.gapDays)} <CalendarRange aria-hidden className="size-4" />
         </p>
       ) : null}
-      <figcaption className="mt-2 text-[15px] text-fg-2">Each date is the one the page states about itself. Civiscope does not decide which is right.</figcaption>
+      <figcaption className="mt-2 text-[15px] text-fg-2">{t("case.findings.datedLimit")}</figcaption>
       <div className="sr-only left-0 top-0">
       <table>
-        <caption>Dates stated by each saved page</caption>
-        <thead><tr><th scope="col">Page</th><th scope="col">Date it states</th><th scope="col">Saved</th></tr></thead>
+        <caption>{t("overview.stated.caption")}</caption>
+        <thead><tr><th scope="col">{t("overview.stated.page")}</th><th scope="col">{t("overview.stated.date")}</th><th scope="col">{t("overview.stated.saved")}</th></tr></thead>
         <tbody>
           {sorted.map((source) => (
-            <tr key={source.id}><td>{source.publisher}</td><td>{formatStated(source.declared_at!)}</td><td>{formatDay(source.collected_at)}</td></tr>
+            <tr key={source.id}><td>{source.publisher}</td><td>{formatStated(tr, source.declared_at!)}</td><td>{tr.day(source.collected_at)}</td></tr>
           ))}
         </tbody>
       </table>

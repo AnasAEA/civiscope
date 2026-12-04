@@ -3,7 +3,7 @@ import Link from "next/link";
 import {
   classifyComparisonOrigin,
   classifyEvidenceFinding,
-  comparisonProfileSummary,
+  comparisonProfileKind,
   isSemanticComparisonMethod,
   isSemanticFallback,
   type ClaimComparisonEntry,
@@ -12,41 +12,35 @@ import {
   type ComparisonProfile,
   type EvidenceFindingOrigin,
 } from "@/lib/claim-comparison";
+import { backendText } from "@/lib/i18n/backend";
+import { english } from "@/lib/i18n/english";
+import type { MessageKey } from "@/lib/i18n/en";
+import type { Translator } from "@/lib/i18n/translator";
 import type { EvidenceSpan } from "@/lib/receipt-types";
 
 import { StatusBadge, type BadgeTone } from "./ui/status-badge";
 
-function formatCode(code: string): string {
-  return code.replaceAll("_", " ");
+/** A reason or independence code in words when the dictionary has it, else the code spelled out. */
+function formatCode(tr: Translator, code: string): string {
+  return tr.maybe(`comparison.code.${code}`) ?? code.replaceAll("_", " ");
 }
 
 function comparisonStatusMeta(
+  tr: Translator,
   status: ClaimComparisonEntry["status"],
   origin: ComparisonOrigin
 ): { label: string; tone: BadgeTone } {
   if (status === "abstains" || origin === "abstention") {
-    return { label: "Abstained: insufficient evidence", tone: "neutral" };
+    return { label: tr.t("comparison.status.abstained"), tone: "neutral" };
   }
   const tone: BadgeTone = status === "supports" ? "ok" : "danger";
-  if (origin === "model_assisted") {
-    return {
-      label: status === "supports" ? "Model-assisted: supports" : "Model-assisted: contradicts",
-      tone,
-    };
-  }
-  if (origin === "mixed_rule_and_model") {
-    return {
-      label: status === "supports" ? "Rule + model: supports" : "Rule + model: contradicts",
-      tone,
-    };
-  }
-  return {
-    label: status === "supports" ? "Bounded rule: supports" : "Bounded rule: contradicts",
-    tone,
-  };
+  const verdictless = status === "supports" ? "supports" : "contradicts";
+  const prefix = origin === "model_assisted" ? "model" : origin === "mixed_rule_and_model" ? "mixed" : "rule";
+  return { label: tr.t(`comparison.status.${prefix}.${verdictless}` as MessageKey), tone };
 }
 
 function evidenceBadgeMeta(
+  tr: Translator,
   item: ClaimComparisonEvidence,
   findingOrigin: EvidenceFindingOrigin
 ): {
@@ -57,30 +51,27 @@ function evidenceBadgeMeta(
   if (findingOrigin === "model_assisted") {
     return {
       primary: {
-        label:
-          item.relationship === "supports"
-            ? "Supports (model-assisted)"
-            : "Contradicts (model-assisted)",
+        label: tr.t(item.relationship === "supports" ? "comparison.item.supportsModel" : "comparison.item.contradictsModel"),
         tone: item.relationship === "supports" ? "ok" : "danger",
       },
-      originBadge: { label: "Model-assisted", tone: "inferred" },
+      originBadge: { label: tr.t("comparison.modelAssisted"), tone: "inferred" },
       itemClassName: "claim-comparison-item claim-comparison-item--model",
     };
   }
   if (findingOrigin === "rule_derived") {
     return {
       primary: {
-        label: item.relationship === "supports" ? "Supports (rule)" : "Contradicts (rule)",
+        label: tr.t(item.relationship === "supports" ? "comparison.item.supportsRule" : "comparison.item.contradictsRule"),
         tone: item.relationship === "supports" ? "ok" : "danger",
       },
-      originBadge: { label: "Rule-derived", tone: "observed" },
+      originBadge: { label: tr.t("comparison.ruleDerived"), tone: "observed" },
       itemClassName: "claim-comparison-item claim-comparison-item--rule",
     };
   }
   if (findingOrigin === "repeated") {
     return {
       primary: {
-        label: item.sourceIndependence === "same_story" ? "Repeated story" : "Repeated wording",
+        label: tr.t(item.sourceIndependence === "same_story" ? "comparison.item.repeatedStory" : "comparison.item.repeatedWording"),
         tone: "observed",
       },
       originBadge: null,
@@ -88,7 +79,7 @@ function evidenceBadgeMeta(
     };
   }
   return {
-    primary: { label: "Abstained", tone: "neutral" },
+    primary: { label: tr.t("comparison.item.abstained"), tone: "neutral" },
     originBadge: null,
     itemClassName: "claim-comparison-item claim-comparison-item--abstention",
   };
@@ -97,10 +88,14 @@ function evidenceBadgeMeta(
 export function ComparisonProfileNotice({
   profile,
   method,
+  tr = english,
 }: {
   profile?: ComparisonProfile | null;
   method?: { name: string; version: string } | null;
+  /** The reader's language; English when omitted (local demo app). */
+  tr?: Translator;
 }) {
+  const { t } = tr;
   const fallback = isSemanticFallback(profile);
   const semanticActive =
     !fallback && (profile?.used === "semantic" || (method ? isSemanticComparisonMethod(method) : false));
@@ -117,25 +112,26 @@ export function ComparisonProfileNotice({
     >
       <div className="citizen-hero-badges">
         {fallback ? (
-          <StatusBadge label="Deterministic fallback active" tone="warn" />
+          <StatusBadge label={t("comparison.notice.fallbackBadge")} tone="warn" />
         ) : (
-          <StatusBadge label="Semantic comparison profile" tone="inferred" />
+          <StatusBadge label={t("comparison.notice.semanticBadge")} tone="inferred" />
         )}
         {method ? <StatusBadge label={`${method.name} v${method.version}`} tone="neutral" /> : null}
       </div>
       {fallback ? (
         <p className="field-hint">
-          Semantic comparison was requested but fell back to deterministic rules
-          {profile?.fallback ? ` (${profile.fallback})` : ""}. Findings below are rule-derived only.
+          {t(profile?.fallback ? "comparison.notice.fallbackWithReason" : "comparison.notice.fallback", {
+            reason: profile?.fallback ?? "",
+          })}
         </p>
       ) : (
         <p className="field-hint">
-          Deterministic rules check the selected passages first. A gated semantic verifier reads passages the rules leave unaddressed. Model-assisted findings are bounded passage checks, not factual probabilities or verdicts.
+          {t("comparison.notice.semantic")}
         </p>
       )}
       {semanticActive && profile && profile.models.length > 0 ? (
         <details className="comparison-models-disclosure">
-          <summary>Pinned semantic models ({profile.models.length})</summary>
+          <summary>{t("comparison.notice.models", { count: profile.models.length })}</summary>
           <ul className="comparison-models-list">
             {profile.models.map((m) => (
               <li key={`${m.repository}@${m.revision}:${m.file}`}>
@@ -159,6 +155,7 @@ export function ClaimComparisonPanel({
   showProfileNotice = false,
   spanHref,
   onSelectSpan,
+  tr = english,
 }: {
   comparison: ClaimComparisonEntry;
   method: { name: string; version: string };
@@ -170,9 +167,12 @@ export function ClaimComparisonPanel({
   showProfileNotice?: boolean;
   spanHref: (span: EvidenceSpan) => string;
   onSelectSpan?: (span: EvidenceSpan) => void;
+  /** The reader's language; English when omitted (local demo app). */
+  tr?: Translator;
 }) {
+  const { t } = tr;
   const origin = classifyComparisonOrigin(comparison);
-  const statusMeta = comparisonStatusMeta(comparison.status, origin);
+  const statusMeta = comparisonStatusMeta(tr, comparison.status, origin);
   const fallback = isSemanticFallback(profile);
 
   return (
@@ -184,23 +184,23 @@ export function ClaimComparisonPanel({
       data-comparison-origin={origin}
       data-comparison-profile={fallback ? "deterministic_fallback" : profile?.used ?? (isSemanticComparisonMethod(method) ? "semantic" : "deterministic")}
     >
-      {showProfileNotice ? <ComparisonProfileNotice profile={profile} method={method} /> : null}
+      {showProfileNotice ? <ComparisonProfileNotice profile={profile} method={method} tr={tr} /> : null}
       <div className="claim-comparison-head">
         <div className="citizen-hero-badges">
           <StatusBadge label={statusMeta.label} tone={statusMeta.tone} />
           {origin === "model_assisted" || origin === "mixed_rule_and_model" ? (
-            <StatusBadge label="Model-assisted" tone="inferred" />
+            <StatusBadge label={t("comparison.modelAssisted")} tone="inferred" />
           ) : null}
-          {fallback ? <StatusBadge label="Deterministic fallback" tone="warn" /> : null}
-          <StatusBadge label={`Reason: ${formatCode(comparison.reason)}`} tone="neutral" />
+          {fallback ? <StatusBadge label={t("comparison.fallback")} tone="warn" /> : null}
+          <StatusBadge label={t("comparison.reason", { reason: formatCode(tr, comparison.reason) })} tone="neutral" />
           <StatusBadge label={`${method.name} v${method.version}`} tone="inferred" />
         </div>
-        <p className="field-hint">{comparisonProfileSummary(method, profile)}</p>
+        <p className="field-hint">{t(`comparison.summary.${comparisonProfileKind(method, profile)}`)}</p>
       </div>
 
       {showClaimText ? (
         <p className="claim-comparison-claim">
-          <strong>Compared claim:</strong> “{comparison.claimText}”
+          <strong>{t("comparison.claim")}</strong> “{comparison.claimText}”
         </p>
       ) : null}
 
@@ -208,7 +208,7 @@ export function ClaimComparisonPanel({
         <ul className="claim-comparison-list">
           {comparison.evidence.map((item, idx) => {
             const findingOrigin = classifyEvidenceFinding(item);
-            const { primary, originBadge, itemClassName } = evidenceBadgeMeta(item, findingOrigin);
+            const { primary, originBadge, itemClassName } = evidenceBadgeMeta(tr, item, findingOrigin);
             const href = spanHref(item.span);
             // A page found by search is a lead, not a second witness: the bundle records how it
             // was found, and source_independence says whether independence was checked.
@@ -225,34 +225,34 @@ export function ClaimComparisonPanel({
                   {originBadge ? (
                     <StatusBadge label={originBadge.label} tone={originBadge.tone} />
                   ) : null}
-                  {foundBySearch ? <StatusBadge label="Found via search" tone="neutral" /> : null}
+                  {foundBySearch ? <StatusBadge label={t("dossier.discovery.search")} tone="neutral" /> : null}
                   {item.sourceIndependence === "same_story" && item.reason === "repeated_story" ? null : (
                     <>
-                      <StatusBadge label={formatCode(item.reason)} tone="neutral" />
+                      <StatusBadge label={formatCode(tr, item.reason)} tone="neutral" />
                       <StatusBadge
                         label={
                           item.sourceIndependence === "reported_claim"
-                            ? "Report of the claim"
+                            ? t("comparison.independence.reported")
                             : item.sourceIndependence === "shared_wording"
-                              ? "Shared wording (not independent)"
-                              : `Independence: ${formatCode(item.sourceIndependence)}`
+                              ? t("comparison.independence.shared")
+                              : t("comparison.independence.other", { value: formatCode(tr, item.sourceIndependence) })
                         }
                         tone={["reported_claim", "shared_wording"].includes(item.sourceIndependence) ? "warn" : "neutral"}
                       />
                     </>
                   )}
                 </div>
-                <p className="text-[14px] text-fg">{item.detail}</p>
+                <p className="text-[14px] text-fg">{backendText(tr, item.detail)}</p>
                 {foundBySearch ? (
                   <p className="field-hint" data-field="search-discovery-note">
-                    Found by search, not through links from the submitted page.
+                    {t("comparison.searchNote")}
                     {item.relationship === "supports" && item.sourceIndependence !== "independent"
-                      ? " It supports the claim, but Civiscope has not checked whether this source is independent of the submitted page."
+                      ? ` ${t("comparison.searchNoteSupports")}`
                       : ""}
                   </p>
                 ) : null}
                 {item.uncertainty ? (
-                  <p className="field-hint">Uncertainty: {item.uncertainty}</p>
+                  <p className="field-hint">{t("comparison.uncertainty", { text: backendText(tr, item.uncertainty) })}</p>
                 ) : null}
                 <blockquote className="dossier-quote-block">“{item.span.quote}”</blockquote>
                 <div className="claim-source-row">
@@ -265,11 +265,11 @@ export function ClaimComparisonPanel({
                         onSelectSpan(item.span);
                       }}
                     >
-                      Inspect exact passage ({item.span.start}–{item.span.end})
+                      {t("comparison.inspect", { start: item.span.start, end: item.span.end })}
                     </a>
                   ) : (
                     <Link href={href} className="quote-link">
-                      Inspect exact passage ({item.span.start}–{item.span.end})
+                      {t("comparison.inspect", { start: item.span.start, end: item.span.end })}
                     </Link>
                   )}
                   <code className="text-[12px]">{item.span.artifact_version_id}</code>

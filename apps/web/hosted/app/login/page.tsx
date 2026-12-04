@@ -2,33 +2,34 @@ import { notFound } from "next/navigation";
 
 import { AuthShell } from "../../components/auth-shell";
 import { citizenConfig, toCitizenClientConfig } from "../../lib/citizen-config";
+import { getTranslator } from "../../lib/i18n-server";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata() {
+export async function generateMetadata() {
+  const { t } = await getTranslator();
   const passwordAuth = citizenConfig()?.passwordAuth ?? false;
   return {
-    title: "Sign in",
-    description: passwordAuth
-      ? "Sign in to your Civiscope citizen dashboard with Google or email and password."
-      : "Sign in to your Civiscope citizen dashboard with Google.",
+    title: t("nav.signIn"),
+    description: t(passwordAuth ? "login.metaPassword" : "login.metaGoogle"),
   };
 }
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const { t } = await getTranslator();
   const runtime = citizenConfig();
   if (!runtime) notFound();
   const clientConfig = toCitizenClientConfig(runtime);
   return (
     <AuthShell
-      kicker="Citizen sign-in"
-      title="Sign in to Civiscope"
-      lead="Access your citizen dashboard, explore investigations, respond to open evidence requests, and inspect your private receipts."
+      kicker={t("login.kicker")}
+      title={t("login.title")}
+      lead={t("login.lead")}
       mode={clientConfig.mode}
-      alternatePrompt={clientConfig.registrationOpen ? "New to Civiscope?" : "Registration is closed right now."}
+      alternatePrompt={t(clientConfig.registrationOpen ? "login.newPrompt" : "login.closedPrompt")}
       alternateHref={clientConfig.registrationOpen ? "/register" : "/cases"}
-      alternateLabel={clientConfig.registrationOpen ? "Create a citizen account" : "Browse public dossiers"}
+      alternateLabel={t(clientConfig.registrationOpen ? "login.createAccount" : "login.browse")}
     >
       <LoginForm config={clientConfig} />
     </AuthShell>

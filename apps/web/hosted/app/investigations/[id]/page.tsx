@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { InvestigationTabId } from "../../../components/investigation/dossier-workspace";
 import { UnifiedInvestigation } from "../../../components/unified-investigation";
 import { citizenConfig, toCitizenClientConfig } from "../../../lib/citizen-config";
+import { getTranslator } from "../../../lib/i18n-server";
 import { unifiedLiveEnabled } from "../../../lib/unified-live-server";
 
 const VALID_TABS = new Set<InvestigationTabId>(["findings", "evidence", "sources", "connections", "methodology"]);
@@ -14,10 +15,10 @@ function parseTab(raw: string | undefined): InvestigationTabId | null {
 }
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Investigation",
-  description: "What saved evidence says about an article's claims, the open questions you can help answer, and every saved page behind them.",
-};
+export async function generateMetadata() {
+  const { t } = await getTranslator();
+  return { title: t("live.metaTitle"), description: t("live.metaDescription") };
+}
 
 export default async function InvestigationDetailPage({
   params,

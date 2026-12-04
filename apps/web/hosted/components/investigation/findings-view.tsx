@@ -1,14 +1,14 @@
 "use client";
 
 import { ChevronDown, ChevronUp, ExternalLink, FileSearch, Info, Quote } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import { backendText } from "@/lib/i18n/backend";
+import { useI18n } from "@/lib/i18n/react";
+import type { Translator } from "@/lib/i18n/translator";
 import type { EvidenceSpan } from "@/lib/receipt-types";
 import {
-  FINDING_STANCE_LABELS,
-  INDEPENDENCE_LABELS,
-  SOURCE_ROLE_LABELS,
   type CitizenFindings,
   type ClaimFinding,
   type FindingPassage,
@@ -25,10 +25,10 @@ const STANCE_TONE: Record<ClaimFinding["stance"], BadgeTone> = {
   unresolved: "neutral",
 };
 
-function basisBadge(basis: ClaimFinding["basis"]): { label: string; tone: BadgeTone } | null {
-  if (basis === "model") return { label: "Model-assisted", tone: "inferred" };
-  if (basis === "rules_and_model") return { label: "Rules + model-assisted", tone: "inferred" };
-  if (basis === "rules") return { label: "Rule match", tone: "observed" };
+function basisBadge({ t }: Translator, basis: ClaimFinding["basis"]): { label: string; tone: BadgeTone } | null {
+  if (basis === "model") return { label: t("findings.basisModel"), tone: "inferred" };
+  if (basis === "rules_and_model") return { label: t("findings.basisMixed"), tone: "inferred" };
+  if (basis === "rules") return { label: t("findings.basisRules"), tone: "observed" };
   return null;
 }
 
@@ -43,11 +43,12 @@ function ReadButton({
   host: string;
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
       className="link inline-flex items-center gap-1 text-[13.5px] font-medium"
-      aria-label={`${label} on ${host}`}
+      aria-label={t("findings.readOn", { label, host })}
       onClick={() => onSelectSpan(span)}
     >
       <FileSearch aria-hidden className="size-3.5" />
@@ -63,14 +64,16 @@ function PassageItem({
   passage: FindingPassage;
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const relationshipLabel =
     passage.relationship === "supports"
-      ? "Supports"
+      ? t("findings.supports")
       : passage.relationship === "contradicts"
-        ? "Contradicts"
+        ? t("findings.contradicts")
         : passage.relationship === "disagrees"
-          ? "Statements disagree"
-          : "Repeats";
+          ? t("findings.disagrees")
+          : t("findings.repeats");
   const origin =
     passage.origin === "model"
       ? "model_assisted"
@@ -99,26 +102,26 @@ function PassageItem({
                   : "neutral"
           }
         />
-        {passage.origin === "model" ? <StatusBadge label="Model-assisted" tone="inferred" /> : null}
-        {passage.origin === "rule" ? <StatusBadge label="Rule match" tone="observed" /> : null}
-        <StatusBadge label={INDEPENDENCE_LABELS[passage.independence]} tone="neutral" />
+        {passage.origin === "model" ? <StatusBadge label={t("findings.basisModel")} tone="inferred" /> : null}
+        {passage.origin === "rule" ? <StatusBadge label={t("findings.basisRules")} tone="observed" /> : null}
+        <StatusBadge label={t(`findings.independence.${passage.independence}`)} tone="neutral" />
         {passage.source.role !== "other" ? (
-          <StatusBadge label={SOURCE_ROLE_LABELS[passage.source.role]} tone="neutral" />
+          <StatusBadge label={t(`findings.role.${passage.source.role}`)} tone="neutral" />
         ) : null}
         {passage.source.samePublisherAsArticle && passage.source.role !== "submitted" ? (
-          <StatusBadge label="Same site as the article" tone="warn" />
+          <StatusBadge label={t("findings.sameSite")} tone="warn" />
         ) : null}
       </div>
       <p className="text-[13.5px] font-medium text-fg">
         {passage.source.title} <span className="font-normal text-fg-3">· {passage.source.host}</span>
       </p>
-      <blockquote className="dossier-quote-block">“{passage.span.quote}”</blockquote>
+      <blockquote lang="" dir="auto" className="dossier-quote-block">“{passage.span.quote}”</blockquote>
       <p className="text-[13.5px] text-fg-2">
-        <span className="font-medium text-fg">Why:</span> {passage.detail}
+        <span className="font-medium text-fg">{t("findings.why")}</span> {backendText(tr, passage.detail)}
       </p>
-      {passage.uncertainty ? <p className="field-hint">Uncertainty: {passage.uncertainty}</p> : null}
+      {passage.uncertainty ? <p className="field-hint">{t("findings.uncertainty", { detail: backendText(tr, passage.uncertainty) })}</p> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <ReadButton span={passage.span} label="Read exact passage" host={passage.source.host} onSelectSpan={onSelectSpan} />
+        <ReadButton span={passage.span} label={t("findings.readExact")} host={passage.source.host} onSelectSpan={onSelectSpan} />
         {passage.source.url ? (
           <a
             href={passage.source.url}
@@ -126,7 +129,7 @@ function PassageItem({
             rel="noopener noreferrer"
             className="link inline-flex items-center gap-1 text-[13px]"
           >
-            Original page <ExternalLink aria-hidden className="size-3" />
+            {t("findings.original")} <ExternalLink aria-hidden className="size-3" />
           </a>
         ) : null}
       </div>
@@ -143,21 +146,23 @@ function ClaimQuote({
   articleHost: string;
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-1.5">
-      <p className="text-[12.5px] font-semibold uppercase tracking-wide text-fg-3">Claim in the article</p>
+      <p className="text-[12.5px] font-semibold uppercase tracking-wide text-fg-3">{t("findings.claim")}</p>
       <p className="flex items-start gap-2 font-serif text-[16.5px] leading-relaxed text-fg">
         <Quote aria-hidden className="mt-1 size-4 shrink-0 text-accent-deep" />
-        <span>“{claim.claimText}”</span>
+        <span lang="" dir="auto">“{claim.claimText}”</span>
       </p>
       {claim.claimSpan ? (
-        <ReadButton span={claim.claimSpan} label="Read it in the article" host={articleHost} onSelectSpan={onSelectSpan} />
+        <ReadButton span={claim.claimSpan} label={t("findings.readArticle")} host={articleHost} onSelectSpan={onSelectSpan} />
       ) : null}
     </div>
   );
 }
 
 export function RequestLine({ claim }: { claim: ClaimFinding }) {
+  const { t } = useI18n();
   const request = claim.request;
   if (!request) return null;
   const received = request.candidateSources.length > 0 || request.candidateNotCollected > 0;
@@ -170,20 +175,19 @@ export function RequestLine({ claim }: { claim: ClaimFinding }) {
     >
       <div className="min-w-0 space-y-1 text-[13px] text-fg-2">
         <p>
-          Evidence request <code className="break-all">{request.id}</code>:{" "}
-          {request.gap === "open" ? "open" : request.gap === "resolved" ? "closed" : "status unknown"}
-          {request.listed ? "" : " (not listed in this version)"}
+          {t("findings.request")} <code className="break-all">{request.id}</code>:{" "}
+          {t(`findings.gap.${request.gap}`)}
+          {request.listed ? "" : t("findings.notListed")}
         </p>
         {received ? (
           <p data-field="candidate-received">
-            A source was received{hosts.length > 0 ? ` (${hosts.join(", ")})` : ""}. Receiving a source does not verify the
-            claim: what the saved pages say is shown above.
+            {t("findings.received", { hosts: hosts.length ? ` (${hosts.join(", ")})` : "" })}
           </p>
         ) : null}
       </div>
       {request.listed && request.gap !== "resolved" ? (
         <a href={`#question-${request.id}`} className="link text-[13.5px] font-medium">
-          Go to this open question
+          {t("findings.jump")}
         </a>
       ) : null}
     </div>
@@ -199,10 +203,12 @@ function FindingCard({
   articleHost: string;
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [expanded, setExpanded] = useState(false);
   const passages = [...claim.conflicting, ...claim.supporting];
   const shown = expanded ? passages : passages.slice(0, 2);
-  const basis = basisBadge(claim.basis);
+  const basis = basisBadge(tr, claim.basis);
   return (
     <article
       className="space-y-4 rounded-xl border border-line bg-card p-5 shadow-xs"
@@ -212,7 +218,7 @@ function FindingCard({
       data-basis={claim.basis ?? undefined}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <StatusBadge label={FINDING_STANCE_LABELS[claim.stance]} tone={STANCE_TONE[claim.stance]} />
+        <StatusBadge label={t(`findings.stance.${claim.stance}`)} tone={STANCE_TONE[claim.stance]} />
         {basis ? <StatusBadge label={basis.label} tone={basis.tone} /> : null}
         <StatusBadge label="Independence not checked" tone="neutral" />
       </div>
@@ -220,7 +226,7 @@ function FindingCard({
       <p className="max-w-[72ch] text-[14.5px] leading-relaxed text-fg" data-field="interpretation">
         {claim.interpretation}
       </p>
-      <ul className="space-y-2.5" aria-label="Passages behind this finding">
+      <ul className="space-y-2.5" aria-label={t("findings.passages")}>
         {shown.map((passage, index) => (
           <PassageItem
             key={`${passage.span.artifact_version_id}:${passage.span.start}:${index}`}
@@ -237,7 +243,7 @@ function FindingCard({
           className="button-secondary inline-flex items-center gap-2"
         >
           {expanded ? <ChevronUp aria-hidden className="size-4" /> : <ChevronDown aria-hidden className="size-4" />}
-          {expanded ? "Show fewer passages" : `Show all ${passages.length} passages`}
+          {expanded ? t("findings.fewerPassages") : t("findings.morePassages", { count: passages.length })}
         </button>
       ) : null}
       <RequestLine claim={claim} />
@@ -254,6 +260,8 @@ function UnsettledItem({
   articleHost: string;
   onSelectSpan: (span: EvidenceSpan) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [open, setOpen] = useState(false);
   // Only an abstained row keeps passages that point somewhere. They stay visible, every side of them.
   const weighed = [...claim.disagreeing, ...claim.conflicting, ...claim.supporting];
@@ -265,15 +273,15 @@ function UnsettledItem({
       data-stance={claim.stance}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <StatusBadge label={FINDING_STANCE_LABELS[claim.stance]} tone={STANCE_TONE[claim.stance]} />
-        {claim.request ? <StatusBadge label="Has an evidence request" tone="warn" /> : null}
+        <StatusBadge label={t(`findings.stance.${claim.stance}`)} tone={STANCE_TONE[claim.stance]} />
+        {claim.request ? <StatusBadge label={t("findings.requestBadge")} tone="warn" /> : null}
       </div>
       <ClaimQuote claim={claim} articleHost={articleHost} onSelectSpan={onSelectSpan} />
       <p className="text-[14px] leading-relaxed text-fg-2" data-field="interpretation">
         {claim.interpretation}
       </p>
       {weighed.length > 0 ? (
-        <ul className="space-y-2.5" aria-label="Passages the comparison weighed" data-field="weighed-passages">
+        <ul className="space-y-2.5" aria-label={t("findings.weighed")} data-field="weighed-passages">
           {weighed.map((passage, index) => (
             <PassageItem
               key={`${passage.span.artifact_version_id}:${passage.span.start}:${index}`}
@@ -292,8 +300,7 @@ function UnsettledItem({
             className="link inline-flex items-center gap-1 text-[13.5px] font-medium"
           >
             {open ? <ChevronUp aria-hidden className="size-3.5" /> : <ChevronDown aria-hidden className="size-3.5" />}
-            {open ? "Hide" : "Show"} {claim.repeated.length} related{" "}
-            {claim.repeated.length === 1 ? "passage" : "passages"} that do not count
+            {tr.plural(open ? "findings.hideRelated" : "findings.showRelated", claim.repeated.length)}
           </button>
           {open ? (
             <ul className="space-y-2.5">
@@ -355,6 +362,8 @@ const UNSETTLED_PREVIEW = 4;
 export function FindingsView({
   findings,
   questions,
+  questionContext,
+  focused,
   access,
   onSelectSpan,
   onContributeRequest,
@@ -362,11 +371,15 @@ export function FindingsView({
 }: {
   findings: CitizenFindings;
   questions: OpenQuestionsModel;
+  questionContext: ReactNode;
+  focused: boolean;
   access: ContributionAccess;
   onSelectSpan: (span: EvidenceSpan) => void;
   onContributeRequest: (requestId: string) => void;
   onOpenTab: (tab: InvestigationTabId) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [showAllUnsettled, setShowAllUnsettled] = useState(false);
   const conflicting = findings.claims.filter((claim) => claim.stance === "conflicting" || claim.stance === "mixed");
   const supporting = findings.claims.filter((claim) => claim.stance === "supporting");
@@ -381,6 +394,7 @@ export function FindingsView({
 
   return (
     <div className="space-y-8" data-section="citizen-findings" data-findings-state={findings.state}>
+      {questionContext}
       <section
         className="space-y-4 rounded-2xl border border-line bg-card p-5 shadow-xs sm:p-6"
         aria-labelledby="findings-summary-heading"
@@ -388,7 +402,7 @@ export function FindingsView({
       >
         <div className="space-y-2">
           <h2 id="findings-summary-heading" className="text-[22px] font-semibold leading-tight text-fg">
-            What the saved evidence shows
+            {focused ? t("questionFindings.claimComparisons") : t("findings.summary")}
           </h2>
           <p className="max-w-[75ch] text-[15.5px] leading-relaxed text-fg" data-field="findings-headline">
             {findings.headline}
@@ -398,26 +412,26 @@ export function FindingsView({
         {findings.counts.compared > 0 ? (
           <dl className="grid gap-3 sm:grid-cols-3" data-section="findings-counts">
             <div className="rounded-lg border border-line bg-surface/60 p-3">
-              <dt className="text-[13px] text-fg-3">Conflicting passage</dt>
+              <dt className="text-[13px] text-fg-3">{t("findings.conflicting")}</dt>
               <dd className="mt-1 text-[24px] font-semibold tabular-nums text-fg">{counts.conflicting + counts.mixed}</dd>
               <dd className="text-[12.5px] text-fg-3">
-                {counts.mixed > 0 ? `${counts.mixed} where saved pages disagree` : "claims a saved page contradicts"}
+                {counts.mixed > 0 ? t("findings.mixedCount", { count: counts.mixed }) : t("findings.countConflicting")}
               </dd>
             </div>
             <div className="rounded-lg border border-line bg-surface/60 p-3">
-              <dt className="text-[13px] text-fg-3">Supporting passage</dt>
+              <dt className="text-[13px] text-fg-3">{t("findings.supporting")}</dt>
               <dd className="mt-1 text-[24px] font-semibold tabular-nums text-fg">{counts.supporting}</dd>
               <dd className="text-[12.5px] text-fg-3">
-                {counts.modelOnly > 0 ? `${counts.modelOnly} found only by a language model` : "claims another saved page states"}
+                {counts.modelOnly > 0 ? t("findings.modelCount", { count: counts.modelOnly }) : t("findings.countSupporting")}
               </dd>
             </div>
             <div className="rounded-lg border border-line bg-surface/60 p-3">
-              <dt className="text-[13px] text-fg-3">Not settled</dt>
+              <dt className="text-[13px] text-fg-3">{t("findings.unsettled")}</dt>
               <dd className="mt-1 text-[24px] font-semibold tabular-nums text-fg">
                 {counts.unresolved + counts.repeatedOnly}
               </dd>
               <dd className="text-[12.5px] text-fg-3">
-                {counts.repeatedOnly > 0 ? `${counts.repeatedOnly} only in copies or reports` : "claims the evidence does not settle"}
+                {counts.repeatedOnly > 0 ? t("findings.repeatedCount", { count: counts.repeatedOnly }) : t("findings.countUnsettled")}
               </dd>
             </div>
           </dl>
@@ -426,14 +440,13 @@ export function FindingsView({
         <p className="flex items-start gap-2 rounded-lg bg-muted/60 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-fg-2">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-deep" />
           <span>
-            Civiscope compares claims with saved passages. It does not rate the article as true or false, and a supporting
-            passage is not independent confirmation until someone checks where that page got its information.
+            {t("findings.notice")}
           </span>
         </p>
 
         {findings.caveats.length > 0 ? (
           <div className="space-y-1.5" data-section="findings-caveats">
-            <p className="text-[13.5px] font-semibold text-fg">Limits of this version</p>
+            <p className="text-[13.5px] font-semibold text-fg">{t("findings.limits")}</p>
             <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
               {findings.caveats.map((line) => (
                 <li key={line}>{line}</li>
@@ -444,7 +457,7 @@ export function FindingsView({
               className="link text-[13.5px] font-medium"
               onClick={() => onOpenTab("methodology")}
             >
-              How this version was collected and compared
+              {t("findings.method")}
             </button>
           </div>
         ) : null}
@@ -457,16 +470,16 @@ export function FindingsView({
           aria-labelledby="findings-empty-heading"
         >
           <h3 id="findings-empty-heading" className="text-[18px] font-semibold text-fg">
-            No claim findings in this version
+            {t("findings.empty")}
           </h3>
           <p className="max-w-[72ch] text-[14.5px] leading-relaxed text-fg-2">
             {findings.state === "unavailable"
-              ? "The analysis for this version is missing or could not be read, so there are no compared claims to show. Saved pages, if any, are still listed under Sources."
-              : "This version has no claim comparisons. That says nothing about whether the article is accurate: Civiscope has simply not compared its claims with other saved pages yet."}{" "}
-            {questions.total > 0 ? "The open questions below are what would help most." : ""}
+              ? t("findings.unavailable")
+              : t("findings.notCompared")}{" "}
+            {!focused && questions.total > 0 ? t("findings.openBelow") : ""}
           </p>
           <button type="button" className="link text-[14px] font-medium" onClick={() => onOpenTab("sources")}>
-            Read the saved pages
+            {t("findings.readSaved")}
           </button>
         </section>
       ) : null}
@@ -474,8 +487,8 @@ export function FindingsView({
       {conflicting.length > 0 ? (
         <FindingGroup
           id="findings-conflicting"
-          title="Where a saved page conflicts with the article"
-          description="Each card shows the claim, the passage that conflicts with it and how the conflict was found. Read both passages: a conflict can come from a different date, scope or definition."
+          title={t("findings.conflictingGroup")}
+          description={t("findings.conflictingDescription")}
           claims={conflicting}
           articleHost={findings.article.host}
           onSelectSpan={onSelectSpan}
@@ -485,8 +498,8 @@ export function FindingsView({
       {supporting.length > 0 ? (
         <FindingGroup
           id="findings-supporting"
-          title="Where another saved page says the same thing"
-          description="Another saved page states the claim. That is not independent confirmation: the page may repeat the same original source, and Civiscope has not checked where it got its information."
+          title={t("findings.supportingGroup")}
+          description={t("findings.supportingDescription")}
           claims={supporting}
           articleHost={findings.article.host}
           onSelectSpan={onSelectSpan}
@@ -498,28 +511,28 @@ export function FindingsView({
           className="rounded-xl border border-line bg-surface/60 px-4 py-3 text-[14.5px] leading-relaxed text-fg-2"
           data-section="findings-insufficient"
         >
-          No saved passage supports or contradicts any compared claim yet. Every claim Civiscope compared is listed below
-          with what was read for it.
+          {t("findings.insufficient")}
         </p>
       ) : null}
 
-      <OpenQuestions
-        questions={questions}
-        access={access}
-        onSelectSpan={onSelectSpan}
-        onContributeRequest={onContributeRequest}
-        onOpenTab={onOpenTab}
-      />
+      {!focused ? (
+        <OpenQuestions
+          questions={questions}
+          access={access}
+          onSelectSpan={onSelectSpan}
+          onContributeRequest={onContributeRequest}
+          onOpenTab={onOpenTab}
+        />
+      ) : null}
 
       {unsettled.length > 0 ? (
         <section className="space-y-4" aria-labelledby="findings-unsettled-heading" data-section="findings-unsettled" id="findings-unsettled">
           <div className="space-y-1">
             <h3 id="findings-unsettled-heading" className="text-[20px] font-semibold text-fg">
-              Claims the evidence does not settle ({unsettled.length})
+              {t("findings.unsettledTitle", { count: unsettled.length })}
             </h3>
             <p className="max-w-[72ch] text-[14px] leading-relaxed text-fg-2">
-              Civiscope compared these claims but found no passage on another page that supports or contradicts them.
-              Unsettled is not the same as wrong.
+              {t("findings.unsettledDescription")}
             </p>
           </div>
           <ul className="space-y-3">
@@ -541,8 +554,8 @@ export function FindingsView({
             >
               {showAllUnsettled ? <ChevronUp aria-hidden className="size-4" /> : <ChevronDown aria-hidden className="size-4" />}
               {showAllUnsettled
-                ? "Show fewer claims"
-                : `Show ${unsettledOrdered.length - UNSETTLED_PREVIEW} more unsettled ${unsettledOrdered.length - UNSETTLED_PREVIEW === 1 ? "claim" : "claims"}`}
+                ? t("findings.fewerClaims")
+                : tr.plural("findings.moreClaims", unsettledOrdered.length - UNSETTLED_PREVIEW)}
             </button>
           ) : null}
         </section>

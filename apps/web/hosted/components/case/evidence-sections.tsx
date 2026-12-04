@@ -7,14 +7,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import type { Investigation, Publication } from "../../lib/catalog-contract";
 import {
-  RELATIONSHIP_LABELS, connectionGroups, connectionsTitle, excerptAnchor, formatDay, formatStated, hostOf, howFound,
-  hubOf, isObserved, NumWord, pageNamer, plural, rankedSuggestions, sharedGroups,
+  connectionGroups, connectionsTitle, CountWord, excerptAnchor, formatStated, hostOf, howFound,
+  hubOf, isObserved, pageNamer, rankedSuggestions, relationshipLabel, sharedGroups,
 } from "../../lib/case-view";
+import { backendText } from "@/lib/i18n/backend";
+import { getTranslator } from "../../lib/i18n-server";
 
-const SOURCE_KIND: Record<string, string> = {
-  institutional: "Institution", journalistic: "News site", scientific: "Research", open_data: "Open data",
-  civil_society: "Civil society", legal_record: "Legal record", other: "Other",
-};
+const SOURCE_KIND = {
+  institutional: "evidence.sourceKind.institutional",
+  journalistic: "evidence.sourceKind.journalistic",
+  scientific: "evidence.sourceKind.scientific",
+  open_data: "evidence.sourceKind.open_data",
+  civil_society: "evidence.sourceKind.civil_society",
+  legal_record: "evidence.sourceKind.legal_record",
+  other: "evidence.sourceKind.other",
+} as const;
 
 const KIND_TONE = {
   observed: "border-transparent bg-band text-accent-deep",
@@ -22,22 +29,24 @@ const KIND_TONE = {
 };
 
 /** Pages around the submitted link, grouped by how each one connects to it. */
-export function Connections({ version, evidenceHref, footer }: {
+export async function Connections({ version, evidenceHref, footer }: {
   version: Publication;
   evidenceHref: (source: string) => string;
   footer?: React.ReactNode;
 }) {
-  const { groups, between } = connectionGroups(version);
+  const tr = await getTranslator();
+  const { t } = tr;
+  const { groups, between } = connectionGroups(version, tr);
   const name = pageNamer(version);
   const byId = new Map(version.sources.map((source) => [source.id, source]));
   return (
     <section aria-labelledby="connections-title">
-      <p className="eyebrow">How are these pages connected?</p>
-      <h2 id="connections-title" className="mt-2 text-h3">{connectionsTitle(version)}</h2>
+      <p className="eyebrow">{t("evidence.connections.eyebrow")}</p>
+      <h2 id="connections-title" className="mt-2 text-h3">{connectionsTitle(version, tr)}</h2>
       {groups.length === 0 && between.length === 0 ? (
         <Card className="mt-7 px-6 py-6">
-          <p className="font-medium">No connections recorded</p>
-          <p className="text-[15px] text-fg-2">Civiscope saved the pages but found no links between them and no repeated passages.</p>
+          <p className="font-medium">{t("evidence.connections.noneTitle")}</p>
+          <p className="text-[15px] text-fg-2">{t("evidence.connections.noneBody")}</p>
         </Card>
       ) : (
         <div className="mt-7 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -45,7 +54,7 @@ export function Connections({ version, evidenceHref, footer }: {
             <Card key={group.key} className={cn("gap-0 py-0", group.kind === "suggested" && "border-dashed")}>
               <CardHeader className="border-b px-5 py-4 [.border-b]:pb-4">
                 <CardDescription className="text-[13px] font-medium">
-                  {group.kind === "observed" ? "Observed" : group.kind === "suggested" ? "Model suggestion" : "No connection"}
+                  {t(group.kind === "observed" ? "evidence.observed" : group.kind === "suggested" ? "evidence.suggestion" : "evidence.noConnection")}
                 </CardDescription>
                 <CardTitle className="text-base leading-snug">{group.heading}</CardTitle>
               </CardHeader>
@@ -69,8 +78,8 @@ export function Connections({ version, evidenceHref, footer }: {
           {between.length ? (
             <Card className="gap-0 py-0">
               <CardHeader className="border-b px-5 py-4 [.border-b]:pb-4">
-                <CardDescription className="text-[13px] font-medium">Observed</CardDescription>
-                <CardTitle className="text-base leading-snug">Between the other pages</CardTitle>
+                <CardDescription className="text-[13px] font-medium">{t("evidence.observed")}</CardDescription>
+                <CardTitle className="text-base leading-snug">{t("evidence.connections.between")}</CardTitle>
               </CardHeader>
               <ul className="divide-y">
                 {between.map((relationship) => {
@@ -78,10 +87,10 @@ export function Connections({ version, evidenceHref, footer }: {
                   const to = byId.get(relationship.to);
                   return (
                     <li key={relationship.id} className="grid gap-2 px-5 py-3.5">
-                      <Badge variant="outline" className={isObserved(relationship) ? KIND_TONE.observed : KIND_TONE.suggested}>{RELATIONSHIP_LABELS[relationship.kind]}</Badge>
+                      <Badge variant="outline" className={isObserved(relationship) ? KIND_TONE.observed : KIND_TONE.suggested}>{relationshipLabel(tr, relationship.kind)}</Badge>
                       <p className="text-[15px] leading-snug">
                         {from ? <Link href={evidenceHref(from.id)} className="font-medium hover:underline">{name(from)}</Link> : null}
-                        <span className="text-fg-3"> and </span>
+                        <span className="text-fg-3"> {t("evidence.and")} </span>
                         {to ? <Link href={evidenceHref(to.id)} className="font-medium hover:underline">{name(to)}</Link> : null}
                       </p>
                     </li>
@@ -92,20 +101,22 @@ export function Connections({ version, evidenceHref, footer }: {
           ) : null}
         </div>
       )}
-      <p className="mt-5 text-[15px] text-fg-2">Suggestions are pairs worth reading side by side. They say nothing about agreement, coordination or origin.</p>
+      <p className="mt-5 text-[15px] text-fg-2">{t("evidence.connections.note")}</p>
       {footer}
     </section>
   );
 }
 
 /** Every connection with its passages, each one opening the saved page at the highlighted text. */
-export function ConnectionList({ version, evidenceHref }: { version: Publication; evidenceHref: (source: string) => string }) {
+export async function ConnectionList({ version, evidenceHref }: { version: Publication; evidenceHref: (source: string) => string }) {
+  const tr = await getTranslator();
+  const { t } = tr;
   const byId = new Map(version.sources.map((source) => [source.id, source]));
   const name = pageNamer(version);
   const ranks = new Map(rankedSuggestions(version).map(({ relationship, rank }) => [relationship.id, rank]));
   const sections = [
-    { key: "observed", title: "Observed connections", note: "Links and identical passages recorded directly from the saved pages. Recording a link or a quote shows what the page contained, not that its claims are true.", items: version.relationships.filter(isObserved) },
-    { key: "suggested", title: "Model suggestions", note: "Passages a language model ranked as worth reading together. Similar wording can come from templates or repeated reporting.", items: version.relationships.filter((r) => !isObserved(r)) },
+    { key: "observed", title: t("evidence.list.observedTitle"), note: t("evidence.list.observedNote"), items: version.relationships.filter(isObserved) },
+    { key: "suggested", title: t("evidence.list.suggestedTitle"), note: t("evidence.list.suggestedNote"), items: version.relationships.filter((r) => !isObserved(r)) },
   ];
 
   return (
@@ -117,7 +128,7 @@ export function ConnectionList({ version, evidenceHref }: { version: Publication
             <span className="text-sm tabular-nums text-fg-3">{section.items.length}</span>
           </div>
           <p className="mt-1 max-w-[75ch] text-[15px] text-fg-2">{section.note}</p>
-          {section.items.length === 0 ? <p className="mt-4 text-[15px] text-fg-3">None in this case.</p> : (
+          {section.items.length === 0 ? <p className="mt-4 text-[15px] text-fg-3">{t("evidence.list.none")}</p> : (
             <ul className="mt-5 grid gap-3">
               {section.items.map((relationship) => {
                 const observed = isObserved(relationship);
@@ -130,10 +141,10 @@ export function ConnectionList({ version, evidenceHref }: { version: Publication
                         <summary className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
                           <ChevronRight aria-hidden className="chev size-4 shrink-0 text-fg-3" />
                           <Badge variant="outline" className={observed ? KIND_TONE.observed : KIND_TONE.suggested}>
-                            {observed ? "Observed" : `Model suggestion #${ranks.get(relationship.id)}`}
+                            {observed ? t("evidence.observed") : t("evidence.suggestionRank", { rank: ranks.get(relationship.id) ?? "" })}
                           </Badge>
-                          <span className="text-[15px] font-medium">{RELATIONSHIP_LABELS[relationship.kind]}</span>
-                          <span className="text-[15px] text-fg-2">{from ? name(from) : null} <span aria-hidden>→</span><span className="sr-only">and</span> {to ? name(to) : null}</span>
+                          <span className="text-[15px] font-medium">{relationshipLabel(tr, relationship.kind)}</span>
+                          <span className="text-[15px] text-fg-2">{from ? name(from) : null} <span aria-hidden>→</span><span className="sr-only">{t("evidence.and")}</span> {to ? name(to) : null}</span>
                         </summary>
                         <div className="grid gap-4 border-t px-5 py-5">
                           {relationship.citations.map((citation) => (
@@ -144,11 +155,11 @@ export function ConnectionList({ version, evidenceHref }: { version: Publication
                               </blockquote>
                               {/* A full page load, so the passage becomes the :target and gets its highlight. */}
                               <a href={`${evidenceHref(citation.source)}#${excerptAnchor(citation.start, citation.end)}`} className="link w-fit text-sm">
-                                Open highlighted evidence
+                                {t("evidence.openHighlighted")}
                               </a>
                             </figure>
                           ))}
-                          <p className="text-[13px] text-fg-3">Method: {relationship.method}</p>
+                          <p className="text-[13px] text-fg-3">{t("evidence.method", { method: relationship.method })}</p>
                         </div>
                       </details>
                     </Card>
@@ -178,12 +189,14 @@ function scopeOf(version: Publication) {
 }
 
 /** Every saved page in one table: how it was found, the date it states and when Civiscope saved it. */
-export function PagesTable({ investigation, version, evidenceHref, showScope = false }: {
+export async function PagesTable({ investigation, version, evidenceHref, showScope = false }: {
   investigation: Investigation;
   version: Publication;
   evidenceHref: (source: string) => string;
   showScope?: boolean;
 }) {
+  const tr = await getTranslator();
+  const { t } = tr;
   const hub = hubOf(version);
   const shared = new Set(sharedGroups(version).flatMap((group) => [...group.ids]));
   const fictional = investigation.material === "fictional";
@@ -192,20 +205,20 @@ export function PagesTable({ investigation, version, evidenceHref, showScope = f
 
   return (
     <section aria-labelledby="pages-title" id="pages" className="scroll-mt-28">
-      <p className="eyebrow">Where did these pages come from?</p>
-      <h2 id="pages-title" className="mt-2 text-h3">{NumWord(version.sources.length)} {plural(version.sources.length, "page")} saved</h2>
+      <p className="eyebrow">{t("evidence.pages.eyebrow")}</p>
+      <h2 id="pages-title" className="mt-2 text-h3">{tr.plural("case.findings.pages", version.sources.length, { n: CountWord(tr, version.sources.length) })}</h2>
       {publishers === 1 ? (
-        <p className="mt-3 max-w-[75ch] text-[15px] text-fg-2">These pages record one publisher&apos;s account. Independent corroboration needs pages from other publishers.</p>
+        <p className="mt-3 max-w-[75ch] text-[15px] text-fg-2">{t("evidence.pages.onePublisher")}</p>
       ) : null}
       <Card className="mt-7 gap-0 overflow-hidden py-0">
         <Table className="min-w-[760px] text-[15px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">Page</TableHead>
-              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">How it was found</TableHead>
-              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">Kind of source</TableHead>
-              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">Date it states</TableHead>
-              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">Saved</TableHead>
+              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">{t("overview.stated.page")}</TableHead>
+              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">{t("evidence.pages.howFound")}</TableHead>
+              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">{t("evidence.pages.kind")}</TableHead>
+              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">{t("overview.stated.date")}</TableHead>
+              <TableHead className="h-11 bg-muted/50 px-5 text-left text-muted-foreground">{t("overview.stated.saved")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -218,7 +231,7 @@ export function PagesTable({ investigation, version, evidenceHref, showScope = f
                       href={source.url}
                       rel="noreferrer"
                       className="mt-0.5 inline-flex min-h-7 items-center gap-1 py-1 text-sm text-muted-foreground hover:text-fg hover:underline"
-                      aria-label={`Original page on ${hostOf(source.url)}`}
+                      aria-label={t("evidence.pages.original", { host: hostOf(source.url) })}
                     >
                       <span>{hostOf(source.url)}</span>
                       <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
@@ -227,15 +240,15 @@ export function PagesTable({ investigation, version, evidenceHref, showScope = f
                     <span className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">{hostOf(source.url)}</span>
                   )}
                 </TableCell>
-                <TableCell className="px-5 py-3.5 align-top text-fg-2">{howFound(source, hub)}</TableCell>
-                <TableCell className="px-5 py-3.5 align-top text-fg-2">{source.source_type ? SOURCE_KIND[source.source_type] : "Not recorded"}</TableCell>
+                <TableCell className="px-5 py-3.5 align-top text-fg-2">{howFound(tr, source, hub)}</TableCell>
+                <TableCell className="px-5 py-3.5 align-top text-fg-2">{t(source.source_type ? SOURCE_KIND[source.source_type] : "evidence.sourceKind.none")}</TableCell>
                 <TableCell className="px-5 py-3.5 align-top">
                   <span className="flex flex-wrap items-center gap-2 tabular-nums">
-                    {source.declared_at ? formatStated(source.declared_at) : <span className="text-fg-3">No date</span>}
-                    {shared.has(source.id) ? <Badge className="border-transparent bg-band text-accent-deep">Same paragraph</Badge> : null}
+                    {source.declared_at ? formatStated(tr, source.declared_at) : <span className="text-fg-3">{t("evidence.pages.noDate")}</span>}
+                    {shared.has(source.id) ? <Badge className="border-transparent bg-band text-accent-deep">{t("evidence.pages.sameParagraph")}</Badge> : null}
                   </span>
                 </TableCell>
-                <TableCell className="px-5 py-3.5 align-top tabular-nums text-fg-2">{formatDay(source.collected_at)}</TableCell>
+                <TableCell className="px-5 py-3.5 align-top tabular-nums text-fg-2">{tr.day(source.collected_at)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -244,15 +257,13 @@ export function PagesTable({ investigation, version, evidenceHref, showScope = f
       {showScope ? (
         <div className="mt-10 grid gap-6 lg:grid-cols-2">
           <Card className="gap-3 px-6 py-6">
-            <h3 className="text-base font-semibold">Where Civiscope looked</h3>
-            <p className="text-[15px] leading-relaxed text-fg-2">
-              Collection stayed inside the approved scope: {scopeOf(version).join(", ")}. Links outside it are not fetched.
-            </p>
+            <h3 className="text-base font-semibold">{t("evidence.scope.title")}</h3>
+            <p className="text-[15px] leading-relaxed text-fg-2">{t("evidence.scope.body", { scope: scopeOf(version).join(", ") })}</p>
           </Card>
           <Card className="gap-3 px-6 py-6">
-            <h3 className="text-base font-semibold">What limits this collection</h3>
+            <h3 className="text-base font-semibold">{t("evidence.scope.limits")}</h3>
             <ul className="grid list-disc gap-1.5 pl-5 text-[15px] leading-relaxed text-fg-2">
-              {version.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+              {version.limitations.map((limitation) => <li key={limitation}>{backendText(tr, limitation)}</li>)}
             </ul>
           </Card>
         </div>

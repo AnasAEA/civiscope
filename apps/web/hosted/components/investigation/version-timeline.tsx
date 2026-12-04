@@ -2,7 +2,7 @@
 
 import { Clock, GitCommitHorizontal } from "lucide-react";
 
-import { formatEpochSeconds } from "@/lib/live-participation";
+import { useI18n } from "@/lib/i18n/react";
 import type { LivePublishedVersion } from "../../lib/live-api-client";
 
 function hostOf(rawUrl: string): string {
@@ -25,24 +25,26 @@ export function VersionTimeline({
   loadingVersion?: number | null;
   onSelectVersion: (version: number) => void;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   if (versions.length === 0) return null;
   const pendingVersion = loadingVersion !== null && loadingVersion !== activeVersion ? loadingVersion : null;
 
   return (
     <section
-      aria-label="Investigation version history"
+      aria-label={t("timeline.label")}
       data-section="version-timeline"
       className="space-y-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[13.5px] font-semibold text-fg">
           <GitCommitHorizontal aria-hidden className="size-4 text-accent-deep" />
-          <span>Version history ({versions.length})</span>
+          <span>{t("timeline.title", { count: versions.length })}</span>
         </div>
         <span className="text-[12.5px] text-fg-3" role="status">
           {pendingVersion !== null
-            ? `Loading Version ${pendingVersion}…`
-            : "Every version stays readable after a contribution."}
+            ? t("timeline.loading", { version: pendingVersion })
+            : t("timeline.preserved")}
         </span>
       </div>
 
@@ -53,15 +55,15 @@ export function VersionTimeline({
           const isInitial = v.version === 1 && !v.submitted_url;
           const contributor =
             v.contributed_by === "owner"
-              ? "the owner"
+              ? t("timeline.owner")
               : v.contributed_by
                 ? v.contributed_by
-                : "a citizen";
+                : t("timeline.citizen");
           const what = isInitial
-            ? "First capture"
+            ? t("timeline.initial")
             : v.submitted_url
-              ? `Source added: ${hostOf(v.submitted_url)}`
-              : "Updated analysis";
+              ? t("timeline.sourceAdded", { host: hostOf(v.submitted_url) })
+              : t("timeline.updated");
           return (
             <li key={v.version} className="min-w-0 max-w-full">
               <button
@@ -69,7 +71,7 @@ export function VersionTimeline({
                 aria-pressed={active}
                 aria-busy={pending || undefined}
                 onClick={() => onSelectVersion(v.version)}
-                title={`${what}, by ${contributor}`}
+                title={t("timeline.credit", { action: what, contributor })}
                 className={`flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
                   active ? "border-accent-strong bg-band/55 shadow-xs" : "border-line bg-card hover:border-line-2"
                 }`}
@@ -85,7 +87,7 @@ export function VersionTimeline({
                 {v.created_at ? (
                   <span className="hidden shrink-0 items-center gap-1 text-[12px] text-fg-3 sm:inline-flex">
                     <Clock aria-hidden className="size-3" />
-                    {formatEpochSeconds(v.created_at)}
+                    {tr.dayTime(new Date(v.created_at * 1000))}
                   </span>
                 ) : null}
                 {pending ? <span className="spinner" aria-hidden="true" /> : null}

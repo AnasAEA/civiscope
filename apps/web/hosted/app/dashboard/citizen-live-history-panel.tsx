@@ -14,6 +14,13 @@ import {
 import { citizenIdToken, syncUnifiedLiveSession } from "../../lib/citizen-auth";
 import type { CitizenClientConfig } from "../../lib/citizen-config";
 import { fetchMyContributions, fetchMyInvestigations } from "../../lib/live-api-client";
+import { errorText, visibilityText } from "../../lib/live-i18n";
+import { useI18n } from "@/lib/i18n/react";
+import type { Translator } from "@/lib/i18n/translator";
+
+function describeFailure(tr: Translator, err: unknown): string {
+  return errorText(tr, err, "portal.citizenlivehistorypanel.2");
+}
 
 export function CitizenLiveHistoryPanel({
   config,
@@ -24,8 +31,12 @@ export function CitizenLiveHistoryPanel({
   user: User;
   enabled: boolean;
 }) {
+  const tr = useI18n();
+  const { t } = tr;
   const [loading, setLoading] = useState(enabled);
-  const [error, setError] = useState("");
+  // The failure is kept, not its text, so the message follows the language switch.
+  const [failure, setFailure] = useState<{ err: unknown } | null>(null);
+  const error = failure ? describeFailure(tr, failure.err) : "";
   const [investigations, setInvestigations] = useState<MyLiveInvestigation[]>([]);
   const [contributions, setContributions] = useState<MyLiveContribution[]>([]);
 
@@ -42,12 +53,12 @@ export function CitizenLiveHistoryPanel({
         if (!cancelled) {
           setInvestigations(invs);
           setContributions(contribs);
-          setError("");
+          setFailure(null);
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not load live investigation history.");
+          setFailure({ err });
         }
       })
       .finally(() => {
@@ -68,16 +79,16 @@ export function CitizenLiveHistoryPanel({
     >
       <div className="citizen-card-head">
         <div>
-          <p className="hosted-kicker">Open public-web investigations</p>
-          <h3 id="citizen-live-history-heading">My live investigations &amp; contributions</h3>
+          <p className="hosted-kicker">{t("portal.citizenlivehistorypanel.3")}</p>
+          <h3 id="citizen-live-history-heading">{t("portal.citizenlivehistorypanel.4")}</h3>
         </div>
         <Link href="/investigations/new" className="button-primary">
-          Start investigation
+          {t("portal.citizenlivehistorypanel.5")}
         </Link>
       </div>
 
       {loading ? (
-        <p className="hosted-subnote">Loading your live investigations and contributions…</p>
+        <p className="hosted-subnote">{t("portal.citizenlivehistorypanel.6")}</p>
       ) : error ? (
         <p role="alert" className="form-alert">
           {error}
@@ -86,16 +97,16 @@ export function CitizenLiveHistoryPanel({
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3">
             <h4 className="text-[15px] font-semibold text-fg">
-              My investigations ({investigations.length})
+              {t("portal.history.mine", { count: investigations.length })}
             </h4>
             {investigations.length === 0 ? (
               <p className="hosted-subnote">
-                You have not started or contributed to any live public-web investigations yet.
+                {t("portal.citizenlivehistorypanel.7")}
               </p>
             ) : (
               <ul className="space-y-3">
                 {investigations.map((item) => {
-                  const vis = visibilityMeta(item.visibility);
+                  const vis = { ...visibilityMeta(item.visibility), ...visibilityText(tr, item.visibility) };
                   return (
                     <li
                       key={item.id}
@@ -104,7 +115,7 @@ export function CitizenLiveHistoryPanel({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge label={vis.shortLabel} tone={vis.tone} />
                         <StatusBadge
-                          label={item.role === "owner" ? "Owner" : "Contributor"}
+                          label={item.role === "owner" ? t("portal.citizenlivehistorypanel.8") : t("portal.citizenlivehistorypanel.9")}
                           tone="info"
                         />
                         {item.openRequestCount > 0 ? (
@@ -124,7 +135,7 @@ export function CitizenLiveHistoryPanel({
                         href={`/investigations/${item.id}${item.latestVersion ? `?v=${item.latestVersion}` : ""}`}
                         className="link inline-block text-[14px] font-medium"
                       >
-                        Open investigation
+                        {t("portal.citizenlivehistorypanel.10")}
                       </Link>
                     </li>
                   );
@@ -135,13 +146,13 @@ export function CitizenLiveHistoryPanel({
 
           <div className="space-y-3">
             <h4 className="text-[15px] font-semibold text-fg">
-              My contributions ({contributions.length})
+              {t("portal.history.contributions", { count: contributions.length })}
             </h4>
             {contributions.length === 0 ? (
               <p className="hosted-subnote">
-                No primary-source contributions submitted yet. Explore{" "}
+                {t("portal.history.none")}{" "}
                 <Link href="/cases?material=needs-evidence" className="link">
-                  investigations needing evidence
+                  {t("portal.citizenlivehistorypanel.11")}
                 </Link>
                 .
               </p>
@@ -171,7 +182,7 @@ export function CitizenLiveHistoryPanel({
                         href={`/investigations/${entry.jobId}${entry.version ? `?v=${entry.version}` : ""}`}
                         className="link inline-block text-[14px] font-medium"
                       >
-                        View in investigation
+                        {t("portal.citizenlivehistorypanel.12")}
                       </Link>
                     ) : null}
                   </li>

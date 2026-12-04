@@ -290,6 +290,17 @@ export function classifyComparisonOrigin(comparison: ClaimComparisonEntry): Comp
   return "rule_derived";
 }
 
+/** Which comparison profile ran, for wording looked up by key (comparison.summary.<kind>). */
+export function comparisonProfileKind(
+  method: { name: string; version: string },
+  profile?: ComparisonProfile | null
+): "fallback" | "semantic" | "deterministic" {
+  if (isSemanticFallback(profile)) return "fallback";
+  if (profile?.used === "semantic" || isSemanticComparisonMethod(method)) return "semantic";
+  return "deterministic";
+}
+
+/** English summary of the profile, for the local demo app. The hosted site words it per language. */
 export function comparisonProfileSummary(
   method: { name: string; version: string },
   profile?: ComparisonProfile | null

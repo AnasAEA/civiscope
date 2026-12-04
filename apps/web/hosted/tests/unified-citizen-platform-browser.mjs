@@ -6,6 +6,9 @@ import http from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { en } from "../../lib/i18n/en.ts";
+import { fr } from "../../lib/i18n/fr.ts";
+import { createTranslator } from "../../lib/i18n/translator.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..", "..");
@@ -19,9 +22,16 @@ const REQ_ID = "erq_476777849b423cb2da3ae3a0e10d21a1";
 const VERSION_RECORD_V1 = "c535f5ce-1088-588b-92cd-da047fc7781a";
 const VERSION_RECORD_V2 = "d64606df-2199-699c-a3de-eb1580d8892b";
 const ARTIFACT_ID_1 = "av_seed_article_1";
+const SOURCE_URL = "https://treasury.example.gov/decrees/2026-14";
+const SOURCE_TITLE = "Décret du Trésor n° 2026-14";
+const SOURCE_QUOTE = "Le budget des transports pour 2026 augmente de 12 %.";
+const PUBLIC_QUESTION = "Le décret du Trésor confirme-t-il la hausse prévue de 12 % ?";
+const PRIVATE_QUESTION = "What happened to the glaciers?";
+const QUESTION_REF = "a123b456c789d012e345f6780000000a";
+const QUESTION_CONTEXT = { question: PUBLIC_QUESTION, question_ref: QUESTION_REF };
 const TEST_EMAIL = ["citizen-test", "example.invalid"].join("@");
 
-function makeBundle(versionNum) {
+function makeBundle(versionNum, withQuestionFindings = true) {
   const isV2 = versionNum === 2;
   const vr = isV2 ? VERSION_RECORD_V2 : VERSION_RECORD_V1;
   const mv = isV2 ? "mv_open_00000000000000000002" : "mv_open_00000000000000000001";
@@ -30,8 +40,38 @@ function makeBundle(versionNum) {
     "City council announced a 12 percent transit expansion for 2026 without linking the signed treasury decree.";
   const claimQuote = "City council announced a 12 percent transit expansion for 2026";
 
+  const source = {
+    artifact_id: "a2",
+    version_id: "av_transit_decree",
+    source_url: SOURCE_URL,
+    text_digest: "b".repeat(64),
+    title: SOURCE_TITLE,
+    language: "fr",
+    text: SOURCE_QUOTE,
+    passages: [{ passage_id: "p2", start: 0, end: Array.from(SOURCE_QUOTE).length }],
+    provenance: { connector: "public", collected_at: "2026-12-02T10:15:00Z" },
+    declared_published_at: null,
+  };
+
+  const quote = isV2 ? SOURCE_QUOTE : claimQuote;
   return {
     format: 1,
+    ...(withQuestionFindings ? {
+      question_findings: {
+        contract: "question-findings-1",
+        method: { name: "civiscope-question-findings", version: "1" },
+        version_record_id: vr,
+        machine_version_id: mv,
+        question_ref: QUESTION_REF,
+        status: isV2 ? "sufficient" : "partial",
+        reason: isV2 ? "direct_passages" : "scope_incomplete",
+        passages: [{
+          role: isV2 ? "answer" : "context",
+          span: { artifact_version_id: isV2 ? source.version_id : ARTIFACT_ID_1, start: 0, end: Array.from(quote).length, quote },
+        }],
+        actionable_request_ids: isV2 ? [] : [REQ_ID],
+      },
+    } : {}),
     analysis_seconds: 0.31,
     version_record_id: vr,
     machine_version: {
@@ -44,6 +84,7 @@ function makeBundle(versionNum) {
       stop_reason: "frontier_exhausted",
       artifacts: [
         { artifact_id: "a1", version_id: ARTIFACT_ID_1, source_url: seedUrl, text_digest: "a".repeat(64) },
+        ...(isV2 ? [{ artifact_id: source.artifact_id, version_id: source.version_id, source_url: source.source_url, text_digest: source.text_digest }] : []),
       ],
       chronology: [
         {
@@ -74,7 +115,7 @@ function makeBundle(versionNum) {
           request_id: REQ_ID,
           kind: "claim_primary_evidence",
           type_label: "Claim primary evidence",
-          title: "Primary treasury decree for 2026 transit funding",
+          title: withQuestionFindings ? "Trouver la publication d’origine pour cet indicateur et cette période" : "Primary treasury decree for 2026 transit funding",
           reason: "Article reports a 12% transit expansion without linking the signed treasury decree.",
           action: "Submit the official treasury decree confirming the allocation.",
           limitation_codes: [],
@@ -94,7 +135,7 @@ function makeBundle(versionNum) {
                 items: [
                   {
                     collection: "stored",
-                    artifact_version_id: ARTIFACT_ID_1,
+                    artifact_version_id: source.version_id,
                     label: "treasury.example.gov",
                   },
                 ],
@@ -125,6 +166,7 @@ function makeBundle(versionNum) {
           provenance: { connector: "public", collected_at: "2026-12-02T10:00:00Z", discovery_method: "seed" },
           declared_published_at: "2026-12-02T08:00:00Z",
         },
+        ...(isV2 ? [source] : []),
       ],
     },
   };
@@ -275,7 +317,10 @@ async function startHostedServer(authEmulatorOrigin) {
   throw new Error("Hosted standalone server did not become ready");
 }
 
-async function main() {
+async function main(locale) {
+  const { t } = createTranslator(locale, locale === "fr" ? fr : en);
+  const oppositeLocale = locale === "fr" ? "en" : "fr";
+  const { t: other } = createTranslator(oppositeLocale, oppositeLocale === "fr" ? fr : en);
   if (shotsDir) await mkdir(shotsDir, { recursive: true });
   const emulator = await startAuthEmulatorMock("demo-civiscope");
   const { child, origin } = await startHostedServer(emulator.origin);
@@ -289,8 +334,9 @@ async function main() {
 
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: locale === "en" ? "fr-FR" : "en-US" });
     const page = await context.newPage();
+    const switchTo = (code) => page.getByRole("button", { name: code === "fr" ? "Français" : "English", exact: true }).click();
 
     // Intercept /api/investigations/* on the SAME canonical origin to simulate the live gateway responses
     await page.route(`${origin}/api/investigations/**`, async (route) => {
@@ -314,7 +360,7 @@ async function main() {
             id: JOB_PUBLIC_OPEN,
             visibility: "public_open",
             title: "City council 2026 transit funding claim",
-            question: "Does an official treasury decree confirm the 12% transit increase?",
+            question: PUBLIC_QUESTION,
             seed_url: "https://metro-daily.example.org/news/transit-expansion-2026",
             publisher: "metro-daily.example.org",
             status: "complete",
@@ -363,9 +409,10 @@ async function main() {
             can_contribute: true,
             can_manage_visibility: false,
             latest_version: publicVersion,
+            question_context: QUESTION_CONTEXT,
             directory: {
               title: "City council 2026 transit funding claim",
-              question: "Does an official treasury decree confirm the 12% transit increase?",
+              question: PUBLIC_QUESTION,
               publisher: "metro-daily.example.org",
               open_request_count: publicVersion === 1 ? 1 : 0,
             },
@@ -388,7 +435,7 @@ async function main() {
         const body = req.postDataJSON();
         assert.deepEqual(body, {
           evidence_request_id: REQ_ID,
-          url: "https://treasury.example.gov/decrees/2026-14",
+          url: SOURCE_URL,
           version_record_id: VERSION_RECORD_V1,
         });
         publicVersion = 2;
@@ -419,9 +466,10 @@ async function main() {
             can_contribute: true,
             can_manage_visibility: false,
             latest_version: 2,
+            question_context: QUESTION_CONTEXT,
             directory: {
               title: "City council 2026 transit funding claim",
-              question: "Does an official treasury decree confirm the 12% transit increase?",
+              question: PUBLIC_QUESTION,
               publisher: "metro-daily.example.org",
               open_request_count: 0,
             },
@@ -440,6 +488,7 @@ async function main() {
           url: "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o",
           visibility: "private",
           title: "Public article investigation",
+          question: PRIVATE_QUESTION,
         });
         createdJob = {
           id: JOB_PRIVATE_NEW,
@@ -455,6 +504,7 @@ async function main() {
           can_contribute: true,
           can_manage_visibility: true,
           latest_version: 1,
+          question_context: { question: body.question, question_ref: null },
           directory: {
             title: body.title || "Public article investigation",
             question: body.question || null,
@@ -474,7 +524,7 @@ async function main() {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(createdJob) });
       }
       if (path.startsWith(`v1/demo/jobs/${JOB_PRIVATE_NEW}/`) && method === "GET") {
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(makeBundle(1)) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(makeBundle(1, false)) });
       }
       if (path === `v1/demo/jobs/${JOB_PRIVATE_NEW}/visibility` && method === "POST") {
         assert.ok(hasBearer);
@@ -508,7 +558,7 @@ async function main() {
             visibility: "public_open",
             role: "contributor",
             title: "City council 2026 transit funding claim",
-            question: "Does an official treasury decree confirm the 12% transit increase?",
+            question: PUBLIC_QUESTION,
             seed_url: "https://metro-daily.example.org/news/transit-expansion-2026",
             publisher: "metro-daily.example.org",
             status: "complete",
@@ -530,6 +580,14 @@ async function main() {
 
     // 1. Homepage: permanent nav + zero external live-web links
     await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+    if (locale === "en") {
+      await page.getByRole("button", { name: "Français", exact: true }).click();
+      await page.getByRole("heading", { name: fr["home.hero.title"], exact: true }).waitFor();
+    }
+    await page.getByRole("button", { name: t(`locale.${locale}`), exact: true }).click();
+    await page.getByRole("heading", { name: t("home.hero.title"), exact: true }).waitFor();
+    assert.equal((await context.cookies()).find(({ name }) => name === "civiscope_locale")?.value, locale);
+    assert.equal(await page.locator("html").getAttribute("lang"), locale);
     const navLinks = await page.locator("header nav a").evaluateAll((els) => els.map((e) => ({ text: e.textContent?.trim(), href: e.getAttribute("href") })));
     assert.ok(navLinks.some((l) => l.href === "/cases"), "Nav must include /cases");
     assert.ok(navLinks.some((l) => l.href === "/investigations/new"), "Nav must include /investigations/new");
@@ -547,46 +605,69 @@ async function main() {
     await page.goto(`${origin}/cases`, { waitUntil: "domcontentloaded" });
     await page.getByText("City council 2026 transit funding claim").waitFor({ timeout: 10000 });
     assert.equal(await page.locator('a[href*="civiscope-live-web"]').count(), 0, "/cases must not link to external civiscope-live-web");
-    const inspectHref = await page.getByRole("link", { name: "Read investigation" }).first().getAttribute("href");
+    const inspectHref = await page.getByRole("link", { name: t("feed.read") }).first().getAttribute("href");
     assert.ok(inspectHref?.startsWith(`/investigations/${JOB_PUBLIC_OPEN}`), `Expected internal /investigations/ link, got ${inspectHref}`);
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-cases-1440.png") });
     console.log("PASS 2: Central /cases directory renders live investigations with internal links");
 
     // 3. Anonymous reading of /investigations/[id] + signed-out contribution prompt
     await page.goto(`${origin}/investigations/${JOB_PUBLIC_OPEN}`, { waitUntil: "domcontentloaded" });
-    await page.getByText("Live public-web capture").first().waitFor({ timeout: 10000 });
-    await page.getByRole("button", { name: /Submit primary source|Contribute/i }).first().click();
+    await page.getByText(t("provenance.live")).first().waitFor({ timeout: 10000 });
+    const focus = page.locator('[data-section="question-findings"]');
+    assert.equal(await page.getByRole("tab", { name: t("dossier.tab.findings") }).getAttribute("aria-selected"), "true");
+    assert.equal(await focus.locator('[data-field="citizen-question"]').textContent(), PUBLIC_QUESTION);
+    await focus.getByText(t("questionFindings.states.partial"), { exact: true }).waitFor();
+    await focus.getByRole("heading", { name: t("questionRequest.measure"), exact: true }).waitFor();
+    await focus.getByRole("button", { name: t("questionFindings.submit") }).click();
     await page.locator('[data-section="contribute-auth-prompt"]').waitFor({ timeout: 5000 });
     assert.ok(page.url().includes(`contribute=${REQ_ID}`), "Context ?contribute= must be preserved in URL");
     console.log("PASS 3: Anonymous dossier reading, live provenance badge, and signed-out contribution context preservation");
 
     // 4. Single sign-in on /login (using emulator password form to obtain real Firebase Auth user in SDK)
-    await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
+    await page.locator("header").getByRole("link", { name: t("nav.signIn"), exact: true }).click();
+    await page.waitForURL(`${origin}/login`);
     await page.fill('input[type="email"]', TEST_EMAIL);
     await page.fill('input[type="password"]', "TestPassword123!");
-    await page.getByRole("button", { name: /^Sign in with email$/i }).click();
+    await page.getByRole("button", { name: t("login.signInEmail"), exact: true }).click();
     await page.waitForURL(`${origin}/dashboard`, { timeout: 15000 });
     console.log("PASS 4: Single Firebase sign-in lands in unified Citizen Portal (/dashboard)");
 
     // 5. Navigate back to /investigations/[id]?contribute=... — ZERO second sign-in prompt!
     await page.goto(`${origin}/investigations/${JOB_PUBLIC_OPEN}?contribute=${REQ_ID}`, { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator('[data-section="contribute-auth-prompt"]').count(), 0, "Signed-in user must not see a second sign-in prompt");
-    await page.fill("#contrib-url", "https://treasury.example.gov/decrees/2026-14");
-    await page.getByRole("button", { name: "Submit source" }).click();
-    await page.getByText("Contribution incorporated in Version 2.").waitFor({ timeout: 10000 });
-    if (shotsDir) await page.screenshot({ path: join(shotsDir, "unified-investigation-v2-1440.png") });
+    await page.fill("#contrib-url", SOURCE_URL);
+    await page.getByRole("button", { name: t("live.contribute.submit"), exact: true }).click();
+    await page.getByText(t("live.contribute.incorporated", { version: 2 })).waitFor({ timeout: 10000 });
+    await page.getByRole("tab", { name: t("dossier.tab.findings") }).click();
+    await focus.getByText(t("questionFindings.states.sufficient"), { exact: true }).waitFor();
+    assert.equal(await focus.locator('[data-field="citizen-question"]').textContent(), PUBLIC_QUESTION);
+    assert.equal(await focus.getByText(SOURCE_TITLE, { exact: true }).textContent(), SOURCE_TITLE);
+    assert.equal(await focus.locator("blockquote").textContent(), SOURCE_QUOTE);
+    assert.equal(await focus.locator("blockquote").getAttribute("lang"), "fr");
+    assert.equal(await focus.locator("a").getAttribute("href"), SOURCE_URL);
+    await focus.getByRole("button", { name: t("questionFindings.savedCopy") }).click();
+    const marks = page.locator('[data-section="saved-passage-reader"] mark');
+    await marks.first().waitFor();
+    assert.equal((await marks.allTextContents()).join(""), SOURCE_QUOTE);
+    if (shotsDir) await page.screenshot({ path: join(shotsDir, `unified-investigation-v2-${locale}-1440.png`) });
+    await page.getByRole("button", { name: t("live.reader.close"), exact: true }).click();
+    await switchTo(oppositeLocale);
+    await page.getByText(other("live.contribute.incorporated", { version: 2 })).waitFor();
+    assert.equal(await focus.locator("blockquote").textContent(), SOURCE_QUOTE);
+    await switchTo(locale);
+    await page.getByText(t("live.contribute.incorporated", { version: 2 })).waitFor();
     console.log("PASS 5: Open contribution without second sign-in publishes V2 while preserving V1");
 
     // 6. Start from the portal, submit to the public-web Gateway, then publish
     await page.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
     const portalStart = page.locator(".citizen-hero-actions").getByRole("link", {
-      name: "Start investigation",
+      name: t("nav.startInvestigation"),
       exact: true,
     });
     await portalStart.waitFor();
     assert.equal(await page.getByRole("tab", { name: "Create investigation", exact: true }).count(), 0);
     assert.deepEqual(
-      await page.getByRole("link", { name: "Start investigation", exact: true })
+      await page.getByRole("link", { name: t("nav.startInvestigation"), exact: true })
         .evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")))]),
       ["/investigations/new"]
     );
@@ -595,13 +676,22 @@ async function main() {
     assert.equal(await page.getByLabel("Collection", { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-section="unified-start-auth"]').count(), 0, "Signed-in user must not see sign-in prompt on /investigations/new");
     await page.fill("#submission-seed-url", "https://www.bbc.co.uk/news/articles/cqe85n2mmkg3o");
-    await page.getByText("Add a custom title (optional)").click();
+    await page.getByRole("heading", { name: t("submit.form.title") }).waitFor();
+    await page.fill("#submission-question", PRIVATE_QUESTION);
+    await switchTo(oppositeLocale);
+    await page.getByRole("heading", { name: other("submit.form.title") }).waitFor();
+    assert.equal(await page.locator("#submission-question").inputValue(), PRIVATE_QUESTION);
+    await switchTo(locale);
+    await page.getByRole("heading", { name: t("submit.form.title") }).waitFor();
+    await page.getByText(t("submit.form.addTitle")).click();
     await page.fill("#submission-title", "Public article investigation");
-    await page.getByRole("button", { name: "Start investigation" }).click();
-    await page.getByRole("link", { name: /Open investigation/i }).first().click();
+    await page.getByRole("button", { name: t("nav.startInvestigation") }).click();
+    await page.getByRole("link", { name: t("submit.status.open"), exact: true }).first().click();
     await page.waitForURL(`${origin}/investigations/${JOB_PRIVATE_NEW}`, { timeout: 10000 });
-    await page.locator('[data-section="owner-visibility"]').getByRole("button", { name: /Public — open to contributions/i }).click();
-    await page.getByText(/Visibility updated to Public — open to contributions/i).waitFor({ timeout: 10000 });
+    assert.equal(await focus.locator('[data-field="citizen-question"]').textContent(), PRIVATE_QUESTION);
+    const openLabel = t("submit.visibility.public_open.label");
+    await page.locator('[data-section="owner-visibility"]').getByRole("button", { name: new RegExp(openLabel) }).click();
+    await page.getByText(t("live.visibility.updated", { label: openLabel })).waitFor({ timeout: 10000 });
     console.log("PASS 6: Portal sent the BBC URL to the public-web Gateway and explicitly published via owner visibility controls");
 
     // 7. Unified Citizen Portal (/dashboard) directly renders personal live investigations & contributions
@@ -634,8 +724,8 @@ async function main() {
     // 9. Single coherent logout from header clears BOTH live session cookie and Firebase auth
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${origin}/cases`, { waitUntil: "domcontentloaded" });
-    await page.locator("header").getByRole("button", { name: "Sign out" }).click();
-    await page.locator("header").getByRole("link", { name: "Sign in" }).waitFor({ timeout: 10000 });
+    await page.locator("header").getByRole("button", { name: t("nav.signOut") }).click();
+    await page.locator("header").getByRole("link", { name: t("nav.signIn") }).waitFor({ timeout: 10000 });
     assert.ok(sessionDeleteCount >= 1, "Sign out must call DELETE /api/investigations/session");
     assert.ok(sessionPostCount >= 1, "Dashboard load must sync POST /api/investigations/session");
 
@@ -653,6 +743,7 @@ async function main() {
       assert.equal(await page.locator('a[href*="://civiscope-live-web-"]').count(), 0, path);
     }
     console.log("PASS 10: Ordinary citizen routes show no invitation code or links to the old live site");
+    console.log(`PASS ${locale.toUpperCase()}: 10 citizen journey checks with an opposing browser locale`);
   } finally {
     await browser.close();
     child.kill("SIGTERM");
@@ -660,7 +751,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+for (const locale of ["en", "fr"]) await main(locale);

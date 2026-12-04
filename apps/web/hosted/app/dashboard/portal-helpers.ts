@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@/components/ui/status-badge";
+import type { Translator } from "@/lib/i18n/translator";
 import type { LiveVisibility, PublicLiveInvestigation } from "@/lib/live-participation";
 
 export type ContributionOutcomeSummary = {
@@ -15,65 +16,58 @@ export type ContributionOutcomeSummary = {
 export function describeContributionOutcome(
   outcome: string,
   version: number | null,
+  tr: Translator,
 ): ContributionOutcomeSummary {
+  const { t } = tr;
   const normalized = outcome.trim().toLowerCase();
   if (normalized === "published" || normalized === "incorporated" || normalized === "complete") {
     return {
-      label: version ? `Published in V${version}` : "Published",
+      label: version ? t("portalHelp.published", { version }) : t("portalHelp.publishedPlain"),
       tone: "ok",
-      explanation: version
-        ? `Your source was archived and incorporated into version V${version}. Claims remain open for human review.`
-        : "Your source was archived and linked to this investigation. Claims remain open for human review.",
-      actionLabel: version ? `Inspect V${version}` : "Inspect investigation",
+      explanation: version ? t("portalHelp.publishedBody", { version }) : t("portalHelp.publishedBodyPlain"),
+      actionLabel: version ? t("portalHelp.inspect", { version }) : t("portalHelp.inspectPlain"),
     };
   }
   if (normalized === "failed" || normalized === "error" || normalized === "rejected") {
     return {
-      label: "Could not be archived",
+      label: t("portalHelp.failed"),
       tone: "danger",
-      explanation:
-        "Civiscope could not fetch or archive this URL. Check that the link points to a reachable public page, then submit a direct primary source if the request is still open.",
-      actionLabel: "Review open requests",
+      explanation: t("portalHelp.failedBody"),
+      actionLabel: t("portalHelp.reviewOpen"),
     };
   }
   if (normalized === "running" || normalized === "queued" || normalized === "pending" || normalized === "processing") {
     return {
-      label: "In progress",
+      label: t("submit.status.inProgress"),
       tone: "info",
-      explanation:
-        "Civiscope is fetching and archiving your submitted source. Refresh in a moment to see the resulting version.",
-      actionLabel: "Open investigation",
+      explanation: t("portalHelp.runningBody"),
+      actionLabel: t("submit.status.open"),
     };
   }
   return {
-    label: outcome || "Recorded",
+    label: outcome || t("portalHelp.recorded"),
     tone: "neutral",
-    explanation: "This contribution was recorded on the investigation history.",
-    actionLabel: "Open investigation",
+    explanation: t("portalHelp.recordedBody"),
+    actionLabel: t("submit.status.open"),
   };
 }
 
 /**
- * Summarizes an investigation's current publication and evidence state in plain English.
+ * Summarizes an investigation's current publication and evidence state in plain words.
  */
-export function describeInvestigationProgress(item: PublicLiveInvestigation): string {
-  const versionText = item.latestVersion ? `Version V${item.latestVersion}` : "Initial version";
-  const pagesText = `${item.storedArticles} archived ${item.storedArticles === 1 ? "source" : "sources"}`;
+export function describeInvestigationProgress(item: PublicLiveInvestigation, tr: Translator): string {
+  const { t } = tr;
+  const version = item.latestVersion ? t("portalHelp.version", { version: item.latestVersion }) : t("portalHelp.initialVersion");
+  const pages = tr.plural("portalHelp.sources", item.storedArticles);
 
   if (item.visibility === "private") {
-    const gapText =
-      item.openRequestCount > 0
-        ? `${item.openRequestCount} evidence ${item.openRequestCount === 1 ? "gap" : "gaps"} open`
-        : "no open evidence gaps";
-    return `Private draft (${versionText}, ${pagesText}, ${gapText}). Only visible to you until published.`;
+    const gaps = item.openRequestCount > 0 ? tr.plural("portalHelp.gapsOpen", item.openRequestCount) : t("portalHelp.noGaps");
+    return t("portalHelp.private", { version, pages, gaps });
   }
   if (item.visibility === "public_open") {
-    if (item.openRequestCount > 0) {
-      return `${versionText} with ${pagesText}. Open for any signed-in citizen to contribute primary sources.`;
-    }
-    return `${versionText} with ${pagesText}. Public and open to contributions, with no open evidence gaps right now.`;
+    return t(item.openRequestCount > 0 ? "portalHelp.openWithGaps" : "portalHelp.openNoGaps", { version, pages });
   }
-  return `${versionText} with ${pagesText}. Published read-only for public inspection.`;
+  return t("portalHelp.readOnly", { version, pages });
 }
 
 const IN_PROGRESS_STATUSES = new Set(["running", "cancelling"]);
@@ -82,13 +76,16 @@ const IN_PROGRESS_STATUSES = new Set(["running", "cancelling"]);
  * Badge for the My investigations card. Counts jobs the gateway reports as running or cancelling;
  * complete, partial, failed and cancelled jobs are finished and never "active".
  */
-export function describeMyInvestigationsBadge(items: ReadonlyArray<Pick<PublicLiveInvestigation, "status">>): {
+export function describeMyInvestigationsBadge(
+  items: ReadonlyArray<Pick<PublicLiveInvestigation, "status">>,
+  tr: Translator,
+): {
   label: string;
   inProgress: number;
 } {
   const inProgress = items.filter((item) => IN_PROGRESS_STATUSES.has(item.status)).length;
-  if (inProgress > 0) return { label: `${inProgress} in progress`, inProgress };
-  return { label: items.length > 0 ? "None in progress" : "None yet", inProgress };
+  if (inProgress > 0) return { label: tr.t("portalHelp.inProgressCount", { count: inProgress }), inProgress };
+  return { label: tr.t(items.length > 0 ? "portalHelp.noneInProgress" : "portalHelp.noneYet"), inProgress };
 }
 
 /** Open requests across investigations, the unit the request cards show. */
@@ -106,19 +103,15 @@ export type EvidenceOpportunityBrief = {
  * Produces truthful, actionable evidence-request guidance derived strictly from
  * the live investigation's real metadata.
  */
-export function describeEvidenceOpportunity(item: PublicLiveInvestigation): EvidenceOpportunityBrief {
-  const gapWord = item.openRequestCount === 1 ? "evidence request" : "evidence requests";
-  const claimDetail =
-    item.claimRequestCount > 0
-      ? ` (${item.claimRequestCount} tied directly to specific claims)`
-      : "";
-  const publisherRef = item.publisher ? ` from ${item.publisher}` : "";
-
+export function describeEvidenceOpportunity(item: PublicLiveInvestigation, tr: Translator): EvidenceOpportunityBrief {
+  const { t } = tr;
+  const claims = item.claimRequestCount > 0 ? t("portalHelp.claimDetail", { count: item.claimRequestCount }) : "";
   return {
-    missing: `${item.openRequestCount} open ${gapWord}${claimDetail} still need an independent primary source.`,
-    whyItMatters: `Unverified claims${publisherRef} stay open until corroborated or challenged by archived public records.`,
-    howToHelp:
-      "Open the evidence requests on this dossier and submit a direct public URL to an official document, dataset, or primary report. Civiscope saves a dated copy and publishes a new version while preserving earlier versions.",
+    missing: tr.plural("portalHelp.missing", item.openRequestCount, { claims }),
+    whyItMatters: item.publisher
+      ? t("portalHelp.whyPublisher", { publisher: item.publisher })
+      : t("portalHelp.why"),
+    howToHelp: t("portalHelp.how"),
   };
 }
 
@@ -136,24 +129,10 @@ export function formatUrlDisplay(rawUrl: string): string {
   }
 }
 
-export const VISIBILITY_OPTIONS: Array<{
-  value: LiveVisibility;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: "private",
-    label: "Private draft",
-    hint: "Only visible to you and invited collaborators.",
-  },
-  {
-    value: "public_read",
-    label: "Public (read-only)",
-    hint: "Listed publicly for anyone to read; only you can add sources.",
-  },
-  {
-    value: "public_open",
-    label: "Public (open to contributions)",
-    hint: "Listed publicly; any signed-in citizen can submit primary sources.",
-  },
-];
+export function visibilityOptions(tr: Translator): Array<{ value: LiveVisibility; label: string; hint: string }> {
+  return (["private", "public_read", "public_open"] as const).map((value) => ({
+    value,
+    label: tr.t(`portalHelp.visibility.${value}.label`),
+    hint: tr.t(`portalHelp.visibility.${value}.hint`),
+  }));
+}

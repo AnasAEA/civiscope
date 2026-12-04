@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { useI18n } from "@/lib/i18n/react";
 import type { LiveVisibility } from "@/lib/live-participation";
-import { visibilityMeta } from "@/lib/live-participation";
 import {
   buildSubmissionPhases,
   diagnoseSubmissionUrl,
   MAX_SUBMISSION_QUESTION_LENGTH,
   MAX_SUBMISSION_TITLE_LENGTH,
   MAX_SUBMISSION_URL_LENGTH,
-  SUBMISSION_VISIBILITY_OPTIONS,
+  submissionVisibilityOptions,
   type SubmissionDraft,
   type SubmissionErrorFeedback,
 } from "../lib/investigation-submission";
-import { liveApiErrorMessage, type LiveJobSummary } from "../lib/live-api-client";
+import type { LiveJobSummary } from "../lib/live-api-client";
+import { liveErrorText, visibilityText } from "../lib/live-i18n";
 import { GoogleMark } from "./google-mark";
 
 export type InvestigationSubmissionProps = {
@@ -50,17 +51,6 @@ function isCompletedJob(job: LiveJobSummary): boolean {
   return job.state === "complete" || job.state === "partial";
 }
 
-// Sharing is the step that brings in contributors, so the advice depends on who can already see it.
-function nextStepCopy(visibility: LiveVisibility): string {
-  if (visibility === "public_open") {
-    return "Next, read what each claim rests on, then share the investigation's link so the people who know where the evidence is can answer its open requests.";
-  }
-  if (visibility === "public_read") {
-    return "Next, read what each claim rests on, then share the investigation's link. To let others answer its open requests, open it to contributions from the investigation page.";
-  }
-  return "Next, read what each claim rests on. It is private for now: to share it or let others answer its open requests, change who can see it from the investigation page.";
-}
-
 export function InvestigationSubmission({
   draft,
   onDraftChange,
@@ -80,12 +70,14 @@ export function InvestigationSubmission({
   onEditAndRetry,
   onStartAnother,
 }: InvestigationSubmissionProps) {
+  const tr = useI18n();
+  const { t } = tr;
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [urlTouched, setUrlTouched] = useState(false);
   const [submittedAttempt, setSubmittedAttempt] = useState(false);
   const [titleExpanded, setTitleExpanded] = useState(Boolean(draft.title.trim()));
 
-  const urlDiagnostic = diagnoseSubmissionUrl(draft.url);
+  const urlDiagnostic = diagnoseSubmissionUrl(draft.url, tr);
   const showUrlError =
     !urlDiagnostic.ok && (submittedAttempt || (urlTouched && draft.url.trim().length > 0));
   const showUrlValid = urlDiagnostic.ok && (urlTouched || submittedAttempt);
@@ -111,7 +103,7 @@ export function InvestigationSubmission({
     event.preventDefault();
     if (submitting || authBusy) return;
     setSubmittedAttempt(true);
-    const check = diagnoseSubmissionUrl(draft.url);
+    const check = diagnoseSubmissionUrl(draft.url, tr);
     if (!check.ok) {
       urlInputRef.current?.focus();
       return;
@@ -122,7 +114,7 @@ export function InvestigationSubmission({
   async function handleRetryClick(force = false) {
     if (submitting || authBusy) return;
     setSubmittedAttempt(true);
-    const check = diagnoseSubmissionUrl(draft.url);
+    const check = diagnoseSubmissionUrl(draft.url, tr);
     if (!check.ok) {
       urlInputRef.current?.focus();
       return;
@@ -138,44 +130,42 @@ export function InvestigationSubmission({
   }
 
   if (activeJob) {
-    const phases = buildSubmissionPhases(activeJob);
+    const phases = buildSubmissionPhases(activeJob, tr);
     const running = isRunningJob(activeJob);
     const completed = isCompletedJob(activeJob);
-    const vis = visibilityMeta(activeJob.visibility ?? draft.visibility);
+    const vis = visibilityText(tr, activeJob.visibility ?? draft.visibility);
     const jobUrl = draft.url.trim();
     const jobErrorMessage = activeJob.error
-      ? liveApiErrorMessage(activeJob.error)
-      : activeJob.state === "cancelled"
-        ? "This investigation was cancelled before it finished."
-        : "The investigation could not finish collecting or analyzing this page.";
+      ? liveErrorText(tr, activeJob.error)
+      : t(activeJob.state === "cancelled" ? "submit.status.cancelledBody" : "submit.status.failedBody");
 
     return (
       <div className="mx-auto max-w-2xl space-y-6">
         <header className="space-y-2">
-          <p className="hosted-kicker">Investigation status</p>
+          <p className="hosted-kicker">{t("submit.status.kicker")}</p>
           <h1 className="text-h1">
-            {running
-              ? "Working on your investigation"
+            {t(running
+              ? "submit.status.runningTitle"
               : completed
                 ? activeJob.state === "partial"
-                  ? "Investigation ready with partial sources"
-                  : "Investigation ready"
+                  ? "submit.status.partialTitle"
+                  : "submit.status.readyTitle"
                 : activeJob.state === "cancelled"
-                  ? "Investigation cancelled"
-                  : "Investigation could not finish"}
+                  ? "submit.status.cancelledTitle"
+                  : "submit.status.failedTitle")}
           </h1>
           <p className="text-lead text-fg-2">
-            {running
-              ? "Civiscope is saving dated copies of the article and the pages it links to, then comparing the article's claims with them. Progress updates automatically."
+            {t(running
+              ? "submit.status.runningLead"
               : completed
                 ? activeJob.state === "partial"
-                  ? "An initial dossier is ready. It records any sources that were unavailable or restricted during collection."
-                  : "The saved pages, the compared claims and the open evidence requests are ready to review."
-                : "Your original URL and notes are still saved so you can adjust them or try again."}
+                  ? "submit.status.partialLead"
+                  : "submit.status.readyLead"
+                : "submit.status.failedLead")}
           </p>
           {completed ? (
             <p className="text-[15px] leading-relaxed text-fg-2" data-section="submission-next-step">
-              {nextStepCopy(activeJob.visibility ?? draft.visibility)}
+              {t(`submit.next.${activeJob.visibility ?? draft.visibility}`)}
             </p>
           ) : null}
         </header>
@@ -193,12 +183,12 @@ export function InvestigationSubmission({
               ) : null}
               <span className="text-[15px] font-semibold text-fg">
                 {running
-                  ? phases.find((step) => step.state === "active")?.label ?? "In progress"
-                  : completed
-                    ? "Completed"
+                  ? phases.find((step) => step.state === "active")?.label ?? t("submit.status.inProgress")
+                  : t(completed
+                    ? "submit.status.completed"
                     : activeJob.state === "cancelled"
-                      ? "Cancelled"
-                      : "Stopped"}
+                      ? "submit.status.cancelled"
+                      : "submit.status.stopped")}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-3">
@@ -207,13 +197,13 @@ export function InvestigationSubmission({
               </span>
               {activeJob.elapsed_seconds > 0 ? (
                 <span className="tabular">
-                  Elapsed: {Math.max(1, Math.round(activeJob.elapsed_seconds))}s
+                  {t("submit.status.elapsed", { seconds: Math.max(1, Math.round(activeJob.elapsed_seconds)) })}
                 </span>
               ) : null}
             </div>
           </div>
 
-          <ol className="grid gap-2.5" aria-label="Investigation phases">
+          <ol className="grid gap-2.5" aria-label={t("submit.status.phases")}>
             {phases.map((step) => (
               <li
                 key={step.id}
@@ -256,14 +246,14 @@ export function InvestigationSubmission({
 
           {jobUrl ? (
             <div className="rounded-lg bg-muted/60 px-3.5 py-2.5 text-[13px] text-fg-2">
-              <span className="font-medium text-fg">Source URL: </span>
+              <span className="font-medium text-fg">{t("submit.status.sourceUrl")} </span>
               <span className="break-all">{jobUrl}</span>
             </div>
           ) : null}
 
           {!running && !completed ? (
             <div className="form-alert" role="alert">
-              <p className="font-semibold">What happened</p>
+              <p className="font-semibold">{t("submit.status.whatHappened")}</p>
               <p className="mt-1">{jobErrorMessage}</p>
             </div>
           ) : null}
@@ -272,28 +262,28 @@ export function InvestigationSubmission({
             {completed ? (
               <>
                 <Link href={`/investigations/${activeJob.id}`} className="button-primary">
-                  Open investigation
+                  {t("submit.status.open")}
                 </Link>
                 <button type="button" className="button-secondary" onClick={handleStartAnotherClick}>
-                  Start another investigation
+                  {t("submit.status.another")}
                 </button>
               </>
             ) : running ? (
               <>
                 <Link href={`/investigations/${activeJob.id}`} className="button-secondary">
-                  Open investigation page
+                  {t("submit.status.openPage")}
                 </Link>
                 <button type="button" className="button-secondary" onClick={handleStartAnotherClick}>
-                  Start another investigation
+                  {t("submit.status.another")}
                 </button>
               </>
             ) : (
               <>
                 <button type="button" className="button-primary" onClick={onEditAndRetry}>
-                  Edit and try again
+                  {t("submit.status.editRetry")}
                 </button>
                 <Link href={`/investigations/${activeJob.id}`} className="button-secondary">
-                  View run details
+                  {t("submit.status.runDetails")}
                 </Link>
               </>
             )}
@@ -309,12 +299,9 @@ export function InvestigationSubmission({
         <section className="hosted-panel space-y-2" role="status" data-section="submission-restoring">
           <p className="flex items-center gap-2 font-semibold text-fg">
             <span className="spinner" aria-hidden="true" />
-            Checking the investigation you started from this tab…
+            {t("submit.restore.checking")}
           </p>
-          <p className="text-[14px] text-fg-2">
-            The page was reloaded after you pressed Start. Civiscope is looking for that investigation before showing the
-            form again, so it is not started twice.
-          </p>
+          <p className="text-[14px] text-fg-2">{t("submit.restore.checkingBody")}</p>
         </section>
       </div>
     );
@@ -328,13 +315,9 @@ export function InvestigationSubmission({
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <header className="space-y-3">
-        <p className="hosted-kicker">New investigation</p>
-        <h1 className="text-h1">Start from a public article</h1>
-        <p className="text-lead text-fg-2">
-          Every investigation begins with one public article URL. Civiscope saves a dated copy of the article and of the
-          pages it links to, compares the article&apos;s claims with them, and opens evidence requests for what they
-          cannot answer.
-        </p>
+        <p className="hosted-kicker">{t("submit.form.kicker")}</p>
+        <h1 className="text-h1">{t("submit.form.title")}</h1>
+        <p className="text-lead text-fg-2">{t("submit.form.lead")}</p>
       </header>
 
       <form
@@ -346,24 +329,19 @@ export function InvestigationSubmission({
       >
         {restoring === "sign_in" ? (
           <div className="form-alert" role="status" data-section="submission-restore-sign-in">
-            <p className="font-semibold">You started an investigation from this tab</p>
-            <p className="mt-1 text-[14px]">
-              Sign in with the same Google account to follow it. Pressing Start with the same URL looks it up first
-              instead of starting it again.
-            </p>
+            <p className="font-semibold">{t("submit.restore.signInTitle")}</p>
+            <p className="mt-1 text-[14px]">{t("submit.restore.signInBody")}</p>
           </div>
         ) : null}
 
         {lastFinished ? (
           <div className="form-alert" role="status" data-section="submission-last-finished">
             <p className="font-semibold">
-              {lastFinished.ready
-                ? "Your last investigation from this tab has finished"
-                : "Your last investigation from this tab did not finish"}
+              {t(lastFinished.ready ? "submit.restore.finished" : "submit.restore.notFinished")}
             </p>
             <p className="mt-1">
               <Link href={`/investigations/${lastFinished.id}`} className="font-medium underline">
-                {lastFinished.ready ? "Open your last investigation" : "View its run details"}
+                {t(lastFinished.ready ? "submit.restore.openLast" : "submit.restore.lastDetails")}
               </Link>
             </p>
           </div>
@@ -371,7 +349,7 @@ export function InvestigationSubmission({
 
         <div className="field-group">
           <label htmlFor="submission-seed-url" className="field-label text-[15px] font-semibold">
-            Public article URL
+            {t("submit.form.urlLabel")}
           </label>
           <input
             ref={urlInputRef}
@@ -383,7 +361,7 @@ export function InvestigationSubmission({
             required
             maxLength={MAX_SUBMISSION_URL_LENGTH}
             className="field-input"
-            placeholder="https://publisher.org/news/article"
+            placeholder={t("submit.form.urlPlaceholder")}
             value={draft.url}
             disabled={isBusy}
             aria-invalid={showUrlError ? "true" : "false"}
@@ -420,19 +398,17 @@ export function InvestigationSubmission({
 
           <p id={urlHintId} className="field-hint">
             {showUrlValid ? (
-              <span className="font-medium text-ok">
-                Ready to check this public HTTPS address.
-              </span>
+              <span className="font-medium text-ok">{t("submit.form.urlReady")}</span>
             ) : (
-              "The article you want to look into, as a public https:// page without tracking parameters (?…) or page anchors (#…)."
+              t("submit.form.urlHint")
             )}
           </p>
         </div>
 
         <div className="field-group">
           <label htmlFor="submission-question" className="field-label text-[15px] font-semibold">
-            Investigation focus{" "}
-            <span className="optional">(optional)</span>
+            {t("submit.form.questionLabel")}{" "}
+            <span className="optional">{t("submit.form.optional")}</span>
           </label>
           <textarea
             id="submission-question"
@@ -440,16 +416,14 @@ export function InvestigationSubmission({
             rows={3}
             maxLength={MAX_SUBMISSION_QUESTION_LENGTH}
             className="field-input"
-            placeholder="e.g. Has the council actually voted to close the library?"
+            placeholder={t("submit.form.questionPlaceholder")}
             value={draft.question}
             disabled={isBusy}
             aria-describedby="submission-question-hint"
             onChange={(e) => updateField("question", e.target.value)}
           />
           <p id="submission-question-hint" className="field-hint">
-            The question you want settled. It is shown at the top of the investigation and in the directory, so
-            contributors know what to look for. Civiscope does not answer it automatically: the analysis always starts
-            from the article and the pages it links to.
+            {t("submit.form.questionHint")}
           </p>
         </div>
 
@@ -459,14 +433,14 @@ export function InvestigationSubmission({
           onToggle={(e) => setTitleExpanded(e.currentTarget.open)}
         >
           <summary className="flex min-h-11 items-center justify-between gap-2 text-[14px] font-medium text-fg-2 hover:text-fg">
-            <span>Add a custom title (optional)</span>
+            <span>{t("submit.form.addTitle")}</span>
             <span className="chev text-fg-3" aria-hidden="true">
               ▸
             </span>
           </summary>
           <div className="field-group pb-2 pt-2">
             <label htmlFor="submission-title" className="field-label">
-              Custom investigation title
+              {t("submit.form.titleLabel")}
             </label>
             <input
               id="submission-title"
@@ -474,7 +448,7 @@ export function InvestigationSubmission({
               type="text"
               maxLength={MAX_SUBMISSION_TITLE_LENGTH}
               className="field-input"
-              placeholder="Leave blank to use the article headline"
+              placeholder={t("submit.form.titlePlaceholder")}
               value={draft.title}
               disabled={isBusy}
               onChange={(e) => updateField("title", e.target.value)}
@@ -484,13 +458,11 @@ export function InvestigationSubmission({
 
         <fieldset className="space-y-2.5 border-0 p-0">
           <legend className="text-[15px] font-semibold text-fg">
-            Who can see this investigation?
+            {t("submit.form.visibilityLegend")}
           </legend>
-          <p className="field-hint">
-            New investigations start Private by default. You can change this later from the investigation page.
-          </p>
-          <div className="grid gap-2.5 pt-1" role="radiogroup" aria-label="Investigation visibility">
-            {SUBMISSION_VISIBILITY_OPTIONS.map((option) => {
+          <p className="field-hint">{t("submit.form.visibilityHint")}</p>
+          <div className="grid gap-2.5 pt-1" role="radiogroup" aria-label={t("submit.form.visibilityLabel")}>
+            {submissionVisibilityOptions(tr).map((option) => {
               const selected = draft.visibility === option.value;
               return (
                 <label
@@ -531,11 +503,9 @@ export function InvestigationSubmission({
 
         {authError ? (
           <div role="alert" className="form-alert">
-            <p className="font-semibold">Sign-in did not complete</p>
+            <p className="font-semibold">{t("submit.form.signInFailed")}</p>
             <p className="mt-1">{authError}</p>
-            <p className="mt-1 text-[13.5px] text-fg-2">
-              Your URL and notes are still in the form.
-            </p>
+            <p className="mt-1 text-[13.5px] text-fg-2">{t("submit.form.keptInForm")}</p>
           </div>
         ) : null}
 
@@ -559,7 +529,7 @@ export function InvestigationSubmission({
                   onClick={() => void onSignIn()}
                 >
                   <GoogleMark />
-                  {authBusy ? "Signing in…" : "Sign in with Google"}
+                  {t(authBusy ? "submit.form.signingIn" : "submit.form.signInGoogle")}
                 </button>
               ) : null}
               {submitError.canRetry ? (
@@ -569,7 +539,7 @@ export function InvestigationSubmission({
                   disabled={isBusy}
                   onClick={() => void handleRetryClick()}
                 >
-                  Try again
+                  {t("error.retry")}
                 </button>
               ) : null}
               {submitError.kind === "unconfirmed" ? (
@@ -580,7 +550,7 @@ export function InvestigationSubmission({
                     disabled={isBusy}
                     onClick={() => void onCheckAgain()}
                   >
-                    Check again
+                    {t("submit.form.checkAgain")}
                   </button>
                   <button
                     type="button"
@@ -588,13 +558,13 @@ export function InvestigationSubmission({
                     disabled={isBusy}
                     onClick={() => void handleRetryClick(true)}
                   >
-                    Submit again
+                    {t("submit.form.submitAgain")}
                   </button>
                 </>
               ) : null}
               {submitError.kind === "closed" ? (
                 <Link href="/cases" className="button-secondary">
-                  Browse public investigations
+                  {t("submit.form.browsePublic")}
                 </Link>
               ) : null}
             </div>
@@ -604,11 +574,11 @@ export function InvestigationSubmission({
         <div className="space-y-3 border-t border-line pt-4">
           {signedInLabel ? (
             <p className="text-[13.5px] text-fg-2">
-              Signed in as <span className="font-medium text-fg">{signedInLabel}</span>
+              {t("submit.form.signedInAs")} <span className="font-medium text-fg">{signedInLabel}</span>
             </p>
           ) : (
             <p className="text-[13.5px] text-fg-2">
-              You&apos;ll sign in with Google when you submit. Your URL and notes stay right here.
+              {t("submit.form.signInOnSubmit")}
             </p>
           )}
 
@@ -625,15 +595,15 @@ export function InvestigationSubmission({
                   ) : (
                     <GoogleMark />
                   )}
-                  {authBusy
-                    ? "Signing in with Google…"
+                  {t(authBusy
+                    ? "submit.form.signingInGoogle"
                     : submitting
-                      ? "Starting investigation…"
-                      : "Sign in with Google & start"}
+                      ? "submit.form.starting"
+                      : "submit.form.signInAndStart")}
                 </button>
               ) : (
                 <Link href="/login" className="button-primary">
-                  Sign in to start
+                  {t("submit.form.signInToStart")}
                 </Link>
               )
             ) : (
@@ -643,12 +613,12 @@ export function InvestigationSubmission({
                 disabled={isBusy}
               >
                 {submitting ? <span className="spinner" aria-hidden="true" /> : null}
-                {submitting ? "Starting investigation…" : "Start investigation"}
+                {submitting ? t("submit.form.starting") : t("nav.startInvestigation")}
               </button>
             )}
 
             <Link href="/cases" className="button-secondary">
-              Browse public investigations
+              {t("submit.form.browsePublic")}
             </Link>
           </div>
         </div>

@@ -2,6 +2,8 @@
  * View model for a published case. Pure functions over the public catalog contract, shared by every case
  * section (header, findings, charts, connections, pages, requests). No React, no I/O.
  */
+import { backendText } from "@/lib/i18n/backend";
+import type { Translator } from "@/lib/i18n/translator";
 import type { Investigation, Publication } from "./catalog-contract";
 
 export type Source = Publication["sources"][number];
@@ -11,20 +13,21 @@ export type EvidenceRequest = NonNullable<Publication["requests"]>["items"][numb
 const DAY = 86_400_000;
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
-export const numWord = (n: number) => WORDS[n] ?? String(n);
-export const NumWord = (n: number) => { const w = numWord(n); return w.charAt(0).toUpperCase() + w.slice(1); };
-export const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+/**
+ * A count for running text: "two" in English, "2" in French, where number words would have to agree in
+ * gender with the noun that follows.
+ */
+export const countWord = (tr: Translator, n: number) => (tr.locale === "en" ? WORDS[n] ?? String(n) : tr.number(n));
+export const CountWord = (tr: Translator, n: number) => {
+  const word = countWord(tr, n);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
 
-const DAY_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
-
-/** "2 Dec 2026" */
-export const formatDay = (iso: string) => DAY_FORMAT.format(new Date(iso));
 /** "2 Dec 2026, 08:00", or the day alone when the time is exactly midnight or noon UTC (date-only sources). */
-export function formatStated(iso: string) {
+export function formatStated(tr: Translator, iso: string) {
   const date = new Date(iso);
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes();
-  return minutes === 0 || minutes === 720 ? DAY_FORMAT.format(date) : `${DAY_FORMAT.format(date)}, ${TIME_FORMAT.format(date)}`;
+  return minutes === 0 || minutes === 720 ? tr.day(date) : tr.dayTime(date);
 }
 
 export function hostOf(url: string) {
@@ -43,30 +46,32 @@ export function hubOf(version: Publication): Source {
 }
 
 /** How a page reached the case, in the reader's words. */
-export function howFound(source: Source, hub: Source) {
+export function howFound(tr: Translator, source: Source, hub: Source) {
   switch (source.discovery) {
-    case "seed": return "Submitted link";
-    case "feed": return "From a news feed";
-    case "search_index": return "From a search index";
-    default: return source.id === hub.id ? "Submitted link" : `Linked from ${hub.publisher}`;
+    case "seed": return tr.t("case.found.seed");
+    case "feed": return tr.t("case.found.feed");
+    case "search_index": return tr.t("case.found.search");
+    default: return source.id === hub.id ? tr.t("case.found.seed") : tr.t("case.found.linkedFrom", { publisher: hub.publisher });
   }
 }
 
-const SUGGESTION_WORDS: Record<Relationship["kind"], string> = {
-  explicit_hyperlink: "links",
-  shared_text: "same passage",
-  topical_similarity: "similar wording",
-  same_assertion: "same claim",
-  opposing_stance: "different account",
-};
+const SUGGESTION_WORDS = {
+  explicit_hyperlink: "case.suggestionWord.explicit_hyperlink",
+  shared_text: "case.suggestionWord.shared_text",
+  topical_similarity: "case.suggestionWord.topical_similarity",
+  same_assertion: "case.suggestionWord.same_assertion",
+  opposing_stance: "case.suggestionWord.opposing_stance",
+} as const satisfies Record<Relationship["kind"], string>;
 
-export const RELATIONSHIP_LABELS: Record<Relationship["kind"], string> = {
-  explicit_hyperlink: "Link",
-  shared_text: "Same passage, word for word",
-  topical_similarity: "Similar wording",
-  same_assertion: "Possibly the same claim",
-  opposing_stance: "Possibly a different account",
-};
+const RELATIONSHIP_LABELS = {
+  explicit_hyperlink: "case.relationship.explicit_hyperlink",
+  shared_text: "case.relationship.shared_text",
+  topical_similarity: "case.relationship.topical_similarity",
+  same_assertion: "case.relationship.same_assertion",
+  opposing_stance: "case.relationship.opposing_stance",
+} as const satisfies Record<Relationship["kind"], string>;
+
+export const relationshipLabel = (tr: Translator, kind: Relationship["kind"]) => tr.t(RELATIONSHIP_LABELS[kind]);
 
 /** Model suggestions in the order the analysis ranked them; the rank is an order, never a score. */
 export function rankedSuggestions(version: Publication) {
@@ -114,10 +119,10 @@ export function datePair(version: Publication): DatePair | null {
   return null;
 }
 
-export function gapWords(days: number) {
-  if (days >= 360) { const years = Math.round(days / 365); return `${numWord(years)} ${plural(years, "year")}`; }
-  if (days >= 60) { const months = Math.round(days / 30); return `${numWord(months)} ${plural(months, "month")}`; }
-  return `${numWord(days)} ${plural(days, "day")}`;
+export function gapWords(tr: Translator, days: number) {
+  if (days >= 360) { const years = Math.round(days / 365); return tr.plural("case.gap.years", years, { n: countWord(tr, years) }); }
+  if (days >= 60) { const months = Math.round(days / 30); return tr.plural("case.gap.months", months, { n: countWord(tr, months) }); }
+  return tr.plural("case.gap.days", days, { n: countWord(tr, days) });
 }
 
 /** One row per page that states a date, for the stated-date chart. */
@@ -139,7 +144,7 @@ export type ConnectionGroup = { key: string; kind: "observed" | "suggested" | "n
 
 const GROUP_ORDER = ["shared", "mutual", "linksTo", "linksFrom", "suggested", "none"] as const;
 
-export function connectionGroups(version: Publication): { hub: Source; groups: ConnectionGroup[]; between: Relationship[] } {
+export function connectionGroups(version: Publication, tr: Translator): { hub: Source; groups: ConnectionGroup[]; between: Relationship[] } {
   const hub = hubOf(version);
   const byId = new Map(version.sources.map((source) => [source.id, source]));
   const rows = new Map<string, ConnectionRow & { group: (typeof GROUP_ORDER)[number] }>();
@@ -158,25 +163,25 @@ export function connectionGroups(version: Publication): { hub: Source; groups: C
     if (!touchesHub(relationship) || !other) { between.push(relationship); continue; }
     const group = relationship.kind === "shared_text" ? "shared"
       : twoWay(relationship) ? "mutual" : relationship.from === hub.id ? "linksTo" : "linksFrom";
-    const label = { shared: "Same passage", mutual: "Link each other", linksTo: "Linked from it", linksFrom: "Links to it" }[group];
+    const label = tr.t(`case.lane.${group}` as const);
     const row = place(other, group);
     if (!row.lanes.some((lane) => lane.label === label)) row.lanes.push({ kind: "observed", label, relationship });
   }
   for (const { relationship, rank } of rankedSuggestions(version)) {
     const other = otherEnd(relationship);
     if (!touchesHub(relationship) || !other) { between.push(relationship); continue; }
-    place(other, "suggested").lanes.push({ kind: "suggested", label: `#${rank} ${SUGGESTION_WORDS[relationship.kind]}`, relationship });
+    place(other, "suggested").lanes.push({ kind: "suggested", label: tr.t("case.lane.suggested", { rank, kind: tr.t(SUGGESTION_WORDS[relationship.kind]) }), relationship });
   }
   for (const source of version.sources) if (source.id !== hub.id && !rows.has(source.id)) place(source, "none");
 
   const shared = sharedGroups(version)[0];
   const headings: Record<(typeof GROUP_ORDER)[number], string> = {
-    shared: shared && shared.length > 200 ? "Repeat its paragraph word for word" : "Repeat a passage from it word for word",
-    mutual: "Link to it, and it links back",
-    linksTo: "It links to them",
-    linksFrom: "They link to it",
-    suggested: "Worth reading side by side",
-    none: "No connection to it recorded",
+    shared: tr.t(shared && shared.length > 200 ? "case.group.sharedParagraph" : "case.group.sharedPassage"),
+    mutual: tr.t("case.group.mutual"),
+    linksTo: tr.t("case.group.linksTo"),
+    linksFrom: tr.t("case.group.linksFrom"),
+    suggested: tr.t("case.group.suggested"),
+    none: tr.t("case.group.none"),
   };
   const groups = GROUP_ORDER.map((key) => ({
     key,
@@ -187,17 +192,17 @@ export function connectionGroups(version: Publication): { hub: Source; groups: C
   return { hub, groups, between };
 }
 
-export function connectionsTitle(version: Publication) {
+export function connectionsTitle(version: Publication, tr: Translator) {
   const hub = hubOf(version);
   const observed = version.relationships.filter(isObserved);
-  if (!observed.length) return "No observed connections between these pages";
+  if (!observed.length) return tr.t("case.connections.none");
   if (observed.every((r) => r.from === hub.id || r.to === hub.id)) {
     return observed.length === 1
-      ? `The one observed connection leads back to ${hub.publisher}`
-      : `All ${numWord(observed.length)} observed connections lead back to ${hub.publisher}`;
+      ? tr.t("case.connections.oneToHub", { publisher: hub.publisher })
+      : tr.t("case.connections.allToHub", { n: countWord(tr, observed.length), publisher: hub.publisher });
   }
   const pages = new Set(observed.flatMap((r) => [r.from, r.to])).size;
-  return `${NumWord(observed.length)} observed ${plural(observed.length, "connection")} between ${numWord(pages)} pages`;
+  return tr.plural("case.connections.between", observed.length, { n: CountWord(tr, observed.length), pages: countWord(tr, pages) });
 }
 
 /* ---------------- Headline numbers and findings ---------------- */
@@ -214,9 +219,13 @@ export function caseStats(version: Publication) {
 export type Finding = { finding: string; limit: string; anchor: string; cta: string };
 
 /** What the case shows, each finding paired with the limit that qualifies it. */
-export function caseFindings(version: Publication): Finding[] {
+export function caseFindings(version: Publication, tr: Translator): Finding[] {
   const out: Finding[] = [];
-  const limit = (pattern: RegExp) => version.limitations.find((text) => pattern.test(text));
+  // Matched on the backend's English, shown in the reader's language.
+  const limit = (pattern: RegExp) => {
+    const text = version.limitations.find((item) => pattern.test(item));
+    return text === undefined ? undefined : backendText(tr, text);
+  };
   const hub = hubOf(version);
   const stats = caseStats(version);
 
@@ -226,17 +235,26 @@ export function caseFindings(version: Publication): Finding[] {
   if (pair) {
     const days = [pair.a, pair.b, ...pair.others].map((s) => Date.parse(s.declared_at!)).sort((a, b) => a - b);
     out.push({
-      finding: `The same ${pair.group.length}-character paragraph appears on ${numWord(pair.group.ids.size)} pages. The dates they state run from ${formatDay(new Date(days[0]).toISOString())} to ${formatDay(new Date(days[days.length - 1]).toISOString())}.`,
-      limit: `Each date is the page's own claim. No automatic rule decides which one is right${dateRequest ? ", so a request for the earliest copy stays open" : ""}.`,
+      finding: tr.t("case.findings.pair", {
+        length: pair.group.length,
+        pages: countWord(tr, pair.group.ids.size),
+        from: tr.day(new Date(days[0])),
+        to: tr.day(new Date(days[days.length - 1])),
+      }),
+      limit: tr.t(dateRequest ? "case.findings.pairLimitOpen" : "case.findings.pairLimit"),
       anchor: "stated-dates",
-      cta: "See the dates",
+      cta: tr.t("case.findings.seeDates"),
     });
   } else if (dated.length) {
     out.push({
-      finding: `${NumWord(dated.length)} ${plural(dated.length, "page states a date", "pages state a date")}, from ${formatDay(new Date(dated[0]).toISOString())} to ${formatDay(new Date(dated[dated.length - 1]).toISOString())}.`,
-      limit: "Each date is the one the page states about itself. Civiscope does not decide which is right.",
+      finding: tr.plural("case.findings.dated", dated.length, {
+        n: CountWord(tr, dated.length),
+        from: tr.day(new Date(dated[0])),
+        to: tr.day(new Date(dated[dated.length - 1])),
+      }),
+      limit: tr.t("case.findings.datedLimit"),
       anchor: "stated-dates",
-      cta: "See the dates",
+      cta: tr.t("case.findings.seeDates"),
     });
   }
 
@@ -244,39 +262,55 @@ export function caseFindings(version: Publication): Finding[] {
   if (observed.length) {
     const shared = observed.filter((r) => r.kind === "shared_text").length;
     const links = observed.filter((r) => r.kind === "explicit_hyperlink").length;
-    const parts = [shared ? `${numWord(shared)} repeated ${plural(shared, "passage")}` : "", links ? `${numWord(links)} ${plural(links, "link")}` : ""].filter(Boolean).join(" and ");
+    const parts = tr.list([
+      shared ? tr.plural("case.findings.repeatedPassages", shared, { n: countWord(tr, shared) }) : "",
+      links ? tr.plural("case.findings.links", links, { n: countWord(tr, links) }) : "",
+    ].filter(Boolean));
     const allHub = observed.every((r) => r.from === hub.id || r.to === hub.id);
     out.push({
-      finding: `${NumWord(observed.length)} observed ${plural(observed.length, "connection")}: ${parts}${allHub ? `, all touching ${hub.publisher}` : ""}.`,
-      limit: limit(/vocabulary|overlap|filter/i) ?? "Only links and repeated passages found inside the saved copies count as observed.",
+      finding: tr.plural(allHub ? "case.findings.observedHub" : "case.findings.observed", observed.length, {
+        n: CountWord(tr, observed.length),
+        parts,
+        publisher: hub.publisher,
+      }),
+      limit: limit(/vocabulary|overlap|filter/i) ?? tr.t("case.findings.observedLimit"),
       anchor: "connections",
-      cta: "See the connections",
+      cta: tr.t("case.findings.seeConnections"),
     });
   }
 
   if (stats.suggestions || stats.rejected) {
+    const inUse = stats.suggestions === 0
+      ? tr.t("case.findings.suggestionsNone")
+      : stats.suggestions === 1
+        ? tr.t("case.findings.suggestionsOne")
+        : tr.t("case.findings.suggestionsRanked", { n: CountWord(tr, stats.suggestions), last: stats.suggestions });
+    const rejected = stats.rejected ? ` ${tr.plural("case.findings.rejected", stats.rejected, { n: CountWord(tr, stats.rejected) })}` : "";
     out.push({
-      finding: `${NumWord(stats.suggestions)} model ${plural(stats.suggestions, "suggestion")} in use${stats.suggestions > 1 ? `, ranked #1 to #${stats.suggestions}` : ""}.${stats.rejected ? ` ${NumWord(stats.rejected)} more ${plural(stats.rejected, "was", "were")} rejected by a reviewer, with a reason.` : ""}`,
-      limit: "A rank is an order, never a score. A suggestion says nothing about agreement or origin: read both pages before relying on it.",
+      finding: `${inUse}${rejected}`,
+      limit: tr.t("case.findings.suggestionsLimit"),
       anchor: "connections",
-      cta: "Read the suggestions",
+      cta: tr.t("case.findings.readSuggestions"),
     });
   }
 
   out.push({
-    finding: `${NumWord(stats.pages)} ${plural(stats.pages, "page")} saved${stats.unreachable ? `. ${NumWord(stats.unreachable)} more could not be saved` : ""}.`,
-    limit: [limit(/scope|approved|depth/i), limit(/could not be retrieved|not retrieved/i)].filter(Boolean).join(" ") || "Collection stayed within the approved sites.",
+    finding: `${[
+      tr.plural("case.findings.pages", stats.pages, { n: CountWord(tr, stats.pages) }),
+      stats.unreachable ? tr.plural("case.findings.unreachable", stats.unreachable, { n: CountWord(tr, stats.unreachable) }) : "",
+    ].filter(Boolean).join(". ")}.`,
+    limit: [limit(/scope|approved|depth/i), limit(/could not be retrieved|not retrieved/i)].filter(Boolean).join(" ") || tr.t("case.findings.pagesLimit"),
     anchor: "pages",
-    cta: "See how they were found",
+    cta: tr.t("case.findings.seeHowFound"),
   });
   return out;
 }
 
 /** Published versions as dated updates, newest first. */
-export function updates(investigation: Investigation) {
+export function updates(investigation: Investigation, tr: Translator) {
   return [...investigation.versions].reverse().map((version, index) => ({
     number: version.number,
-    date: formatDay(version.published_at),
+    date: tr.day(version.published_at),
     pages: version.sources.length,
     latest: index === 0,
   }));

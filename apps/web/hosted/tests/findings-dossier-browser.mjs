@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import axe from "axe-core";
 import { chromium } from "playwright";
+import { insufficientQuestionFindingsFixture, questionFindingsFixture } from "./fixtures/question-findings.ts";
 
 /**
  * Findings-first dossier on archived analyzer output:
@@ -35,6 +36,8 @@ const JOB_UNAVAILABLE = "f1d000000000000000000000000a0a01";
 const JOB_CONFLICT = "f1d00000000000000000000000c0f11c";
 const JOB_ABSTAINED = "f1d0000000000000000000000ab57a1d";
 const JOB_PRIVATE = "f1d000000000000000000000000b0b01";
+const JOB_FOCUSED = "f1d000000000000000000000000ca001";
+const JOB_FOCUSED_GAP = "f1d000000000000000000000000ca002";
 
 const CBS_URL = "https://www.cbsnews.com/news/october-cpi-report-elevated-inflation/";
 const REQ_SLOWED = "erq_476777849b423cb2da3ae3a0e10d21a1";
@@ -47,6 +50,8 @@ const CLAIM_SUPPORTED = ["clm_809427ac7d5a86ba2853931e9555f06b", "clm_df5a8ea0d3
 const CLAIM_CONTRADICTED = "clm_4c887acb33702553b8027d9731193804";
 const CLAIM_ENERGY = "clm_809427ac7d5a86ba2853931e9555f06b";
 const VERDICT_WORDS = /\b(true|false|fake|accurate|inaccurate|misleading|verified|debunked|trustworthy)\b/i;
+const CAF_SOURCE_TITLE = "Palmarès des CAF Awards";
+const CAF_QUESTION = "Quel club a remporté le trophée du meilleur club masculin ?";
 
 async function loadFixture(name) {
   return JSON.parse(await readFile(join(here, "fixtures", name), "utf8")).bundle;
@@ -195,6 +200,29 @@ async function main() {
     uncertainty: "No finding is drawn from this passage.",
   });
 
+  const focused = {
+    ...v2,
+    run_result: { ...v2.run_result, artifacts: [...v2.run_result.artifacts, { ...questionFindingsFixture.artifact, title: CAF_SOURCE_TITLE }] },
+    question_findings: {
+      ...questionFindingsFixture.bundle.question_findings,
+      version_record_id: v2.version_record_id,
+      machine_version_id: v2.machine_version.machine_version_id,
+    },
+  };
+  const focusedGap = {
+    ...v2,
+    question_findings: {
+      ...insufficientQuestionFindingsFixture.question_findings,
+      version_record_id: v2.version_record_id,
+      machine_version_id: v2.machine_version.machine_version_id,
+      actionable_request_ids: [REQ_SLOWED],
+    },
+  };
+  const focusedSummary = summaryFor(JOB_FOCUSED, "CAF awards", [v1, focused], {
+    directory: { title: "CAF awards", question: "Directory description", publisher: "example.org" },
+    question_context: { question: CAF_QUESTION, question_ref: focused.question_findings.question_ref },
+  });
+
   const summaries = {
     [JOB_CPI]: summaryFor(JOB_CPI, "CPI archived analyzer replay (#162)", [v1, v2]),
     [JOB_DETERMINISTIC]: summaryFor(JOB_DETERMINISTIC, "CPI frozen deterministic production V1", [frozen]),
@@ -202,6 +230,10 @@ async function main() {
     [JOB_UNAVAILABLE]: summaryFor(JOB_UNAVAILABLE, "CPI bundle without analysis", [unavailable]),
     [JOB_CONFLICT]: summaryFor(JOB_CONFLICT, "CPI with a conflicting passage", [conflict], { visibility: "public_read", can_contribute: false }),
     [JOB_ABSTAINED]: summaryFor(JOB_ABSTAINED, "CPI with an abstained claim", [abstained]),
+    [JOB_FOCUSED]: focusedSummary,
+    [JOB_FOCUSED_GAP]: summaryFor(JOB_FOCUSED_GAP, "CPI focused gap", [focusedGap], {
+      question_context: { question: "Did inflation slow in October?", question_ref: focusedGap.question_findings.question_ref },
+    }),
   };
   const versionsByJob = {
     [JOB_CPI]: { 1: v1, 2: v2 },
@@ -210,6 +242,8 @@ async function main() {
     [JOB_UNAVAILABLE]: { 1: unavailable },
     [JOB_CONFLICT]: { 1: conflict },
     [JOB_ABSTAINED]: { 1: abstained },
+    [JOB_FOCUSED]: { 1: v1, 2: focused },
+    [JOB_FOCUSED_GAP]: { 1: focusedGap },
   };
 
   const { child, origin } = await startHostedServer();
@@ -587,6 +621,72 @@ async function main() {
       await page.goto(`${origin}/investigations/${JOB_CONFLICT}?v=1`);
       await summary.waitFor({ timeout: 20_000 });
       assert.deepEqual(await axeViolations(page), []);
+    });
+
+    await check("Question findings precede claim counts and keep the original quote in both languages", async () => {
+      const focusedPanel = page.locator('[data-section="question-findings"]');
+      const quote = questionFindingsFixture.bundle.question_findings.passages[0].span.quote;
+      async function assertFocused(heading, link) {
+        await focusedPanel.getByRole("heading", { name: heading }).waitFor({ timeout: 20_000 });
+        assert.equal(await focusedPanel.locator('[data-field="citizen-question"]').textContent(), CAF_QUESTION);
+        assert.equal(await page.getByText("Directory description", { exact: true }).count(), 0);
+        assert.equal(await focusedPanel.getByText(CAF_SOURCE_TITLE, { exact: true }).textContent(), CAF_SOURCE_TITLE);
+        assert.equal(await focusedPanel.locator("blockquote").textContent(), quote);
+        assert.equal(await focusedPanel.locator("blockquote").getAttribute("lang"), "fr");
+        assert.equal(await focusedPanel.getByRole("link", { name: new RegExp(link) }).getAttribute("href"), questionFindingsFixture.artifact.source_url);
+        assert.ok((await focusedPanel.boundingBox()).y < (await summary.boundingBox()).y);
+      }
+      try {
+        await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
+        await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=2`);
+        await assertFocused("Findings for this question", "Open the source");
+        await page.getByRole("button", { name: "Français", exact: true }).click();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
+        assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+        assert.equal(new URL(page.url()).searchParams.get("v"), "2");
+        await page.reload();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
+        assert.deepEqual(await axeViolations(page), []);
+        await focusedPanel.getByRole("button", { name: "Lire le passage conservé" }).click();
+        await reader.locator("mark").first().waitFor();
+        assert.equal((await reader.locator("mark").allTextContents()).join(""), quote);
+        await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=1`);
+        await summary.waitFor({ timeout: 20_000 });
+        assert.equal(await focusedPanel.locator('[data-field="citizen-question"]').textContent(), CAF_QUESTION);
+        assert.equal(await focusedPanel.locator("blockquote").count(), 0);
+        assert.match(await page.locator('[data-section="open-questions"]').innerText(), /Questions ouvertes/);
+        focusedSummary.question_context = { question: CAF_QUESTION, question_ref: "other_question" };
+        await page.goto(`${origin}/investigations/${JOB_FOCUSED}?v=2`);
+        await focusedPanel.getByText("Les résultats pour cette question n’ont pas pu être lus dans cette version.").waitFor();
+        assert.equal(await focusedPanel.locator("blockquote").count(), 0);
+        focusedSummary.question_context = { question: CAF_QUESTION, question_ref: focused.question_findings.question_ref };
+        await page.setExtraHTTPHeaders({ "Accept-Language": "fr-FR,fr;q=0.9" });
+        await page.reload();
+        await assertFocused("Résultats pour cette question", "Ouvrir la source");
+        await page.getByRole("button", { name: "English", exact: true }).click();
+        await assertFocused("Findings for this question", "Open the source");
+        await page.reload();
+        await assertFocused("Findings for this question", "Open the source");
+        assert.equal(await page.locator("html").getAttribute("lang"), "en");
+      } finally {
+        focusedSummary.question_context = { question: CAF_QUESTION, question_ref: focused.question_findings.question_ref };
+        await page.setExtraHTTPHeaders({});
+      }
+    });
+
+    await check("Focused contributions use the supplied open request and keep failed fetches in diagnostics", async () => {
+      await page.goto(`${origin}/investigations/${JOB_FOCUSED_GAP}`);
+      const focusedPanel = page.locator('[data-section="question-findings"]');
+      await focusedPanel.getByText("Insufficient evidence", { exact: true }).waitFor({ timeout: 20_000 });
+      assert.equal(await focusedPanel.locator("blockquote").count(), 0);
+      assert.deepEqual(await focusedPanel.locator("[data-request-id]").evaluateAll((rows) => rows.map((row) => row.dataset.requestId)), [REQ_SLOWED]);
+      assert.equal(await page.locator('[data-section="open-questions-documents"]').count(), 0);
+      await focusedPanel.getByRole("button", { name: "Collection diagnostics" }).click();
+      const failure = v2.run_result.acquisitions.find((item) => item.fetch_status !== "fetched");
+      await page.locator('[data-section="methodology-panel"]').getByText(failure.requested_url, { exact: true }).waitFor();
+      await findingsTab.click();
+      await focusedPanel.getByRole("button", { name: "Submit a primary source" }).click();
+      assert.match(await page.locator('[data-section="contextual-contribution"]').innerText(), new RegExp(REQ_SLOWED));
     });
 
     await check("Findings tabs keep the ARIA keyboard pattern", async () => {
