@@ -64,7 +64,11 @@ from civiscope_api.investigation.question_findings import (
     QuestionFindings,
     QuestionPassage,
 )
-from civiscope_api.investigation.question_retrieval import retrieve_question_passages
+from civiscope_api.investigation.question_retrieval import (
+    STAGES,
+    implementation,
+    retrieve_question_evidence,
+)
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
@@ -293,6 +297,7 @@ def _bundle_from_publication(
     comparisons = None
     profile: dict = {"requested": "deterministic", "used": None}
     findings = None
+    retrieval = None
     if version is not None and requests_output is not None and record_id is not None:
         # A's bounded comparison (#140) over the claim requests above, read against the
         # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
@@ -300,20 +305,23 @@ def _bundle_from_publication(
         response = requests_output.model_dump(mode="json")
         origin = _COMMAND_STARTED or monotonic() - (perf_counter() - started)
         if question is not None:
-            passages = None
+            evidence = None
+            fingerprint = None
             deadline = min(origin + 19, monotonic() + 14)
             try:
-                encoder = comparator_from_env().models.encoder
-                passages = retrieve_question_passages(
+                models = comparator_from_env().models
+                fingerprint = getattr(models, "fingerprint", None)
+                evidence = retrieve_question_evidence(
                     run,
                     tuple(published.values()),
                     question.question,
-                    encoder,
+                    models.encoder,
                     deadline,
                 )
             except Exception:
                 # Preserve offline fallback without logging private question text or model inputs.
                 pass
+            passages = None if evidence is None else evidence.spans
             findings = QuestionFindings(
                 question_ref=question.question_ref,
                 version_record_id=record_id,
@@ -331,8 +339,21 @@ def _bundle_from_publication(
                 ),
             )
             requests_output = project_question_requests(
-                run, question, findings, requests_output, previous_requests
+                run,
+                question,
+                findings,
+                requests_output,
+                previous_requests,
+                uncovered=frozenset() if evidence is None else evidence.uncovered,
             )
+            # question_findings keeps method version "1" for the deployed reader, so the
+            # code that produced it is recorded here, in the published bundle itself.
+            retrieval = {
+                "method": implementation(fingerprint),
+                "stages": STAGES,
+                "model_fingerprint": fingerprint,
+                "request_rules": requests_output.rules,
+            }
             findings = findings.model_copy(
                 update={
                     "actionable_request_ids": tuple(
@@ -394,6 +415,7 @@ def _bundle_from_publication(
         bundle["comparison_profile"] = profile
     if findings is not None:
         bundle["question_findings"] = findings
+        bundle["question_retrieval"] = retrieval
     return bundle
 
 
