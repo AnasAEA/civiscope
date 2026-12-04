@@ -8,10 +8,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from semantic_doubles import fake_comparator
 from test_public_web_runner import _html_page, _synthetic_capture
 
 from civiscope_api.acquisition.question_focus import QueryFocus
 from civiscope_api.acquisition.web_search import question_queries
+from civiscope_api.claim_comparison import semantic
 from civiscope_api.investigation.question_findings import metadata, normalize_amount
 
 SEED = "https://daily.civiscope-demo.org/news/awards"
@@ -58,6 +60,25 @@ def capture(monkeypatch, url, title, text, investigation_id="demo-questions", la
     return _synthetic_capture(monkeypatch, url, {url: html}, investigation_id)
 
 
+def assert_published_request_links(bundle):
+    published = bundle["evidence_requests"]
+    comparisons = bundle["claim_comparisons"]
+    assert (
+        published["version_record_id"]
+        == comparisons["version_record_id"]
+        == bundle["version_record_id"]
+    )
+    requests = {row["request_id"]: row for row in published["requests"]}
+    for row in comparisons["comparisons"]:
+        request_id = row["claim"]["request_id"]
+        assert request_id is None or request_id in requests
+    if findings := bundle.get("question_findings"):
+        assert findings["version_record_id"] == bundle["version_record_id"]
+        assert set(findings["actionable_request_ids"]) <= {
+            key for key, row in requests.items() if row["gap"]["state"] == "open"
+        }
+
+
 def read_bundle(demo, question, initial, extras=()):
     module, live = demo
     context = {**CONTEXT, "question": question}
@@ -68,6 +89,7 @@ def read_bundle(demo, question, initial, extras=()):
     encoded = live.encode(value)
     assert question not in encoded.decode()
     bundle = json.loads(encoded)
+    assert_published_request_links(bundle)
     findings = bundle["question_findings"]
     assert findings["version_record_id"] == bundle["version_record_id"]
     assert findings["machine_version_id"] == bundle["machine_version"]["machine_version_id"]
@@ -84,6 +106,52 @@ def read_bundle(demo, question, initial, extras=()):
             == span["quote"]
         )
     return bundle, findings
+
+
+@pytest.mark.parametrize("profile", ("deterministic", "semantic"))
+def test_caf_comparisons_keep_evidence_when_requests_are_filtered(monkeypatch, demo, profile):
+    module, live = demo
+    monkeypatch.setenv(semantic.PROFILE_ENV, profile)
+    monkeypatch.setattr(semantic, "comparator_from_env", fake_comparator)
+    date_claim = "L’AS FAR a remporté le prix du club féminin le 2 décembre 2026 à Lagos."
+    seed = capture(
+        monkeypatch,
+        SEED,
+        "CAF Awards 2026 | Club féminin de l’année",
+        f"<p>{date_claim}</p>"
+        '<p><a href="https://daily.civiscope-demo.org/tag/h24">Fil d’actualité</a></p>',
+        language="fr",
+    )
+    source = capture(
+        monkeypatch,
+        SOURCE,
+        "CAF Awards 2026 | Club féminin de l’année",
+        f"<p>{date_claim}</p>",
+        language="fr",
+    )
+    baseline = json.loads(live.encode(module.reassemble({"runs": [seed, source]})))
+    assert_published_request_links(baseline)
+    original = baseline["claim_comparisons"]
+    assert any(row["claim"]["request_id"] and row["evidence"] for row in original["comparisons"])
+    assert len(baseline["evidence_requests"]["requests"]) > 1
+
+    bundle, findings = read_bundle(
+        demo,
+        "Did AS FAR win the men’s club award at the 2026 CAF Awards?",
+        seed,
+        [source],
+    )
+    assert findings["status"] == "insufficient"
+    (request,) = bundle["evidence_requests"]["requests"]
+    assert findings["actionable_request_ids"] == [request["request_id"]]
+    assert request["title"] == "Find the official result for this award category"
+    assert request["target"] is None
+
+    published = bundle["claim_comparisons"]
+    assert published["method"] == original["method"]
+    assert published["comparisons"] == [
+        {**row, "claim": {**row["claim"], "request_id": None}} for row in original["comparisons"]
+    ]
 
 
 @pytest.mark.parametrize("question", (QUESTION, QUESTION_FR))
@@ -359,6 +427,7 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
             == 204
         )
         v1 = client.get(f"{base}/versions/1", headers=headers(owner)).json()
+        assert_published_request_links(v1)
         sidecar1 = v1["question_findings"]
         assert sidecar1["status"] == "insufficient"
         assert sidecar1["question_ref"] == start["question_context"]["question_ref"]
@@ -403,10 +472,15 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
             == 204
         )
         v2 = client.get(f"{base}/versions/2", headers=headers()).json()
+        assert_published_request_links(v2)
         sidecar2 = v2["question_findings"]
         assert sidecar2["status"] == "sufficient"
         assert sidecar2["question_ref"] == sidecar1["question_ref"]
         assert sidecar2["version_record_id"] != sidecar1["version_record_id"]
         assert sidecar2["machine_version_id"] != sidecar1["machine_version_id"]
         assert sidecar2["actionable_request_ids"] == []
+        _, contribution = client.get(f"{base}/versions", headers=headers()).json()["versions"]
+        assert contribution["version_record_id"] == sidecar2["version_record_id"]
+        assert contribution["evidence_request_id"] == request_id
+        assert contribution["submitted_url"] == SOURCE
         assert client.get(f"{base}/versions/1", headers=headers()).json() == v1

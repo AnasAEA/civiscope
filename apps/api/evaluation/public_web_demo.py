@@ -348,6 +348,16 @@ def _bundle_from_publication(
                 artifacts=published,
             )
             profile["used"] = "deterministic"
+        # A comparison keeps its evidence when the question hides the request it came from.
+        published_request_ids = {request.request_id for request in requests_output.requests}
+        published_comparisons = []
+        for comparison in comparisons.comparisons:
+            request_id = comparison.claim.request_id
+            if request_id is not None and request_id not in published_request_ids:
+                claim = comparison.claim.model_copy(update={"request_id": None})
+                comparison = comparison.model_copy(update={"claim": claim})
+            published_comparisons.append(comparison)
+        comparisons = comparisons.model_copy(update={"comparisons": tuple(published_comparisons)})
     by_url = {artifact.source_url: artifact for artifact in run.artifacts}
     reviewed = []
     for url, quote in quotes:
