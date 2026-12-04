@@ -25,3 +25,4 @@ PACKAGED_SHOTS="$evidence/screenshots/bundles" \
 node hosted/tests/packaged-citizen-csp-origin.mjs 2>&1 | tee "$evidence/citizen-csp-origin.log"
 FINDINGS_SHOTS_DIR="$evidence/screenshots/findings" \
   node hosted/tests/packaged-findings-dossier-browser.mjs 2>&1 | tee "$evidence/findings-dossier-browser.log"
+node hosted/tests/packaged-locale-switch-browser.mjs 2>&1 | tee "$evidence/locale-switch-browser.log"
