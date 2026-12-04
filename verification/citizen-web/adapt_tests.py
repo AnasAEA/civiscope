@@ -37,3 +37,52 @@ replacement = (
 )
 adapted = 'import { runImage } from "./packaged-runtime.mjs";\n' + source[:start] + replacement + source[stop:]
 (root / "packaged-locale-switch-browser.mjs").write_text(adapted)
+
+
+# Environment the container gets: the suite's own values, minus what only applies to a local
+# node process (the container keeps its PORT and HOSTNAME, and runImage mounts the catalog).
+LOCAL_ONLY = ("...process.env", "PORT:", "HOSTNAME:", "NODE_ENV:", "CIVISCOPE_PUBLICATION_FILE:")
+
+
+def env_entries(block):
+    start = block.index("env: {") + len("env: {")
+    stop = block.index("}", start)
+    lines = [line.strip() for line in block[start:stop].splitlines() if line.strip()]
+    kept = [line for line in lines if not line.startswith(LOCAL_ONLY)]
+    assert kept and all(line.endswith(",") for line in kept), kept
+    return "\n    ".join(kept)
+
+
+# #201's header checks: the server block copies a local standalone build, so run the image instead.
+unified = root / "unified-citizen-platform-browser.mjs"
+source = unified.read_text()
+start = source.index("async function startHostedServer(authEmulatorOrigin) {")
+stop = source.index("async function assertResponsiveHeader", start)
+block = source[start:stop]
+assert 'spawn("node", ["hosted/server.js"]' in block and "HOSTED_FIREBASE_AUTH_EMULATOR_URL: authEmulatorOrigin," in block
+replacement = (
+    "async function startHostedServer(authEmulatorOrigin) {\n"
+    "  const port = 34500 + Math.floor(Math.random() * 1000);\n"
+    "  return startImageWithEnv(port, {\n"
+    f"    {env_entries(block)}\n"
+    "  });\n"
+    "}\n\n"
+)
+adapted = 'import { startImageWithEnv } from "./packaged-runtime.mjs";\n' + source[:start] + replacement + source[stop:]
+(root / "packaged-unified-citizen-platform-browser.mjs").write_text(adapted)
+
+
+# #201's progress checks: the suite runs `next start` inside main(), swap only that process.
+submission = root / "investigation-submission-browser.mjs"
+source = submission.read_text()
+start = source.index("  const nextProc = spawn(")
+stop = source.index("  );\n", start) + len("  );\n")
+block = source[start:stop]
+assert '"start", "hosted"' in block and "HOSTED_WEB_ORIGIN: WEB_URL," in block
+replacement = (
+    "  const nextProc = runImage(WEB_PORT, {\n"
+    f"    {env_entries(block)}\n"
+    "  });\n"
+)
+adapted = 'import { runImage } from "./packaged-runtime.mjs";\n' + source[:start] + replacement + source[stop:]
+(root / "packaged-investigation-submission-browser.mjs").write_text(adapted)

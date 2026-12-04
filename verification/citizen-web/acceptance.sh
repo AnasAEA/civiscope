@@ -26,3 +26,8 @@ node hosted/tests/packaged-citizen-csp-origin.mjs 2>&1 | tee "$evidence/citizen-
 FINDINGS_SHOTS_DIR="$evidence/screenshots/findings" \
   node hosted/tests/packaged-findings-dossier-browser.mjs 2>&1 | tee "$evidence/findings-dossier-browser.log"
 node hosted/tests/packaged-locale-switch-browser.mjs 2>&1 | tee "$evidence/locale-switch-browser.log"
+SUBMISSION_SHOTS="$evidence/screenshots/submission"
+CIVISCOPE_SCREENSHOT_DIR="$SUBMISSION_SHOTS" \
+  node hosted/tests/packaged-investigation-submission-browser.mjs 2>&1 | tee "$evidence/investigation-submission-browser.log"
+UNIFIED_SHOTS_DIR="$evidence/screenshots/unified" \
+  node hosted/tests/packaged-unified-citizen-platform-browser.mjs 2>&1 | tee "$evidence/unified-citizen-platform-browser.log"

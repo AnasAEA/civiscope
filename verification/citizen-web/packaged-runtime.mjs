@@ -51,3 +51,22 @@ export async function startPackagedServer(port, authEmulatorOrigin = "http://127
   child.kill();
   throw new Error(`Packaged hosted server did not start: ${errors}`);
 }
+
+// Same health wait as startPackagedServer, but with the suite's own environment.
+export async function startImageWithEnv(port, env) {
+  const child = runImage(port, env);
+  let errors = "";
+  child.stderr.on("data", (data) => { errors += data; });
+  const origin = `http://127.0.0.1:${port}`;
+  for (let attempt = 0; attempt < 60 && child.exitCode === null; attempt++) {
+    try {
+      const health = await fetch(`${origin}/healthz`);
+      if (health.ok) return { child, origin };
+    } catch {
+      // Docker is still starting the server.
+    }
+    await delay(250);
+  }
+  child.kill();
+  throw new Error(`Packaged hosted server did not start: ${errors}`);
+}
