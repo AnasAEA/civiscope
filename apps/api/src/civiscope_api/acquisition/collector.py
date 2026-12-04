@@ -438,7 +438,7 @@ class _Run:
         seed_publisher = self.web_source.publisher_for(self.seed.source_url)
         publisher_counts: dict[str | None, int] = defaultdict(int)
 
-        def order(pending: _Pending) -> tuple[int, int, int, bool]:
+        def order(pending: _Pending) -> tuple[int, int, float, int, bool]:
             publisher = self.web_source.publisher_for(pending.candidate.url)
             slot = publisher_counts[publisher]
             publisher_counts[publisher] += 1
@@ -455,7 +455,13 @@ class _Run:
                 if focus
                 else 0
             )
-            return -scope, slot, priority, publisher == seed_publisher
+            return (
+                -scope,
+                slot,
+                -pending.score if focus else 0,
+                priority,
+                publisher == seed_publisher,
+            )
 
         ordered = sorted(items, key=order)
         if (

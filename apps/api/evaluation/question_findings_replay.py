@@ -165,21 +165,27 @@ def score(root: Path, case: Case) -> dict:
             artifacts[span["artifact_version_id"]]["text"][span["start"] : span["end"]]
             == span["quote"]
         )
-    relevant = [
-        bool(case.expected and fold(case.expected) in fold(p["span"]["quote"])) for p in answers
-    ]
+
+    def matches_expected(passage):
+        return bool(case.expected and fold(case.expected) in fold(passage["span"]["quote"]))
+
+    relevant = [matches_expected(passage) for passage in answers]
+    leads = result["passages"]
     (root / f"{case.name}-bundle.json").write_bytes(encode(bundle))
     return {
         "name": case.name,
         "status": result["status"],
         "expected_direct": case.expected is not None,
         "first_answer_relevant": bool(relevant and relevant[0]),
+        "first_passage_matches_expected": bool(leads and matches_expected(leads[0])),
+        "any_passage_matches_expected": any(matches_expected(passage) for passage in leads),
+        "passage_count": len(leads),
         "incorrect_decisive": result["status"] in {"sufficient", "conflicting"}
         and (not relevant or not all(relevant)),
         "actionable_requests": len(result["actionable_request_ids"]),
         "analysis_seconds": elapsed,
-        "top_source": artifacts[answers[0]["span"]["artifact_version_id"]]["source_url"]
-        if answers
+        "top_source": artifacts[leads[0]["span"]["artifact_version_id"]]["source_url"]
+        if leads
         else None,
         "collection_seconds": sources[0]["budget"]["elapsed_seconds"],
         "queries": sources[0]["budget"]["discovery_requests"],

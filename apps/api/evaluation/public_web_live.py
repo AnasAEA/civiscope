@@ -32,7 +32,7 @@ from public_web_cloud import (
 from public_web_demo import acquire, validate_capture
 
 from civiscope_api.acquisition.public_links import PublicLinkSource
-from civiscope_api.acquisition.question_focus import QueryFocus
+from civiscope_api.acquisition.question_focus import QueryFocus, meaningful_question
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.acquisition.web_search import (
     DEFAULT_GLOBAL_DAILY_QUOTA,
@@ -758,11 +758,19 @@ class LiveJobs:
                 "timestamp": now,
             },
         )
+        analysis_question = reserved.get("analysis_question")
+        focus = None
+        if (
+            not existing
+            and analysis_question
+            and meaningful_question(analysis_question["question"])
+        ):
+            focus = QueryFocus.from_question(analysis_question["question"])
         granted_provider: str | None = None
         granted_allowance = 0
         # Fail closed on missing or unavailable distributed quota; hyperlink-only stays active.
         if (
-            not existing
+            focus is not None
             and self.search_provider
             and self.search_allowance > 0
             and self.search_quota is not None
@@ -779,13 +787,9 @@ class LiveJobs:
             url,
             "single" if existing else "seed",
         ]
-        analysis_question = reserved.get("analysis_question")
-        if analysis_question and not existing:
+        if focus is not None:
             # Task overrides are visible in Cloud Run. Only closed-vocabulary codes go here.
-            focus = QueryFocus.from_question(analysis_question["question"])
             collect_args.extend([granted_provider or "", str(granted_allowance), focus.argument()])
-        elif granted_provider and granted_allowance > 0:
-            collect_args.extend([granted_provider, str(granted_allowance)])
         try:
             execution = await self.executions.start(collect_args)
         except RunRejected:

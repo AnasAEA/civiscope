@@ -1003,12 +1003,26 @@ class PublicSearchSource(PublicLinkSource):
                 continue
             tier = source_priority_tier(url, seed_origin=seed_origin)
             same_pub = origin_of(url) == seed_origin
-            ranked.append((-scope, tier, same_pub, -score, url))
+            if focus:
+                ranked.append((-scope, -score, tier, same_pub, url))
+            else:
+                ranked.append((-scope, tier, same_pub, -score, url))
 
         origins = {origin_of(url) for url in admitted}
         selected: set[str] = set()
         additions: list[tuple[str, OriginRule]] = []
-        for _, _, _, _, url in sorted(ranked):
+        ordered = sorted(ranked)
+        if focus:
+            # Try a second relevant publisher before taking more URLs from the first.
+            counts: dict[str, int] = {}
+            spread = []
+            for item in ordered:
+                origin = origin_of(item[-1])
+                slot = counts.get(origin, 0)
+                spread.append((item[0], slot, *item[1:]))
+                counts[origin] = slot + 1
+            ordered = [item[:1] + item[2:] for item in sorted(spread)]
+        for _, _, _, _, url in ordered:
             if len(admitted) + len(additions) >= MAX_DOCUMENTS:
                 break
             if url in selected:

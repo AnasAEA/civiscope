@@ -5,6 +5,8 @@ import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from bm25s.stopwords import STOPWORDS_EN, STOPWORDS_FRENCH
+
 from civiscope_api.contracts import ArtifactVersion
 
 # Only these closed-vocabulary codes can cross into the collector. Names, dates and
@@ -68,6 +70,63 @@ _NAVIGATION = re.compile(
 def fold(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).casefold().replace("’", "'")
     return "".join(char for char in text if not unicodedata.combining(char))
+
+
+_QUESTION_WORD = re.compile(r"[^\W_]+(?:[-][^\W_]+)*")
+_QUESTION_FILLER = frozenset(fold(word) for word in (*STOPWORDS_EN, *STOPWORDS_FRENCH)) | {
+    "article",
+    "answer",
+    "authentic",
+    "confirmer",
+    "confirm",
+    "evaluate",
+    "false",
+    "faux",
+    "help",
+    "indeed",
+    "information",
+    "investigate",
+    "lie",
+    "merci",
+    "please",
+    "question",
+    "really",
+    "repondre",
+    "reponse",
+    "svp",
+    "true",
+    "verifier",
+    "verify",
+    "vrai",
+    "wether",
+    "you",
+    "a-t-elle",
+    "a-t-il",
+    "cet",
+    "check",
+    "did",
+    "does",
+    "peux-tu",
+    "pouvez-vous",
+    "pourquoi",
+    "quel",
+    "quelle",
+    "quelles",
+    "quels",
+    "qui",
+    "which",
+    "who",
+    "why",
+}
+
+
+def question_terms(text: str) -> frozenset[str]:
+    return frozenset(_QUESTION_WORD.findall(fold(text))) - _QUESTION_FILLER
+
+
+def meaningful_question(question: str) -> bool:
+    terms = question_terms(question)
+    return sum(len(term) >= 2 and any(char.isalpha() for char in term) for term in terms) >= 2
 
 
 def facets(text: str) -> frozenset[str]:

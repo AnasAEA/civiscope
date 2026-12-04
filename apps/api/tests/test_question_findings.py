@@ -91,6 +91,8 @@ def read_bundle(demo, question, initial, extras=()):
     bundle = json.loads(encoded)
     assert_published_request_links(bundle)
     findings = bundle["question_findings"]
+    assert findings["status"] in {"partial", "insufficient"}
+    assert all(passage["role"] == "context" for passage in findings["passages"])
     assert findings["version_record_id"] == bundle["version_record_id"]
     assert findings["machine_version_id"] == bundle["machine_version"]["machine_version_id"]
     assert list(findings["actionable_request_ids"]) == [
@@ -170,12 +172,12 @@ def test_caf_comparisons_keep_evidence_when_requests_are_filtered(monkeypatch, d
         ),
     ),
 )
-def test_matched_award_answers(monkeypatch, demo, question, language, title, body):
+def test_matched_award_leads(monkeypatch, demo, question, language, title, body):
     seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
     source = capture(monkeypatch, SOURCE, title, body, language=language)
     _, result = read_bundle(demo, question, seed, [source])
-    assert result["status"] == "sufficient"
-    assert [row["role"] for row in result["passages"]] == ["answer"]
+    assert result["status"] == "partial"
+    assert [row["role"] for row in result["passages"]] == ["context"]
     assert "Northport Athletic" in result["passages"][0]["span"]["quote"]
 
 
@@ -229,7 +231,7 @@ def test_nearby_award_passages_do_not_answer(monkeypatch, demo, title, body, sta
     assert bundle["evidence_requests"]["requests"][0]["target"] is None
 
 
-def test_conflicting_award_results_show_both_citations(monkeypatch, demo):
+def test_different_award_results_show_both_leads(monkeypatch, demo):
     init = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
     first = capture(
         monkeypatch,
@@ -244,7 +246,7 @@ def test_conflicting_award_results_show_both_citations(monkeypatch, demo):
         "<p>Seaview Rangers won Men's Club of the Year at the NFA Awards 2027.</p>",
     )
     _, result = read_bundle(demo, QUESTION, init, [first, second])
-    assert result["status"] == "conflicting"
+    assert result["status"] == "partial"
     assert len(result["passages"]) == 2
 
 
@@ -324,11 +326,90 @@ def test_monthly_measure_is_bound_to_geography_period_and_value(
     run = capture(monkeypatch, SEED, title, f"<p>{body}</p>")
     _, result = read_bundle(demo, question, run)
     if needle:
-        assert result["status"] == "sufficient"
+        assert result["status"] == "partial"
         assert needle in result["passages"][0]["span"]["quote"]
     else:
         assert result["status"] in {"partial", "insufficient"}
         assert all(row["role"] == "context" for row in result["passages"])
+
+
+@pytest.mark.parametrize(
+    ("question", "title", "body"),
+    [
+        (
+            "De combien les prix à la consommation ont-ils augmenté en Belgique en octobre 2025 ?",
+            "Prix à la consommation en France, octobre 2025",
+            "En France, les prix à la consommation ont augmenté de 0,9 % en octobre 2025.",
+        ),
+        (
+            "How much was Spain's annual inflation rate in October 2025?",
+            "Inflation dans la zone euro, octobre 2025",
+            "Le taux d'inflation annuel de la zone euro a atteint 2,1 % en octobre 2025.",
+        ),
+        (
+            "Quel était le taux d'inflation annuel de l'Italie en octobre 2025 ?",
+            "Inflation dans la zone euro, octobre 2025",
+            "Le taux d'inflation annuel de la zone euro a atteint 2,1 % en octobre 2025.",
+        ),
+        (
+            "Quel était le taux d'inflation annuel de l'Italie en octobre 2026 ?",
+            "Inflation en Europe, octobre 2026",
+            "En octobre 2026, l'inflation française a atteint 3,8 % sur un an.",
+        ),
+        (
+            "De combien les prix de l’énergie ont-ils baissé sur un an en octobre 2025 ?",
+            "IPC français, octobre 2025",
+            "L'IPC français a augmenté de 0,9 % sur un an en octobre 2025.",
+        ),
+        (
+            "How far above the pre-industrial level was the global average temperature in 2025?",
+            "Température mondiale en 2025",
+            "Les températures mondiales des trois dernières années (2023-2025) ont dépassé "
+            "en moyenne de plus de 1,5 °C le niveau préindustriel.",
+        ),
+        (
+            "How far above the pre-industrial level was Tasmania's temperature in 2025?",
+            "Température mondiale en 2025",
+            "En 2025, la température moyenne mondiale a dépassé de 1,47 °C "
+            "le niveau préindustriel.",
+        ),
+        (
+            "What was France's annual CPI in October 2025?",
+            "French CPI in 2025",
+            "France's annual CPI rose 0.9% in October 2025-2026.",
+        ),
+        (
+            "When did Nova Mission launch with Zenith?",
+            "The launch of Nova Mission",
+            "Nova Mission lifted off from Bay Harbor on 5 May 2025.",
+        ),
+        (
+            "Quand la galerie Apollo du Louvre a-t-elle rouvert au public ?",
+            "Réouverture du Louvre",
+            "Le Louvre a rouvert au public le 28 octobre 2025.",
+        ),
+    ],
+)
+def test_wrong_or_ambiguous_scope_is_omitted(monkeypatch, demo, question, title, body):
+    source = capture(monkeypatch, SEED, title, f"<p>{body}</p>")
+    bundle, findings = read_bundle(demo, question, source)
+    assert findings["status"] == "insufficient"
+    assert findings["passages"] == []
+    assert len(bundle["evidence_requests"]["requests"]) <= 1
+
+
+def test_unrecognized_explicit_award_does_not_inherit_the_seed(monkeypatch, demo):
+    seed = capture(monkeypatch, SEED, SEED_TITLE, SEED_TEXT)
+    source = capture(
+        monkeypatch,
+        SOURCE,
+        "NFA Awards 2027",
+        "<p>Northport Athletic won Men's Club of the Year at the NFA Awards 2027.</p>",
+    )
+    _, findings = read_bundle(
+        demo, "Who won the men's club award at the Meridian prize?", seed, [source]
+    )
+    assert findings["status"] == "insufficient"
 
 
 def test_question_codes_do_not_forward_free_text(monkeypatch, demo):
@@ -350,6 +431,74 @@ def test_question_codes_do_not_forward_free_text(monkeypatch, demo):
     )
     with pytest.raises(ValueError, match="invalid question focus"):
         QueryFocus.from_argument("1,fr,free-user-text")
+
+
+@pytest.mark.parametrize(
+    ("question", "language", "body", "needle"),
+    [
+        (
+            "Which company built the CSO-3 satellite?",
+            "fr",
+            "La société Aster a construit le satellite CSO-3 pour la mission Horizon.",
+            "Aster",
+        ),
+        (
+            "Quelle entreprise a construit le satellite CSO-3 ?",
+            "en",
+            "The company Aster built the CSO-3 satellite for the Horizon mission.",
+            "Aster",
+        ),
+        (
+            "Who approved the Riverton bridge budget in 2024?",
+            "fr",
+            "Le conseil de Riverton a approuvé le budget du pont en 2024.",
+            "Le conseil",
+        ),
+        (
+            "Qui a approuvé le budget du pont de Riverton en 2024 ?",
+            "en",
+            "The council approved the Riverton bridge budget in 2024.",
+            "The council",
+        ),
+        (
+            "Why did Norview close the school?",
+            "en",
+            "Norview closed the school after engineers found a crack in the main beam.",
+            "crack",
+        ),
+        (
+            "Pourquoi Norview a-t-elle fermé l’école ?",
+            "fr",
+            "Norview a fermé l’école après la découverte d’une fissure dans une poutre.",
+            "fissure",
+        ),
+        (
+            "Who approved the Riverton bridge budget in 2024?",
+            "fr",
+            "Le conseil de Riverton a approuvé le budget de l’école en 2024.",
+            None,
+        ),
+        (
+            "Qui a approuvé le budget du pont de Riverton en 2024 ?",
+            "en",
+            "The council approved the Riverton bridge budget in 2023.",
+            None,
+        ),
+    ],
+)
+def test_research_leads_outside_specialized_topics(
+    monkeypatch, demo, question, language, body, needle
+):
+    seed = capture(
+        monkeypatch, SEED, "Public records and local decisions", f"<p>{body}</p>", language=language
+    )
+    bundle, findings = read_bundle(demo, question, seed)
+    if needle:
+        assert findings["status"] == "partial"
+        assert needle in findings["passages"][0]["span"]["quote"]
+    else:
+        assert findings["status"] == "insufficient"
+    assert bundle["evidence_requests"]["requests"] == []
 
 
 def test_french_metadata_and_numbers():
@@ -474,11 +623,12 @@ def test_question_snapshot_and_request_route_survive_contribution(monkeypatch, d
         v2 = client.get(f"{base}/versions/2", headers=headers()).json()
         assert_published_request_links(v2)
         sidecar2 = v2["question_findings"]
-        assert sidecar2["status"] == "sufficient"
+        assert sidecar2["status"] == "partial"
         assert sidecar2["question_ref"] == sidecar1["question_ref"]
         assert sidecar2["version_record_id"] != sidecar1["version_record_id"]
         assert sidecar2["machine_version_id"] != sidecar1["machine_version_id"]
-        assert sidecar2["actionable_request_ids"] == []
+        assert "Northport Athletic" in sidecar2["passages"][0]["span"]["quote"]
+        assert len(sidecar2["actionable_request_ids"]) <= 1
         _, contribution = client.get(f"{base}/versions", headers=headers()).json()["versions"]
         assert contribution["version_record_id"] == sidecar2["version_record_id"]
         assert contribution["evidence_request_id"] == request_id

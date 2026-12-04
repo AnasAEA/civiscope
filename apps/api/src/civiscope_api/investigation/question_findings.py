@@ -1,4 +1,4 @@
-"""Read exact saved passages against a bounded question scope."""
+"""Retrieve exact saved passages for a citizen question."""
 
 import re
 from collections.abc import Iterable
@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from time import monotonic
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -20,6 +19,7 @@ from civiscope_api.acquisition.question_focus import (
     market,
     months,
     navigation,
+    question_terms,
 )
 from civiscope_api.acquisition.urls import origin_of
 from civiscope_api.claim_comparison.semantic.models import Encoder
@@ -160,7 +160,8 @@ _EVENT_NAME = re.compile(
     r"\b(?:[A-ZÀ-Þ][\wÀ-ÿ’-]+\s+){1,3}(?:Awards|Cup|Prize|Championships)\b|\b(?:Prix|Coupe)\s+[A-ZÀ-Þ][\wÀ-ÿ’-]+\b"
 )
 _FOCUS_ENTITY = re.compile(
-    r"\b(?:[A-Z]{2,}(?:\s+[A-Z]{2,})+|[A-ZÀ-Þ][a-zà-ÿ]+(?:[- ][A-ZÀ-Þ][a-zà-ÿ]+)+|"
+    r"\b(?:[A-Z]{2,}(?:\s+[A-Z]{2,})+|[A-ZÀ-Þ][a-zà-ÿ]*[ -]\d+|"
+    r"[A-ZÀ-Þ][a-zà-ÿ]+(?:[- ][A-ZÀ-Þ][a-zà-ÿ]+)+|"
     r"[A-ZÀ-Þ][a-zà-ÿ]{2,})\b"
 )
 _QUESTION_WORDS = frozenset(
@@ -170,10 +171,18 @@ _QUESTION_WORDS = frozenset(
         "when",
         "where",
         "how",
+        "de",
+        "en",
+        "quel",
+        "quelle",
         "did",
         "does",
         "was",
         "were",
+        "which",
+        "can",
+        "est-ce",
+        "dans",
         "is",
         "l",
         "le",
@@ -182,10 +191,7 @@ _QUESTION_WORDS = frozenset(
         "ou",
         "qui",
         "quand",
-        "quel",
-        "quelle",
         "combien",
-        "en",
         "from",
         "in",
         "of",
@@ -210,7 +216,53 @@ _QUESTION_WORDS = frozenset(
     ]
 )
 _PROPER_NAME = re.compile(r"^([A-ZÀ-Þ][\w’-]+(?:[ -][A-ZÀ-Þ][\w’-]+){1,3})\b")
-_BASELINE_RANGE = re.compile(r"\b(?:18|19|20)\d{2}\s*[–-]\s*(?:18|19|20)\d{2}\b")
+_PREINDUSTRIAL = re.compile(r"\b(?:pre[- ]?industri\w*|1850\s*[-–—]\s*1900)\b")
+_YEAR_RANGE = re.compile(
+    r"\b(?:18|19|20)\d{2}\s*(?:[-–—/]\s*|(?:to|a|et|and)\s+)"
+    r"(?:\d{2}|(?:18|19|20)\d{2})\b"
+)
+_GLOBAL = re.compile(r"\b(?:global\w*|worldwide|mondial\w*|(?:du|the) globe|earth.s surface)\b")
+_TEMPERATURE_QUESTION_WORDS = re.compile(
+    r"\b(?:a|above|an|average|by|combien|d|de|did|du|earth|en|est|exceed(?:ed)?|far|from|"
+    r"global\w*|globe|how|in|la|le|les|level|moyenn?e?|mondial\w*|of|point|preindustrial|s|"
+    r"surface|t|temperatur\w*|the|to|values|valeurs|warmer|was|were|ecart|niveau|"
+    r"elle|depasse\w*|par|rapport|sur)\b"
+)
+_AWARD_REFERENCE = re.compile(
+    r"(?:\b(?:whether|wether|did|does|est-ce que|l'equipe|the team)\b)"
+    r"(?:[ '–-]*(?:whether|wether|did|does|the|le|la|l'equipe|equipe|team|men|women|"
+    r"masculin\w*|feminin\w*|male|female|a|t|elle|il|win|won|gagn\w*|remport\w*))*[ ?.!]*"
+)
+_QUESTION_ALIASES = {
+    word: group[0]
+    for group in (
+        ("approve", "approved", "approval", "approuve", "approuvee", "approbation"),
+        ("build", "built", "construction", "construit", "construite"),
+        ("close", "closed", "closure", "ferme", "fermee", "fermeture"),
+        ("publish", "published", "publiant", "publie", "publiee", "publication"),
+        ("cost", "cout", "coute", "coutait"),
+        ("price", "prices", "prix"),
+        ("company", "compagnie", "entreprise", "societe"),
+        ("council", "conseil"),
+        ("school", "ecole"),
+        ("bridge", "pont"),
+        ("engineer", "ingenieur"),
+        ("open", "opened", "opening", "ouvre", "ouvert", "ouverte", "ouverture"),
+    )
+    for word in group
+}
+_EVENT_QUALIFIERS = tuple(
+    re.compile(r"\b(?:" + group + r")\b")
+    for group in (
+        r"first|premier\w*|1st|1er",
+        r"second|deuxieme|2nd|2e",
+        r"inaugural\w*|maiden",
+        r"commercial\w*",
+        r"gallery|galerie",
+        r"museum|musee",
+        r"to the public|to visitors|au public|aux visiteurs",
+    )
+)
 _DAY = re.compile(r"\b\d{1,2}(?:er|st|nd|rd|th)?\s+\w+|\b\w+\s+\d{1,2}(?:st|nd|rd|th)?\b")
 _METRIC_NUMBER = re.compile(
     r"(?<!\w)([+−-]?(?:\d{1,3}(?:[ \u00a0\u202f,.]\d{3})+(?:[,.]\d+)?|\d+(?:[,.]\d+)?))"
@@ -218,8 +270,8 @@ _METRIC_NUMBER = re.compile(
     re.I,
 )
 _INDEX_COMPONENT = re.compile(
-    r"\b(?:gasoline|grocery|groceries|shelter|energy|food|fuel|essence|carburant\w*|"
-    r"logement\w*|aliment\w*|energie)\b"
+    r"\b(?:gasoline|grocery|groceries|shelter|energ\w*|food|fuel|essence|carburant\w*|"
+    r"logement\w*|aliment\w*|hicp|ipch|cpih|harmoni[sz]\w*|housing|services|transport)\b"
 )
 _MEASURE = re.compile(
     r"\b(?:increas\w*|rose|rise|fell|declin\w*|decreas\w*|stood at|was|up|down|"
@@ -285,11 +337,15 @@ def normalize_amount(number: str, language: str) -> Decimal | None:
         return None
 
 
-def _named_topics(question: str, seed: ArtifactVersion) -> tuple[str, ...]:
-    names = [fold(m[0]) for m in _FOCUS_ENTITY.finditer(question)]
-    possible = tuple(dict.fromkeys(n for n in names if n not in _QUESTION_WORDS and not facets(n)))
-    seed_text = fold(f"{seed.title or ''} {seed.text[:2300]}")
-    return tuple(name for name in possible if name in seed_text) or possible
+def _named_topics(question: str) -> tuple[str, ...]:
+    names = (fold(match[0]) for match in _FOCUS_ENTITY.finditer(question))
+    return tuple(
+        dict.fromkeys(name for name in names if name not in _QUESTION_WORDS and not facets(name))
+    )
+
+
+def _contains(text: str, name: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text))
 
 
 def _event(text: str) -> str:
@@ -309,16 +365,25 @@ class Scope:
     months: frozenset[int]
     event: str
     names: tuple[str, ...]
-    seed: ArtifactVersion
     markets: frozenset[str]
+    qualifiers: tuple[re.Pattern, ...]
 
     @classmethod
     def from_question(cls, question: str, seed: ArtifactVersion) -> "Scope":
-        focus = QueryFocus.from_question(question).for_seed(seed)
+        focus = QueryFocus.from_question(question)
         cues = focus.cues
-        title = seed.title or ""
-        seed_context = f"{title} {seed.text[:850]}"
-        event = _event(question) or _event(seed_context)
+        normalized = fold(question)
+        event = _event(question)
+        years = set(YEAR.findall(_PREINDUSTRIAL.sub("", normalized)))
+        if not event and _AWARD_REFERENCE.fullmatch(normalized):
+            # A reference such as "the men's team" can point to the seed's award.
+            # An explicit question about a different subject cannot.
+            title = seed.title or ""
+            event = _event(f"{title} {seed.text[:850]}")
+            if event:
+                focus = focus.for_seed(seed)
+                years.update(YEAR.findall(title))
+        kind = "unknown"
         if "winner" in cues and event:
             kind = "award"
         elif cues & {"cpi", "temperature"} and cues & {
@@ -331,25 +396,12 @@ class Scope:
             kind = "measure"
         elif cues & {"launch", "reopen"} and cues & {"place", "time"}:
             kind = "event"
-        else:
-            kind = "unknown"
-        years = set(YEAR.findall(_BASELINE_RANGE.sub("", question)))
-        if not years and kind in {"award", "measure"}:
-            public_years = YEAR.findall(title) or YEAR.findall(seed_context)
-            if public_years:
-                years.add(public_years[0])
-            elif seed.declared_published_at and seed.declared_published_at.parsed:
-                years.add(str(seed.declared_published_at.parsed.year))
-        names = _named_topics(question, seed) if kind == "event" else ()
+        names = _named_topics(question) if kind == "event" else ()
         markets = market(question) if kind == "measure" and "cpi" in cues else frozenset()
-        return cls(focus, kind, frozenset(years), months(question), event, names, seed, markets)
-
-
-@dataclass(frozen=True, slots=True)
-class Match:
-    unit: Unit
-    value: str | None
-    direct: bool
+        qualifiers = tuple(pattern for pattern in _EVENT_QUALIFIERS if pattern.search(normalized))
+        return cls(
+            focus, kind, frozenset(years), months(question), event, names, markets, qualifiers
+        )
 
 
 def _blocks(run: InvestigationRunResult, art: ArtifactVersion) -> list[Unit]:
@@ -391,72 +443,49 @@ def _award_axis(text: str, scope: Scope) -> bool:
     )
 
 
-def _winner(
+def _award_passage(
     unit: Unit, scope: Scope, next_block: Unit | None, previous_sentence: Unit | None
-) -> Match | None:
+) -> Unit | None:
     normalized = fold(unit.text)
     if not _award_axis(unit.text, scope) or not _AWARD_LABEL.search(normalized):
         return None
+    local_event = _event(unit.text)
+    if local_event and local_event != scope.event:
+        return None
     if _NOMINEE.search(normalized) or _NO_RESULT.search(normalized):
-        return Match(unit, None, False)
+        return unit
     if (
         next_block
+        and not metadata(next_block.text)
         and next_block.end - unit.start <= MAX_SPAN
         and _WINNER_ROW.match(fold(next_block.text))
-    ) and not unit.artifact.text[unit.end : next_block.start].strip():
-        value = _WINNER_ROW.match(fold(next_block.text))[1]
-        return Match(Unit(unit.artifact, unit.start, next_block.end), _winner_name(value), True)
-    label = re.match(r"^(.{12,130}?)\s*[:–-]\s*(.{3,100})$", normalized)
-    if label and _award_axis(label[1], scope):
-        value = _winner_name(label[2])
-        ambiguous = (
-            r"\b(?:could|contenders?|pretendants?|poll|will|who|prediction|guide|"
-            r"retour|qui|remport\w*)\b"
-        )
-        if value and not (_NOMINEE.search(value) or re.search(ambiguous, value)):
-            return Match(unit, value, True)
+        and not unit.artifact.text[unit.end : next_block.start].strip()
+    ):
+        return Unit(unit.artifact, unit.start, next_block.end)
     if win := _WIN.search(normalized):
         before = normalized[: win.start()].strip()
-        if before.startswith(("le club ", "the club ", "it", "ils", "elle")):
-            if previous_sentence and (named := _PROPER_NAME.match(previous_sentence.text)):
-                between = unit.artifact.text[previous_sentence.end : unit.start]
-                if not between.strip() and unit.end - previous_sentence.start <= MAX_SPAN:
-                    return Match(
-                        Unit(unit.artifact, previous_sentence.start, unit.end), fold(named[1]), True
-                    )
-            return Match(unit, None, False)
-        if not before:
-            return Match(unit, None, False)
-        value = _winner_name(before)
         if (
-            value
-            and len(value.split()) <= 7
-            and not re.search(r"\b(?:manager|coach|claimed|said|according|dit|declare)\b", value)
+            before.startswith(("le club ", "the club ", "it ", "ils ", "elle "))
+            and previous_sentence
+            and _PROPER_NAME.match(previous_sentence.text)
+            and not unit.artifact.text[previous_sentence.end : unit.start].strip()
+            and unit.end - previous_sentence.start <= MAX_SPAN
         ):
-            return Match(unit, value, True)
-    return Match(unit, None, False)
-
-
-def _winner_name(text: str) -> str:
-    return re.sub(r"^(?:the |l'|la |le )", "", text.split("(", 1)[0].strip(" .:'’–-"))
+            return Unit(unit.artifact, previous_sentence.start, unit.end)
+        return unit
+    if re.match(r"^.{12,130}?\s*[:–-]\s*[^?]{3,100}$", normalized):
+        return unit
+    return None
 
 
 def _temporal(unit: Unit, scope: Scope) -> bool:
-    art = unit.artifact
-    title = art.title or ""
-    local_years = set(YEAR.findall(_BASELINE_RANGE.sub("", unit.text)))
-    title_years = set(YEAR.findall(_BASELINE_RANGE.sub("", title)))
-    if scope.years and not scope.years <= (local_years or title_years):
-        declared = art.declared_published_at
-        if (
-            local_years
-            or title_years
-            or not (declared and declared.parsed and scope.years == {str(declared.parsed.year)})
-        ):
-            return False
+    title = unit.artifact.title or ""
+    local_years = set(YEAR.findall(_PREINDUSTRIAL.sub("", fold(unit.text))))
+    title_years = set(YEAR.findall(_PREINDUSTRIAL.sub("", fold(title))))
     if scope.kind == "measure":
-        # The rate reader scopes month mentions to the amount, excluding release dates.
-        return True
+        return "temperature" in scope.focus.cues or (local_years or title_years) == scope.years
+    if scope.years and not scope.years <= (local_years or title_years):
+        return False
     local_months = months(unit.text)
     return not scope.months or scope.months <= (local_months or months(title))
 
@@ -484,27 +513,24 @@ def _rate_month(unit: Unit, before: str, after: str, wanted: frozenset[int]) -> 
     return wanted == months(unit.artifact.title or "")
 
 
-def _measure(unit: Unit, scoped: Unit, scope: Scope) -> Match | None:
+def _measure_passage(unit: Unit, scope: Scope) -> bool:
     asked = scope.focus.cues
     found = facets(unit.text)
+    normalized = fold(unit.text)
     if not asked & found & {"cpi", "temperature"} or unit.text.rstrip().endswith("?"):
-        return None
-    if scope.markets:
-        here = market(unit.text)
-        source = market(f"{unit.artifact.title or ''} {unit.artifact.text[:600]}")
-        host = urlsplit(unit.artifact.source_url).hostname or ""
-        if not source and host.endswith((".gc.ca", ".canada.ca")):
-            source = {"canada"}
-        if not scope.markets <= (here or source):
-            return None
+        return False
+    if len(scope.years) != 1 or _YEAR_RANGE.search(_PREINDUSTRIAL.sub("", normalized)):
+        return False
     match = _METRIC_NUMBER.search(unit.text)
     if not match:
-        return None
+        return False
     before = fold(unit.text[: match.start()])
     after = fold(unit.text[match.end() :])
     if _EXPECTED.search(before) or _NO_RESULT.search(before) or not _MEASURE.search(before):
-        return None
-    # Bound scope to this amount, ahead of any comparison, forecast or secondary figure.
+        return False
+    if normalize_amount(match[1], unit.artifact.language or scope.focus.language) is None:
+        return False
+    # Inspect the clause around this amount, ahead of any secondary figure.
     tail = re.split(
         r"[,;]\s*(?:but|however|following|after|when|while|down|up from|"
         r"compared|mais|contre|en baisse)|"
@@ -512,77 +538,92 @@ def _measure(unit: Unit, scoped: Unit, scope: Scope) -> Match | None:
         r"\b(?:forecast|expected|previous|attendu|previs\w*|comparativement)\b",
         after,
     )[0]
-    if not _rate_month(unit, before, tail, scope.months):
-        return None
-    if "cpi" in asked and re.match(r"^\s+(?:above|below|au-dessus|en dessous)", tail):
-        return None
-    local = facets(f"{before} {tail}")
-    if "cpi" in asked and "core" not in asked and _INDEX_COMPONENT.search(before):
-        return None
-    required = (asked & _QUALIFIERS) - {"headline"}
-    if "core" in local and "core" not in asked:
-        return None
-    if any(
-        (opposite & required and (opposite - required) & local)
-        for opposite in ({"monthly", "annual"}, {"adjusted", "unadjusted"})
+    local = f"{before} {tail}"
+    if (
+        not scope.months
+        or not _rate_month(unit, before, tail, scope.months)
+        or _INDEX_COMPONENT.search(before)
+        or re.match(r"^\s+(?:above|below|au-dessus|en dessous)", tail)
     ):
-        return None
-    context = scoped.artifact.text[scoped.start : unit.start]
-    context_cues = facets(context)
-    if not required <= local:
-        # The previous sentence can supply the cadence when it discusses the same series.
-        if not required <= local | (context_cues & {"monthly", "annual"}):
-            return Match(unit, None, False)
-        if "core" in context_cues or not context_cues & {"cpi", "headline"}:
-            return Match(unit, None, False)
-    if "temperature" in asked and not re.search(
-        r"(?:1850[–-]1900|pre.?industrial|preindustriel)", fold(unit.text)
-    ):
-        return Match(unit, None, False)
-    value = normalize_amount(match[1], unit.artifact.language or scope.focus.language)
-    if value is not None and re.search(
-        r"\b(?:fell|down|declined|decreased|baisse\w*|recul\w*|diminu\w*)\b", before
-    ):
-        value = -abs(value)
-    if value is None or "forecast" in asked:
-        return Match(unit, None, False)
-    unit_key = fold(match[2]).replace(" ", "") if "°" in match[2] else "%"
-    return Match(unit if required <= local else scoped, f"{value.normalize()}{unit_key}", True)
+        return False
+    here = market(unit.text[: match.start()])
+    if here != scope.markets:
+        return False
+    local_cues = facets(local)
+    if (asked & _QUALIFIERS) - {"headline"} - local_cues:
+        return False
+    if local_cues & ({"adjusted", "unadjusted"} - asked) and asked & {"adjusted", "unadjusted"}:
+        return False
+    return ("core" in local_cues) == ("core" in asked)
 
 
-def _event_fact(unit: Unit, scope: Scope) -> Match | None:
+def _temperature_passage(unit: Unit, scope: Scope) -> Unit | None:
+    match = _METRIC_NUMBER.search(unit.text)
+    if not match or not match[2].startswith("°") or len(scope.years) != 1:
+        return None
+    comparison = re.search(
+        r"[,;]\s*(?:after|following|compared|après|contre|comparativement)\b",
+        unit.text[match.end() :],
+        flags=re.I,
+    )
+    end = match.end() + comparison.start() if comparison else len(unit.text)
+    normalized = fold(unit.text[:end])
+    scope_text = _PREINDUSTRIAL.sub("", normalized)
+    if (
+        not _GLOBAL.search(normalized)
+        or not _PREINDUSTRIAL.search(normalized)
+        or _EXPECTED.search(normalized)
+        or _NO_RESULT.search(normalized)
+        or _YEAR_RANGE.search(scope_text)
+        or set(YEAR.findall(scope_text)) != scope.years
+    ):
+        return None
+    return Unit(unit.artifact, unit.start, unit.start + end)
+
+
+def _literal_terms(text: str) -> frozenset[str]:
+    terms = question_terms(text)
+    components = {
+        piece for term in terms for piece in term.split("-") if piece in _QUESTION_ALIASES
+    }
+    return frozenset(_QUESTION_ALIASES.get(term, term) for term in terms | components)
+
+
+def _event_passage(unit: Unit, scope: Scope) -> bool:
     normalized = fold(unit.text)
     cues = scope.focus.cues
-    if not scope.names or not any(name in normalized for name in scope.names):
-        return None
+    if not scope.names or not all(_contains(normalized, name) for name in scope.names):
+        return False
     if (
         _NO_RESULT.search(normalized)
         or not _ACTUAL.search(normalized)
         or not facets(unit.text) & cues & {"launch", "reopen"}
+        or not all(pattern.search(normalized) for pattern in scope.qualifiers)
     ):
-        return None
-    has_date = bool(months(unit.text) and _DAY.search(normalized))
-    if ("place" in cues and not _LOCATION.search(normalized)) or ("time" in cues and not has_date):
-        return Match(unit, None, False)
-    return Match(unit, None, True)
+        return False
+    if "place" in cues and not _LOCATION.search(normalized):
+        return False
+    return "time" not in cues or bool(months(unit.text) and _DAY.search(normalized))
 
 
-def _matches(
-    run: InvestigationRunResult, scope: Scope, artifacts: tuple[ArtifactVersion, ...]
-) -> list[Match]:
+def _candidates(
+    run: InvestigationRunResult,
+    scope: Scope,
+    artifacts: tuple[ArtifactVersion, ...],
+    literal_terms: frozenset[str],
+) -> list[Unit]:
     selected = []
     seen: set[tuple[str, str]] = set()
     for art in artifacts[:MAX_ARTIFACTS]:
         if navigation(art.source_url):
             continue
-        if scope.kind == "award" and scope.event not in _event_key(
-            f"{art.title or ''} {art.text[:600]}"
+        if scope.kind == "award" and not _contains(
+            _event_key(f"{art.title or ''} {art.text[:600]}"), scope.event
         ):
             continue
         blocks = _blocks(run, art)
         for i, block in enumerate(blocks):
             after = blocks[i + 1] if i + 1 < len(blocks) else None
-            before = blocks[i - 1] if i > 0 else None
             previous_sentence = None
             for unit in sentences(block):
                 preceding = previous_sentence
@@ -592,120 +633,92 @@ def _matches(
                 if not _temporal(unit, scope):
                     continue
                 if scope.kind == "award":
-                    match = (
-                        _winner(unit, scope, after, preceding)
-                        if art.version_id != scope.seed.version_id or _event(unit.text)
+                    lead = _award_passage(unit, scope, after, preceding)
+                elif scope.kind == "measure":
+                    if "temperature" in scope.focus.cues:
+                        lead = _temperature_passage(unit, scope)
+                    else:
+                        lead = unit if _measure_passage(unit, scope) else None
+                elif scope.kind == "event":
+                    lead = unit if _event_passage(unit, scope) else None
+                else:
+                    # For other topics every explicit term must occur in the same quote.
+                    lead = (
+                        unit
+                        if not unit.text.endswith("?")
+                        and literal_terms <= _literal_terms(unit.text)
                         else None
                     )
-                elif scope.kind == "measure":
-                    match = _measure(unit, unit, scope)
-                    before = preceding or before
-                    if (
-                        (not match or not match.direct)
-                        and before
-                        and unit.end - before.start <= MAX_SPAN
-                    ) and not art.text[before.end : unit.start].strip():
-                        match = _measure(unit, Unit(art, before.start, unit.end), scope) or match
-                else:
-                    match = _event_fact(unit, scope) if scope.kind == "event" else None
-                if match is None or not match.unit.text.strip():
+                if lead is None:
                     continue
-                key = (art.version_id, fold(match.unit.text))
+                key = (art.version_id, fold(lead.text))
                 if key not in seen:
                     seen.add(key)
-                    selected.append(match)
-            if len(selected) >= MAX_CANDIDATES:
-                return selected[:MAX_CANDIDATES]
+                    selected.append(lead)
+                    if len(selected) == MAX_CANDIDATES:
+                        return selected
     return selected
 
 
-def _incompatible(first: Match, second: Match) -> bool:
-    if not first.value or not second.value or first.value == second.value:
-        return False
-    if first.unit.artifact.artifact_id == second.unit.artifact.artifact_id:
-        return False
-    if first.value.endswith(("%", "°c", "°f")):
-        return (
-            first.value[-2:] == second.value[-2:]
-            if "°" in first.value
-            else second.value.endswith("%")
-        )
-    a, b = first.value.split(), second.value.split()
-    initials_a = "".join(word[0] for word in a)
-    initials_b = "".join(word[0] for word in b)
-    return not (set(a) & set(b) or initials_a == "".join(b) or initials_b == "".join(a))
-
-
-def rank_question(
+def retrieve_question_passages(
     run: InvestigationRunResult,
     artifacts: tuple[ArtifactVersion, ...],
     question: str,
     encoder: Encoder | None,
     deadline: float,
-) -> tuple[Status, Reason, tuple[QuestionPassage, ...]]:
+) -> tuple[EvidenceSpan, ...] | None:
+    """Rank saved passages for reading. None means retrieval was unavailable."""
     if encoder is None or monotonic() >= deadline:
-        return "insufficient", "retrieval_unavailable", ()
+        return None
     seed = seed_artifact(run, artifacts)
     if seed is None:
-        return "insufficient", "no_direct_passage", ()
+        return ()
     scope = Scope.from_question(question, seed)
-    matches = _matches(run, scope, artifacts)
-    if not matches:
-        return "insufficient", "no_direct_passage", ()
+    literal_terms = frozenset()
+    if scope.kind == "unknown":
+        literal_terms = _literal_terms(question)
+        if sum(any(char.isalpha() for char in term) for term in literal_terms) < 2:
+            return ()
+    if scope.kind == "measure":
+        asked = scope.focus.cues
+        if "forecast" in asked or _INDEX_COMPONENT.search(fold(question)):
+            return ()
+        if "cpi" in asked and len(scope.markets) != 1:
+            return ()
+        if "temperature" in asked:
+            normalized = fold(question)
+            if not _PREINDUSTRIAL.search(normalized):
+                return ()
+            scope_words = _TEMPERATURE_QUESTION_WORDS.sub("", _PREINDUSTRIAL.sub("", normalized))
+            if re.search(r"[^\W\d_]", scope_words):
+                return ()
+    candidates = _candidates(run, scope, artifacts, literal_terms)
     if monotonic() >= deadline:
-        return "insufficient", "retrieval_unavailable", ()
+        return None
+    if not candidates:
+        return ()
     query = encoder.embed([f"query: {question} {scope.event}"])[0]
     ranked = []
-    for begin in range(0, len(matches), 16):
+    for begin in range(0, len(candidates), 16):
         if monotonic() >= deadline:
-            return "insufficient", "retrieval_unavailable", ()
-        batch = matches[begin : begin + 16]
-        scores = encoder.embed([f"passage: {item.unit.text}" for item in batch]) @ query
+            return None
+        batch = candidates[begin : begin + 16]
+        scores = encoder.embed([f"passage: {unit.text}" for unit in batch]) @ query
         ranked.extend(zip(scores, batch, strict=True))
     if monotonic() >= deadline:
-        return "insufficient", "retrieval_unavailable", ()
-    organizer = scope.event.split(" ", 1)[0] if scope.kind == "award" else ""
+        return None
 
-    def rank(row):
-        score, match = row
-        host = urlsplit(match.unit.artifact.source_url).hostname or ""
-        # Prefer an organizer-shaped domain after checking the passage scope. This is
-        # a ranking hint, with no identity or independence claim attached.
-        organizer_match = (
-            len(organizer) >= 3 and organizer in host.removeprefix("www.").split(".")[0]
-        )
-        return not organizer_match, -score
-
-    ordered = [match for _, match in sorted(ranked, key=rank)]
-    direct = [match for match in ordered if match.direct]
-    conflict = next(
-        (
-            (first, other)
-            for i, first in enumerate(direct)
-            for other in direct[i + 1 :]
-            if _incompatible(first, other)
-        ),
-        None,
-    )
-    if conflict:
-        status, chosen = "conflicting", list(conflict)
-    elif direct:
-        status, chosen = "sufficient", direct
-    else:
-        status, chosen = "partial", ordered
     passages = []
     shown: set[str] = set()
     sources: set[str] = set()
-    for match in chosen:
-        unit = match.unit
+    for _, unit in sorted(ranked, key=lambda row: -row[0]):
         key = fold(unit.text)
         source = origin_of(unit.artifact.source_url)
-        if key in shown or (not conflict and source in sources):
+        if key in shown or source in sources:
             continue
-        span = unit.artifact.span(unit.start, unit.end)
-        passages.append(QuestionPassage(role="answer" if match.direct else "context", span=span))
+        passages.append(unit.artifact.span(unit.start, unit.end))
         shown.add(key)
         sources.add(source)
         if len(passages) >= MAX_ITEMS:
             break
-    return status, _REASON[status], tuple(passages)
+    return tuple(passages)

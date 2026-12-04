@@ -62,7 +62,8 @@ from civiscope_api.gaps.rules import AddressedContribution
 from civiscope_api.investigation.question_findings import (
     QuestionContext,
     QuestionFindings,
-    rank_question,
+    QuestionPassage,
+    retrieve_question_passages,
 )
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
@@ -299,11 +300,11 @@ def _bundle_from_publication(
         response = requests_output.model_dump(mode="json")
         origin = _COMMAND_STARTED or monotonic() - (perf_counter() - started)
         if question is not None:
-            status, reason, passages = "insufficient", "retrieval_unavailable", ()
+            passages = None
             deadline = min(origin + 19, monotonic() + 14)
             try:
                 encoder = comparator_from_env().models.encoder
-                status, reason, passages = rank_question(
+                passages = retrieve_question_passages(
                     run,
                     tuple(published.values()),
                     question.question,
@@ -317,9 +318,17 @@ def _bundle_from_publication(
                 question_ref=question.question_ref,
                 version_record_id=record_id,
                 machine_version_id=version.machine_version_id,
-                status=status,
-                reason=reason,
-                passages=passages,
+                status="partial" if passages else "insufficient",
+                reason=(
+                    "retrieval_unavailable"
+                    if passages is None
+                    else "scope_incomplete"
+                    if passages
+                    else "no_direct_passage"
+                ),
+                passages=tuple(
+                    QuestionPassage(role="context", span=span) for span in (passages or ())
+                ),
             )
             requests_output = project_question_requests(
                 run, question, findings, requests_output, previous_requests
