@@ -80,7 +80,7 @@ export type SubmissionPhaseStep = {
   id: SubmissionPhaseId;
   label: string;
   description: string;
-  state: "pending" | "active" | "done";
+  state: "pending" | "active" | "done" | "failed" | "cancelled" | "skipped" | "unknown";
 };
 
 const PHASE_ORDER: readonly SubmissionPhaseId[] = ["queued", "collecting", "analyzing", "finished"];
@@ -343,21 +343,45 @@ export function clearSubmissionDraft(): void {
   }
 }
 
-export function buildSubmissionPhases(job: Pick<LiveJobSummary, "phase" | "state">, tr: Translator): SubmissionPhaseStep[] {
-  const activeIndex = Math.max(0, PHASE_ORDER.indexOf(job.phase));
-  const terminalSuccess = job.state === "complete" || job.state === "partial";
-  return PHASE_ORDER.map((id, index) => {
-    let state: SubmissionPhaseStep["state"];
-    if (terminalSuccess || index < activeIndex) {
-      state = "done";
-    } else if (index === activeIndex) {
-      state = "active";
-    } else {
-      state = "pending";
+function submissionPhaseStates(job: Pick<LiveJobSummary, "phase" | "state" | "error">): SubmissionPhaseStep["state"][] {
+  if (job.state === "complete" || job.state === "partial") return PHASE_ORDER.map(() => "done");
+
+  if (job.state === "failed") {
+    switch (job.error) {
+      case "seed_unavailable":
+        return ["done", "failed", "skipped", "skipped"];
+      case "collecting_failed":
+      case "collecting_timeout":
+        // A collector launch can be rejected while the job is still queued.
+        return [job.phase === "collecting" ? "done" : "unknown", "failed", "skipped", "skipped"];
+      case "analyzing_failed":
+      case "analyzing_timeout":
+        // A callback moves the job into analysis before the gateway validates the capture.
+        return ["done", "unknown", "failed", "skipped"];
     }
+  }
+
+  const interruption = job.state === "failed" || job.state === "cancelled" ? job.state : null;
+  if (job.phase === "finished") {
+    // The gateway replaces the last phase with "finished" even when a run stops early.
+    return ["unknown", "unknown", "unknown", interruption ? "skipped" : "pending"];
+  }
+
+  const current = PHASE_ORDER.indexOf(job.phase);
+  return PHASE_ORDER.map((id, index) => {
+    if (index < current) return id === "collecting" ? "unknown" : "done";
+    if (index === current) return interruption ?? "active";
+    return interruption ? "skipped" : "pending";
+  });
+}
+
+export function buildSubmissionPhases(job: Pick<LiveJobSummary, "phase" | "state" | "error">, tr: Translator): SubmissionPhaseStep[] {
+  const states = submissionPhaseStates(job);
+  return PHASE_ORDER.map((id, index) => {
+    const state = states[index];
     return {
       id,
-      label: tr.t(PHASE_COPY[id].label),
+      label: tr.t(id === "finished" && state !== "done" ? "submit.phase.publish.label" : PHASE_COPY[id].label),
       description: tr.t(PHASE_COPY[id].description),
       state,
     };

@@ -63,38 +63,44 @@ export function SiteHeader({
     }
   }
 
-  const mobileActions = [
-    ...(secondary ? [secondary] : []),
-    ...(!user && cta ? [cta] : []),
-  ];
+  const showSignOut = Boolean(user && citizenConfig && pathname !== "/dashboard");
+  const signIn = !user ? cta : undefined;
+
+  function renderActions(closeMenu: () => void) {
+    return (
+      <>
+        {secondary ? (
+          <Link href={secondary.href} onClick={closeMenu} className="whitespace-nowrap text-[15px] text-fg-2 transition-colors hover:text-fg">
+            {secondary.label}
+          </Link>
+        ) : null}
+        {showSignOut ? (
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => {
+              closeMenu();
+              void handleSignOut();
+            }}
+            className={cn(buttonVariants({ size: "sm", variant: "outline" }), "h-9 shrink-0 whitespace-nowrap px-4")}
+          >
+            {signingOut ? t("nav.signingOut") : t("nav.signOut")}
+          </button>
+        ) : signIn ? (
+          <Link href={signIn.href} onClick={closeMenu} className={cn(buttonVariants({ size: "sm" }), "h-9 shrink-0 whitespace-nowrap px-4")}>
+            {signIn.label}
+          </Link>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <header className={cn("cs-header site-header sticky top-0 z-40 text-fg", overlay && !scrolled && "on-dark is-top")}>
-      <div className="frame flex h-16 items-center gap-6 md:gap-10">
+      <div className="frame flex h-16 items-center gap-2 sm:gap-4 xl:gap-8">
         <Logo />
-        <PrimaryNavigation items={items} mobileActions={mobileActions} />
-        <div className="hidden items-center gap-4 sm:flex md:ml-auto">
-          {secondary ? (
-            <Link href={secondary.href} className="hidden text-[15px] text-fg-2 transition-colors hover:text-fg md:inline">
-              {secondary.label}
-            </Link>
-          ) : null}
-          {user && citizenConfig && pathname !== "/dashboard" ? (
-            <button
-              type="button"
-              disabled={signingOut}
-              onClick={() => void handleSignOut()}
-              className={cn(buttonVariants({ size: "sm", variant: "outline" }), "hidden h-9 px-4 sm:inline-flex")}
-            >
-              {signingOut ? t("nav.signingOut") : t("nav.signOut")}
-            </button>
-          ) : !user && cta ? (
-            <Link href={cta.href} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 sm:inline-flex")}>
-              {cta.label}
-            </Link>
-          ) : null}
-        </div>
-        <LocaleSwitch className="max-sm:ml-0" />
+        <PrimaryNavigation items={items} renderActions={secondary || showSignOut || signIn ? renderActions : undefined} />
+        <LocaleSwitch className="shrink-0" />
       </div>
     </header>
   );
