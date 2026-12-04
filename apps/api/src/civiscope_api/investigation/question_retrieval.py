@@ -102,9 +102,7 @@ def _is_low_value_label(text: str) -> bool:
     if stripped.isupper() and len(stripped) < 60 and not _HAS_DIGIT.search(stripped):
         return True
     return bool(
-        _COLON_LEADIN_RE.search(stripped)
-        and len(stripped) < 95
-        and not _HAS_DIGIT.search(stripped)
+        _COLON_LEADIN_RE.search(stripped) and len(stripped) < 95 and not _HAS_DIGIT.search(stripped)
     )
 
 

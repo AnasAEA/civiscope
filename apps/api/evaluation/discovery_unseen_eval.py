@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (captured snippets and report lines stay on one line)
 """Independent held-out acquisition evaluation of PR #195 (08744ae) vs baseline (4ac0b1f).
 
 Uses 10 completely unseen bilingual (FR/EN) cases outside CAF, inflation/CPI, climate/temperature,
@@ -14,7 +15,7 @@ import json
 import re
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,6 @@ from urllib.parse import urlsplit
 from civiscope_api.acquisition.collector import collect
 from civiscope_api.acquisition.fetch import Fetcher, FetchOutcome
 from civiscope_api.acquisition.network import public_boundary
-from civiscope_api.acquisition.public_links import PublicLinkSource
 from civiscope_api.acquisition.question_focus import QueryFocus
 from civiscope_api.acquisition.sources import Candidate, DiscoveryContext
 from civiscope_api.acquisition.urls import origin_of
