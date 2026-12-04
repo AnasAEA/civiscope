@@ -314,6 +314,11 @@ def test_default_off_does_not_run_fallback_on_unavailable_seed(monkeypatch):
         "https://www.nytimes.com/token/xyz987/france-unemployment.html",
         "https://www.nytimes.com/2025/11/14/alice@example.com-report.html",
         "https://www.nytimes.com/2025/11/14/550e8400-e29b-41d4-a716-446655440000.html",
+        # Non-editorial paths without any denylisted keyword must still fail closed.
+        "https://docs.civiscope-demo.org/files/jean-martin-medical-invoice",
+        "https://portal.civiscope-demo.org/s/confidential-client-memo-draft",
+        "https://www.nytimes.com/2025/11/14/world/jean-martin.html",
+        "https://www.nytimes.com/2025/11/14/world/JeanMartin_Report.html",
     ],
 )
 def test_opaque_and_sensitive_url_paths_fail_closed_with_zero_queries(url: str):

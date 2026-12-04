@@ -112,7 +112,34 @@ _BYPASS_ARCHIVE_HOSTS = frozenset(
     }
 )
 _HEX_OR_RANDOM_TOKEN = re.compile(r"^(?:[0-9a-f]{8,}|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)$", re.I)
-MIN_SLUG_TOKENS = 2
+_PUBLIC_EDITORIAL_SEGMENTS = frozenset(
+    {
+        "actualites",
+        "article",
+        "articles",
+        "bulletins",
+        "business",
+        "communiques",
+        "culture",
+        "economie",
+        "economy",
+        "europe",
+        "monde",
+        "news",
+        "news-release",
+        "politics",
+        "press-release",
+        "press-releases",
+        "science",
+        "sport",
+        "sports",
+        "statistiques",
+        "stories",
+        "story",
+        "world",
+    }
+)
+MIN_SLUG_TOKENS = 3
 
 ELIGIBLE_SEED_FAILURE_STATUSES = frozenset(
     {
@@ -174,20 +201,34 @@ def extract_public_url_slug(
         if years:
             year = years[0]
 
-    slug_segment = segments[-1]
+    slug_index = len(segments) - 1
     if (
-        slug_segment.lower() in {"index.html", "index.htm", "index.php", "amp"}
+        segments[slug_index].lower() in {"index.html", "index.htm", "index.php", "amp"}
         and len(segments) >= 2
     ):
-        slug_segment = segments[-2]
+        slug_index -= 1
+    prefix_segments = {seg.lower() for seg in segments[:slug_index]}
+    has_editorial_structure = bool(date_match) or bool(prefix_segments & _PUBLIC_EDITORIAL_SEGMENTS)
+    if not has_editorial_structure:
+        return (
+            (),
+            year,
+            month_idx,
+            "URL path does not positively establish public editorial structure",
+        )
+
+    slug_segment = segments[slug_index]
     slug = re.sub(r"\.[a-z0-9]{1,5}$", "", slug_segment, flags=re.I)
-    pieces = [piece for piece in re.split(r"[-_+.]+", slug) if piece]
+    if "-" not in slug or "_" in slug or any(ch.isupper() for ch in slug):
+        return (), year, month_idx, "URL slug is not a lowercase hyphenated editorial slug"
+
+    pieces = [piece for piece in slug.split("-") if piece]
     tokens: list[str] = []
     seen: set[str] = set()
     for piece in pieces:
         if _HEX_OR_RANDOM_TOKEN.match(piece):
             continue
-        if not re.fullmatch(r"[A-Za-zÀ-ÖØ-öø-ÿ]{3,24}", piece):
+        if not re.fullmatch(r"[a-zà-öø-ÿ]{3,24}", piece):
             continue
         low = piece.casefold()
         if low in _SLUG_STOP or low in seen:
@@ -196,7 +237,7 @@ def extract_public_url_slug(
         tokens.append(piece)
 
     if len(tokens) < MIN_SLUG_TOKENS:
-        return (), year, month_idx, "URL slug is opaque (fewer than 2 topic tokens)"
+        return (), year, month_idx, "URL slug has fewer than 3 public topic tokens"
     return tuple(tokens[:5]), year, month_idx, None
 
 

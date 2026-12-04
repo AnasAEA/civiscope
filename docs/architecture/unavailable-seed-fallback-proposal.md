@@ -25,12 +25,11 @@ Add a strictly opt-in fallback (`allow_unavailable_seed_fallback: bool = False` 
 
 ### 2. Privacy-preserving query generation (`unavailable_seed.py`)
 
-Because the seed was never fetched, queries are derived strictly from:
-1. **Scrubbed public URL path slug** (`extract_public_url_slug`):
-   - Rejects paths containing private/capability segments (`/private/`, `/invite/`, `/token/`, `/session/`, `/auth/`, `/account/`, `/reset/`, `/user/`, etc.) or sensitive patterns (emails, UUIDs, API keys).
-   - Strips hex/alphanumeric opaque tokens and file extensions (stepping back one segment for CNN-style `/index.html` suffixes).
-   - Extracts optional `/YYYY/MM/` date path and requires at least 2 clean alphabetic topic tokens. Opaque URLs (e.g. `/2025/11/14/99887766.html`, `/news/3429151`, `/p/a8f92c1d9e04`) **fail closed** with 0 search queries spent.
-2. **Closed-vocabulary `QueryFocus` codes** (`CUES` + `REGIONS`). Raw citizen question text never leaves the process.
+Absence of recognized token patterns does not establish that a URL path contains only public information. `extract_public_url_slug()` therefore fails closed unless **positive** public-editorial structure is present:
+1. **Positive editorial path gate:** requires either a standard editorial `/YYYY/MM/` date path (e.g. NYT, CNN, Le Monde) or an explicit public editorial container segment (`/news/`, `/articles/`, `/world/`, `/business/`, `/economy/`, `/actualites/`, `/press-releases/`, `/statistiques/`, etc.) before the slug. Arbitrary document/share paths (`/files/...`, `/s/...`) fail closed even when they contain no denylisted token.
+2. **Lowercase hyphenated multi-word slug gate:** requires a lowercase hyphenated slug (`-` present, no `_`, no uppercase/CamelCase) with at least 3 clean alphabetic topic tokens (after stepping back one segment for CNN-style `/index.html` suffixes). Two-word slugs (which can be personal names), opaque numeric/hex slugs, and paths with private/capability segments (`/private/`, `/invite/`, `/token/`, `/session/`, emails, UUIDs, API keys) all fail closed with 0 search queries spent.
+3. **Closed-vocabulary `QueryFocus` codes (`CUES` + `REGIONS`):** raw citizen question text never leaves the process.
+4. **Residual privacy boundary:** a URL path that matches editorial structure is still derived from the submitted URL (which already leaves the process when the collector fetches the seed). This fallback remains opt-in and off by default until owner review.
 
 ### 3. Relevance gate, quotas, and budgets
 
