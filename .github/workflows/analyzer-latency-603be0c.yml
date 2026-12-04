@@ -1,0 +1,63 @@
+name: Analyzer latency on the 603be0c release image
+
+on:
+  push:
+    branches: [verification/analyzer-latency-603be0c]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_RUN: "47289882512"
+  EXPECTED_HEAD: 603be0c92378a15a0d3a28eb86d7170c15355dcd
+  EXPECTED_TREE: 5bffa7d8ebcd774d5faf4cd8289a65209e883ff6
+  FINGERPRINT: b192bccea7b4abacf5eb46e2c7b22e692648cda1bbb428bbc81196b46504559a
+
+jobs:
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Load the analyzer from the release run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          nproc; free -g
+          test "$(git rev-parse "$EXPECTED_HEAD^{tree}")" = "$EXPECTED_TREE"
+          git merge-base --is-ancestor "$EXPECTED_HEAD" HEAD
+          git diff --exit-code "$EXPECTED_HEAD" HEAD -- . \
+            ':(exclude).github/workflows/analyzer-latency-603be0c.yml' ':(exclude)verification/analyzer-latency'
+          test "$(gh run view "$BUILD_RUN" -R "$GITHUB_REPOSITORY" --json headSha -q .headSha)" = "$EXPECTED_HEAD"
+          gh run watch "$BUILD_RUN" -R "$GITHUB_REPOSITORY" --exit-status --interval 20 > /dev/null
+          gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n "civiscope-semantic-amd64-$EXPECTED_HEAD" -D "$RUNNER_TEMP/images"
+          cd "$RUNNER_TEMP/images"
+          sha256sum --check SHA256SUMS
+          jq -e --arg f "$FINGERPRINT" '.semantic_bundle_fingerprint == $f' release.json
+          manifest=$(jq -er '.images["civiscope-semantic-analyzer"].manifest_digest' release.json)
+          sudo apt-get -qq update && sudo apt-get -qq install --no-install-recommends skopeo
+          test "$(skopeo inspect --format '{{.Digest}}' oci-archive:civiscope-semantic-analyzer.tar)" = "$manifest"
+          skopeo copy oci-archive:civiscope-semantic-analyzer.tar docker-daemon:civiscope-semantic-analyzer:release
+          test "$(docker inspect --format '{{.Architecture}}' civiscope-semantic-analyzer:release)" = amd64
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' civiscope-semantic-analyzer:release)" = "$EXPECTED_HEAD"
+          echo "analyzer $manifest" | tee "$RUNNER_TEMP/analyzer-image.txt"
+      - name: Time V1's dev cases through /analyze
+        run: |
+          set -euo pipefail
+          python3 verification/analyzer-latency/measure.py civiscope-semantic-analyzer:release \
+            verification/analyzer-latency/dev_cases.json verification/analyzer-latency/dev_captures \
+            "$RUNNER_TEMP/latency"
+          cp "$RUNNER_TEMP/analyzer-image.txt" "$RUNNER_TEMP/latency/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && !cancelled()
+        with:
+          name: analyzer-latency-603be0c
+          path: ${{ runner.temp }}/latency/
+          if-no-files-found: warn
+          retention-days: 7
