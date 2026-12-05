@@ -1048,8 +1048,10 @@ class PublicSearchSource(PublicLinkSource):
     max_queries: int = MAX_CLAIM_QUERIES
     reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES
     quota: SearchQuota | None = None
+    allow_unavailable_seed_fallback: bool = False
     queries_executed: list[str] = field(default_factory=list)
     fallback_reasons: list[str] = field(default_factory=list)
+    unavailable_seed_notices: list[str] = field(default_factory=list)
 
     @classmethod
     def for_seed_with_search(
@@ -1061,6 +1063,7 @@ class PublicSearchSource(PublicLinkSource):
         reserved_search_pages: int = DEFAULT_RESERVED_SEARCH_PAGES,
         quota: SearchQuota | None = None,
         question_focus: QueryFocus | None = None,
+        allow_unavailable_seed_fallback: bool = False,
     ) -> PublicSearchSource:
         if not is_public_external_url(seed_url):
             raise ValueError("the demo needs a canonical public HTTPS article URL")
@@ -1089,8 +1092,10 @@ class PublicSearchSource(PublicLinkSource):
             reserved_search_pages=max(0, reserved_search_pages),
             quota=active_quota,
             question_focus=question_focus,
+            allow_unavailable_seed_fallback=allow_unavailable_seed_fallback,
             queries_executed=[],
             fallback_reasons=[],
+            unavailable_seed_notices=[],
         )
 
     def permits_search_endpoint(self, url: str) -> bool:
@@ -1328,6 +1333,148 @@ class PublicSearchSource(PublicLinkSource):
                 counts[origin] = slot + 1
             ordered = [item[:1] + item[2:] for item in sorted(spread)]
         for _, _, _, _, url in ordered:
+            if len(admitted) + len(additions) >= MAX_DOCUMENTS:
+                break
+            if url in selected:
+                continue
+            origin = origin_of(url)
+            if origin not in origins and len(origins) >= MAX_ORIGINS:
+                continue
+            parts = urlsplit(url)
+            rule = OriginRule(scheme="https", host=parts.netloc, path_prefixes=(parts.path or "/",))
+            if rule.permits(url):
+                origins.add(origin)
+                selected.add(url)
+                additions.append((url, rule))
+        return additions
+
+    async def discover_for_unavailable_seed(
+        self, context: DiscoveryContext, seed_failure_reason: str
+    ) -> tuple[object, list[Candidate]]:
+        """Run bounded fallback search when the seed article itself could not be collected."""
+        from civiscope_api.acquisition.unavailable_seed import plan_unavailable_seed_fallback
+
+        plan = plan_unavailable_seed_fallback(
+            self.seed_url,
+            seed_failure_reason,
+            self.question_focus,
+            max_queries=self.max_queries,
+        )
+        self.unavailable_seed_notices.append(plan.provenance_notice)
+        if not plan.eligible:
+            return plan, []
+
+        discovered: dict[str, Candidate] = {}
+        investigation_calls = 0
+        for query in plan.queries:
+            if context.discovery_requests_left <= 0:
+                break
+            self.queries_executed.append(query)
+            for provider in self.providers:
+                if context.discovery_requests_left <= 0:
+                    break
+                if self.quota is not None:
+                    try:
+                        denied = await self.quota.try_consume(investigation_calls)
+                    except Exception as error:
+                        denied = f"search quota unavailable ({type(error).__name__})"
+                    if denied is not None:
+                        self.fallback_reasons.append(denied)
+                        context.note_unavailable(provider.endpoint, denied)
+                        return plan, list(discovered.values())
+                investigation_calls += 1
+                try:
+                    found = await provider.search(context, query)
+                except Exception as error:
+                    reason = f"{provider.name} failed ({type(error).__name__})"
+                    self.fallback_reasons.append(reason)
+                    context.note_unavailable(provider.endpoint, reason)
+                    continue
+                for candidate in found:
+                    discovered.setdefault(candidate.url, candidate)
+        return plan, list(discovered.values())
+
+    def admit_unavailable_seed_candidates(
+        self,
+        candidates: list[Candidate],
+        plan: object,
+        admitted: set[str],
+    ) -> list[tuple[str, OriginRule]]:
+        """Admit accessible independent alternative reporting without bypassing the seed host."""
+        from civiscope_api.acquisition.unavailable_seed import (
+            UnavailableSeedPlan,
+            is_permitted_fallback_url,
+        )
+
+        assert isinstance(plan, UnavailableSeedPlan)
+        seed_origin = origin_of(self.seed_url)
+        slug_folded = {fold(tok) for tok in plan.slug_tokens}
+        target_years = frozenset((plan.target_year,)) if plan.target_year else frozenset()
+        focus = self.question_focus
+        ranked = []
+        for candidate in candidates:
+            url = normalize_url(candidate.url)
+            if (
+                url is None
+                or url in admitted
+                or not is_public_external_url(url)
+                or navigation(url)
+                or not is_permitted_fallback_url(url, seed_url=self.seed_url)
+            ):
+                continue
+            tier = source_priority_tier(url, seed_origin=seed_origin)
+            if tier == 4:
+                continue  # Never substitute social posts for an unavailable article.
+            text = f"{candidate.hint} {url_words(url)}"
+            q_match = self._query_match_score(text)
+            slug_overlap = len(slug_folded & _folded_tokens(text))
+            scope = focus.search_score(text, url=url) if focus else 0
+            has_conflict = False
+            if target_years:
+                url_years = frozenset(YEAR.findall(url_words(url)))
+                cand_years = frozenset(YEAR.findall(text))
+                if (url_years and not (url_years & target_years)) or (
+                    cand_years and not (cand_years & target_years)
+                ):
+                    has_conflict = True
+            if focus is not None:
+                wanted_regions = focus.regions()
+                if wanted_regions and regions_conflict(wanted_regions, market(text, url=url)):
+                    has_conflict = True
+                detected = facets(text)
+                for opposites in (
+                    {"men", "women"},
+                    {"core", "headline"},
+                    {"monthly", "annual"},
+                    {"unemployment", "cpi"},
+                ):
+                    wanted = focus.cues & opposites
+                    if (
+                        len(wanted) == 1
+                        and detected & (opposites - wanted)
+                        and not detected & wanted
+                    ):
+                        has_conflict = True
+            if has_conflict or scope < 0:
+                continue
+            # Require real topical alignment with the public URL slug or executed queries.
+            if q_match < 0.35 and slug_overlap < 2:
+                continue
+            tier_bonus = 2.0 if tier == 0 else (1.0 if tier == 1 else 0.0)
+            info_score = scope * 2.0 + q_match * 3.0 + slug_overlap * 0.75 + tier_bonus
+            ranked.append((-round(info_score, 4), tier, url))
+
+        origins = {origin_of(url) for url in admitted}
+        selected: set[str] = set()
+        additions: list[tuple[str, OriginRule]] = []
+        counts: dict[str, int] = {}
+        spread = []
+        for item in sorted(ranked):
+            origin = origin_of(item[-1])
+            slot = counts.get(origin, 0)
+            spread.append((slot, *item))
+            counts[origin] = slot + 1
+        for _, _, _, url in sorted(spread):
             if len(admitted) + len(additions) >= MAX_DOCUMENTS:
                 break
             if url in selected:
