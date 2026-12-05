@@ -22,6 +22,7 @@ from civiscope_api.acquisition.fetch import FetchLimits
 from civiscope_api.acquisition.govuk import GOVUK_INDEX
 from civiscope_api.acquisition.network import public_boundary
 from civiscope_api.acquisition.public_links import PublicLinkSource
+from civiscope_api.acquisition.question_focus import QueryFocus
 from civiscope_api.acquisition.urls import normalize_url
 from civiscope_api.acquisition.web_search import (
     MAX_CLAIM_QUERIES,
@@ -32,7 +33,7 @@ from civiscope_api.acquisition.web_search import (
     build_search_providers,
 )
 from civiscope_api.claim_comparison.projection import compare_requests
-from civiscope_api.claim_comparison.semantic import semantic_profile
+from civiscope_api.claim_comparison.semantic import comparator_from_env, semantic_profile
 from civiscope_api.contracts import (
     AcquisitionBudget,
     AcquisitionRequest,
@@ -56,7 +57,14 @@ from civiscope_api.gaps.demo_reassembly import (
     publish_initial_version,
     reassemble_version,
 )
+from civiscope_api.gaps.question_requests import project_question_requests
 from civiscope_api.gaps.rules import AddressedContribution
+from civiscope_api.investigation.question_findings import (
+    QuestionContext,
+    QuestionFindings,
+    QuestionPassage,
+    retrieve_question_passages,
+)
 from civiscope_api.review.requests import EvidenceRequestsResponse
 
 MAX_BUNDLE_BYTES = 8_000_000
@@ -96,6 +104,7 @@ async def acquire(
     search_provider: str | None = None,
     search_allowance: int | None = None,
     optimized: bool = False,
+    question_focus: QueryFocus | None = None,
 ) -> dict:
     seed_url = normalize_url(raw_url)
     if seed_url is None or seed_url != raw_url:
@@ -110,7 +119,7 @@ async def acquire(
         or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in investigation_id)
     ):
         raise ValueError("investigation_id must be 1 to 64 ASCII letters, digits, '-' or '_'")
-    link_source = PublicLinkSource.for_seed(seed_url)
+    link_source = PublicLinkSource.for_seed(seed_url, question_focus=question_focus)
     providers = ()
     if search_provider and not single_page and (search_allowance is None or search_allowance > 0):
         try:
@@ -140,6 +149,7 @@ async def acquire(
             providers,
             max_queries=allowance,
             quota=job_quota,
+            question_focus=question_focus,
         )
         discovery_budget = (
             min(allowance, len(providers) * allowance)
@@ -272,6 +282,8 @@ def _bundle_from_publication(
     run_payload: dict,
     quotes: list[tuple[str, str]],
     started: float,
+    question: QuestionContext | None = None,
+    previous_requests: EvidenceRequestsResponse | None = None,
 ) -> dict:
     run = publication.run
     version = publication.machine_version
@@ -280,12 +292,54 @@ def _bundle_from_publication(
     artifacts = {artifact.version_id: artifact for artifact in run.artifacts}
     comparisons = None
     profile: dict = {"requested": "deterministic", "used": None}
+    findings = None
     if version is not None and requests_output is not None and record_id is not None:
         # A's bounded comparison (#140) over the claim requests above, read against the
         # published artifacts only. The reader shows it as the claim-comparison-1 sidecar.
         published = {ref.version_id: artifacts[ref.version_id] for ref in version.artifacts}
         response = requests_output.model_dump(mode="json")
         origin = _COMMAND_STARTED or monotonic() - (perf_counter() - started)
+        if question is not None:
+            passages = None
+            deadline = min(origin + 19, monotonic() + 14)
+            try:
+                encoder = comparator_from_env().models.encoder
+                passages = retrieve_question_passages(
+                    run,
+                    tuple(published.values()),
+                    question.question,
+                    encoder,
+                    deadline,
+                )
+            except Exception:
+                # Preserve offline fallback without logging private question text or model inputs.
+                pass
+            findings = QuestionFindings(
+                question_ref=question.question_ref,
+                version_record_id=record_id,
+                machine_version_id=version.machine_version_id,
+                status="partial" if passages else "insufficient",
+                reason=(
+                    "retrieval_unavailable"
+                    if passages is None
+                    else "scope_incomplete"
+                    if passages
+                    else "no_direct_passage"
+                ),
+                passages=tuple(
+                    QuestionPassage(role="context", span=span) for span in (passages or ())
+                ),
+            )
+            requests_output = project_question_requests(
+                run, question, findings, requests_output, previous_requests
+            )
+            findings = findings.model_copy(
+                update={
+                    "actionable_request_ids": tuple(
+                        r.request_id for r in requests_output.requests if r.gap.state == "open"
+                    ),
+                }
+            )
         # Never raises: any problem leaves comparisons None and says why in the profile.
         comparisons, profile = semantic_profile(
             run,
@@ -303,6 +357,16 @@ def _bundle_from_publication(
                 artifacts=published,
             )
             profile["used"] = "deterministic"
+        # A comparison keeps its evidence when the question hides the request it came from.
+        published_request_ids = {request.request_id for request in requests_output.requests}
+        published_comparisons = []
+        for comparison in comparisons.comparisons:
+            request_id = comparison.claim.request_id
+            if request_id is not None and request_id not in published_request_ids:
+                claim = comparison.claim.model_copy(update={"request_id": None})
+                comparison = comparison.model_copy(update={"claim": claim})
+            published_comparisons.append(comparison)
+        comparisons = comparisons.model_copy(update={"comparisons": tuple(published_comparisons)})
     by_url = {artifact.source_url: artifact for artifact in run.artifacts}
     reviewed = []
     for url, quote in quotes:
@@ -328,14 +392,28 @@ def _bundle_from_publication(
     if profile["requested"] != "deterministic":
         # Only present when the semantic profile was asked for, so default bundles are unchanged.
         bundle["comparison_profile"] = profile
+    if findings is not None:
+        bundle["question_findings"] = findings
     return bundle
 
 
+def parse_question(payload: dict) -> QuestionContext | None:
+    if "question_context" not in payload:
+        return None
+    try:
+        return QuestionContext.model_validate(payload["question_context"])
+    except ValueError:
+        raise ValueError("invalid question context") from None
+
+
 def analyze(payload: dict, quotes: list[tuple[str, str]]) -> dict:
+    question = parse_question(payload)
+    if question is not None:
+        payload = payload["capture"]
     run = validate_capture(payload)
     started = perf_counter()
     publication = publish_initial_version(run)
-    return _bundle_from_publication(publication, payload, quotes, started)
+    return _bundle_from_publication(publication, payload, quotes, started, question)
 
 
 def _parse_addressed(items: object) -> tuple[AddressedContribution, ...]:
@@ -357,6 +435,7 @@ def reassemble(manifest: dict) -> dict:
     if not isinstance(manifest, dict):
         raise ValueError("reassemble expects a JSON object manifest")
     started = perf_counter()
+    question = parse_question(manifest)
     if "initial_run" in manifest:
         initial_run = validate_capture(manifest["initial_run"])
         raw_contributions = manifest.get("contributions")
@@ -404,7 +483,9 @@ def reassemble(manifest: dict) -> dict:
         version_number=int(version_number) if version_number is not None else None,
     )
     union_payload = stored_payload(in_format(publication.run, RunResultFormat.COMPATIBLE))
-    return _bundle_from_publication(publication, union_payload, [], started)
+    return _bundle_from_publication(
+        publication, union_payload, [], started, question, previous_requests
+    )
 
 
 def _disable_network_sockets() -> None:
