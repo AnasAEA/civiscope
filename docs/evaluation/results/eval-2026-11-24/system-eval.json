@@ -1,0 +1,56 @@
+{
+  "hardware": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.13.18"
+  },
+  "flood_and_quiet_case": {
+    "replays_submitted": 25,
+    "idempotent_replays_measured": 24,
+    "distinct_replay_receipts": 1,
+    "distinct_flood_reports": 25,
+    "flood_artifact_counts_seen": [
+      6
+    ],
+    "quiet_case_status": "succeeded",
+    "quiet_case_artifacts": 4,
+    "quiet_case_post_ms": 26.811,
+    "initial_submission_latency_ms": {
+      "count": 27,
+      "p50": 27.433,
+      "p95": 28.885,
+      "max": 66.864
+    },
+    "idempotent_replay_latency_ms": {
+      "count": 24,
+      "p50": 22.104,
+      "p95": 23.494,
+      "max": 23.738
+    },
+    "worker_steps_executed": 54,
+    "worker_step_latency_ms": {
+      "p50": 84.162,
+      "p95": 99.404,
+      "max": 974.046
+    }
+  },
+  "evidence_quality_and_correction": {
+    "v1_artifacts": 6,
+    "v1_relationships": 13,
+    "v1_spans_verified": 21,
+    "v1_declared_years": [
+      "2024",
+      "2026"
+    ],
+    "v2_artifacts": 7,
+    "v2_corroboration_candidate_state": "received",
+    "v2_corroboration_gap_state": "open",
+    "v3_rejected_relationship_persisted": true,
+    "rerun_preserved_machine_version_id": true,
+    "access_checks": {
+      "unauthenticated_investigation_status": 401,
+      "receipt_token_on_investigation_status": 403,
+      "unknown_receipt_status": 404
+    }
+  }
+}
