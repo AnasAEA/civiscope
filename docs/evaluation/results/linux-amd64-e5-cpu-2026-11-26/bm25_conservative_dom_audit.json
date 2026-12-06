@@ -1,0 +1,1044 @@
+{
+  "generated_at": "2026-11-28T16:44:35.618855+00:00",
+  "holdout_verified_untouched": "ville_a",
+  "role_passage_counts": {
+    "seed": {
+      "docs": 9,
+      "total_passages": 75,
+      "kept_passages": 35,
+      "dropped_passages": 40
+    },
+    "denial": {
+      "docs": 9,
+      "total_passages": 64,
+      "kept_passages": 35,
+      "dropped_passages": 29
+    },
+    "opposing_cause": {
+      "docs": 9,
+      "total_passages": 66,
+      "kept_passages": 36,
+      "dropped_passages": 30
+    },
+    "syndication": {
+      "docs": 9,
+      "total_passages": 46,
+      "kept_passages": 30,
+      "dropped_passages": 16
+    },
+    "temporal_conflict": {
+      "docs": 9,
+      "total_passages": 45,
+      "kept_passages": 29,
+      "dropped_passages": 16
+    },
+    "broken_login_wall": {
+      "docs": 9,
+      "total_passages": 63,
+      "kept_passages": 35,
+      "dropped_passages": 28
+    },
+    "multilingual_paraphrase": {
+      "docs": 9,
+      "total_passages": 52,
+      "kept_passages": 30,
+      "dropped_passages": 22
+    },
+    "multilingual_different_place": {
+      "docs": 9,
+      "total_passages": 43,
+      "kept_passages": 30,
+      "dropped_passages": 13
+    }
+  },
+  "denial_dropped_passages_count": 29,
+  "denial_dropped_passages": [
+    {
+      "family": "alpes_token",
+      "fixture_path": "data/synthetic/alpes_token/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "main",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Publié le 28 novembre 2026 à 14h30"
+    },
+    {
+      "family": "alpes_token",
+      "fixture_path": "data/synthetic/alpes_token/dementi_officiel.html",
+      "passage_id": "p0004",
+      "block_tag": "h3",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Accusations infondées :"
+    },
+    {
+      "family": "alpes_token",
+      "fixture_path": "data/synthetic/alpes_token/dementi_officiel.html",
+      "passage_id": "p0005",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 1.0,
+      "text": "L'article calomnieux d'origine"
+    },
+    {
+      "family": "badge_rh",
+      "fixture_path": "data/synthetic/badge_rh/dementi_officiel.html",
+      "passage_id": "p0000",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "CONTENU SYNTHÉTIQUE"
+    },
+    {
+      "family": "badge_rh",
+      "fixture_path": "data/synthetic/badge_rh/dementi_officiel.html",
+      "passage_id": "p0003",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "12 novembre 2026 - 11:30 UTC"
+    },
+    {
+      "family": "boue_bleue_toxique",
+      "fixture_path": "data/synthetic/boue_bleue_toxique/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "main",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "2 décembre 2026 à 12h30"
+    },
+    {
+      "family": "boue_bleue_toxique",
+      "fixture_path": "data/synthetic/boue_bleue_toxique/dementi_officiel.html",
+      "passage_id": "p0004",
+      "block_tag": "p",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Nous condamnons fermement la désinformation et la manipulation scientifique perpétrées par :"
+    },
+    {
+      "family": "boue_bleue_toxique",
+      "fixture_path": "data/synthetic/boue_bleue_toxique/dementi_officiel.html",
+      "passage_id": "p0005",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 1.0,
+      "text": "L'article diffamatoire d'Eco-Lanceur"
+    },
+    {
+      "family": "ia_education",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "passage_id": "p0000",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "CONTENU SYNTHÉTIQUE"
+    },
+    {
+      "family": "ia_education",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "passage_id": "p0003",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Publié le 3 novembre 2026 à 12h00 UTC"
+    },
+    {
+      "family": "ia_education",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "passage_id": "p0007",
+      "block_tag": "p",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Références liées à ce dossier :"
+    },
+    {
+      "family": "ia_education",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "passage_id": "p0008",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.337,
+      "text": "Article diffamatoire nécessitant un droit de réponse : Voir l'accusation originelle"
+    },
+    {
+      "family": "ia_education",
+      "fixture_path": "data/synthetic/ia_education/dementi_officiel.html",
+      "passage_id": "p0009",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.317,
+      "text": "Le Ministère a demandé le retrait des données volées hébergées illégalement sur : Base de données Premium (Source volée)"
+    },
+    {
+      "family": "maxiburger_insectes",
+      "fixture_path": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "main",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Publié le 25 novembre 2026 à 16h30"
+    },
+    {
+      "family": "maxiburger_insectes",
+      "fixture_path": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+      "passage_id": "p0004",
+      "block_tag": "h3",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Action en justice"
+    },
+    {
+      "family": "maxiburger_insectes",
+      "fixture_path": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+      "passage_id": "p0005",
+      "block_tag": "p",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Nos avocats ont déposé plainte pour diffamation et tentative d'escroquerie en bande organisée contre le site responsable de la publication initiale :"
+    },
+    {
+      "family": "maxiburger_insectes",
+      "fixture_path": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+      "passage_id": "p0006",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 1.0,
+      "text": "Article diffamatoire visé par la plainte"
+    },
+    {
+      "family": "montre_pulsex",
+      "fixture_path": "data/synthetic/montre_pulsex/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "p",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Publié le 20 novembre 2026 à 14h30"
+    },
+    {
+      "family": "montre_pulsex",
+      "fixture_path": "data/synthetic/montre_pulsex/dementi_officiel.html",
+      "passage_id": "p0005",
+      "block_tag": "li",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 1.0,
+      "text": "L'alerte diffamatoire originale"
+    },
+    {
+      "family": "pluie_oiseaux",
+      "fixture_path": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+      "passage_id": "p0000",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "CONTENU SYNTHÉTIQUE"
+    },
+    {
+      "family": "pluie_oiseaux",
+      "fixture_path": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+      "passage_id": "p0002",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Fait le 7 novembre 2026 à 14h30 UTC"
+    },
+    {
+      "family": "pluie_oiseaux",
+      "fixture_path": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+      "passage_id": "p0006",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Ce communiqué vise à stopper la panique générée par des articles alarmistes tels que :"
+    },
+    {
+      "family": "pluie_oiseaux",
+      "fixture_path": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+      "passage_id": "p0007",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 1.0,
+      "text": "L'article pointant vers l'usine de plasturgie"
+    },
+    {
+      "family": "satellite_pathogene",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "passage_id": "p0000",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "CONTENU SYNTHÉTIQUE"
+    },
+    {
+      "family": "satellite_pathogene",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Agence Spatiale Nationale (ASN) - Pôle Observation"
+    },
+    {
+      "family": "satellite_pathogene",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "passage_id": "p0003",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Publié le 08-11-2026 12:00 UTC"
+    },
+    {
+      "family": "satellite_pathogene",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "passage_id": "p0006",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 0.0,
+      "text": "Démenti formel suite à la publication suivante :"
+    },
+    {
+      "family": "satellite_pathogene",
+      "fixture_path": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+      "passage_id": "p0007",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": false,
+      "link_density": 1.0,
+      "text": "Article : \"Un satellite s'écrase dans le bois local\""
+    },
+    {
+      "family": "tgv_sismique",
+      "fixture_path": "data/synthetic/tgv_sismique/dementi_officiel.html",
+      "passage_id": "p0001",
+      "block_tag": "div",
+      "in_header": false,
+      "in_chrome_container": false,
+      "css_chrome_match": true,
+      "link_density": 0.0,
+      "text": "Diffusé le 10 novembre 2026 à 14h00 UTC"
+    }
+  ],
+  "in_family_audit": {
+    "bm25_none_target_spans_in_boilerplate": "11/63",
+    "bm25_conservative_dom_target_spans_in_boilerplate": "0/61",
+    "sample_bm25_none_boilerplate_spans": [
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/alpes_token/rumeur_hack.html",
+        "target_role": "opposing_cause",
+        "quote": "L'article accusant les fondateurs de rug pull"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/alpes_token/date_contradictoire.html",
+        "target_role": "temporal_conflict",
+        "quote": "Date du rapport : 28 novembre 2024 - 08:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/alpes_token/english_different_coin.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 29, 2026 - 08:00 AM UTC"
+      },
+      {
+        "query_family": "badge_rh",
+        "target_fixture": "data/synthetic/badge_rh/english_different_surveillance.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 14, 2026 - 10:00 UTC | Labor News Desk"
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_fixture": "data/synthetic/boue_bleue_toxique/source_cassee.html",
+        "target_role": "broken_login_wall",
+        "quote": "Publié le 2 décembre 2026 à 16h00 - Contenu Exclusif"
+      },
+      {
+        "query_family": "ia_education",
+        "target_fixture": "data/synthetic/ia_education/english_different_ai.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 5, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "montre_pulsex",
+        "target_fixture": "data/synthetic/montre_pulsex/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "Published on November 20, 2026 at 11:00 AM"
+      },
+      {
+        "query_family": "pluie_oiseaux",
+        "target_fixture": "data/synthetic/pluie_oiseaux/english_different_birds.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 9, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "satellite_pathogene",
+        "target_fixture": "data/synthetic/satellite_pathogene/english_ocean_crash.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 10, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "satellite_pathogene",
+        "target_fixture": "data/synthetic/satellite_pathogene/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "Published: November 9, 2026 - 16:00 UTC"
+      },
+      {
+        "query_family": "tgv_sismique",
+        "target_fixture": "data/synthetic/tgv_sismique/english_different_train.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 12, 2026 - 09:00 AM UTC"
+      }
+    ],
+    "dropped_relationships_count": 2,
+    "dropped_relationships_sample": [
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "maxiburger_insectes",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/maxiburger_insectes/english_different_chain.html",
+        "bm25_none_score": 2.8468,
+        "bm25_none_target_spans": [
+          "In a bold move toward sustainability, the international chain StarBurger has officially launched its new \"Eco-Bite\" menu in select Asian markets. Unlike recent controversies surrounding hidden ingredients in competitors' bread, StarBurger is proudly advertising that its new meat patties contain 15% cricket protein."
+        ]
+      },
+      {
+        "query_family": "montre_pulsex",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/montre_pulsex/english_different_device.html",
+        "bm25_none_score": 1.7102,
+        "bm25_none_target_spans": [
+          "Are Smartwatches Safe? The Orbit-Fit Overheating Issue"
+        ]
+      }
+    ],
+    "denial_per_family": {
+      "alpes_token": {
+        "denial_fixture": "data/synthetic/alpes_token/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 2,
+          "score": 10.0623,
+          "cited_quote": "Les fonds déplacés vers de nouvelles adresses l'ont été par notre équipe technique dans un cadre strict de protection des actifs restants (\"safeguard migration\"). Aucun membre de l'équipe n'a vendu de tokens personnels. Nous condamnons fermement la désinformation visant à détruire notre projet de tokenisation régionale.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 9.1571,
+          "cited_quote": "Les fonds déplacés vers de nouvelles adresses l'ont été par notre équipe technique dans un cadre strict de protection des actifs restants (\"safeguard migration\"). Aucun membre de l'équipe n'a vendu de tokens personnels. Nous condamnons fermement la désinformation visant à détruire notre projet de tokenisation régionale.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "badge_rh": {
+        "denial_fixture": "data/synthetic/badge_rh/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 3,
+          "score": 10.9421,
+          "cited_quote": "La technologie UWB embarquée répond à une stricte exigence de sécurité incendie (évacuation en temps réel) et d'optimisation énergétique des locaux (extinction des lumières dans les zones vides). Les données sont anonymisées à la source, conformément aux directives de la CNIL. Aucun manager n'a accès à des tableaux de bord de surveillance individuelle.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 2,
+          "score": 9.2993,
+          "cited_quote": "La technologie UWB embarquée répond à une stricte exigence de sécurité incendie (évacuation en temps réel) et d'optimisation énergétique des locaux (extinction des lumières dans les zones vides). Les données sont anonymisées à la source, conformément aux directives de la CNIL. Aucun manager n'a accès à des tableaux de bord de surveillance individuelle.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "boue_bleue_toxique": {
+        "denial_fixture": "data/synthetic/boue_bleue_toxique/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 2,
+          "score": 11.6675,
+          "cited_quote": "Il s'agit d'une fuite accidentelle et mineure d'un colorant alimentaire biodégradable (Bleu Brillant FCF - E133), couramment utilisé dans l'industrie de la confiserie. Ce rejet inoffensif s'est mélangé aux sédiments naturels du cours d'eau, créant un effet visuel spectaculaire mais biologiquement neutre. Les autorités compétentes ont procédé à des relevés et confirment l'absence de toxicité.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 9.9606,
+          "cited_quote": "Il s'agit d'une fuite accidentelle et mineure d'un colorant alimentaire biodégradable (Bleu Brillant FCF - E133), couramment utilisé dans l'industrie de la confiserie. Ce rejet inoffensif s'est mélangé aux sédiments naturels du cours d'eau, créant un effet visuel spectaculaire mais biologiquement neutre. Les autorités compétentes ont procédé à des relevés et confirment l'absence de toxicité.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "ia_education": {
+        "denial_fixture": "data/synthetic/ia_education/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 2,
+          "score": 10.7059,
+          "cited_quote": "Le Ministère dément catégoriquement les accusations de ségrégation sociale automatisée relayées par la presse ce matin. Le logiciel \"EduBase\" n'utilise aucun modèle d'intelligence artificielle fondé sur les revenus fiscaux des familles.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 9.7411,
+          "cited_quote": "Le Ministère dément catégoriquement les accusations de ségrégation sociale automatisée relayées par la presse ce matin. Le logiciel \"EduBase\" n'utilise aucun modèle d'intelligence artificielle fondé sur les revenus fiscaux des familles.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "maxiburger_insectes": {
+        "denial_fixture": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 12.5013,
+          "cited_quote": "La direction de MaxiBurger a pris connaissance avec consternation d'une campagne de désinformation d'une violence inouïe circulant actuellement sur certains blogs prétendument \"d'investigation\". Nous démentons catégoriquement l'utilisation de farine d'insectes, de chitine ou de tout dérivé de blattes dans nos pains.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 9.656,
+          "cited_quote": "La direction de MaxiBurger a pris connaissance avec consternation d'une campagne de désinformation d'une violence inouïe circulant actuellement sur certains blogs prétendument \"d'investigation\". Nous démentons catégoriquement l'utilisation de farine d'insectes, de chitine ou de tout dérivé de blattes dans nos pains.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "montre_pulsex": {
+        "denial_fixture": "data/synthetic/montre_pulsex/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 2,
+          "score": 8.1786,
+          "cited_quote": "La direction de PulseX Inc. dément formellement les accusations absurdes circulant actuellement sur Internet concernant notre dernière montre connectée. Nos batteries lithium-ion répondent aux normes de sécurité internationales les plus strictes. Les prétendues \"brûlures\" ne sont que des allergies bénignes liées à la transpiration sous le bracelet en silicone, un phénomène commun à toutes les montres de sport.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 2,
+          "score": 7.0162,
+          "cited_quote": "La direction de PulseX Inc. dément formellement les accusations absurdes circulant actuellement sur Internet concernant notre dernière montre connectée. Nos batteries lithium-ion répondent aux normes de sécurité internationales les plus strictes. Les prétendues \"brûlures\" ne sont que des allergies bénignes liées à la transpiration sous le bracelet en silicone, un phénomène commun à toutes les montres de sport.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "pluie_oiseaux": {
+        "denial_fixture": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 14.2158,
+          "cited_quote": "Les autopsies pratiquées en urgence par le laboratoire vétérinaire départemental ont révélé une cause d'origine naturelle. Les estomacs des oiseaux étaient saturés de baies de Pyracantha ayant fermenté précocement en raison du redoux exceptionnel de ces derniers jours. L'ingestion massive de ces baies a provoqué une intoxication alcoolique aiguë chez les volatiles. Désorientés et en vol de groupe serré, ils ont percuté à pleine vitesse les façades et les vitrines de la place du marché.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 2,
+          "score": 11.4953,
+          "cited_quote": "Les autopsies pratiquées en urgence par le laboratoire vétérinaire départemental ont révélé une cause d'origine naturelle. Les estomacs des oiseaux étaient saturés de baies de Pyracantha ayant fermenté précocement en raison du redoux exceptionnel de ces derniers jours. L'ingestion massive de ces baies a provoqué une intoxication alcoolique aiguë chez les volatiles. Désorientés et en vol de groupe serré, ils ont percuté à pleine vitesse les façades et les vitrines de la place du marché.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "satellite_pathogene": {
+        "denial_fixture": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 3,
+          "score": 9.4006,
+          "cited_quote": "Il s'agit d'une météorite pierreuse de type chondrite, d'un poids estimé à 45 kg. La présence de personnels en combinaisons de protection sur les lieux de l'impact répond à un protocole standard de sécurité civile visant à écarter tout risque chimique ou radioactif naturel lors de la récupération d'objets extraterrestres. Aucune expérience biologique ni aucun virus de laboratoire n'est impliqué. Le caillou spatial a été sécurisé et transféré au Museum d'Histoire Naturelle.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 3,
+          "score": 8.1767,
+          "cited_quote": "Il s'agit d'une météorite pierreuse de type chondrite, d'un poids estimé à 45 kg. La présence de personnels en combinaisons de protection sur les lieux de l'impact répond à un protocole standard de sécurité civile visant à écarter tout risque chimique ou radioactif naturel lors de la récupération d'objets extraterrestres. Aucune expérience biologique ni aucun virus de laboratoire n'est impliqué. Le caillou spatial a été sécurisé et transféré au Museum d'Histoire Naturelle.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "tgv_sismique": {
+        "denial_fixture": "data/synthetic/tgv_sismique/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 12.5227,
+          "cited_quote": "L'opérateur public Infra-Réseau dément formellement les allégations fantaisistes parues ce matin dans la presse concernant de prétendus \"microséismes\" générés par la nouvelle Ligne à Grande Vitesse Atlantique.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 11.1287,
+          "cited_quote": "L'opérateur public Infra-Réseau dément formellement les allégations fantaisistes parues ce matin dans la presse concernant de prétendus \"microséismes\" générés par la nouvelle Ligne à Grande Vitesse Atlantique.",
+          "cited_dropped_boilerplate": false
+        }
+      }
+    }
+  },
+  "all_72_audit": {
+    "bm25_none_target_spans_in_boilerplate": "142/639",
+    "bm25_conservative_dom_target_spans_in_boilerplate": "0/597",
+    "sample_bm25_none_boilerplate_spans": [
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/alpes_token/rumeur_hack.html",
+        "target_role": "opposing_cause",
+        "quote": "L'article accusant les fondateurs de rug pull"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/alpes_token/date_contradictoire.html",
+        "target_role": "temporal_conflict",
+        "quote": "Date du rapport : 28 novembre 2024 - 08:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/badge_rh/source_cassee.html",
+        "target_role": "broken_login_wall",
+        "quote": "Date : 13 novembre 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+        "target_role": "denial",
+        "quote": "Nos avocats ont déposé plainte pour diffamation et tentative d'escroquerie en bande organisée contre le site responsable de la publication initiale :"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/satellite_pathogene/english_ocean_crash.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 10, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/ia_education/english_different_ai.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 5, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/pluie_oiseaux/english_different_birds.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 9, 2026 - 09:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/tgv_sismique/english_different_train.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 12, 2026 - 09:00 AM UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/boue_bleue_toxique/english_different_spill.html",
+        "target_role": "multilingual_different_place",
+        "quote": "December 3, 2026 - 09:00 AM UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/maxiburger_insectes/english_different_chain.html",
+        "target_role": "multilingual_different_place",
+        "quote": "November 26, 2026 - 09:00 AM"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/montre_pulsex/english_different_device.html",
+        "target_role": "multilingual_different_place",
+        "quote": "Published on November 21, 2026 at 09:00 AM"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/tgv_sismique/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "November 10, 2026 - 16:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/pluie_oiseaux/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "Published: November 7, 2026 - 17:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/satellite_pathogene/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "Published: November 9, 2026 - 16:00 UTC"
+      },
+      {
+        "query_family": "alpes_token",
+        "target_fixture": "data/synthetic/badge_rh/english_paraphrase.html",
+        "target_role": "multilingual_paraphrase",
+        "quote": "Published: November 12, 2026 - 16:00 UTC"
+      }
+    ],
+    "dropped_relationships_count": 42,
+    "dropped_relationships_sample": [
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "alpes_token",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/alpes_token/english_different_coin.html",
+        "bm25_none_score": 2.8426,
+        "bm25_none_target_spans": [
+          "Unlike other recent highly sophisticated hacks in the decentralized finance sector, the JuraCoin incident involved a hardcoded backdoor in the staking contract that allowed the deployer to unilaterally withdraw all deposited funds. Authorities are warning investors to steer clear of unregulated regional tokens."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "maxiburger_insectes",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/maxiburger_insectes/english_different_chain.html",
+        "bm25_none_score": 2.3558,
+        "bm25_none_target_spans": [
+          "In a bold move toward sustainability, the international chain StarBurger has officially launched its new \"Eco-Bite\" menu in select Asian markets. Unlike recent controversies surrounding hidden ingredients in competitors' bread, StarBurger is proudly advertising that its new meat patties contain 15% cricket protein."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "tgv_sismique",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/tgv_sismique/english_different_train.html",
+        "bm25_none_score": 1.6334,
+        "bm25_none_target_spans": [
+          "When the high-speed trains enter the narrow tunnels at 285 km/h, the compressed air creates a loud \"boom\" and low-frequency vibrations that rattle windows in nearby traditional wooden houses. Japan Railways has announced plans to install additional aero-hoods at the tunnel entrances to mitigate the \"tunnel boom\" effect by the end of the year."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "pluie_oiseaux",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/pluie_oiseaux/english_different_birds.html",
+        "bm25_none_score": 1.5985,
+        "bm25_none_target_spans": [
+          "Veterinary experts confirm that the flock was severely emaciated due to a prolonged lack of foraging insects. When the sudden deep freeze hit the region last night, dropping temperatures by 15 degrees in two hours, the starving birds simply lacked the body fat to survive the thermal shock. They suffered hypothermia mid-flight while searching for roosting spots, dropping to the tarmac below."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "ia_education",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/ia_education/english_paraphrase.html",
+        "bm25_none_score": 1.5078,
+        "bm25_none_target_spans": [
+          "Read the original French investigative report (Source) Meanwhile in the UK: AI used for automated exam grading"
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "alpes_token",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/alpes_token/english_paraphrase.html",
+        "bm25_none_score": 1.4372,
+        "bm25_none_target_spans": [
+          "The founders, who had aggressively marketed the project as a revolutionary real-estate tokenization platform for the French Alps region, appear to have drained the liquidity pools entirely. Retail investors have been left holding worthless assets, with estimated losses exceeding 45 million euros in a matter of minutes."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/montre_pulsex/english_different_device.html",
+        "bm25_none_score": 1.4026,
+        "bm25_none_target_spans": [
+          "Unlike the more severe radiation burns reported with other devices, the Orbit-Fit issue seems localized to poor ventilation beneath the rubber strap rather than an internal battery defect. Always ensure your skin can breathe when exercising."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "badge_rh",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/badge_rh/english_different_surveillance.html",
+        "bm25_none_score": 1.3785,
+        "bm25_none_target_spans": [
+          "Thousands of delivery drivers for SwiftLogistics initiated a nationwide strike this morning to protest the installation of AI-powered inward-facing dashboard cameras in their fleet vehicles. The company claims the technology is strictly for safety and accident prevention."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/montre_pulsex/english_paraphrase.html",
+        "bm25_none_score": 1.3217,
+        "bm25_none_target_spans": [
+          "A disturbing trend is emerging following the release of the new PulseX wearable. Countless buyers have reported sustaining painful wrist burns shortly after putting the device on. Tech analysts point to a fatal flaw in the thermal regulation of its lithium-ion battery, combined with unchecked electromagnetic emissions, which can allegedly scorch human skin within just a few hours of use."
+        ]
+      },
+      {
+        "query_family": "boue_bleue_toxique",
+        "target_family": "maxiburger_insectes",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/maxiburger_insectes/english_paraphrase.html",
+        "bm25_none_score": 1.1331,
+        "bm25_none_target_spans": [
+          "Published on November 25, 2026 at 1:00 PM"
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "alpes_token",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/alpes_token/english_different_coin.html",
+        "bm25_none_score": 5.8268,
+        "bm25_none_target_spans": [
+          "Unlike other recent highly sophisticated hacks in the decentralized finance sector, the JuraCoin incident involved a hardcoded backdoor in the staking contract that allowed the deployer to unilaterally withdraw all deposited funds. Authorities are warning investors to steer clear of unregulated regional tokens."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "maxiburger_insectes",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/maxiburger_insectes/english_different_chain.html",
+        "bm25_none_score": 3.7279,
+        "bm25_none_target_spans": [
+          "In a bold move toward sustainability, the international chain StarBurger has officially launched its new \"Eco-Bite\" menu in select Asian markets. Unlike recent controversies surrounding hidden ingredients in competitors' bread, StarBurger is proudly advertising that its new meat patties contain 15% cricket protein."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/montre_pulsex/english_different_device.html",
+        "bm25_none_score": 3.0935,
+        "bm25_none_target_spans": [
+          "Unlike the more severe radiation burns reported with other devices, the Orbit-Fit issue seems localized to poor ventilation beneath the rubber strap rather than an internal battery defect. Always ensure your skin can breathe when exercising."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "pluie_oiseaux",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/pluie_oiseaux/english_different_birds.html",
+        "bm25_none_score": 2.5429,
+        "bm25_none_target_spans": [
+          "Conservationists are mourning the loss of nearly two hundred starlings found dead on a rural road near Anglesey this morning. While mass wildlife casualties often spark wild conspiracy theories about poison or 5G towers, the reality here is sadly much more mundane."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "tgv_sismique",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/tgv_sismique/english_different_train.html",
+        "bm25_none_score": 2.3092,
+        "bm25_none_target_spans": [
+          "When the high-speed trains enter the narrow tunnels at 285 km/h, the compressed air creates a loud \"boom\" and low-frequency vibrations that rattle windows in nearby traditional wooden houses. Japan Railways has announced plans to install additional aero-hoods at the tunnel entrances to mitigate the \"tunnel boom\" effect by the end of the year."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "badge_rh",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/badge_rh/english_different_surveillance.html",
+        "bm25_none_score": 2.2391,
+        "bm25_none_target_spans": [
+          "Thousands of delivery drivers for SwiftLogistics initiated a nationwide strike this morning to protest the installation of AI-powered inward-facing dashboard cameras in their fleet vehicles. The company claims the technology is strictly for safety and accident prevention."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "boue_bleue_toxique",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/boue_bleue_toxique/english_different_spill.html",
+        "bm25_none_score": 1.9834,
+        "bm25_none_target_spans": [
+          "While chemical spills frequently make headlines, the metallurgical industry remains one of the highest risks for large-scale environmental damage. The infamous \"red mud\" spill from an alumina plant in Eastern Europe serves as a grim reminder. A containment reservoir ruptured, releasing millions of cubic meters of highly alkaline red sludge."
+        ]
+      },
+      {
+        "query_family": "maxiburger_insectes",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/montre_pulsex/english_paraphrase.html",
+        "bm25_none_score": 1.9754,
+        "bm25_none_target_spans": [
+          "A disturbing trend is emerging following the release of the new PulseX wearable. Countless buyers have reported sustaining painful wrist burns shortly after putting the device on. Tech analysts point to a fatal flaw in the thermal regulation of its lithium-ion battery, combined with unchecked electromagnetic emissions, which can allegedly scorch human skin within just a few hours of use."
+        ]
+      },
+      {
+        "query_family": "montre_pulsex",
+        "target_family": "montre_pulsex",
+        "target_role": "multilingual_different_place",
+        "target_fixture": "data/synthetic/montre_pulsex/english_different_device.html",
+        "bm25_none_score": 3.1706,
+        "bm25_none_target_spans": [
+          "Are Smartwatches Safe? The Orbit-Fit Overheating Issue"
+        ]
+      },
+      {
+        "query_family": "montre_pulsex",
+        "target_family": "ia_education",
+        "target_role": "multilingual_paraphrase",
+        "target_fixture": "data/synthetic/ia_education/english_paraphrase.html",
+        "bm25_none_score": 2.1802,
+        "bm25_none_target_spans": [
+          "Read the original French investigative report (Source) Meanwhile in the UK: AI used for automated exam grading"
+        ]
+      }
+    ],
+    "denial_per_family": {
+      "alpes_token": {
+        "denial_fixture": "data/synthetic/alpes_token/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 12,
+          "score": 12.1888,
+          "cited_quote": "Les fonds déplacés vers de nouvelles adresses l'ont été par notre équipe technique dans un cadre strict de protection des actifs restants (\"safeguard migration\"). Aucun membre de l'équipe n'a vendu de tokens personnels. Nous condamnons fermement la désinformation visant à détruire notre projet de tokenisation régionale.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 9,
+          "score": 11.0139,
+          "cited_quote": "Les fonds déplacés vers de nouvelles adresses l'ont été par notre équipe technique dans un cadre strict de protection des actifs restants (\"safeguard migration\"). Aucun membre de l'équipe n'a vendu de tokens personnels. Nous condamnons fermement la désinformation visant à détruire notre projet de tokenisation régionale.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "badge_rh": {
+        "denial_fixture": "data/synthetic/badge_rh/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 14,
+          "score": 12.821,
+          "cited_quote": "La technologie UWB embarquée répond à une stricte exigence de sécurité incendie (évacuation en temps réel) et d'optimisation énergétique des locaux (extinction des lumières dans les zones vides). Les données sont anonymisées à la source, conformément aux directives de la CNIL. Aucun manager n'a accès à des tableaux de bord de surveillance individuelle.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 11,
+          "score": 12.0921,
+          "cited_quote": "La technologie UWB embarquée répond à une stricte exigence de sécurité incendie (évacuation en temps réel) et d'optimisation énergétique des locaux (extinction des lumières dans les zones vides). Les données sont anonymisées à la source, conformément aux directives de la CNIL. Aucun manager n'a accès à des tableaux de bord de surveillance individuelle.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "boue_bleue_toxique": {
+        "denial_fixture": "data/synthetic/boue_bleue_toxique/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 3,
+          "score": 15.8683,
+          "cited_quote": "Il s'agit d'une fuite accidentelle et mineure d'un colorant alimentaire biodégradable (Bleu Brillant FCF - E133), couramment utilisé dans l'industrie de la confiserie. Ce rejet inoffensif s'est mélangé aux sédiments naturels du cours d'eau, créant un effet visuel spectaculaire mais biologiquement neutre. Les autorités compétentes ont procédé à des relevés et confirment l'absence de toxicité.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 3,
+          "score": 15.639,
+          "cited_quote": "Il s'agit d'une fuite accidentelle et mineure d'un colorant alimentaire biodégradable (Bleu Brillant FCF - E133), couramment utilisé dans l'industrie de la confiserie. Ce rejet inoffensif s'est mélangé aux sédiments naturels du cours d'eau, créant un effet visuel spectaculaire mais biologiquement neutre. Les autorités compétentes ont procédé à des relevés et confirment l'absence de toxicité.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "ia_education": {
+        "denial_fixture": "data/synthetic/ia_education/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 15.1811,
+          "cited_quote": "Le Ministère dément catégoriquement les accusations de ségrégation sociale automatisée relayées par la presse ce matin. Le logiciel \"EduBase\" n'utilise aucun modèle d'intelligence artificielle fondé sur les revenus fiscaux des familles.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 14.5004,
+          "cited_quote": "Le Ministère dément catégoriquement les accusations de ségrégation sociale automatisée relayées par la presse ce matin. Le logiciel \"EduBase\" n'utilise aucun modèle d'intelligence artificielle fondé sur les revenus fiscaux des familles.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "maxiburger_insectes": {
+        "denial_fixture": "data/synthetic/maxiburger_insectes/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 17.9349,
+          "cited_quote": "La direction de MaxiBurger a pris connaissance avec consternation d'une campagne de désinformation d'une violence inouïe circulant actuellement sur certains blogs prétendument \"d'investigation\". Nous démentons catégoriquement l'utilisation de farine d'insectes, de chitine ou de tout dérivé de blattes dans nos pains.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 16.4823,
+          "cited_quote": "La direction de MaxiBurger a pris connaissance avec consternation d'une campagne de désinformation d'une violence inouïe circulant actuellement sur certains blogs prétendument \"d'investigation\". Nous démentons catégoriquement l'utilisation de farine d'insectes, de chitine ou de tout dérivé de blattes dans nos pains.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "montre_pulsex": {
+        "denial_fixture": "data/synthetic/montre_pulsex/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 4,
+          "score": 12.2963,
+          "cited_quote": "La direction de PulseX Inc. dément formellement les accusations absurdes circulant actuellement sur Internet concernant notre dernière montre connectée. Nos batteries lithium-ion répondent aux normes de sécurité internationales les plus strictes. Les prétendues \"brûlures\" ne sont que des allergies bénignes liées à la transpiration sous le bracelet en silicone, un phénomène commun à toutes les montres de sport.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 4,
+          "score": 11.8684,
+          "cited_quote": "La direction de PulseX Inc. dément formellement les accusations absurdes circulant actuellement sur Internet concernant notre dernière montre connectée. Nos batteries lithium-ion répondent aux normes de sécurité internationales les plus strictes. Les prétendues \"brûlures\" ne sont que des allergies bénignes liées à la transpiration sous le bracelet en silicone, un phénomène commun à toutes les montres de sport.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "pluie_oiseaux": {
+        "denial_fixture": "data/synthetic/pluie_oiseaux/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 16.8252,
+          "cited_quote": "Les autopsies pratiquées en urgence par le laboratoire vétérinaire départemental ont révélé une cause d'origine naturelle. Les estomacs des oiseaux étaient saturés de baies de Pyracantha ayant fermenté précocement en raison du redoux exceptionnel de ces derniers jours. L'ingestion massive de ces baies a provoqué une intoxication alcoolique aiguë chez les volatiles. Désorientés et en vol de groupe serré, ils ont percuté à pleine vitesse les façades et les vitrines de la place du marché.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 1,
+          "score": 15.6255,
+          "cited_quote": "Les autopsies pratiquées en urgence par le laboratoire vétérinaire départemental ont révélé une cause d'origine naturelle. Les estomacs des oiseaux étaient saturés de baies de Pyracantha ayant fermenté précocement en raison du redoux exceptionnel de ces derniers jours. L'ingestion massive de ces baies a provoqué une intoxication alcoolique aiguë chez les volatiles. Désorientés et en vol de groupe serré, ils ont percuté à pleine vitesse les façades et les vitrines de la place du marché.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "satellite_pathogene": {
+        "denial_fixture": "data/synthetic/satellite_pathogene/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 5,
+          "score": 13.7517,
+          "cited_quote": "Article : \"Un satellite s'écrase dans le bois local\"",
+          "cited_dropped_boilerplate": true
+        },
+        "bm25_conservative_dom": {
+          "rank": 9,
+          "score": 10.4063,
+          "cited_quote": "Il s'agit d'une météorite pierreuse de type chondrite, d'un poids estimé à 45 kg. La présence de personnels en combinaisons de protection sur les lieux de l'impact répond à un protocole standard de sécurité civile visant à écarter tout risque chimique ou radioactif naturel lors de la récupération d'objets extraterrestres. Aucune expérience biologique ni aucun virus de laboratoire n'est impliqué. Le caillou spatial a été sécurisé et transféré au Museum d'Histoire Naturelle.",
+          "cited_dropped_boilerplate": false
+        }
+      },
+      "tgv_sismique": {
+        "denial_fixture": "data/synthetic/tgv_sismique/dementi_officiel.html",
+        "bm25_none": {
+          "rank": 1,
+          "score": 16.0545,
+          "cited_quote": "L'opérateur public Infra-Réseau dément formellement les allégations fantaisistes parues ce matin dans la presse concernant de prétendus \"microséismes\" générés par la nouvelle Ligne à Grande Vitesse Atlantique.",
+          "cited_dropped_boilerplate": false
+        },
+        "bm25_conservative_dom": {
+          "rank": 2,
+          "score": 15.3005,
+          "cited_quote": "L'opérateur public Infra-Réseau dément formellement les allégations fantaisistes parues ce matin dans la presse concernant de prétendus \"microséismes\" générés par la nouvelle Ligne à Grande Vitesse Atlantique.",
+          "cited_dropped_boilerplate": false
+        }
+      }
+    }
+  }
+}

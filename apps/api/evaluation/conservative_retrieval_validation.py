@@ -9,7 +9,9 @@ Holdout boundary: ville_a is never read, loaded, or executed.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import importlib.metadata
 import json
 import math
 import os
@@ -100,6 +102,105 @@ class TrainFamily:
     @property
     def docs(self) -> tuple[FamilyDoc, ...]:
         return (self.seed, *self.candidates)
+
+
+def _read_text_if_exists(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def _runtime_resource_limits() -> dict:
+    """Inspect host CPUs, scheduler affinity, and Linux cgroup v1/v2 CPU and memory quotas."""
+    host_cpus = os.cpu_count()
+    affinity_cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else host_cpus
+    cgroup_cpu_quota: float | None = None
+    cgroup_cpu_period_us: int | None = None
+    cgroup_cpu_raw: str | None = None
+
+    cpu_max = _read_text_if_exists(Path("/sys/fs/cgroup/cpu.max"))
+    if cpu_max:
+        cgroup_cpu_raw = cpu_max
+        parts = cpu_max.split()
+        if len(parts) == 2 and parts[0] != "max":
+            quota_us, period_us = int(parts[0]), int(parts[1])
+            if period_us > 0:
+                cgroup_cpu_quota = round(quota_us / period_us, 3)
+                cgroup_cpu_period_us = period_us
+    else:
+        quota_raw = _read_text_if_exists(Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us"))
+        period_raw = _read_text_if_exists(Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us"))
+        if quota_raw and period_raw:
+            cgroup_cpu_raw = f"{quota_raw} {period_raw}"
+            quota_us, period_us = int(quota_raw), int(period_raw)
+            if quota_us > 0 and period_us > 0:
+                cgroup_cpu_quota = round(quota_us / period_us, 3)
+                cgroup_cpu_period_us = period_us
+
+    memory_limit_mb: float | None = None
+    for mem_path in (
+        Path("/sys/fs/cgroup/memory.max"),
+        Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    ):
+        mem_raw = _read_text_if_exists(mem_path)
+        if mem_raw and mem_raw.isdigit():
+            mem_bytes = int(mem_raw)
+            # Cgroup v1 reports huge sentinel values when unlimited.
+            if 0 < mem_bytes < (1 << 50):
+                memory_limit_mb = round(mem_bytes / (1024.0 * 1024.0), 2)
+                break
+
+    candidates = [x for x in (cgroup_cpu_quota, affinity_cpus, host_cpus) if x is not None]
+    effective_cpu_limit = min(candidates) if candidates else None
+    proc_cgroup = _read_text_if_exists(Path("/proc/1/cgroup")) or ""
+    in_container = Path("/.dockerenv").exists() or any(
+        tok in proc_cgroup for tok in ("docker", "containerd", "kubepods")
+    )
+    return {
+        "host_cpu_count": host_cpus,
+        "sched_affinity_cpus": affinity_cpus,
+        "cgroup_cpu_quota": cgroup_cpu_quota,
+        "cgroup_cpu_period_us": cgroup_cpu_period_us,
+        "cgroup_cpu_raw": cgroup_cpu_raw,
+        "effective_cpu_limit": effective_cpu_limit,
+        "cgroup_memory_limit_mb": memory_limit_mb,
+        "in_container": in_container,
+    }
+
+
+def _pkg_version(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _runtime_package_metadata() -> dict:
+    torch_threads: int | None = None
+    try:
+        import torch
+
+        torch_threads = int(torch.get_num_threads())
+    except ImportError:
+        torch_threads = None
+    return {
+        "hf_hub_offline": os.environ.get("HF_HUB_OFFLINE", "0") == "1",
+        "bm25s": _pkg_version("bm25s"),
+        "torch": _pkg_version("torch"),
+        "torch_num_threads": torch_threads,
+        "sentence_transformers": _pkg_version("sentence-transformers"),
+        "transformers": _pkg_version("transformers"),
+    }
+
+
+def _timeout_breach_stats(values_ms: Sequence[float]) -> dict:
+    threshold_ms = ANALYSIS_TIMEOUT_SECONDS * 1000.0
+    exceeded = sum(1 for v in values_ms if v > threshold_ms)
+    return {
+        "exceeded_production_10s_count": exceeded,
+        "exceeded_production_10s_fraction": f"{exceeded}/{len(values_ms)}",
+    }
 
 
 def _child_rss_mb(pid: int | None) -> float | None:
@@ -339,6 +440,7 @@ async def _benchmark_provider_in_process(
     all_docs: list[FamilyDoc],
     *,
     repeats_budget: int = 5,
+    analysis_timeout_s: float = ANALYSIS_TIMEOUT_SECONDS,
 ) -> dict:
     proc = AnalysisProcess()
     try:
@@ -368,7 +470,7 @@ async def _benchmark_provider_in_process(
             ipc_deser_ms.append((time.perf_counter() - t_d0) * 1000.0)
 
             t0 = time.perf_counter()
-            version = await proc.investigate(run, provider, timeout=ANALYSIS_TIMEOUT_SECONDS)
+            version = await proc.investigate(run, provider, timeout=analysis_timeout_s)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             in_family_ms.append(elapsed_ms)
             assert version is not None
@@ -400,7 +502,7 @@ async def _benchmark_provider_in_process(
                 investigation_id=f"inv-all-{fam.family_id}",
             )
             t0 = time.perf_counter()
-            version = await proc.investigate(run, provider, timeout=ANALYSIS_TIMEOUT_SECONDS)
+            version = await proc.investigate(run, provider, timeout=analysis_timeout_s)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             all_corpus_ms.append(elapsed_ms)
             assert version is not None
@@ -432,7 +534,7 @@ async def _benchmark_provider_in_process(
             times: list[float] = []
             for _ in range(repeats_budget):
                 t0 = time.perf_counter()
-                version = await proc.investigate(run, provider, timeout=ANALYSIS_TIMEOUT_SECONDS)
+                version = await proc.investigate(run, provider, timeout=analysis_timeout_s)
                 times.append((time.perf_counter() - t0) * 1000.0)
                 assert version is not None
             budget_latencies[f"{doc_budget}_docs"] = {
@@ -440,6 +542,7 @@ async def _benchmark_provider_in_process(
                 "p50_ms": round(_percentile(times, 50), 2),
                 "p95_ms": round(_percentile(times, 95), 2),
                 "max_ms": round(max(times), 2),
+                **_timeout_breach_stats(times),
                 "raw_ms": [round(x, 2) for x in times],
             }
 
@@ -481,6 +584,7 @@ async def _benchmark_provider_in_process(
                 "all_max_ms": round(max(in_family_ms), 2),
                 "ipc_json_serialize_p50_ms": round(_percentile(ipc_ser_ms, 50), 3),
                 "ipc_json_deserialize_p50_ms": round(_percentile(ipc_deser_ms, 50), 3),
+                **_timeout_breach_stats(in_family_ms),
                 "raw_ms": [round(x, 2) for x in in_family_ms],
             },
             "latency_72doc": {
@@ -488,6 +592,7 @@ async def _benchmark_provider_in_process(
                 "p50_ms": round(_percentile(all_corpus_ms, 50), 2),
                 "p95_ms": round(_percentile(all_corpus_ms, 95), 2),
                 "max_ms": round(max(all_corpus_ms), 2),
+                **_timeout_breach_stats(all_corpus_ms),
                 "raw_ms": [round(x, 2) for x in all_corpus_ms],
             },
             "latency_budgets": budget_latencies,
@@ -500,7 +605,14 @@ async def _benchmark_provider_in_process(
         proc.stop()
 
 
-async def _main() -> None:
+async def _main(
+    *,
+    output_path: Path | None = None,
+    environment_note: str | None = None,
+    repeats_budget: int = 5,
+    selected_arms: tuple[str, ...] | None = None,
+    analysis_timeout_s: float = ANALYSIS_TIMEOUT_SECONDS,
+) -> None:
     families, extract_stats = _load_train_families()
     all_docs = [d for fam in families for d in fam.docs]
 
@@ -522,61 +634,80 @@ async def _main() -> None:
             "e5", passage_filter="conservative_dom", device="cpu"
         ),
     }
+    if selected_arms is not None:
+        unknown = [a for a in selected_arms if a not in arms]
+        if unknown:
+            raise ValueError(f"Unknown arm(s): {unknown}")
+        arms = {k: arms[k] for k in selected_arms}
 
     results: dict[str, dict] = {}
     for arm_name, provider in arms.items():
         print(f"Running production AnalysisProcess CPU-only benchmark: {arm_name} ...")
         results[arm_name] = await _benchmark_provider_in_process(
-            arm_name, provider, families, all_docs
+            arm_name,
+            provider,
+            families,
+            all_docs,
+            repeats_budget=repeats_budget,
+            analysis_timeout_s=analysis_timeout_s,
         )
 
     fam_order = [f.family_id for f in families]
-    comparisons = {
-        "in_family_e5_dom_vs_bm25_none": _paired_stats(
+    comparisons: dict[str, dict] = {}
+    if {"e5_conservative_dom", "bm25_none"} <= results.keys():
+        comparisons["in_family_e5_dom_vs_bm25_none"] = _paired_stats(
             [
                 results["e5_conservative_dom"]["in_family_per_family"][f]["ndcg_at_5"]
                 for f in fam_order
             ],
             [results["bm25_none"]["in_family_per_family"][f]["ndcg_at_5"] for f in fam_order],
-        ),
-        "in_family_e5_dom_vs_e5_none": _paired_stats(
-            [
-                results["e5_conservative_dom"]["in_family_per_family"][f]["ndcg_at_5"]
-                for f in fam_order
-            ],
-            [results["e5_none"]["in_family_per_family"][f]["ndcg_at_5"] for f in fam_order],
-        ),
-        "all_corpus_e5_dom_vs_e5_none": _paired_stats(
-            [
-                results["e5_conservative_dom"]["all_corpus_per_family"][f]["ndcg_at_5"]
-                for f in fam_order
-            ],
-            [results["e5_none"]["all_corpus_per_family"][f]["ndcg_at_5"] for f in fam_order],
-        ),
-        "all_corpus_e5_dom_vs_bm25_none": _paired_stats(
+        )
+        comparisons["all_corpus_e5_dom_vs_bm25_none"] = _paired_stats(
             [
                 results["e5_conservative_dom"]["all_corpus_per_family"][f]["ndcg_at_5"]
                 for f in fam_order
             ],
             [results["bm25_none"]["all_corpus_per_family"][f]["ndcg_at_5"] for f in fam_order],
-        ),
-    }
+        )
+    if {"e5_conservative_dom", "e5_none"} <= results.keys():
+        comparisons["in_family_e5_dom_vs_e5_none"] = _paired_stats(
+            [
+                results["e5_conservative_dom"]["in_family_per_family"][f]["ndcg_at_5"]
+                for f in fam_order
+            ],
+            [results["e5_none"]["in_family_per_family"][f]["ndcg_at_5"] for f in fam_order],
+        )
+        comparisons["all_corpus_e5_dom_vs_e5_none"] = _paired_stats(
+            [
+                results["e5_conservative_dom"]["all_corpus_per_family"][f]["ndcg_at_5"]
+                for f in fam_order
+            ],
+            [results["e5_none"]["all_corpus_per_family"][f]["ndcg_at_5"] for f in fam_order],
+        )
 
+    resources = _runtime_resource_limits()
+    packages = _runtime_package_metadata()
+    default_note = (
+        f"Measured on {platform.platform()} ({platform.machine()}, "
+        f"effective_cpu_limit={resources['effective_cpu_limit']}, "
+        f"cgroup_memory_limit_mb={resources['cgroup_memory_limit_mb']}, "
+        f"explicit device='cpu')."
+    )
     payload = {
         "generated_at": datetime.now(UTC).isoformat(),
         "environment": {
             "platform": platform.platform(),
             "machine": platform.machine(),
             "python": platform.python_version(),
-            "cpu_count": os.cpu_count(),
+            **resources,
             "execution_device": "cpu",
-            "note": (
-                "Measured on local Apple Silicon CPU (explicit device='cpu', no MPS). "
-                "NOT equivalent to hosted Google Cloud Linux amd64 vCPU latency."
-            ),
+            "packages": packages,
+            "note": environment_note or default_note,
         },
         "worker_constraints": {
-            "analysis_timeout_seconds": ANALYSIS_TIMEOUT_SECONDS,
+            "production_analysis_timeout_seconds": ANALYSIS_TIMEOUT_SECONDS,
+            "configured_analysis_timeout_seconds": analysis_timeout_s,
+            "timeout_override_active": analysis_timeout_s != ANALYSIS_TIMEOUT_SECONDS,
             "prepare_timeout_seconds": PREPARE_TIMEOUT_SECONDS,
             "lease_seconds": LEASE_SECONDS,
             "live_lease_seconds": LIVE_LEASE_SECONDS,
@@ -592,9 +723,13 @@ async def _main() -> None:
         "paired_comparisons_ndcg_at_5": comparisons,
     }
 
-    out_dir = REPO_ROOT / "docs/evaluation/results/conservative-retrieval-2026-11-26"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "validation_results.json"
+    if output_path is not None:
+        out_path = output_path if output_path.is_absolute() else REPO_ROOT / output_path
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        out_dir = REPO_ROOT / "docs/evaluation/results/conservative-retrieval-2026-11-26"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / "validation_results.json"
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nWrote {out_path}")
     for arm_name, data in results.items():
@@ -614,5 +749,50 @@ async def _main() -> None:
         )
 
 
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional path for the JSON output (relative paths resolve from repo root).",
+    )
+    parser.add_argument(
+        "--environment-note",
+        type=str,
+        default=None,
+        help="Optional descriptive note stored in payload.environment.note.",
+    )
+    parser.add_argument(
+        "--repeats-budget",
+        type=int,
+        default=5,
+        help="Repeat count for 16-doc and 32-doc latency sweeps (default: 5).",
+    )
+    parser.add_argument(
+        "--arms",
+        type=str,
+        default=None,
+        help="Optional comma-separated subset of arms to run.",
+    )
+    parser.add_argument(
+        "--analysis-timeout",
+        type=float,
+        default=ANALYSIS_TIMEOUT_SECONDS,
+        help="Per-investigate timeout in seconds (default: production ANALYSIS_TIMEOUT_SECONDS).",
+    )
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    asyncio.run(_main())
+    args = _parse_args()
+    selected = tuple(a.strip() for a in args.arms.split(",") if a.strip()) if args.arms else None
+    asyncio.run(
+        _main(
+            output_path=args.output,
+            environment_note=args.environment_note,
+            repeats_budget=args.repeats_budget,
+            selected_arms=selected,
+            analysis_timeout_s=args.analysis_timeout,
+        )
+    )

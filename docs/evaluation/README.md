@@ -70,6 +70,8 @@ successes and never put a number in the pitch without a recorded run.
 - [Abuse resistance audit (22 November 2026)](abuse-resistance-2026-11-22.md)
 - [Structural retrieval validation (26 November 2026)](conservative-structural-retrieval-2026-11-26.md)
   and [raw results](results/conservative-retrieval-2026-11-26/validation_results.json)
+- [Linux `x86_64`, `2 vCPU` container, and BM25 `conservative_dom` validation (26–28 November 2026)](linux-amd64-e5-cpu-2026-11-26.md) (`#7`, `#99`)
+- [Jury evaluation summary (28 November 2026)](jury-summary-2026-11-28.md) (`#7`)
 - [Local citizen update browser evidence](results/citizen-update-ui/README.md) and
   [evidence-request browser checks](results/evidence-request-ui/README.md)
 - [Bounded GOV.UK experiment and limitations](../research/2026-11-13-live-source-experiment.md)
