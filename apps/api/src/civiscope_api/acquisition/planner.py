@@ -27,6 +27,15 @@ MAX_ROUNDS = 2
 STRONGLY_RELATED = 0.5
 ENOUGH_RELATED = 3
 QUERY_TERMS = 4
+# What PlannedSource hands the planner: the first seed terms and the start of each hint.
+PLANNER_SEED_TERMS = 40
+PLANNER_HINT_CHARACTERS = 300
+# Source approvals bind these (hosted/approval.py). Bump one when its algorithm changes, even if
+# every number above stays the same.
+GAP_QUERY_PLANNER_REVISION = 1
+PLANNED_SOURCE_REVISION = 1
+# JsonSearchIndex.parse: what a response becomes. Bump with any change to it.
+JSON_SEARCH_INDEX_REVISION = 1
 
 Query = Annotated[str, StringConstraints(min_length=2, max_length=120, pattern=r"^[^\x00-\x1f]+$")]
 
@@ -211,7 +220,7 @@ class PlannedSource:
                 CandidateSummary(
                     url=c.url,
                     method=c.method,
-                    hint=c.hint[:300],
+                    hint=c.hint[:PLANNER_HINT_CHARACTERS],
                     relevance=relevance(context.vocabulary, c.hint),
                     declared_at=c.declared_published_at.parsed if c.declared_published_at else None,
                 )
@@ -220,7 +229,7 @@ class PlannedSource:
             )
             state = PlannerState(
                 seed_title=seed.title or "",
-                seed_terms=tuple(ranked[:40]),
+                seed_terms=tuple(ranked[:PLANNER_SEED_TERMS]),
                 seed_declared_at=declared,
                 candidates=summaries,
                 gap=identify_gap(summaries, declared),

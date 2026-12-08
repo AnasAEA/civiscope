@@ -52,6 +52,7 @@ from civiscope_api.contracts import (
     SourcePolicy,
     SourcePolicyRef,
 )
+from civiscope_api.hosted.approval import ProfileApproval
 
 
 @dataclass(frozen=True)
@@ -65,13 +66,24 @@ class HostedProfile:
     max_depth: int
     budget: AcquisitionBudget
     source: Callable[[Planner | None], object]
-    # The review that approved this profile for real work (licence, retention, origins). None:
-    # rehearsals only, and the release stage refuses to start with it (hosted/config.py).
-    approval: str | None = None
+    # The review that approved this profile for real work (licence, retention, origins), bound
+    # to the profile's fingerprint (hosted/approval.py). None: rehearsals only, and the release
+    # stage refuses to start with it (hosted/config.py).
+    approval: ProfileApproval | None = None
     # Set only for the rehearsal fixture: the packaged corpus it serves instead of the network.
     fixture: FixtureFamily | None = None
     # True for bounded general external public-URL acquisition (single-origin policy built per URL).
     dynamic_external: bool = False
+    # May run with open participation, where anyone can sign up and submit a page. Only a live
+    # profile with a fixed origin and fixed page prefixes may say so, and it still needs the
+    # release stage and its approval (hosted/config.py, live-source-activation.md).
+    open_participation: bool = False
+
+    def __post_init__(self) -> None:
+        if self.open_participation and (self.fixture is not None or self.dynamic_external):
+            raise ValueError(
+                f"{self.name}: only a live profile with fixed origins can be open to citizens"
+            )
 
     @property
     def contribution_budget(self) -> AcquisitionBudget:
@@ -172,7 +184,11 @@ GOVUK_NEWS = HostedProfile(
     source=lambda planner: PlannedSource(
         GOVUK_NEWS_POLICY, GOVUK_INDEX, planner or GapQueryPlanner()
     ),
-    # Not reviewed yet: the #68 approval covered the drought rehearsal, not this profile.
+    # One origin, two page prefixes, a fixed feed and search index: the only live profile that
+    # may run with open participation, once its approval is recorded.
+    open_participation=True,
+    # Not approved. The #68 approval covered the drought rehearsal, not this profile. Set it only
+    # from an independent review's record and the owner's go, never with a placeholder.
     approval=None,
 )
 

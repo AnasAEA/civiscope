@@ -19,6 +19,7 @@ from test_hosted_api_integration import (  # noqa: F401
     invite,
     report,
 )
+from worker_support import as_worker
 
 from civiscope_api import checkpoint_store, worker
 from civiscope_api.checkpoint_store import MAX_ATTEMPTS, connection
@@ -43,7 +44,7 @@ def collector(monkeypatch):
 
 
 def run_once(env) -> bool:
-    return asyncio.run(worker.run_once(env.settings))
+    return asyncio.run(worker.run_once(as_worker(env.settings)))
 
 
 def drain(env) -> None:

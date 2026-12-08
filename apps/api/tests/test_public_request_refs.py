@@ -35,6 +35,7 @@ from test_hosted_api_integration import (  # noqa: F401
     hosted_run_for,
     report,
 )
+from worker_support import as_worker
 
 from civiscope_api import checkpoint_corpus, publication_export, worker
 from civiscope_api.checkpoint_store import connection
@@ -68,7 +69,7 @@ def case(hosted, monkeypatch):  # noqa: F811
     investigation = hosted.client.post("/reports", json=report(), headers=as_user("alice")).json()[
         "investigation_id"
     ]
-    while asyncio.run(worker.run_once(hosted.settings)):
+    while asyncio.run(worker.run_once(as_worker(hosted.settings))):
         pass
     contributor = hosted.bundle["principals"]["contributor"]["id"]
     with connection(hosted.operator_settings) as conn:
@@ -503,7 +504,7 @@ def test_references_stay_inside_their_case(hosted, case):  # noqa: F811
     other_case = hosted.client.post(
         "/reports", json=report(url=SECOND_PAGE), headers=as_user("bob")
     ).json()["investigation_id"]
-    while asyncio.run(worker.run_once(hosted.settings)):
+    while asyncio.run(worker.run_once(as_worker(hosted.settings))):
         pass
     assert other_case != investigation
     other_requests = hosted.client.get(

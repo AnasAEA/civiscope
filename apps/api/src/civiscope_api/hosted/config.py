@@ -1,10 +1,19 @@
 """Startup checks that keep hosted mode and the local demo apart, and the release gates."""
 
+from datetime import UTC, datetime, timedelta
+
+from civiscope_api.hosted.approval import approval_problem
 from civiscope_api.hosted.sources import PROFILES, REHEARSAL_FIXTURE
 
+# The longest live window one setting may open, like live-egress.sh enable --until.
+MAX_LIVE_WINDOW = timedelta(days=7)
 
-def check_mode(settings) -> None:
-    """Raise ValueError for any combination the contract forbids. Called by the API and worker."""
+
+def check_mode(settings, role: str = "api") -> None:
+    """Raise ValueError for any combination the contract forbids. Called by the API (role "api")
+    and by the worker (role "worker") at startup, and by the worker again before each claim."""
+    if role not in ("api", "worker"):
+        raise ValueError(f"unknown role {role!r}")
     if not settings.hosted_api_enabled:
         if settings.hosted_participation != "invited":
             raise ValueError("HOSTED_PARTICIPATION=open needs the hosted configuration")
@@ -20,7 +29,8 @@ def check_mode(settings) -> None:
         problems.append("development identity can never run in hosted mode")
     if settings.live_pilot_enabled:
         problems.append("the live pilot can never run in hosted mode")
-    if writes and settings.receipt_signing_key is None:
+    if role == "api" and writes and settings.receipt_signing_key is None:
+        # Only the API signs receipts. The worker never reads the key (see worker_problems).
         problems.append("RECEIPT_SIGNING_KEY is required")
     if settings.hosted_identity_project_id is None:
         problems.append("HOSTED_IDENTITY_PROJECT_ID is required")
@@ -42,6 +52,8 @@ def check_mode(settings) -> None:
             # which the code can't see. Not defined yet, so refused.
             problems.append(f"the release stage runs in read_write mode only, not {mode}")
         problems.extend(release_gaps(settings))
+    if role == "worker":
+        problems.extend(worker_problems(settings))
     if problems:
         raise ValueError("Hosted mode refused: " + "; ".join(problems))
 
@@ -85,13 +97,19 @@ def participation_problems(settings) -> list[str]:
     if settings.hosted_registration_enabled and settings.hosted_terms_version is None:
         problems.append("HOSTED_REGISTRATION_ENABLED needs HOSTED_TERMS_VERSION")
     named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
-    live = sorted(profile.name for profile in named if profile.fixture is None)
-    if live:
-        # Anyone can sign up, so nothing collected here may come from outside: synthetic
-        # fixtures only until live sources have their own review (citizen-platform.md, later).
-        problems.append(
-            f"open participation never runs with a live source profile ({', '.join(live)})"
-        )
+    for profile in sorted(named, key=lambda named_profile: named_profile.name):
+        if profile.fixture is not None:
+            continue
+        if not profile.open_participation:
+            # Anyone can sign up and submit a page, so a live profile needs its own review for
+            # that first, and one that takes any public URL never qualifies.
+            problems.append(f"open participation never runs the live source profile {profile.name}")
+        elif settings.hosted_release_stage != "release":
+            # The approval, retention and egress gates only run in the release stage.
+            problems.append(
+                f"open participation runs the live source profile {profile.name} "
+                "in the release stage only"
+            )
     if REHEARSAL_FIXTURE.name in settings.hosted_source_profiles:
         # The rehearsal fixture assumes invited participants and their grants. A fixture made
         # for citizens (package 2) goes through fixture_problems like any other.
@@ -103,12 +121,56 @@ def release_gaps(settings) -> list[str]:
     """Release gates the code can see. Each needs a recorded decision, not just a value: the
     reference names the review that approved it."""
     gaps = [
-        f"source profile {name} has no recorded approval"
+        problem
         for name in settings.hosted_source_profiles
-        if name in PROFILES and PROFILES[name].approval is None
+        if name in PROFILES and (problem := approval_problem(PROFILES[name])) is not None
     ]
     if settings.hosted_retention_policy is None:
         gaps.append("HOSTED_RETENTION_POLICY must name the approved retention decision")
     if settings.hosted_egress_policy is None:
         gaps.append("HOSTED_EGRESS_POLICY must name the network-level egress rule in place")
     return gaps
+
+
+def worker_problems(settings, now: datetime | None = None) -> list[str]:
+    """What a hosted worker refuses on top of the API's checks.
+
+    The worker never signs or reads receipts: the API signs them at intake, and finishing a job
+    stores versions only. So the API's key never goes in worker.env, whatever the profile (images
+    before this release asked for it at startup without ever reading it). The API keeps the same
+    key, which existing receipts and idempotent replays depend on."""
+    problems = []
+    if settings.receipt_signing_key is not None:
+        problems.append(
+            "the worker never signs or reads receipts: remove RECEIPT_SIGNING_KEY from worker.env "
+            "(the API keeps its own, unchanged)"
+        )
+    problems.extend(live_worker_problems(settings, now))
+    return problems
+
+
+def live_worker_problems(settings, now: datetime | None = None) -> list[str]:
+    """A worker that runs a live profile in the release stage reads pages from the internet and
+    stops at HOSTED_LIVE_UNTIL. It checks this at startup, after its warm-up and before every
+    claim, and the claim itself only takes a lease that ends by then (checkpoint_store.claim), so
+    no live job starts or runs past the cutoff, after a reboot too."""
+    named = [PROFILES[name] for name in settings.hosted_source_profiles if name in PROFILES]
+    if settings.hosted_release_stage != "release" or all(p.fixture is not None for p in named):
+        return []
+    problems = []
+    until = settings.hosted_live_until
+    now = now or datetime.now(UTC)
+    if until is None:
+        problems.append("a live worker needs HOSTED_LIVE_UNTIL, when live collection ends")
+    elif until.tzinfo is None:
+        problems.append(f"HOSTED_LIVE_UNTIL needs a time zone, got {until.isoformat()}")
+    elif now >= until:
+        problems.append(
+            f"live collection ended at {until.isoformat()}: switch worker.env back to the "
+            "fixture settings before starting this worker"
+        )
+    elif until - now > MAX_LIVE_WINDOW:
+        problems.append(
+            f"HOSTED_LIVE_UNTIL {until.isoformat()} is more than {MAX_LIVE_WINDOW.days} days away"
+        )
+    return problems

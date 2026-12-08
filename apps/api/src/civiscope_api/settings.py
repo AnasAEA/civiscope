@@ -1,5 +1,6 @@
 """Validated configuration, read from the environment and the repository's .env file."""
 
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -81,6 +82,10 @@ class Settings(BaseSettings):
     run_result_format: int = Field(default=1, ge=1, le=2)
     hosted_retention_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
     hosted_egress_policy: str | None = Field(default=None, pattern=r"^[A-Za-z0-9#._/-]{3,120}$")
+    # When live collection ends (UTC, ISO 8601). A worker running a live profile in the release
+    # stage needs it and stops at it (hosted/config.py), so the cutoff lives in worker.env on the
+    # VM's stateful disk and in the image, whatever happens to the host's timers.
+    hosted_live_until: datetime | None = None
     # Event defaults, deliberately small. Raise them only after the quota race tests on staging.
     hosted_reports_per_principal_per_day: int = Field(default=2, ge=1, le=1000)
     hosted_active_reports_per_principal: int = Field(default=1, ge=1, le=100)
